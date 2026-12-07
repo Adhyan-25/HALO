@@ -1,0 +1,173 @@
+"""Relay local workbench. Start with python app.py."""
+import argparse
+import json
+import math
+import os
+import sqlite3
+import threading
+import webbrowser
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from providers import discover_local_model, settings
+from runtime import run_workflow
+
+
+WEB = Path(__file__).resolve().parent / "web"
+DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
+RUN_LOCK = threading.Lock()
+ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/style.css": ("style.css", "text/css")}
+
+
+def database():
+    return sqlite3.connect(DATA / "runs.sqlite3", timeout=8)
+
+
+def recent(limit=40):
+    with database() as db:
+        rows = db.execute("SELECT payload FROM runs ORDER BY seq DESC LIMIT ?", (limit,))
+        return [json.loads(row[0]) for row in rows]
+
+
+def resource_metrics(run):
+    """Price reported live usage only when the operator supplied both rates."""
+    steps = run["steps"]
+    cloud = [s for s in steps if s["tier"] == "cloud" and s["status"] != "skipped"]
+    cost = None
+    if run["mode"] == "live":
+        if not cloud:
+            cost = 0
+        else:
+            try:
+                rates = {key: float(os.environ[env]) for key, env in (
+                    ("input_tokens", "RELAY_INPUT_USD_PER_MILLION"),
+                    ("output_tokens", "RELAY_OUTPUT_USD_PER_MILLION"))}
+                if all(math.isfinite(price) and price >= 0 for price in rates.values()):
+                    estimate = sum(s[k] * price / 1e6 for s in cloud for k, price in rates.items())
+                    cost = estimate if math.isfinite(estimate) else None
+            except (KeyError, ValueError, TypeError, OverflowError):
+                pass
+    return {
+        "cloud_cost_usd": cost,
+        "local_inference_ms": round(sum(s["latency_ms"] for s in steps if s["tier"] == "local"), 1),
+        "validation_rejections": sum(s["status"] == "rejected" for s in steps),
+    }
+
+
+def inputs(body):
+    if not isinstance(body, dict):
+        raise ValueError("Expected a JSON object.")
+    values = {}
+    for key, limit in (("goal", 500), ("notes", 12000)):
+        value = body.get(key)
+        if not isinstance(value, str) or not 0 < len(value.strip()) <= limit:
+            raise ValueError(f"Enter {key} between 1 and {limit} characters.")
+        values[key] = value.strip()
+    for key, allowed in (("policy", ("adaptive", "local", "strong")), ("mode", ("demo", "live"))):
+        value = body.get(key, allowed[0])
+        if value not in allowed:
+            raise ValueError(f"Choose a supported {key}.")
+        values[key] = value
+    budget = body.get("budget", 5000)
+    if type(budget) is not int or not 0 <= budget <= 100000:
+        raise ValueError("Enter a whole cloud token budget between 0 and 100000.")
+    return dict(values, budget=budget)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def respond(self, code, payload, mime="application/json"):
+        data = payload if isinstance(payload, bytes) else json.dumps(payload, allow_nan=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def local_request(self):
+        port = self.server.server_port
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        if host in (f"127.0.0.1:{port}", f"localhost:{port}") and origin in (None, "http://" + host):
+            return True
+        self.respond(403, {"error": "Open Relay from its local address."})
+        return False
+
+    def do_GET(self):
+        if not self.local_request():
+            return
+        if self.path == "/api/state":
+            self.respond(200, {"runs": recent(), "settings": settings()})
+        elif self.path in ASSETS:
+            filename, mime = ASSETS[self.path]
+            self.respond(200, (WEB / filename).read_bytes(), mime)
+        else:
+            self.respond(404, {"error": "Unknown route."})
+
+    def do_POST(self):
+        if not self.local_request():
+            return
+        if self.path not in ("/api/run", "/api/compare"):
+            return self.respond(404, {"error": "Unknown route."})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= 150000:
+                raise ValueError("Send a JSON request with goal and notes.")
+            values = inputs(json.loads(self.rfile.read(length)))
+        except (ValueError, UnicodeError) as exc:
+            return self.respond(400, {"error": str(exc)})
+        if not RUN_LOCK.acquire(blocking=False):
+            return self.respond(409, {"error": "A workflow is running. Try again after it finishes."})
+        try:
+            history = recent(100)
+            comparison = self.path == "/api/compare"
+            policies = ["adaptive", "local", "strong"] if comparison else [values["policy"]]
+            runs = []
+            for policy in policies:
+                values["policy"] = policy
+                run = run_workflow(**values, history=history)
+                run["metrics"].update(resource_metrics(run))
+                run["created_at"] = datetime.now(timezone.utc).isoformat()
+                runs.append(run)
+                with database() as db:
+                    db.execute("INSERT INTO runs(payload) VALUES (?)", (json.dumps(run),))
+            self.respond(200, {"runs": runs} if comparison else runs[0])
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            self.respond(500, {"error": "The runtime could not finish. See the Relay terminal for details."})
+        finally:
+            RUN_LOCK.release()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Start the Relay workbench")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--cpu", action="store_true", help="Ask Ollama to use CPU inference")
+    args = parser.parse_args()
+    if args.cpu:
+        os.environ["RELAY_OLLAMA_CPU"] = "1"
+    discover_local_model()
+    DATA.mkdir(parents=True, exist_ok=True)
+    with database() as db:
+        db.execute("CREATE TABLE IF NOT EXISTS runs(seq INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(f"Relay is running at {url}. Press Ctrl+C to stop.", flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
