@@ -1,46 +1,118 @@
 "use strict";
+
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const steps = [...document.querySelectorAll(".journey-step")];
-const art = document.querySelector(".routing-art");
 const progress = document.querySelector(".scroll-progress");
-const journey = document.querySelector(".journey");
-let queued = false;
-// Content is visible when scripting or IntersectionObserver is unavailable.
+const steps = Array.from(document.querySelectorAll(".journey-step"));
+const stageLinks = Array.from(document.querySelectorAll(".route-index a"));
+
 if ("IntersectionObserver" in window) {
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("visible");
-        observer.unobserve(entry.target);
-      }
+  const reveal = new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+      if (!isIntersecting) continue;
+      target.classList.add("visible");
+      reveal.unobserve(target);
     }
   }, { threshold: 0.12 });
+
   for (const item of document.querySelectorAll(".reveal")) {
     item.classList.add("reveal-ready");
-    observer.observe(item);
+    reveal.observe(item);
   }
 }
+
+let scrollFrame = 0;
 function updateScroll() {
-  const range = document.documentElement.scrollHeight - window.innerHeight;
-  progress.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
-  art.style.setProperty("--drift", motion.matches ? "0px" : `${Math.min(window.scrollY * 0.055, 38)}px`);
-  const rect = journey.getBoundingClientRect();
-  const amount = Math.max(0, Math.min(1, (window.innerHeight * 0.5 - rect.top) / Math.max(1, rect.height - window.innerHeight * 0.5)));
-  journey.style.setProperty("--journey-progress", amount);
-  let active = 0;
+  scrollFrame = 0;
+  const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
+  const amount = scrollRange > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollRange)) : 0;
+  progress.style.transform = `scaleX(${amount})`;
+
+  let current = 0;
   steps.forEach((step, index) => {
-    if (step.getBoundingClientRect().top < window.innerHeight * 0.65) active = index;
+    if (step.getBoundingClientRect().top < window.innerHeight * 0.55) current = index;
   });
-  steps.forEach((step, index) => step.classList.toggle("active", index === active));
-  queued = false;
+  steps.forEach((step, index) => {
+    const active = index === current;
+    step.classList.toggle("active", active);
+    const link = stageLinks[index];
+    link.parentElement.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "step");
+    else link.removeAttribute("aria-current");
+  });
 }
+
 function scheduleScroll() {
-  if (!queued) {
-    queued = true;
-    requestAnimationFrame(updateScroll);
-  }
+  if (!scrollFrame) scrollFrame = window.requestAnimationFrame(updateScroll);
 }
 window.addEventListener("scroll", scheduleScroll, { passive: true });
 window.addEventListener("resize", scheduleScroll);
-motion.addEventListener("change", scheduleScroll);
 updateScroll();
+
+const consolePanel = document.querySelector("#console");
+const policy = document.querySelector("#sample-policy");
+const dispatch = document.querySelector("#dispatch");
+const output = document.querySelector(".screen-output");
+const stages = new Map(Array.from(consolePanel.querySelectorAll("[data-stage]"), row => [row.dataset.stage, row]));
+const transitions = {
+  local: {
+    delay: 400, phase: "local",
+    rows: [["local", "active", "RUNNING"]]
+  },
+  check: {
+    delay: 520, phase: "check",
+    rows: [["local", "passed", "RETURNED"], ["check", "failed", "[S3] MISSING"]]
+  },
+  cloud: {
+    delay: 530, phase: "cloud",
+    rows: [["cloud", "active", "RETRYING"]]
+  },
+  complete: {
+    delay: 650, phase: "complete",
+    rows: [["cloud", "passed", "CHECKED"]],
+    message: "Brief verified. Sources [S1–S3] accounted for."
+  },
+  failed: {
+    delay: 500, phase: "failed",
+    rows: [["cloud", "idle", "SKIPPED"]],
+    message: "Run stopped. Required citation [S3] is missing."
+  }
+};
+
+function setStage(name, state, status) {
+  const row = stages.get(name);
+  row.dataset.state = state;
+  row.querySelector("b").textContent = status;
+}
+
+function wait(ms) {
+  return new Promise(resolve => window.setTimeout(resolve, ms));
+}
+
+let dispatching = false;
+async function showSample() {
+  if (dispatching) return;
+  dispatching = true;
+  dispatch.setAttribute("aria-disabled", "true");
+  policy.disabled = true;
+  const localOnly = policy.value === "local";
+  const path = localOnly ? ["local", "check", "failed"] : ["local", "check", "cloud", "complete"];
+  consolePanel.dataset.phase = "ready";
+  setStage("local", "idle", "STANDBY");
+  setStage("check", "idle", "QUEUED");
+  setStage("cloud", "idle", localOnly ? "SKIPPED" : "IF NEEDED");
+  output.textContent = "Sample dispatched.";
+
+  for (const name of path) {
+    const step = transitions[name];
+    if (!motion.matches) await wait(step.delay);
+    consolePanel.dataset.phase = step.phase;
+    step.rows.forEach(row => setStage(...row));
+    if (step.message) output.textContent = step.message;
+  }
+  policy.disabled = false;
+  dispatch.removeAttribute("aria-disabled");
+  dispatching = false;
+}
+
+dispatch.addEventListener("click", showSample);
+document.querySelector(".dispatch-control").hidden = false;

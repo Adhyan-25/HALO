@@ -16,7 +16,7 @@ python app.py
 
 Open [Relay on localhost](http://127.0.0.1:8765/) if the browser does not open. On Windows, you can also double-click **Start Relay.cmd**. Use `--no-browser` to start the server without opening a tab, or `--port 8766` if port 8765 is already in use.
 
-The home page introduces the workflow with scroll reveals and an animated routing illustration. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference.
+The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference.
 
 1. Leave **Demo** selected and click **Load example**.
 2. Click **Run task**. Expand the step details to see the model, input, routing reason, and validation result.

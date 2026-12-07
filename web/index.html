@@ -1,59 +1,148 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#e9ece4"><meta name="description" content="Route AI tasks across local and cloud models, check the evidence, and measure the tradeoffs.">
-<title>Relay — Every task, a better route</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/home.css"><script defer src="/home.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eee5d1">
+  <meta name="description" content="Relay routes each step to a model that fits, checks the evidence, and escalates when needed.">
+  <title>Relay — Model routing, in plain sight</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/home.css">
+  <script defer src="/home.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="header"><div class="wrap header-inner">
-<a class="brand" href="/" aria-label="Relay home"><span class="brand-mark" aria-hidden="true">↳</span> relay</a>
-<nav aria-label="Main navigation"><a href="/" aria-current="page">Home</a><a href="/workbench">Workbench ↗</a></nav>
-<a class="header-link" href="#how">How it works ↓</a></div><div class="scroll-progress" aria-hidden="true"></div></header>
-<main id="main">
-<section class="hero wrap">
-<div class="hero-copy"><p class="eyebrow enter"><span class="status-dot"></span> Local-first model orchestration</p>
-<h1 class="enter">Big ideas.<br><em>Smarter</em><br>routes<span class="period">.</span></h1>
-<p class="hero-description enter">Give every step a model that fits. Start locally, check the evidence, and bring in more power when the task needs it.</p>
-<div class="hero-actions enter"><a class="button dark" href="/workbench">Open workbench <span aria-hidden="true">↗</span></a><a class="text-link" href="#how">Follow a task ↓</a></div>
-<p class="hero-footnote enter">Try the demo. No API key needed.</p></div>
-<div class="routing-art enter" role="img" aria-label="Illustrative workflow through a local model, evidence check, cloud retry, and verified result">
-<div class="art-top"><span class="mono">A TASK IN TRANSIT</span><span class="art-badge">Illustrative workflow</span></div>
-<div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-line"></div>
-<div class="route-card task-card"><span class="card-glyph">↳</span><div><small>YOUR GOAL</small><strong>Make sense of the evidence.</strong></div><span class="card-dot"></span></div>
-<div class="route-card local-card"><span class="card-glyph">◇</span><div><small>FIRST ATTEMPT</small><strong>Local model</strong><p>Small context. Focused task.</p></div><span class="model-label">LOCAL</span></div>
-<div class="check-card"><span>✓</span> Check sources &amp; coverage <b>↓</b></div>
-<div class="cloud-card"><span>↗</span><div><small>IF A CHECK FAILS</small><strong>Escalate with evidence</strong></div></div>
-<div class="result-card"><span class="result-check">✓</span><div><small>CHECKED OUTPUT</small><strong>Every claim, a source.</strong></div><span class="pulse-dot"></span></div>
-<div class="art-bottom mono"><span>CONTEXT → MODEL → CHECK</span><span>↳ RELAY</span></div></div>
-<a class="scroll-cue" href="#principles"><span class="scroll-wheel" aria-hidden="true"></span> A little less guesswork. Scroll to explore.</a>
-</section>
-<section id="principles" class="principles wrap">
-<p class="eyebrow reveal">Spend effort where it matters</p>
-<div class="statement reveal"><h2>One workflow.<br>More than one way<br>to get it <em>right.</em></h2><p>Different steps ask different things of a model. Relay makes those choices visible, from the first local attempt to the final source check.</p></div>
-<div class="principle-grid">
-<article class="reveal"><span class="feature-icon">↳</span><h3>Start close to home.</h3><p>Use a local model for the first attempt. Keep cloud inference available for steps that need it.</p></article>
-<article class="reveal"><span class="feature-icon">⌁</span><h3>Carry what counts.</h3><p>Pass selected source excerpts between stages, with the goal and evidence still attached.</p></article>
-<article class="reveal"><span class="feature-icon">✓</span><h3>Check before moving on.</h3><p>Validate source IDs, exact quotes, and required coverage. Feed a failed check into the retry.</p></article>
-</div></section>
-<section id="how" class="journey"><div class="wrap journey-grid">
-<div class="journey-heading"><p class="eyebrow">Follow the handoff</p><h2>A clear path<br>from input<br>to evidence.</h2><p>Scroll through the first workflow. Then run it with your own notes.</p><a class="text-link" href="/workbench">Try a cited brief ↗</a><div class="journey-track" aria-hidden="true"><span></span></div></div>
-<div class="journey-steps">
-<article class="journey-step reveal"><div class="step-heading"><span class="step-symbol">↳</span><span class="mono">PREPARE</span></div><h3>A goal. A handful of notes.</h3><p>Relay breaks your notes into excerpts and ranks them against the task.</p><div class="mini-document"><strong>Summarize the checkout incident.</strong><hr><p><b>[S1]</b> Failures spiked after the rollout.</p><p><b>[S2]</b> Customer impact peaked at 8%.</p><p><b>[S3]</b> The team rolled back the change.</p></div></article>
-<article class="journey-step reveal"><div class="step-heading"><span class="step-symbol">◇</span><span class="mono">ROUTE &amp; COMPILE</span></div><h3>The next model gets a focused handoff.</h3><p>The extraction stage selects evidence. The composition stage receives those excerpts, with their source IDs intact.</p><div class="handoff-demo"><span>Source notes</span><i>→</i><span>Selected evidence</span><i>→</i><span>Next stage</span></div></article>
-<article class="journey-step reveal"><div class="step-heading"><span class="step-symbol">✓</span><span class="mono">VERIFY &amp; ESCALATE</span></div><h3>A missed citation becomes a useful signal.</h3><p>If a quote or required source is missing, adaptive routing can retry on cloud with the failed check included.</p><div class="check-row"><span>×</span> Missing required evidence <b>[S3]</b></div><div class="check-row pass"><span>✓</span> Checked after retry <b>COMPLETE</b></div></article>
-</div></div></section>
-<section class="measure wrap">
-<div class="measure-top reveal"><p class="eyebrow">See the tradeoffs</p><h2>Less cloud usage<br>means more <em>when it works.</em></h2><p>Compare the same task across three routing policies. Read completion, tokens, and latency together.</p></div>
-<div class="comparison reveal">
-<div class="comparison-head"><span>One three-note demo</span><span class="mono">SIMULATED · ESTIMATED TOKENS</span></div>
-<div class="comparison-row"><span>Adaptive <small>Local attempt → cloud retry</small></span><div class="bar-track"><div class="bar adaptive-bar"></div></div><b>187</b><span class="outcome">✓ Completed</span></div>
-<div class="comparison-row"><span>Cloud only <small>Cloud at each model stage</small></span><div class="bar-track"><div class="bar cloud-bar"></div></div><b>341</b><span class="outcome">✓ Completed</span></div>
-<div class="comparison-row"><span>Local only <small>Required citation omitted</small></span><div class="bar-track"><div class="bar local-bar"></div></div><b>0</b><span class="outcome failed">× Failed check</span></div>
-</div><p class="measurement-note reveal">Demo responses are deterministic simulations, including a deliberate local omission. Real savings need repeated live benchmarks. A completed brief and a failed check deliver different outcomes.</p>
-</section>
-<section class="closing"><div class="wrap closing-inner reveal"><div><p class="eyebrow">Your next task starts here</p><h2>Find a better<br>way through.</h2></div><div><p>Bring a goal and source notes.<br>Watch the route take shape.</p><a class="button light" href="/workbench">Open workbench <span aria-hidden="true">↗</span></a></div><span class="closing-mark" aria-hidden="true">↳</span></div></section>
-</main>
-<footer class="wrap footer"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↳</span> relay</a><p>Local-first. Evidence in view.</p><a href="/workbench">Enter workbench ↗</a></footer>
-</body></html>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↳</span>Relay</a>
+      <nav aria-label="Main navigation">
+        <a href="/" aria-current="page">Home</a>
+        <a href="#how">The route</a>
+        <a href="#bench">Benchmarks</a>
+      </nav>
+      <a class="workbench-link" href="/workbench">Workbench <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="scroll-progress" aria-hidden="true"></div>
+  </header>
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="label hero-label"><span class="signal" aria-hidden="true"></span> Local model routing</p>
+        <h1 id="hero-title">Give each task<br>the <em>right model.</em></h1>
+        <p class="intro">Relay starts with a local model, checks its work against your sources, and calls on the cloud when a step needs another try.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="/workbench">Open Workbench <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="#how">Follow a task <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="label hero-note">Demo mode works without an API key.</p>
+      </div>
+      <figure class="console" id="console" data-phase="ready">
+        <div class="console-face">
+          <div class="console-top">
+            <span class="screw" aria-hidden="true"></span>
+            <span class="console-name">Relay<span>Routing console</span></span>
+            <span class="console-vents" aria-hidden="true"></span>
+            <span class="screw" aria-hidden="true"></span>
+          </div>
+          <div class="bezel">
+            <div class="screen">
+              <div class="screen-top"><span><i aria-hidden="true"></i> SAMPLE SIGNAL</span><span>DEMO</span></div>
+              <p class="screen-task"><span aria-hidden="true">&gt;_</span> Summarize the checkout incident.</p>
+              <ol class="screen-log">
+                <li data-stage="input"><span>01</span><span>Source excerpts loaded</span><b>READY</b></li>
+                <li data-stage="local"><span>02</span><span>Local model</span><b>STANDBY</b></li>
+                <li data-stage="check"><span>03</span><span>Citation check</span><b>QUEUED</b></li>
+                <li data-stage="cloud"><span>04</span><span>Cloud retry</span><b>IF NEEDED</b></li>
+              </ol>
+              <p class="screen-output" aria-live="polite" aria-atomic="true">Awaiting dispatch <span class="cursor" aria-hidden="true"></span></p>
+            </div>
+          </div>
+          <div class="control-panel">
+            <div class="console-leds" aria-label="Route indicators">
+              <span class="local-light"><i aria-hidden="true"></i>Local</span>
+              <span class="cloud-light"><i aria-hidden="true"></i>Cloud</span>
+            </div>
+            <div class="dispatch-control" hidden>
+              <label for="sample-policy">Routing policy</label>
+              <select id="sample-policy"><option value="adaptive">Adaptive</option><option value="local">Local only</option></select>
+              <button id="dispatch" type="button">Dispatch <span aria-hidden="true">↵</span></button>
+            </div>
+          </div>
+        </div>
+        <figcaption>Dispatch the sample to see how Relay handles a missing citation.</figcaption>
+        <noscript><p>Enable JavaScript to dispatch the illustrated sample.</p></noscript>
+      </figure>
+    </section>
+
+    <section class="receipt-strip" aria-label="Runtime features">
+      <div class="wrap"><span>◉ &nbsp; Local inference</span><span>✦ &nbsp; Source checks</span><span>↗ &nbsp; Cloud fallback</span><span>≡ &nbsp; Run history</span></div>
+    </section>
+
+    <section class="wrap journey" id="how" aria-labelledby="route-title">
+      <div class="journey-heading">
+        <p class="label section-label">How Relay works</p>
+        <h2 id="route-title">Follow the<br>handoff.</h2>
+        <p>Each stage passes along the excerpts the next model needs. The trace records which model ran and why.</p>
+        <ol class="route-index" aria-label="Workflow stages">
+          <li class="active"><a href="#prepare">01 <span>Load the notes</span></a></li>
+          <li><a href="#select">02 <span>Select the evidence</span></a></li>
+          <li><a href="#verify">03 <span>Check and retry</span></a></li>
+        </ol>
+      </div>
+      <div class="journey-steps">
+        <article class="journey-step reveal" id="prepare">
+          <div class="step-kicker"><span>01 / INPUT</span><span aria-hidden="true">↳</span></div>
+          <h3>Load the notes.</h3>
+          <p>Start with a goal and your source notes. Relay splits them into excerpts and ranks them against the task.</p>
+          <pre class="paper-sample"><span>INCIDENT NOTES</span>
+[S1] Checkout failed after rollout.
+[S2] Customer impact peaked at 8%.
+[S3] The team rolled back the change.</pre>
+        </article>
+        <article class="journey-step reveal" id="select">
+          <div class="step-kicker"><span>02 / CONTEXT</span><span aria-hidden="true">⌁</span></div>
+          <h3>Send the useful parts.</h3>
+          <p>Extraction picks the relevant evidence. Composition receives those excerpts with their source IDs still attached.</p>
+          <div class="paper-sample route-sample"><span>Source notes</span><span aria-hidden="true">→</span><strong>Selected excerpts</strong><span aria-hidden="true">→</span><span>Brief</span></div>
+        </article>
+        <article class="journey-step reveal" id="verify">
+          <div class="step-kicker"><span>03 / VALIDATION</span><span aria-hidden="true">✓</span></div>
+          <h3>Check the citations.</h3>
+          <p>Relay verifies exact quotes, source IDs and required coverage. When a check fails, adaptive routing can retry with that failure included.</p>
+          <div class="paper-sample"><div class="sample-error">× Missing citation <b>[S3]</b></div><div class="sample-pass">✓ Citations verified <b>COMPLETE</b></div></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="benchmark" id="bench" aria-labelledby="bench-title">
+      <div class="wrap bench-layout">
+        <div class="bench-copy reveal">
+          <p class="label section-label">A simulated comparison</p>
+          <h2 id="bench-title">Count the<br>cloud tokens.</h2>
+          <p>Same task and budget. Three routes. Adaptive recovered from a missing citation and used fewer estimated cloud tokens than the cloud-only run in this demo.</p>
+          <a class="text-link" href="/workbench#compare">Open benchmarks <span aria-hidden="true">↗</span></a>
+        </div>
+        <figure class="benchmark-ticket reveal">
+          <figcaption><strong>Routing receipt</strong><span>3 SOURCE NOTES · DEMO</span></figcaption>
+          <table>
+            <thead><tr><th scope="col">Policy</th><th scope="col">Est. tokens</th><th scope="col">Outcome</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Adaptive</th><td>187</td><td>✓ Complete</td></tr>
+              <tr><th scope="row">Cloud only</th><td>341</td><td>✓ Complete</td></tr>
+              <tr><th scope="row">Local only</th><td>0</td><td class="sample-error">× Failed check</td></tr>
+            </tbody>
+          </table>
+          <p class="ticket-note">Simulated model responses. Live savings vary by task and model.</p>
+        </figure>
+      </div>
+    </section>
+    <section class="closing">
+      <div class="wrap closing-inner reveal">
+        <h2>Run your own task.</h2>
+        <a class="button button-primary" href="/workbench">Open Workbench <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↳</span>Relay</a><a class="text-link" href="#main">Back to top ↑</a></footer>
+</body>
+</html>
