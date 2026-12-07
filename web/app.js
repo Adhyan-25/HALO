@@ -409,7 +409,7 @@ document.querySelector("#load-example").addEventListener("click", () => {
 compareButton.addEventListener("click", () => execute(true));
 benchmarkButton.addEventListener("click", () => execute(true));
 document.querySelector("#providers-open").addEventListener("click", () => providerDialog.showModal());
-for (const link of document.querySelectorAll(".brand, .nav a")) {
+for (const link of document.querySelectorAll('.nav a[href^="#"]')) {
   link.addEventListener("click", event => {
     event.preventDefault();
     navigate(link.hash.slice(1));

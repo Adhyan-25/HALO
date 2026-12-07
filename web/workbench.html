@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b312a">
+  <title>Relay · Model routing workbench</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to workbench</a>
+  <header class="masthead">
+    <div class="shell topbar">
+      <a class="brand" href="/" aria-label="Relay home">
+        <span class="brand-icon" aria-hidden="true">↳</span>
+        <span>Relay</span>
+      </a>
+      <nav class="nav" aria-label="Workspace">
+        <a href="/">Home</a>
+        <a href="#workbench" aria-current="page">Workbench</a>
+        <a href="#history">History</a>
+        <a href="#compare">Benchmark</a>
+      </nav>
+      <button id="providers-open" class="provider-button" type="button">Providers <span class="provider-dot" aria-hidden="true"></span></button>
+    </div>
+  </header>
+
+  <main class="shell" id="main">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title">Model routing workbench</h1>
+        <p>Run a task across local and cloud models, then inspect each handoff.</p>
+      </div>
+      <div class="route-diagram" aria-hidden="true">
+        <div class="route-node route-entry"><b>↳</b><span>Task</span></div>
+        <div class="route-node route-local"><b>◇</b><span>Local</span></div>
+        <div class="route-node route-cloud"><b>◆</b><span>Cloud</span></div>
+        <div class="route-node route-result"><b>✓</b><span>Result</span></div>
+        <span class="wire wire-entry"></span><span class="wire wire-mid"></span><span class="wire wire-exit"></span>
+      </div>
+    </section>
+
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <section id="workbench" class="view workbench" aria-label="Workbench">
+      <article class="panel task-panel">
+        <header class="panel-header">
+          <div><span class="panel-icon" aria-hidden="true">↳</span><h2>Task setup</h2></div>
+          <button type="button" class="text-button" id="load-example">Load example</button>
+        </header>
+        <form id="task-form">
+          <label class="field" for="goal">
+            <span class="field-title">Goal</span>
+            <textarea name="goal" id="goal" rows="1" required maxlength="500">Summarize the checkout failures, customer impact, and rollback.</textarea>
+          </label>
+          <label class="field" for="notes">
+            <span class="field-title">Source notes</span>
+            <textarea name="notes" id="notes" required rows="6" maxlength="12000">Checkout failures spiked at 09:12 UTC after a payment retry rollout.
+Customer impact peaked at roughly 8% of checkout attempts.
+The rollback completed at 09:26 UTC, and error rates returned to baseline by 09:34.
+The payments team is investigating the root cause.</textarea>
+          </label>
+          <fieldset class="field mode-field">
+            <legend class="field-title">Execution mode</legend>
+            <div class="segmented">
+              <label><input name="mode" type="radio" value="demo" checked><span><span aria-hidden="true">◇</span> Demo</span></label>
+              <label><input name="mode" type="radio" value="live"><span><span aria-hidden="true">◆</span> Live</span></label>
+            </div>
+            <p class="field-note" id="mode-note">Simulated model responses and usage. No provider credentials required.</p>
+          </fieldset>
+          <div class="field-row">
+            <label class="field" for="policy">
+              <span class="field-title">Routing policy</span>
+              <select name="policy" id="policy">
+                <option value="adaptive">Adaptive</option>
+                <option value="local">Local only</option>
+                <option value="strong">Strong only</option>
+              </select>
+            </label>
+            <label class="field" for="budget">
+              <span class="field-title">Cloud token budget</span>
+              <input name="budget" id="budget" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="5000">
+            </label>
+          </div>
+          <p class="field-note" id="policy-note">Routes by stage, validation results, and recent outcomes.</p>
+          <p class="field-note live-note" id="live-note" hidden></p>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="run-button"><span aria-hidden="true">▶</span> <span>Run task</span></button>
+            <button type="button" class="secondary" id="compare-button"><span aria-hidden="true">⇄</span> <span>Compare policies</span></button>
+          </div>
+        </form>
+      </article>
+
+      <article class="panel trace-panel" aria-labelledby="trace-title" aria-busy="false">
+        <header class="panel-header">
+          <div><span class="panel-icon" aria-hidden="true">⌁</span><h2 id="trace-title" tabindex="-1">Execution trace</h2></div>
+          <span id="trace-state" class="badge">Awaiting run</span>
+        </header>
+        <div id="trace" class="trace-body" aria-live="polite">
+          <div class="empty trace-empty">
+            <div class="empty-glyph" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+            <h3>Ready for a run</h3>
+            <p>Start a task to see routing decisions, model usage, latency, and the final response.</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section id="history" class="view panel list-panel" aria-labelledby="history-title" hidden>
+      <header class="panel-header">
+        <div><span class="panel-icon" aria-hidden="true">≡</span><h2 id="history-title">Run history</h2></div>
+        <span class="badge" id="history-count">0 runs</span>
+      </header>
+      <div id="history-content"></div>
+    </section>
+
+    <section id="compare" class="view panel list-panel" aria-labelledby="benchmark-title" hidden>
+      <header class="panel-header">
+        <div><span class="panel-icon" aria-hidden="true">⇄</span><h2 id="benchmark-title">Policy benchmark</h2></div>
+        <button type="button" id="benchmark-button" class="secondary compact">Run comparison</button>
+      </header>
+      <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>Running a live comparison can send your goal and excerpts from your source notes to the cloud provider and incur charges. Each policy receives its own cloud token budget.</p>
+      <div id="compare-content">
+        <div class="empty">
+          <h3>Compare the same task across policies</h3>
+          <p>Run Adaptive, Local only, and Strong only with the goal, notes, mode, and budget from the workbench.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="providers" aria-labelledby="providers-title">
+    <div class="panel-header">
+      <div><span class="panel-icon" aria-hidden="true">◇</span><h2 id="providers-title">Model providers</h2></div>
+      <form method="dialog"><button type="submit" class="close-button" aria-label="Close providers">×</button></form>
+    </div>
+    <div class="provider-content">
+      <p>Live runs use the provider settings on this server.</p>
+      <div id="provider-status"></div>
+      <p class="provider-help">To change providers, set <code>OLLAMA_MODEL</code> or <code>OPENAI_MODEL</code> in the launching environment and restart Relay. Live cloud runs also need <code>OPENAI_API_KEY</code>.</p>
+    </div>
+  </dialog>
+</body>
+</html>

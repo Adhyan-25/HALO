@@ -17,8 +17,9 @@ from runtime import run_workflow
 WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
-ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/style.css": ("style.css", "text/css")}
+ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
+          "/app.js": ("app.js", "text/javascript"), "/home.js": ("home.js", "text/javascript"),
+          "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css")}
 
 
 def database():
