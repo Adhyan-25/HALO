@@ -3,15 +3,15 @@
 const POLICIES = {
   adaptive: {
     name: "Adaptive",
-    help: "Starts with your Primary model; escalates to your Escalation model only if citation verification fails."
+    help: "Tries your selected model and can retry with the fallback model. Recent outcomes for this model pair can change the starting model."
   },
   local: {
-    name: "Primary only",
-    help: "Runs all stages on your Primary model without escalating to the Escalation tier."
+    name: "Selected model only",
+    help: "Runs every model stage on your selected model."
   },
   strong: {
-    name: "Escalation only",
-    help: "Routes directly to your Escalation model for comparison against Adaptive and Primary-only baselines."
+    name: "Fallback model only",
+    help: "Runs every model stage on the fallback model for comparison."
   }
 };
 
@@ -307,6 +307,7 @@ const HISTORY_STORAGE_KEY = "relay.workbench.runs.v2";
 const SLOT_STORAGE_KEY = "relay.workbench.slots.v1";
 const KEY_STORAGE_PREFIX = "relay.provider.key.";
 const MODEL_OVERRIDE_PREFIX = "relay.provider.model.";
+const PREFERENCES_STORAGE_KEY = "relay.workbench.preferences.v1";
 
 const form = document.querySelector("#task-form");
 const trace = document.querySelector("#trace");
@@ -337,6 +338,11 @@ let runtimeInfo = { runtime: "web", server_providers: {}, local_model: "" };
 let selectedSlots = loadSavedSlots();
 
 const originalTrace = trace.firstElementChild.cloneNode(true);
+const settingsDialog = document.querySelector("#settings");
+const modelPicker = document.querySelector("#model-picker");
+const modelSearch = document.querySelector("#model-search");
+const modelFilter = document.querySelector("#model-filter");
+let pickerSlot = "primary";
 
 function element(tag, className, value) {
   const node = document.createElement(tag);
@@ -513,108 +519,84 @@ function activeModeTag() {
 
 function renderSlotControls() {
   for (const slot of ["primary", "cloud"]) {
-    const entry = getModelById(selectedSlots[slot]);
+    let entry = getModelById(selectedSlots[slot]);
     if (!isProviderUnlocked(entry.provider)) {
       selectedSlots[slot] = slot === "primary" ? "sim:local" : "sim:cloud";
+      entry = getModelById(selectedSlots[slot]);
     }
-    const current = getModelById(selectedSlots[slot]);
-    const labelEl = document.querySelector(`#${slot}-label`);
-    const tagEl = document.querySelector(`#${slot}-tag`);
-    const dot = document.querySelector(`#${slot}-trigger .trigger-dot`);
-    labelEl.textContent = current.label;
-    const source = providerUnlockSource(current.provider);
-    if (source === "byok") tagEl.textContent = "Key linked";
-    else if (source === "server") tagEl.textContent = "Server configured";
-    else if (source === "local") tagEl.textContent = runtimeInfo.local_model || "Ollama";
-    else tagEl.textContent = current.tag;
-    dot.dataset.kind = current.isCloud ? "cloud" : "local";
-
-    const menu = document.querySelector(`#${slot}-menu`);
-    menu.replaceChildren();
-    let lastGroup = "";
-    for (const model of MODELS) {
-      if (!model.slots.includes(slot)) continue;
-      if (model.group !== lastGroup) {
-        lastGroup = model.group;
-        menu.append(element("div", "menu-group-label", model.group));
-      }
-      const unlocked = isProviderUnlocked(model.provider);
-      const isSelected = model.id === selectedSlots[slot];
-      const option = document.createElement("button");
-      option.type = "button";
-      option.role = "option";
-      option.className = `model-option${unlocked ? "" : " is-locked"}`;
-      option.setAttribute("aria-selected", String(isSelected));
-
-      const info = element("div", "opt-info");
-      const title = element("div", "opt-title", model.label);
-      const sub = element("div", "opt-sub", model.sub);
-      info.append(title, sub);
-
-      let badgeText = model.tag;
-      let statusClass = "ready";
-      if (!unlocked) {
-        statusClass = "locked";
-        badgeText = model.provider === "ollama"
-          ? "🔒 Local app"
-          : PROVIDERS[model.provider].freeTier
-            ? "🔒 Free key"
-            : "🔒 Link key";
-      } else if (isSelected) {
-        badgeText = "✓ Active";
-      } else if (providerUnlockSource(model.provider) === "byok") {
-        badgeText = "✓ Unlocked";
-      }
-
-      const status = element("span", `opt-status ${statusClass}`, badgeText);
-      option.append(info, status);
-
-      option.addEventListener("click", () => {
-        closeAllMenus();
-        if (unlocked) {
-          selectedSlots[slot] = model.id;
-          saveSlots();
-          renderSlotControls();
-          syncForm();
-        } else {
-          pendingUnlockTarget = { slot, modelId: model.id };
-          openProviderDialog(model.provider, model.model);
-        }
-      });
-      menu.append(option);
-    }
+    document.querySelector("#" + slot + "-label").textContent = entry.label;
+    const tag = document.querySelector("#" + slot + "-tag");
+    tag.textContent = entry.provider === "sim" ? "Demo" : PROVIDERS[entry.provider].short.split(" · ")[0];
+    tag.hidden = slot === "primary" && entry.provider === "sim";
+    document.querySelector("#" + slot + "-trigger .trigger-dot").dataset.kind = entry.isCloud ? "cloud" : "local";
   }
-
-  const unlockedCloudCount = Object.keys(PROVIDERS)
-    .filter((id) => id !== "sim" && isProviderUnlocked(id))
-    .length;
-  const dot = document.querySelector(".provider-dot");
-  dot.dataset.status = unlockedCloudCount > 0 ? "ready" : "partial";
-  document.querySelector("#key-pill-label").textContent = unlockedCloudCount > 0
-    ? `Models (${unlockedCloudCount} live)`
-    : "Models & Keys";
+  const connected = Object.keys(PROVIDERS).filter(id => !["sim", "ollama"].includes(id) && isProviderUnlocked(id)).length;
+  document.querySelector("#key-pill-label").textContent = connected ? "Manage keys (" + connected + ")" : "Manage keys";
+  document.querySelector(".provider-dot").dataset.status = connected ? "ready" : "partial";
   railMode.textContent = activeModeTag();
+  if (modelPicker.open) renderModelResults();
 }
 
-function closeAllMenus() {
-  for (const slot of ["primary", "cloud"]) {
-    const trigger = document.querySelector(`#${slot}-trigger`);
-    const menu = document.querySelector(`#${slot}-menu`);
-    trigger.setAttribute("aria-expanded", "false");
-    menu.hidden = true;
+function renderModelResults() {
+  const list = document.querySelector("#model-results");
+  const query = modelSearch.value.trim().toLowerCase();
+  const filter = modelFilter.value;
+  const providerOrder = ["sim", "ollama", "groq", "gemini", "openrouter", "anthropic", "openai"];
+  const models = MODELS.filter(model => {
+    if (!model.slots.includes(pickerSlot)) return false;
+    if (filter === "connected" && !isProviderUnlocked(model.provider)) return false;
+    if (filter === "cloud" && (!model.isCloud || model.provider === "sim")) return false;
+    if (filter === "local" && !["sim", "ollama"].includes(model.provider)) return false;
+    return (model.label + " " + PROVIDERS[model.provider].name + " " + model.model).toLowerCase().includes(query);
+  }).sort((a, b) => providerOrder.indexOf(a.provider) - providerOrder.indexOf(b.provider));
+  list.replaceChildren();
+  let lastGroup = "";
+  for (const model of models) {
+    const group = model.provider === "sim" ? "Try without a key" : PROVIDERS[model.provider].name;
+    if (group !== lastGroup) {
+      list.append(element("h3", "model-group-title", group));
+      lastGroup = group;
+    }
+    const ready = isProviderUnlocked(model.provider);
+    const row = element("div", "model-row");
+    const button = element("button", "model-option");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(model.id === selectedSlots[pickerSlot]));
+    const info = element("span", "opt-info");
+    info.append(element("strong", "", model.label));
+    const state = model.id === selectedSlots[pickerSlot] ? "Selected" : ready ? "Ready" : "Link key";
+    button.append(info, element("span", "model-state" + (ready ? "" : " locked"), ready ? state : "🔒 " + (model.provider === "ollama" ? "Local app" : state)));
+    button.addEventListener("click", () => {
+      modelPicker.close();
+      if (ready) {
+        selectedSlots[pickerSlot] = model.id;
+        saveSlots();
+        renderSlotControls();
+        syncForm();
+      } else {
+        pendingUnlockTarget = { slot: pickerSlot, modelId: model.id };
+        openProviderDialog(model.provider, model.model);
+      }
+    });
+    const about = element("details", "model-about");
+    about.append(element("summary", "", "About this model"), element("p", "", model.sub));
+    about.append(element("p", "", "Model ID: " + model.model + ". " + (model.provider === "sim" ? "Deterministic simulated responses." : model.isCloud ? "Calls the provider through Relay. Account limits and billing apply." : "Uses Ollama on your computer.")));
+    if (model.rates) about.append(element("p", "", "Catalog estimate per million tokens: $" + model.rates.in + " input / $" + model.rates.out + " output. Actual provider billing can differ."));
+    row.append(button, about);
+    list.append(row);
   }
+  if (!models.length) list.append(emptyState("No matching models", "Try another search or choose All models."));
+  document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " model" : " models");
 }
 
 function toggleMenu(slot) {
-  const trigger = document.querySelector(`#${slot}-trigger`);
-  const menu = document.querySelector(`#${slot}-menu`);
-  const shouldOpen = menu.hidden;
-  closeAllMenus();
-  if (shouldOpen) {
-    renderSlotControls();
-    menu.hidden = false;
-    trigger.setAttribute("aria-expanded", "true");
-  }
+  pickerSlot = slot;
+  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose a model" : "Choose a fallback model";
+  modelSearch.value = "";
+  modelFilter.value = "all";
+  renderModelResults();
+  modelPicker.showModal();
+  modelSearch.focus();
 }
 
 function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel = "") {
@@ -1279,7 +1261,7 @@ function renderStep(step, previousStep) {
     rawDetails.append(element("summary", "", "Inspect raw JSON output"), element("pre", "", step.raw_text));
     info.append(rawDetails);
   }
-  details.open = Boolean(step.error) || handoff;
+  details.open = false;
   details.append(summary, info);
   item.append(details);
   return item;
@@ -1294,13 +1276,15 @@ function emptyState(title, detail) {
 function renderTrace(run) {
   selectedRun = run;
   trace.replaceChildren();
+  document.querySelector(".trace-panel").hidden = !run && !busy;
+  document.querySelector("#workbench").classList.toggle("has-answer", Boolean(run) || busy);
   if (!run) {
     traceState.textContent = busy ? "Running" : "Awaiting run";
     traceState.dataset.status = "";
     const empty = originalTrace.cloneNode(true);
     if (busy) {
-      empty.querySelector("h3").textContent = "Dispatching workflow";
-      empty.querySelector("p").textContent = "Preparing source units, running model tiers, and verifying citations...";
+      empty.querySelector("h3").textContent = "Working on your brief";
+      empty.querySelector("p").textContent = "Reading the notes and checking the evidence…";
     }
     trace.append(empty);
     return;
@@ -1309,6 +1293,10 @@ function renderTrace(run) {
   traceState.textContent = humanize(run.status);
   traceState.dataset.status = run.status;
 
+  const explanation = element("details", "run-explanation");
+  explanation.append(element("summary", "", "How this ran"));
+  const explanationBody = element("div", "explanation-body");
+  explanation.append(explanationBody);
   const metrics = run.metrics || {};
   const used = Number.isFinite(metrics.cloud_tokens) ? metrics.cloud_tokens : (metrics.cloud_tokens_known || 0);
   const cap = Number.isFinite(run.budget) ? run.budget : 0;
@@ -1340,7 +1328,7 @@ function renderTrace(run) {
   track.append(fill);
   meter.append(meterHead, track);
   crtBox.append(meter);
-  trace.append(crtBox);
+  explanationBody.append(crtBox);
 
   const metricGrid = element("dl", "metrics");
   for (const [label, value] of [
@@ -1353,16 +1341,16 @@ function renderTrace(run) {
     cell.append(element("dt", "", label), element("dd", "", value));
     metricGrid.append(cell);
   }
-  trace.append(metricGrid);
+  explanationBody.append(metricGrid);
 
   const stepList = element("ol", "trace-list");
   const attempts = run.steps || [];
   attempts.forEach((step, index) => stepList.append(renderStep(step, attempts[index - 1])));
-  if (stepList.children.length) trace.append(stepList);
+  if (stepList.children.length) explanationBody.append(stepList);
 
   const resultBox = element("section", "result-ticket");
   const resultHead = element("div", "result-head");
-  resultHead.append(element("h3", "", "Verified brief"));
+  resultHead.append(element("span", "answer-caption", run.result ? "Checked against your notes" : "This task needs another try"));
   if (run.result) {
     const copyBtn = element("button", "chip-button", "Copy");
     copyBtn.type = "button";
@@ -1391,6 +1379,21 @@ function renderTrace(run) {
     resultBox.append(sources);
   }
   trace.append(resultBox);
+  const briefUsage = element("div", "brief-usage");
+  const tokenLabel = metrics.cloud_tokens === null ? "Cloud usage unknown" : count(metrics.cloud_tokens) + " cloud tokens";
+  briefUsage.append(element("span", "", (run.mode === "demo" ? "Demo · " : "") + tokenLabel));
+  const usageTrack = element("div", "brief-usage-track");
+  usageTrack.setAttribute("role", "meter");
+  usageTrack.setAttribute("aria-label", "Cloud tokens used");
+  usageTrack.setAttribute("aria-valuemin", "0");
+  usageTrack.setAttribute("aria-valuemax", String(Math.max(1, cap, used)));
+  if (Number.isFinite(metrics.cloud_tokens)) usageTrack.setAttribute("aria-valuenow", String(used));
+  usageTrack.setAttribute("aria-valuetext", Number.isFinite(metrics.cloud_tokens) ? used + " of " + cap + " tokens" : "Unknown usage");
+  const usageFill = element("span");
+  usageFill.style.width = pct + "%";
+  usageTrack.append(usageFill);
+  briefUsage.append(usageTrack, element("span", "", count(cap) + " limit"));
+  trace.append(briefUsage, explanation);
 }
 
 function dataTable(headings, rows) {
@@ -1507,6 +1510,7 @@ function showView(view) {
 }
 
 function navigate(view) {
+  if (settingsDialog.open) settingsDialog.close();
   showView(view);
   if (location.hash !== `#${view}`) history.pushState(null, "", `#${view}`);
 }
@@ -1520,24 +1524,34 @@ function syncForm() {
 
   document.querySelector("#policy-note").textContent = POLICIES[policy].help;
   document.querySelector("#budget-readout").textContent = Number.isFinite(budgetVal)
-    ? `${integer.format(budgetVal)} cap`
+    ? `${integer.format(budgetVal)} tokens`
     : "Enter budget";
+  const slider = document.querySelector("#budget-slider");
+  if (budgetVal > Number(slider.max)) slider.max = "100000";
+  slider.value = Number.isFinite(budgetVal) ? Math.max(0, budgetVal) : 0;
+  slider.setAttribute("aria-valuetext", count(budgetVal) + " cloud tokens per task");
+  slider.style.setProperty("--range-fill", (Number(slider.value) / Number(slider.max)) * 100 + "%");
+  document.querySelector(".range-labels > span:last-child").textContent = count(Number(slider.max));
+  document.querySelector("#budget-slider-output").textContent = count(budgetVal);
+  document.querySelector("#mode-indicator").textContent = usesLiveCloud ? "Live" : "Demo";
   const noteLines = form.elements.notes.value.split(/\r?\n/).filter((l) => l.trim()).length;
   document.querySelector("#notes-meta").textContent = `${noteLines} ${noteLines === 1 ? "line" : "lines"}`;
+  document.querySelector("#notes-meta").hidden = noteLines === 0;
 
   const liveNote = document.querySelector("#live-note");
   liveNote.hidden = !usesLiveCloud;
   if (usesLiveCloud) {
-    liveNote.textContent = `Live model calls enabled (${primary.label} → ${cloud.label}). Selected excerpts pass through Relay to the provider. Admission uses an estimated ${integer.format(Number.isFinite(budgetVal) ? budgetVal : 0)}-token allowance. Actual billing can differ.`;
+    liveNote.textContent = "Live requests send selected notes through Relay to your model provider. API usage may be billed.";
   }
   document.querySelector("#benchmark-live").hidden = !usesLiveCloud;
-  runButton.lastElementChild.textContent = usesLiveCloud ? "Run live task" : "Run task";
+  runButton.firstElementChild.textContent = usesLiveCloud ? "Run live task" : "Run task";
   compareButton.lastElementChild.textContent = usesLiveCloud ? "Compare live policies" : "Compare 3 policies";
   benchmarkButton.textContent = usesLiveCloud ? "Run live comparison" : "Run comparison";
 }
 
 async function runExecution(compare) {
   if (busy) return;
+  if (settingsDialog.open) settingsDialog.close();
   const goal = form.elements.goal;
   const notes = form.elements.notes;
   const budgetInput = form.elements.budget;
@@ -1545,6 +1559,7 @@ async function runExecution(compare) {
   notes.setCustomValidity(notes.value.trim() ? "" : "Enter at least one source note.");
   if (!form.checkValidity()) {
     navigate("workbench");
+    if (!budgetInput.validity.valid) document.querySelector("#budget-control").open = true;
     form.reportValidity();
     return;
   }
@@ -1600,6 +1615,10 @@ async function runExecution(compare) {
       await persistRunToLocalServer(result);
       mergeRuns([result]);
       renderTrace(result);
+      if (!document.querySelector("#workbench").hidden) {
+        document.querySelector("#trace-title").focus({ preventScroll: true });
+        document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
+      }
     }
   } catch (error) {
     showNotice(error.message);
@@ -1619,12 +1638,21 @@ document.querySelector("#cloud-trigger").addEventListener("click", (e) => {
   e.stopPropagation();
   toggleMenu("cloud");
 });
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".picker-wrap")) closeAllMenus();
+modelSearch.addEventListener("input", renderModelResults);
+modelFilter.addEventListener("change", renderModelResults);
+document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
+document.querySelector("#open-benchmark").addEventListener("click", () => navigate("compare"));
+document.querySelector("#budget-slider").addEventListener("input", event => {
+  form.elements.budget.value = event.target.value;
+  syncForm();
 });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeAllMenus();
-});
+document.querySelector("#policy").addEventListener("change", syncForm);
+for (const link of document.querySelectorAll("[data-view]")) {
+  link.addEventListener("click", event => {
+    event.preventDefault();
+    navigate(link.dataset.view);
+  });
+}
 
 for (const btn of document.querySelectorAll("[data-preset]")) {
   btn.addEventListener("click", () => {
@@ -1633,6 +1661,8 @@ for (const btn of document.querySelectorAll("[data-preset]")) {
     form.elements.goal.value = preset.goal;
     form.elements.notes.value = preset.notes;
     syncForm();
+    document.querySelector(".example-picker").open = false;
+    form.elements.goal.focus();
   });
 }
 
@@ -1647,6 +1677,9 @@ form.addEventListener("submit", (e) => {
   e.preventDefault();
   runExecution(false);
 });
+form.addEventListener("invalid", event => {
+  if (event.target.id === "budget") document.querySelector("#budget-control").open = true;
+}, true);
 form.addEventListener("input", (event) => {
   if (event.target.matches("#goal, #notes")) event.target.setCustomValidity("");
   syncForm();
@@ -1656,10 +1689,6 @@ form.addEventListener("change", syncForm);
 compareButton.addEventListener("click", () => runExecution(true));
 benchmarkButton.addEventListener("click", () => runExecution(true));
 document.querySelector("#providers-open").addEventListener("click", () => {
-  pendingUnlockTarget = null;
-  openProviderDialog(activeDialogProvider);
-});
-document.querySelector("#open-keys-inline").addEventListener("click", () => {
   pendingUnlockTarget = null;
   openProviderDialog(activeDialogProvider);
 });
@@ -1713,9 +1742,34 @@ async function bootstrap() {
 
   renderSlotControls();
   syncForm();
-  if (runs.length && !selectedRun && !busy) {
-    renderTrace(runs[0]);
+  if (!busy && !selectedRun) renderTrace(null);
+}
+
+function restorePreferences() {
+  try {
+    const preferences = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
+    if (Object.hasOwn(POLICIES, preferences.policy)) form.elements.policy.value = preferences.policy;
+    if (Number.isInteger(preferences.budget) && preferences.budget >= 0 && preferences.budget <= 100000) {
+      form.elements.budget.value = preferences.budget;
+    }
+  } catch {
+    // The default configuration still works if browser storage is unavailable.
   }
 }
 
+function savePreferences() {
+  try {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      policy: form.elements.policy.value,
+      budget: form.elements.budget.valueAsNumber
+    }));
+  } catch {
+    // Preference storage is optional.
+  }
+}
+
+restorePreferences();
+form.addEventListener("change", savePreferences);
+document.querySelector("#policy").addEventListener("change", savePreferences);
+document.querySelector("#budget-slider").addEventListener("change", savePreferences);
 bootstrap();

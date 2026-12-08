@@ -3,262 +3,145 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eee5d1">
-  <meta name="description" content="Relay web workbench for adaptive model routing, citation checks, token budgets, and BYOK cloud escalation.">
-  <title>Relay · Adaptive routing workbench</title>
+  <meta name="theme-color" content="#f0e8d6">
+  <meta name="description" content="Create a cited brief with Relay. Choose a model, set a cloud token budget, and explore the details when you need them.">
+  <title>Relay · Workbench</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workbench</a>
-
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Relay home">
-        <span class="brand-mark" aria-hidden="true">↳</span>
-        <span>Relay</span>
-      </a>
+      <a class="brand" href="/" aria-label="Relay home"><span class="brand-mark" aria-hidden="true">↳</span><span>Relay</span></a>
       <nav class="nav" aria-label="Workspace">
-        <a href="/">Home</a>
         <a href="#workbench" aria-current="page">Workbench</a>
-        <a href="#compare">Benchmark</a>
         <a href="#history">History</a>
       </nav>
-      <div class="header-tools">
-        <span id="runtime-pill" class="runtime-pill" title="Active execution runtime">Web</span>
-        <button id="providers-open" class="key-pill" type="button" aria-haspopup="dialog">
-          <span class="provider-dot" data-status="partial" aria-hidden="true"></span>
-          <span id="key-pill-label">Models &amp; Keys</span>
-        </button>
-      </div>
+      <button id="settings-open" class="quiet-button" type="button" aria-haspopup="dialog"><span aria-hidden="true">⚙</span> Settings</button>
     </div>
   </header>
 
   <main class="wrap workspace-main" id="main">
-    <section class="workspace-bar" aria-labelledby="title">
-      <div class="workspace-heading">
-        <p class="label section-label"><span class="signal" aria-hidden="true"></span> Adaptive routing studio</p>
-        <h1 id="title">Model routing workbench</h1>
-        <p class="workspace-sub">Start with a lightweight or free model, check every citation verbatim, and escalate inside your token budget.</p>
-      </div>
-      <aside class="crt-rail" id="crt-rail" data-phase="ready" aria-label="Live routing pipeline">
-        <div class="crt-rail-top">
-          <span><i aria-hidden="true"></i> ROUTE PIPELINE</span>
-          <span id="rail-mode">SIMULATOR</span>
-        </div>
-        <div class="crt-nodes">
-          <div class="crt-node" data-rail="prepare"><span>00</span><b>PREPARE</b></div>
-          <span class="crt-arrow" aria-hidden="true">→</span>
-          <div class="crt-node" data-rail="primary"><span>01</span><b>PRIMARY</b></div>
-          <span class="crt-arrow" aria-hidden="true">→</span>
-          <div class="crt-node" data-rail="verify"><span>02</span><b>VERIFY</b></div>
-          <span class="crt-arrow" aria-hidden="true">→</span>
-          <div class="crt-node" data-rail="cloud"><span>03</span><b>ESCALATE</b></div>
-        </div>
-        <p class="crt-rail-status" id="rail-status">Ready · Pick models or click any 🔒 model to link an API key.</p>
-      </aside>
-    </section>
-
     <div id="notice" class="notice" role="status" hidden></div>
-
     <section id="workbench" class="view workbench" aria-label="Workbench">
-      <article class="panel composer-panel">
-        <header class="panel-header">
-          <div>
-            <span class="panel-icon" aria-hidden="true">↳</span>
-            <div>
-              <h2>Task &amp; model router</h2>
-              <p class="panel-sub">Select primary + escalation tiers and token limits</p>
-            </div>
-          </div>
-          <div class="preset-group" aria-label="Example tasks">
-            <button type="button" class="chip-button" data-preset="checkout">Checkout</button>
-            <button type="button" class="chip-button" data-preset="outage">API outage</button>
-            <button type="button" class="chip-button" data-preset="audit">Security</button>
-          </div>
-        </header>
-
+      <div class="welcome">
+        <span class="welcome-mark" aria-hidden="true">↳</span>
+        <h1>What are we working on?</h1>
+        <p>A clear brief, grounded in your notes.</p>
+      </div>
+      <article class="composer-panel" aria-label="New task">
         <form id="task-form">
-          <div class="model-router-box">
-            <div class="router-box-head">
-              <span class="label">Model slots</span>
-              <button type="button" class="text-button" id="open-keys-inline">Manage API keys →</button>
-            </div>
-            <div class="slot-grid">
-              <div class="slot-field">
-                <span class="slot-label">Primary (first pass)</span>
-                <div class="picker-wrap" data-slot="primary">
-                  <button type="button" class="model-trigger" id="primary-trigger" aria-expanded="false" aria-haspopup="listbox">
-                    <span class="trigger-main">
-                      <span class="trigger-dot" aria-hidden="true"></span>
-                      <span class="trigger-name" id="primary-label">Relay Local Sim</span>
-                    </span>
-                    <span class="trigger-meta">
-                      <span class="trigger-tag" id="primary-tag">Free · Built-in</span>
-                      <span class="trigger-caret" aria-hidden="true">▾</span>
-                    </span>
-                  </button>
-                  <div class="model-menu" id="primary-menu" role="listbox" aria-label="Primary model" hidden></div>
-                </div>
-              </div>
-
-              <div class="slot-field">
-                <span class="slot-label">Escalation (cloud retry)</span>
-                <div class="picker-wrap" data-slot="cloud">
-                  <button type="button" class="model-trigger" id="cloud-trigger" aria-expanded="false" aria-haspopup="listbox">
-                    <span class="trigger-main">
-                      <span class="trigger-dot" aria-hidden="true"></span>
-                      <span class="trigger-name" id="cloud-label">Relay Cloud Sim</span>
-                    </span>
-                    <span class="trigger-meta">
-                      <span class="trigger-tag" id="cloud-tag">Free · Built-in</span>
-                      <span class="trigger-caret" aria-hidden="true">▾</span>
-                    </span>
-                  </button>
-                  <div class="model-menu" id="cloud-menu" role="listbox" aria-label="Escalation model" hidden></div>
-                </div>
-              </div>
-            </div>
-            <p class="field-note router-hint" id="router-hint">Click any locked 🔒 model (Claude, GPT, Gemini, Groq, OpenRouter) to link your API key and unlock live runs.</p>
+          <div class="composer-top">
+            <button type="button" class="model-trigger" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
+              <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">Relay Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span><span aria-hidden="true">⌄</span>
+            </button>
+            <span class="mode-indicator" id="mode-indicator">Demo</span>
           </div>
-
-          <label class="field" for="goal">
-            <span class="field-title">Goal</span>
-            <textarea name="goal" id="goal" rows="2" required maxlength="500">Summarize the checkout failures, customer impact, and rollback.</textarea>
+          <label class="field goal-field" for="goal">
+            <span class="field-title">Task</span>
+            <textarea name="goal" id="goal" rows="2" required maxlength="500" placeholder="What would you like to understand or summarize?"></textarea>
+          </label>
+          <label class="field notes-field" for="notes">
+            <span class="field-heading-row"><span class="field-title">Source notes</span><span class="mono-meta" id="notes-meta"></span></span>
+            <textarea name="notes" id="notes" rows="4" required maxlength="12000" placeholder="Paste the notes your brief should use…"></textarea>
           </label>
 
-          <label class="field" for="notes">
-            <span class="field-heading-row">
-              <span class="field-title">Source notes</span>
-              <span class="mono-meta" id="notes-meta">4 lines</span>
-            </span>
-            <textarea name="notes" id="notes" required rows="5" maxlength="12000">Checkout failures spiked at 09:12 UTC after a payment retry rollout.
-Customer impact peaked at roughly 8% of checkout attempts.
-The rollback completed at 09:26 UTC, and error rates returned to baseline by 09:34.
-The payments team is investigating the root cause.</textarea>
-          </label>
-
-          <div class="field-row">
-            <label class="field" for="policy">
-              <span class="field-title">Routing policy</span>
-              <select name="policy" id="policy">
-                <option value="adaptive">Adaptive (primary → verify → escalate)</option>
-                <option value="local">Primary only (no escalation)</option>
-                <option value="strong">Escalation only (direct cloud)</option>
-              </select>
-            </label>
-
-            <div class="field">
-              <label class="field-heading-row" for="budget">
-                <span class="field-title">Cloud token budget</span>
-                <span class="mono-meta" id="budget-readout">5,000 cap</span>
-              </label>
-              <input name="budget" id="budget" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="5000">
-              <div class="budget-chips" aria-label="Budget presets">
-                <button type="button" class="chip-button" data-budget="600">600 (tight)</button>
-                <button type="button" class="chip-button" data-budget="2000">2,000</button>
-                <button type="button" class="chip-button" data-budget="5000">5,000</button>
-                <button type="button" class="chip-button" data-budget="15000">15,000</button>
+          <div class="composer-bottom">
+            <details class="budget-control" id="budget-control">
+              <summary><span>Cloud budget</span><strong id="budget-readout">5,000 tokens</strong><span aria-hidden="true">⌄</span></summary>
+              <div class="budget-popover">
+                <label class="field-heading-row" for="budget-slider"><strong>Tokens per task</strong><output id="budget-slider-output" for="budget-slider">5,000</output></label>
+                <input id="budget-slider" type="range" min="0" max="20000" step="500" value="5000" aria-label="Cloud token budget slider">
+                <div class="range-labels"><span>0</span><span>20,000</span></div>
+                <label class="exact-budget" for="budget">Exact limit <input id="budget" name="budget" type="number" min="0" max="100000" step="1" value="5000" required inputmode="numeric"></label>
+                <p class="field-note">Counts every cloud call, including retries. Local inference uses no cloud tokens. Admission is estimated, so actual provider usage can differ.</p>
               </div>
-            </div>
+            </details>
+            <button type="submit" id="run-button" class="button button-primary"><span>Run task</span><span aria-hidden="true">↑</span></button>
           </div>
-
-          <p class="field-note" id="policy-note">Starts with your Primary model; escalates to your Escalation model only if citation checks fail.</p>
           <p class="field-note live-note" id="live-note" hidden></p>
-
-          <div class="form-actions">
-            <button type="submit" class="button button-primary" id="run-button">
-              <span aria-hidden="true">▶</span>
-              <span>Run task</span>
-            </button>
-            <button type="button" class="button button-secondary" id="compare-button">
-              <span aria-hidden="true">⇄</span>
-              <span>Compare 3 policies</span>
-            </button>
-          </div>
         </form>
       </article>
 
-      <article class="panel trace-panel" aria-labelledby="trace-title" aria-busy="false">
-        <header class="panel-header">
-          <div>
-            <span class="panel-icon" aria-hidden="true">⌁</span>
-            <div>
-              <h2 id="trace-title" tabindex="-1">Execution trace</h2>
-              <p class="panel-sub">Step prompts, deterministic checks, and budget ledger</p>
-            </div>
+      <div class="under-composer">
+        <details class="example-picker">
+          <summary>Try an example</summary>
+          <div class="preset-group">
+            <button type="button" class="chip-button" data-preset="checkout">Checkout incident</button>
+            <button type="button" class="chip-button" data-preset="outage">API outage</button>
+            <button type="button" class="chip-button" data-preset="audit">Security review</button>
           </div>
+        </details>
+        <details class="composer-help">
+          <summary>How Relay works</summary>
+          <div>
+            <p>Relay selects relevant source excerpts, creates a brief, then checks exact quotes, source IDs, and required coverage.</p>
+            <p>Adaptive routing tries your selected model first. If a check fails, it can use the fallback model in Settings. Recent outcomes for the same model pair also inform that choice.</p>
+            <p>Demo models simulate the process, including a missing citation that triggers a retry. Choose a connected model for real inference. A citation check verifies the quoted text against your notes. It cannot establish whether the notes are true.</p>
+            <p>After a run, open <strong>How this ran</strong> for routing reasons, prompts, usage, and validation results. Settings also has policy comparisons and provider connections.</p>
+          </div>
+        </details>
+      </div>
+
+      <article class="trace-panel" aria-labelledby="trace-title" aria-busy="false" hidden>
+        <header class="answer-heading">
+          <h2 id="trace-title" tabindex="-1">Your brief</h2>
           <span id="trace-state" class="badge">Awaiting run</span>
         </header>
-
         <div id="trace" class="trace-body" aria-live="polite">
-          <div class="empty trace-empty">
-            <div class="empty-glyph" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-            <h3>Ready for dispatch</h3>
-            <p>Run a task in Simulator mode or link an API key from the model selector to inspect live routing, quote verification, and cloud token budget enforcement.</p>
-          </div>
+          <div class="empty trace-empty"><h3>Preparing your brief</h3><p>Reading your notes and checking the evidence.</p></div>
         </div>
       </article>
     </section>
 
     <section id="compare" class="view panel list-panel" aria-labelledby="benchmark-title" hidden>
-      <header class="panel-header">
-        <div>
-          <span class="panel-icon" aria-hidden="true">⇄</span>
-          <div>
-            <h2 id="benchmark-title">Policy benchmark</h2>
-            <p class="panel-sub">Same goal, source notes, and token budget across all three routing policies</p>
-          </div>
-        </div>
-        <button type="button" id="benchmark-button" class="button button-secondary compact">Run comparison</button>
-      </header>
-      <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>This comparison includes live cloud API calls using your selected models and each policy receives its own cloud token budget.</p>
-      <div id="compare-content">
-        <div class="empty">
-          <h3>Compare the same task across policies</h3>
-          <p>Run Adaptive, Primary only, and Escalation only with your active models and budget from the workbench.</p>
-        </div>
-      </div>
+      <header class="panel-header"><div><h1 id="benchmark-title">Compare routing policies</h1><p class="panel-sub">The same task, models, and per-policy budget.</p></div><button id="benchmark-button" class="button button-secondary" type="button">Run comparison</button></header>
+      <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>Comparisons make live requests using your selected models. Each policy has its own token allowance.</p>
+      <div id="compare-content"><div class="empty"><h2>Which route works best?</h2><p>Add a task and source notes in the Workbench, then run all three policies to compare results.</p><a class="text-link" href="#workbench" data-view="workbench">Back to task</a></div></div>
     </section>
 
     <section id="history" class="view panel list-panel" aria-labelledby="history-title" hidden>
-      <header class="panel-header">
-        <div>
-          <span class="panel-icon" aria-hidden="true">≡</span>
-          <div>
-            <h2 id="history-title">Run history</h2>
-            <p class="panel-sub">Saved traces from this browser (and local SQLite when running python app.py)</p>
-          </div>
-        </div>
-        <div class="header-actions-inline">
-          <span class="badge" id="history-count">0 runs</span>
-          <button type="button" id="clear-history" class="text-button">Clear</button>
-        </div>
-      </header>
+      <header class="panel-header"><div><h1 id="history-title">Your history</h1><p class="panel-sub">Previous briefs and their full explanations.</p></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button">Clear</button></div></header>
       <div id="history-content"></div>
     </section>
   </main>
 
-  <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
-    <div class="panel-header dialog-head">
-      <div>
-        <span class="panel-icon" aria-hidden="true">🔑</span>
-        <div>
-          <h2 id="providers-title">Link model &amp; API key</h2>
-          <p class="panel-sub">Unlock locked models or test free-tier providers</p>
-        </div>
-      </div>
-      <form method="dialog"><button type="submit" class="close-button" aria-label="Close modal">×</button></form>
+  <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
+    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how Relay runs your task.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
+    <div class="settings-body">
+      <section class="settings-section" aria-labelledby="routing-title">
+        <h3 id="routing-title">Routing</h3>
+        <label class="field" for="policy"><span class="field-title">When to switch models</span><select name="policy" id="policy" form="task-form" aria-label="When to switch models"><option value="adaptive">Adaptive · Retry when needed</option><option value="local">Selected model only</option><option value="strong">Fallback model only</option></select></label>
+        <p id="policy-note" class="field-note"></p>
+        <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
+        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Relay Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span><span aria-hidden="true">⌄</span></button>
+        <p class="field-note">For live adaptive runs, choose real models in both slots. Every cloud model counts toward the task budget.</p>
+      </section>
+      <section class="settings-section" aria-labelledby="connections-title">
+        <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Link or remove provider API keys.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
+        <span id="runtime-pill" class="runtime-pill">Web Studio</span>
+      </section>
+      <section class="settings-section">
+        <h3>Explore and compare</h3>
+        <p class="field-note">Compare Adaptive, selected-model-only, and fallback-model-only policies on your current task. Live comparisons can incur charges.</p>
+        <div class="settings-actions"><button type="button" id="compare-button" class="button button-secondary"><span>Compare policies</span></button><button type="button" id="open-benchmark" class="text-button">View comparison →</button></div>
+      </section>
+      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The live pipeline records preparation, model calls, evidence checks, and fallback attempts.</p><aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline"><div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div><div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div><p id="rail-status">Ready for your task.</p></aside></details>
     </div>
+  </dialog>
 
-    <div class="dialog-body">
-      <div class="provider-tabs" id="provider-tabs" role="tablist" aria-label="Cloud providers"></div>
-      <div id="provider-panel" class="provider-detail"></div>
-      <div class="dialog-footer-note">
-        <p class="field-note">Keys stay in your browser storage and are only forwarded statelessly via <code>/api/relay</code> for the request you trigger — never stored or logged on the server.</p>
-      </div>
-    </div>
+  <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
+    <header class="dialog-head"><div><h2 id="model-picker-title">Choose a model</h2><p>Connected models are ready to use. Select a locked model to link its key.</p></div><form method="dialog"><button class="close-button" aria-label="Close model picker">×</button></form></header>
+    <div class="model-search-row"><label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off"><label class="sr-only" for="model-filter">Filter models</label><select id="model-filter"><option value="all">All models</option><option value="connected">Ready to use</option><option value="cloud">Cloud</option><option value="local">Local &amp; demo</option></select></div>
+    <div id="model-results" class="model-results" aria-label="Models"></div>
+    <p class="model-count" id="model-count" role="status"></p>
+  </dialog>
+
+  <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
+    <header class="dialog-head"><div><h2 id="providers-title">Connect a provider</h2><p>Bring your own API key to use real models.</p></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
+    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">Your key is kept in tab session storage by default. Keys and selected source excerpts pass through Relay to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
   </dialog>
 </body>
 </html>

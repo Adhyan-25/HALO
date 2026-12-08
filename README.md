@@ -18,9 +18,9 @@ Open [Relay on localhost](http://127.0.0.1:8765/) if the browser does not open. 
 
 The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference.
 
-1. Open the Workbench and leave the two **Relay Sim** models selected. Choose an example preset.
-2. Click **Run task**. Expand the step details to see the model, input, routing reason, and validation result.
-3. Click **Compare policies**. The benchmark runs the same goal, notes, and per-policy budget through adaptive, local-only, and cloud-only routing.
+1. Open the Workbench, leave the demo model selected, and expand **Try an example** or enter your own task and notes.
+2. Click **Run task** to read your brief. Expand **How this ran** for models, prompts, routing reasons, validation results, and usage.
+3. Open **Settings → Compare policies** to run the same goal, notes, and per-policy budget through adaptive, selected-model-only, and fallback-model-only routing.
 4. Open **History** to revisit saved runs and their traces.
 
 ## How the workflow works
@@ -51,7 +51,7 @@ The counts describe this simulated fixture. Live benchmarks are still needed to 
 
 Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in a browser. The landing page and Workbench share the retro theme.
 
-- Choose a Primary model and an Escalation model. Locked entries open the provider dialog with a link to create your API key.
+- Click the model name to search all models or filter the list. Expand **About this model** for descriptions and catalog rates. Locked entries open the provider dialog with a link to create your API key.\n- Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. The compact **Cloud budget** control expands to a slider and exact token limit. Preferences are saved in this browser.
 - Groq, Gemini, OpenRouter, Anthropic Claude and OpenAI are supported. Free-tier eligibility depends on the provider, account and selected model. A key is required for real cloud inference. Simulators work immediately without credentials.
 - **Save & unlock** saves a key without calling the provider. **Test & unlock** makes a small live request and may be billed.
 - Keys use tab session storage by default. Persistent browser storage is an explicit opt-in. Keys and selected excerpts pass through Relay's stateless server function to the provider. Keys are excluded from saved run traces.
