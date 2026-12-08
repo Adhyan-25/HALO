@@ -1393,6 +1393,10 @@ function renderTrace(run) {
     sources.append(element("summary", "", `Source excerpts (${run.evidence.length})`), list);
     resultBox.append(sources);
   }
+  if (run.result) {
+    const links = RelayLinks.render(run.evidence);
+    if (links) resultBox.append(links);
+  }
   trace.append(resultBox);
   trace.append(explanation);
 }

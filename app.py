@@ -24,7 +24,9 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css"),
           "/guide": ("guide.html", "text/html"), "/guide/": ("guide.html", "text/html"),
           "/guide.html": ("guide.html", "text/html"), "/guide.css": ("guide.css", "text/css"),
-          "/cloud-usage.js": ("cloud-usage.js", "text/javascript")}
+          "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
+          "/link-previews.js": ("link-previews.js", "text/javascript"),
+          "/link-previews.css": ("link-previews.css", "text/css")}
 
 
 def database():

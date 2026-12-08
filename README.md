@@ -101,6 +101,7 @@ The first desktop package was launched from a folder outside the repository. Its
 
 - A portable Windows desktop app with a bundled Python runtime and native window, alongside the source server and Vercel-hosted Web Studio.
 - A full setup guide with graphical and PowerShell paths, bundled offline help, Windows download controls, and GitHub star links.
+- Source-link previews show the destination and note excerpt without fetching the linked page. Ctrl/⌘+Enter runs a task, popovers dismiss on Escape or outside clicks, and Copy prevents duplicate clicks while copying.
 - A cited brief workflow, compact model handoffs, deterministic validation, bounded retries, and outcome-informed routing.
 - Demo, Ollama, OpenAI, Claude, Gemini, Groq and OpenRouter adapters. Live provider errors appear in the trace and HTTP 429 responses apply a cooldown.
 - Per-run token allowances, optional estimated cloud spend, and a side-by-side policy comparison.
