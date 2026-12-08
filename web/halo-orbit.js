@@ -9,7 +9,7 @@
   const theme = document.documentElement;
   const warm = ["#9e601e", "#bb791f", "#e2a537", "#b47c24"];
   const luminous = ["#d9912b", "#edaf45", "#ffd471", "#fff0b2"];
-  const dust = Array.from({ length: 620 }, (_, index) => ({
+  const dust = Array.from({ length: 1800 }, (_, index) => ({
     angle: index * 2.399963,
     spread: (Math.random() - Math.random()) * 2,
     phase: Math.random() * fullTurn,
