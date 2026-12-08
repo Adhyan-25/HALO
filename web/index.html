@@ -33,7 +33,7 @@
         <p class="intro">Turn your notes into a cited brief. Relay routes each step across your chosen models, checks the evidence, and can retry with a fallback when a check fails.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="/workbench">Open Workbench <span aria-hidden="true">↗</span></a>
-          <a class="button button-secondary" href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.1/Relay.exe" target="_blank" rel="noopener noreferrer">Download for Windows <span aria-hidden="true">↓</span></a>
+          <a class="button button-secondary" href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.2/Relay.exe" target="_blank" rel="noopener noreferrer">Download for Windows <span aria-hidden="true">↓</span></a>
         </div>
         <p class="label hero-note">Demo mode works without an API key.</p>
       </div>
@@ -235,8 +235,8 @@
           <article><span class="label">03 / Measure</span><h3>Give cloud usage a limit.</h3><p>Watch the task's cloud-token usage, set its allowance, and compare three policies on the same notes.</p></article>
           <article><span class="label">04 / Keep</span><h3>Pick up where you left off.</h3><p>History and preferences stay on this computer. Demo works offline after download, with no API key.</p></article>
         </div>
-        <div class="desktop-download"><div><a class="button button-primary" href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.1/Relay.exe" target="_blank" rel="noopener noreferrer">Download Relay.exe <span aria-hidden="true">↓</span></a><a class="text-link" href="/guide">Full setup guide · GUI &amp; command line ↗</a></div><p>Python, the interface, and an offline guide are packed in. WebView2 is required; Ollama, model files, and cloud keys are set up separately. The guide walks through each.</p></div>
-        <p class="desktop-release-note">Windows 10 / 11 x64 · v0.1.1 portable preview · unsigned. This private GitHub release requires repository access. <a href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.1" target="_blank" rel="noopener noreferrer">Release notes ↗</a></p>
+        <div class="desktop-download"><div><a class="button button-primary" href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.2/Relay.exe" target="_blank" rel="noopener noreferrer">Download Relay.exe <span aria-hidden="true">↓</span></a><a class="text-link" href="/guide">Full setup guide · GUI &amp; command line ↗</a></div><p>Python, the interface, and an offline guide are packed in. WebView2 is required; Ollama, model files, and cloud keys are set up separately. The guide walks through each.</p></div>
+        <p class="desktop-release-note">Windows 10 / 11 x64 · v0.1.2 portable preview · unsigned. This private GitHub release requires repository access. <a href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.2" target="_blank" rel="noopener noreferrer">Release notes ↗</a></p>
       </div>
     </section>
 
@@ -296,7 +296,7 @@
           <details class="reveal"><summary>Where do my notes and API key go?</summary><p>Hosted cloud requests send selected source excerpts and your key through Relay's server function to the chosen provider. Keys use tab session storage by default. Persistent storage is an explicit option. Keys are excluded from saved traces. Hosted run history stays in your browser. The local app can also save run records in SQLite.</p></details>
           <details class="reveal"><summary>Can the hosted app use the model on my laptop?</summary><p>Open Relay Desktop on the same computer as Ollama to use your installed model. The desktop app includes Relay's runtime and saves your history on this computer. The hosted version provides the browser Workbench and cloud-provider connections.</p></details>
           <details class="reveal"><summary>Why did my run stop or use the fallback first?</summary><p>A run can stop if a required citation is missing, the budget cannot admit another call, or the provider returns an error. Recent outcomes for the same model pair can also make Adaptive try the fallback first. Open “How this ran” to read the reason and inspect the failed check. Use Settings to choose a different policy or model.</p></details>
-          <details class="reveal"><summary>Where are the advanced controls?</summary><p>Click the model button to search and filter the catalog. Click Cloud budget to open the slider and exact limit. Settings contains the fallback model, routing policy, provider connections, and policy comparison. The answer's “How this ran” section keeps prompts, checks, and usage within reach.</p></details>
+          <details class="reveal"><summary>Where are the advanced controls?</summary><p>Click the model button to search and filter the catalog. The cloud indicator shows the task allowance left. Open Settings → Usage &amp; limits for the exact allowance. Settings contains the fallback model, routing policy, provider connections, and policy comparison. The answer's “How this ran” section keeps prompts, checks, and usage within reach.</p></details>
         </div>
       </div>
     </section>

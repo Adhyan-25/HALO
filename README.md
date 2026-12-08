@@ -6,7 +6,7 @@ The question Relay is built to answer: **Can adaptive routing reduce cloud usage
 
 ## Download for Windows
 
-**[Download Relay.exe](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.1/Relay.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.1)
+**[Download Relay.exe](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.2/Relay.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.2)
 
 Download the executable, keep it in a folder of your choice, and double-click it. Relay opens the Workbench in its own desktop window. Python, the server, and the interface are bundled: no Git, terminal commands, Python installation, or package installation is needed to run the app. Closing the window shuts down its server. Opening it again restores saved history and preferences. You can create a Windows shortcut to the executable.
 
