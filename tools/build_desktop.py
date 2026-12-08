@@ -1,8 +1,10 @@
 """Build the Windows x64 portable app from an isolated desktop environment."""
 import hashlib
 from importlib import metadata
+import os
 from pathlib import Path
 import platform
+import re
 import runpy
 import struct
 import subprocess
@@ -15,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "desktop"
 DIST = ROOT / "dist"
 VERSION = runpy.run_path(str(ROOT / "app_version.py"))["VERSION"]
+VERSION = os.environ.get("HALO_DESKTOP_VERSION", VERSION)
+if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
+    raise SystemExit("HALO_DESKTOP_VERSION must use MAJOR.MINOR.PATCH format.")
 
 
 def write_version_info():
@@ -30,6 +35,16 @@ def write_version_info():
           StringStruct('ProductVersion', '{VERSION}'),
           StringStruct('OriginalFilename', 'HALO.exe')])]),
           VarFileInfo([VarStruct('Translation', [1033, 1200])])])''', encoding="utf-8")
+    return path
+
+
+def write_version_runtime_hook():
+    path = BUILD / "version-runtime-hook.py"
+    path.write_text(
+        "import app_version\n"
+        f"app_version.VERSION = {VERSION!r}\n",
+        encoding="utf-8",
+    )
     return path
 
 
@@ -68,6 +83,7 @@ def main():
     DIST.mkdir(exist_ok=True)
     icon = make_icon()
     version_info = write_version_info()
+    version_hook = write_version_runtime_hook()
     notices = write_notices()
     subprocess.run(
         [
@@ -75,6 +91,7 @@ def main():
             "--noconfirm", "--clean", "--onefile", "--windowed",
             "--name", "HALO", "--icon", str(icon),
             "--version-file", str(version_info),
+            "--runtime-hook", str(version_hook),
             "--workpath", str(BUILD / "pyinstaller"),
             "--specpath", str(BUILD),
             "--distpath", str(DIST),
@@ -95,7 +112,7 @@ def main():
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     (DIST / "SHA256SUMS.txt").write_text(digest.hexdigest() + "  HALO.exe\n", encoding="utf-8")
-    print(f"Built {binary} ({binary.stat().st_size / (1024 * 1024):.1f} MiB)")
+    print(f"Built HALO Desktop {VERSION}: {binary} ({binary.stat().st_size / (1024 * 1024):.1f} MiB)")
 
 
 if __name__ == "__main__":
