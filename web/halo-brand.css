@@ -4,7 +4,7 @@
   position: relative; isolation: isolate; overflow: visible;
   background: url("./halo-logo.svg") center top/contain no-repeat !important;
   border: 0 !important; border-radius: 0 !important; color: transparent !important; font-size: 0 !important;
-  animation: halo-breathe 4s ease-in-out infinite;
+  animation: halo-breathe 4s ease-in-out infinite, halo-sway 7s ease-in-out infinite;
 }
 .brand { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 0 !important; letter-spacing: .12em !important; font-size: 22px; line-height: 1; padding-block: 5px; transition: transform .2s; }
 .brand-mark { width: 58px !important; height: 32px !important; flex: 0 0 auto; }
@@ -33,6 +33,7 @@
 .halo-atmosphere-loading { position: absolute; z-index: 1; }
 .halo-atmosphere-loading i { background: #ffe4a0; box-shadow: 0 0 5px #ffda75, 0 0 14px #e6a843; }
 @keyframes halo-breathe { 0%, 100% { filter: drop-shadow(0 0 3px #ffc95088) drop-shadow(0 0 10px #dda32d55); } 50% { filter: drop-shadow(0 0 6px #ffd773cc) drop-shadow(0 0 20px #e8b63c99); } }
+@keyframes halo-sway { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(2deg); } }
 @keyframes halo-radiance { 0%, 100% { opacity: .5; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.12); } }
 @keyframes halo-emit { 0% { opacity: 0; transform: translate3d(0,0,0); } 12% { opacity: .95; } 65% { opacity: .65; } 100% { opacity: 0; transform: translate3d(var(--drift),130px,0); } }
 @keyframes halo-fall { 0% { opacity: 0; transform: translate3d(0,0,0); } 10% { opacity: .65; } 80% { opacity: .45; } 100% { opacity: 0; transform: translate3d(var(--drift),calc(100vh + 24px),0); } }

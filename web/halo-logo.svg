@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" fill="none"><defs><linearGradient id="g" x1="20" y1="10" x2="95" y2="48" gradientUnits="userSpaceOnUse"><stop stop-color="#fff1c9"/><stop offset=".5" stop-color="#eacb7e"/><stop offset="1" stop-color="#a87c36"/></linearGradient></defs><ellipse cx="60" cy="26" rx="44" ry="13" stroke="url(#g)" stroke-width="4"/><ellipse cx="60" cy="26" rx="44" ry="13" stroke="#f5d78e" stroke-opacity=".22" stroke-width="10"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" fill="none">
+  <defs>
+    <linearGradient id="molten" x1="10" y1="14" x2="109" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#916014"/><stop offset=".2" stop-color="#ffe8a0"/><stop offset=".38" stop-color="#c58a23"/><stop offset=".55" stop-color="#fff7d7"/><stop offset=".72" stop-color="#edbc4f"/><stop offset=".9" stop-color="#a16a16"/><stop offset="1" stop-color="#ffe9ab"/>
+      <animateTransform attributeName="gradientTransform" type="rotate" values="0 60 27;360 60 27" dur="9s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="20" y1="15" x2="90" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#fff8db"/><stop offset=".5" stop-color="#ffd779"/><stop offset="1" stop-color="#fff4c4"/></linearGradient>
+  </defs>
+  <style>
+    .still { display: none; }
+    @media (prefers-reduced-motion: reduce) { .liquid { display: none; } .still { display: block; } }
+  </style>
+  <g class="liquid">
+    <path fill="url(#molten)" fill-rule="evenodd" d="M16 28 C20 9 48 11 63 14 C80 17 105 9 108 26 C112 43 83 45 61 41 C42 38 12 47 16 28 Z M23 28 C22 37 47 32 62 35 C82 39 104 35 101 26 C97 18 78 25 62 21 C46 17 27 17 23 28 Z">
+      <animate attributeName="d" values="M16 28 C20 9 48 11 63 14 C80 17 105 9 108 26 C112 43 83 45 61 41 C42 38 12 47 16 28 Z M23 28 C22 37 47 32 62 35 C82 39 104 35 101 26 C97 18 78 25 62 21 C46 17 27 17 23 28 Z;M14 25 C23 15 45 5 65 12 C84 19 103 15 108 29 C111 42 85 39 64 43 C44 47 11 42 14 25 Z M23 26 C21 36 44 39 63 36 C83 32 103 36 100 28 C96 22 82 26 64 20 C46 13 31 23 23 26 Z;M17 26 C17 9 46 16 62 12 C83 7 110 17 106 31 C103 45 84 47 61 40 C39 34 17 43 17 26 Z M24 26 C26 35 42 28 62 33 C82 40 98 37 99 29 C100 21 82 15 64 20 C45 25 27 17 24 26 Z;M16 28 C20 9 48 11 63 14 C80 17 105 9 108 26 C112 43 83 45 61 41 C42 38 12 47 16 28 Z M23 28 C22 37 47 32 62 35 C82 39 104 35 101 26 C97 18 78 25 62 21 C46 17 27 17 23 28 Z" dur="6s" repeatCount="indefinite"/>
+    </path>
+    <path d="M19 27 C23 12 46 14 63 17 C83 21 104 13 105 27 C107 40 82 43 61 38 C41 34 17 42 19 27 Z" stroke="url(#edge)" stroke-width="1.1" stroke-linecap="round" stroke-dasharray="18 60 8 36" opacity=".9">
+      <animate attributeName="d" values="M19 27 C23 12 46 14 63 17 C83 21 104 13 105 27 C107 40 82 43 61 38 C41 34 17 42 19 27 Z;M18 25 C25 18 45 9 65 16 C84 22 102 19 104 29 C107 38 84 36 64 40 C44 44 15 39 18 25 Z;M21 26 C22 13 46 20 63 16 C83 11 106 19 103 30 C101 41 84 43 61 37 C40 31 21 39 21 26 Z;M19 27 C23 12 46 14 63 17 C83 21 104 13 105 27 C107 40 82 43 61 38 C41 34 17 42 19 27 Z" dur="6s" repeatCount="indefinite"/>
+      <animate attributeName="stroke-dashoffset" from="0" to="-244" dur="7s" repeatCount="indefinite"/>
+    </path>
+  </g>
+  <path class="still" fill="#eac477" fill-rule="evenodd" d="M16 28 C20 9 48 11 63 14 C80 17 105 9 108 26 C112 43 83 45 61 41 C42 38 12 47 16 28 Z M23 28 C22 37 47 32 62 35 C82 39 104 35 101 26 C97 18 78 25 62 21 C46 17 27 17 23 28 Z"/>
+</svg>
