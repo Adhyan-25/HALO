@@ -622,6 +622,26 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
   margin: 21px 0 0;
 }
 
+/* Shared card finish across the overview feature sections. */
+.example-sheet,
+.example-sheet.output-sheet,
+.journey-step,
+.journey-step.active,
+.policy-card,
+.budget-example,
+.desktop-poster,
+.setup-card,
+.status-card {
+  border-radius: 13px;
+  box-shadow: 0 8px 22px #4830181b, 0 1px 3px #48301812;
+}
+.setup-card {
+  padding: 24px;
+  border: 1px solid #b5a68b;
+  background: #f8f1df;
+}
+.desktop-poster { overflow: hidden; }
+
 /* Common questions keep deeper explanations close to the introduction. */
 .questions-band {
   border-top: 1px solid #c5b799;

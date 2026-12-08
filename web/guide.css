@@ -44,6 +44,10 @@
 .trouble-list details p{max-width:650px;margin:0;padding:0 8px 19px;color:var(--muted);font-size:14px}
 .guide-reveal-ready{opacity:0;transform:translateY(20px);transition:opacity .55s ease-out var(--guide-reveal-delay,0ms),transform .55s ease-out var(--guide-reveal-delay,0ms)}
 .guide-reveal-ready.guide-visible{opacity:1;transform:none}
+.guide-page :is(.guide-stamp,.path-tabs,.runtime-note,.cloud-card,.provider-card,.note-strip,.local-card,.first-task-layout,.file-grid>div,.update-card){border-radius:12px;box-shadow:0 8px 22px #4830181b,0 1px 3px #48301812}
+.guide-page .guide-stamp{border-radius:10px;box-shadow:7px 8px 0 #aa9980,0 12px 24px #231d1422}
+.guide-page .terminal-card,.guide-page .note-strip{box-shadow:0 8px 22px #231d1424,0 1px 3px #231d1415}
+.guide-page .first-task-layout{overflow:hidden}
 @media(hover:hover){.guide-page :is(.guide-stamp,.path-tabs,.setup-steps li,.runtime-note,.cloud-card,.provider-card,.note-strip,.local-card,.task-slip,.task-details,.file-grid>div,.update-card,.trouble-list details){position:relative;transition:transform .22s ease-out,box-shadow .22s ease-out,background-color .22s ease-out;transform-origin:center}.guide-page :is(.guide-stamp,.path-tabs,.setup-steps li,.runtime-note,.cloud-card,.provider-card,.note-strip,.local-card,.task-slip,.task-details,.file-grid>div,.update-card,.trouble-list details):hover{z-index:1;transform:translateY(-4px) scale(1.008);box-shadow:0 10px 24px #4a38201c}}
 @media(prefers-reduced-motion:reduce){.guide-reveal-ready{opacity:1;transform:none;transition:none}}
 @media(prefers-reduced-motion:reduce) and (hover:hover){.guide-page :is(.guide-stamp,.path-tabs,.setup-steps li,.runtime-note,.cloud-card,.provider-card,.note-strip,.local-card,.task-slip,.task-details,.file-grid>div,.update-card,.trouble-list details):hover{transform:none;box-shadow:inherit}}
