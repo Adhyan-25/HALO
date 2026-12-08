@@ -5,6 +5,10 @@
     {
       "source": "/workbench",
       "destination": "/workbench.html"
+    },
+    {
+      "source": "/guide",
+      "destination": "/guide.html"
     }
   ],
   "functions": {

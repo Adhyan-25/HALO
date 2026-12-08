@@ -6,11 +6,11 @@ The question Relay is built to answer: **Can adaptive routing reduce cloud usage
 
 ## Download for Windows
 
-**[Download Relay.exe](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.0/Relay.exe)** · [Release notes and checksums](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.0)
+**[Download Relay.exe](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.1/Relay.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.1)
 
 Download the executable, keep it in a folder of your choice, and double-click it. Relay opens the Workbench in its own desktop window. Python, the server, and the interface are bundled: no Git, terminal commands, Python installation, or package installation is needed to run the app. Closing the window shuts down its server. Opening it again restores saved history and preferences. You can create a Windows shortcut to the executable.
 
-This portable preview targets Windows 10/11 x64. It uses [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), normally present on current Windows installations. If it is missing, Relay offers to open Microsoft's download page. The executable is unsigned; publisher signing, an installer, and automatic updates are still planned. Downloads currently require access to this private repository.
+This portable preview targets Windows 10/11 x64. It uses [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), normally present on current Windows installations. The complete setup guide is bundled with the executable and available from Settings. If the window cannot start, Relay offers to open a persistent offline copy in your browser, including WebView2 installation and troubleshooting. The executable is unsigned; publisher signing, an installer, and automatic updates are still planned. Downloads and GitHub star links currently require access to this private repository.
 
 Demo mode works without credentials or model downloads. For real inference, connect a cloud API key in Settings, or install [Ollama](https://ollama.com/) and download a model separately. Relay discovers an installed Ollama model when it starts. Model weights are not bundled with Relay.
 
@@ -18,9 +18,9 @@ Prefer a browser? Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.
 
 ## Try your first task
 
-The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference. The home page explains the input and output, routing policies, token accounting, setup choices, current features, and roadmap. The compact task and notes fields grow as you type.
+The home page has a retro routing console, a Windows download button, and a desktop feature sheet. Choose **Adaptive** or **Local only** and press **Dispatch** to see a simulated retry. Open the **Workbench** tab to run tasks, view history, and compare policies. The Workbench is also available directly at `/workbench`; the full guide is at `/guide`. Motion follows your device's reduced-motion preference.
 
-1. Open the Workbench, leave the demo model selected, and expand **Try an example** or enter your own task and notes.
+1. Open the Workbench, leave the demo model selected, and expand **Try an example** or enter your own task. Click **Source notes** to add or edit the supporting facts; collapsing it keeps your notes. Relay assigns source IDs automatically.
 2. Click **Run task** to read your brief. Expand **How this ran** for models, prompts, routing reasons, validation results, and usage.
 3. Open **Settings → Compare policies** to run the same goal, notes, and per-policy budget through adaptive, selected-model-only, and fallback-model-only routing.
 4. Open **History** to revisit saved runs and their traces.
@@ -55,6 +55,7 @@ Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in 
 
 - Click the model name to search all models or filter the list. Expand **About this model** for descriptions and catalog rates. Locked entries open the provider dialog with a link to create your API key.
 - Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. The compact **Cloud budget** control expands to a slider and exact token limit. Preferences are saved in this browser.
+- **Usage %** appears when the selected policy can call a real cloud model. It shows the current or last matching task's share of its cloud-token budget, updating after each provider response. Click it for exact token counts and scope. Unknown usage stays unknown; overages can exceed 100%. It does not represent a provider account quota. Demo and local-only routes hide it.
 - Groq, Gemini, OpenRouter, Anthropic Claude and OpenAI are supported. Free-tier eligibility depends on the provider, account and selected model. A key is required for real cloud inference. Simulators work immediately without credentials.
 - **Save & unlock** saves a key without calling the provider. **Test & unlock** makes a small live request and may be billed.
 - Keys use tab session storage by default. Persistent browser storage is an explicit opt-in. Keys and selected excerpts pass through Relay's stateless server function to the provider. Keys are excluded from saved run traces.
@@ -88,7 +89,7 @@ python -m venv .desktop-venv
 .\.desktop-venv\Scripts\python.exe tools/build_desktop.py
 ```
 
-The output is `dist/Relay.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow builds downloadable artifacts manually or for `desktop-v*` tags. Release assets are published separately after verification.
+The output is `dist/Relay.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, offline guide, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow checks cloud-usage accounting and Windows port exclusivity before building artifacts manually or for `desktop-v*` tags. Release assets are published separately after verification.
 
 The first desktop package was launched from a folder outside the repository. Its native window completed a Demo workflow, and saved history was checked after restarting. This was checked on the development computer; a clean Windows installation still needs release validation.
 
@@ -99,6 +100,7 @@ The first desktop package was launched from a folder outside the repository. Its
 ## What's implemented
 
 - A portable Windows desktop app with a bundled Python runtime and native window, alongside the source server and Vercel-hosted Web Studio.
+- A full setup guide with graphical and PowerShell paths, bundled offline help, Windows download controls, and GitHub star links.
 - A cited brief workflow, compact model handoffs, deterministic validation, bounded retries, and outcome-informed routing.
 - Demo, Ollama, OpenAI, Claude, Gemini, Groq and OpenRouter adapters. Live provider errors appear in the trace and HTTP 429 responses apply a cooldown.
 - Per-run token allowances, optional estimated cloud spend, and a side-by-side policy comparison.
@@ -111,7 +113,7 @@ The current workflow produces an extractive brief from input notes. Its checks e
 | Priority | Work | What done looks like |
 | --- | --- | --- |
 | 1 | Validate live providers | Complete the same fixture on a practical local model and a configured cloud model, and confirm provider usage matches the trace. |
-| 2 | Add automated regression coverage and a repeatable benchmark | Cover validation, escalation, and budget edges. Compare repeated live runs on a fixed task set and report completion, latency, cloud usage, and local resource cost together. |
+| 2 | Expand regression coverage and build a repeatable benchmark | Usage accounting and Windows port binding have regression checks. Add workflow validation, escalation, and budget-admission coverage, then compare repeated live runs on completion, latency, cloud usage, and local resource cost. |
 | 3 | Improve routing and context selection | Keep history per model and task type. Measure how much context can be removed while preserving source fidelity, and account for speed, cost, and observed success when choosing a model. |
 | 4 | Expand workflows and scheduling | Introduce a second well-scoped workflow, explicit dependencies, and provider quota tracking once the first workflow has reliable live benchmarks. |
 | 5 | Desktop distribution | Validate on clean Windows machines, sign releases, add an installer and update delivery, and package other platforms. |
@@ -123,10 +125,13 @@ The current workflow produces an extractive brief from input notes. Its checks e
 | [app.py](app.py) | Local HTTP server, run and comparison endpoints, SQLite history, and cost estimates. |
 | [desktop.py](desktop.py) | Windows app window, persistent WebView profile, single-instance handling, and bundled server lifecycle. |
 | [tools/build_desktop.py](tools/build_desktop.py) | Windows executable, app icon, third-party notices, and checksum generation. |
+| [web/guide.html](web/guide.html) | Customer setup, GUI/PowerShell instructions, model connections, and troubleshooting; also bundled for offline reading. |
+| [web/cloud-usage.js](web/cloud-usage.js) | Policy-aware visibility and honest percentage presentation for cloud usage. |
+| [tests/](tests/) | Cloud usage edge cases and exclusive Windows socket binding. |
 | [runtime.py](runtime.py) | Workflow stages, prompt assembly, evidence checks, routing, and token budget. |
 | [providers.py](providers.py) | Demo responses, Ollama discovery and inference, and cloud provider adapters. |
 | [web/](web/) | Workbench, run history, provider status, and benchmark views. |
 
-Desktop and source-server run records, prompts, and selected excerpts are stored in `~/.relay-workbench/runs.sqlite3`. Set `RELAY_DATA_DIR` to put the database elsewhere. The Workbench keeps its most recent 50 runs and preferences in its browser profile; the desktop profile is `%LOCALAPPDATA%\Relay\WebView`. Desktop startup errors are logged to `%LOCALAPPDATA%\Relay\desktop.log`. The server binds only to `127.0.0.1`; the desktop app uses port 18765.
+Desktop and source-server run records, prompts, and selected excerpts are stored in `~/.relay-workbench/runs.sqlite3`. Set `RELAY_DATA_DIR` to put the database elsewhere. The Workbench keeps its most recent 50 runs and preferences in its browser profile; the desktop profile is `%LOCALAPPDATA%\Relay\WebView`. Desktop startup errors are logged to `%LOCALAPPDATA%\Relay\desktop.log`, and a persistent copy of the guide is saved to `%LOCALAPPDATA%\Relay\Help\guide.html`. The server binds only to `127.0.0.1`; the desktop app uses port 18765 and takes an exclusive Windows socket so a second server cannot share its port.
 
 Cloud keys entered in Settings use session storage by default; remembering them is an explicit option in the provider dialog. Environment keys stay in the local server. Local cloud requests go from the bundled server directly to the chosen provider. Run traces exclude API keys. Moving or replacing the executable preserves data because the data folders are separate. Deleting the executable does not delete your history.

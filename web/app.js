@@ -331,6 +331,7 @@ const currency = new Intl.NumberFormat(undefined, {
 let runs = loadLocalRuns();
 let comparison = [];
 let selectedRun = null;
+let usageProgress = null;
 let busy = false;
 let activeDialogProvider = "anthropic";
 let pendingUnlockTarget = null;
@@ -1005,6 +1006,8 @@ async function executeWorkflow({ goal, notes, policy, budget, primaryId, cloudId
   let cloudCalls = 0;
   let unknownUsage = false;
   let reservedTokens = 0;
+  usageProgress = { primary_model_id: primaryId, cloud_model_id: cloudId, policy, budget, metrics: { cloud_tokens: 0 } };
+  renderCloudUsage();
 
   async function invoke(stage, slotName, entry, sources, requiredIds, reason, priorError = null) {
     const prompt = buildPrompt(stage, goal, sources, requiredIds, priorError);
@@ -1095,6 +1098,8 @@ async function executeWorkflow({ goal, notes, policy, budget, primaryId, cloudId
         if (step.input_tokens !== null) knownTokens += step.input_tokens;
         if (step.output_tokens !== null) knownTokens += step.output_tokens;
         if (step.input_tokens === null || step.output_tokens === null) unknownUsage = true;
+        usageProgress.metrics.cloud_tokens = unknownUsage ? null : knownTokens;
+        renderCloudUsage();
       }
     }
     return checked;
@@ -1275,6 +1280,7 @@ function emptyState(title, detail) {
 
 function renderTrace(run) {
   selectedRun = run;
+  renderCloudUsage();
   trace.replaceChildren();
   document.querySelector(".trace-panel").hidden = !run && !busy;
   document.querySelector("#workbench").classList.toggle("has-answer", Boolean(run) || busy);
@@ -1534,7 +1540,8 @@ function syncForm() {
   const primary = getModelById(selectedSlots.primary);
   const cloud = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
-  const usesLiveCloud = primary.provider !== "sim" || cloud.provider !== "sim";
+  const usesLiveModels = primary.provider !== "sim" || cloud.provider !== "sim";
+  const usesLiveCloud = RelayCloudUsage.cloudActive(primary, cloud, policy);
   const budgetVal = form.elements.budget.valueAsNumber;
 
   document.querySelector("#policy-note").textContent = POLICIES[policy].help;
@@ -1548,20 +1555,45 @@ function syncForm() {
   slider.style.setProperty("--range-fill", (Number(slider.value) / Number(slider.max)) * 100 + "%");
   document.querySelector(".range-labels > span:last-child").textContent = count(Number(slider.max));
   document.querySelector("#budget-slider-output").textContent = count(budgetVal);
-  document.querySelector("#mode-indicator").textContent = usesLiveCloud ? "Live" : "Demo";
+  document.querySelector("#mode-indicator").textContent = usesLiveModels ? "Live" : "Demo";
   const noteLines = form.elements.notes.value.split(/\r?\n/).filter((l) => l.trim()).length;
   document.querySelector("#notes-meta").textContent = `${noteLines} ${noteLines === 1 ? "line" : "lines"}`;
-  document.querySelector("#notes-meta").hidden = noteLines === 0;
+  if (!noteLines) document.querySelector("#notes-meta").textContent = "Add notes";
+  renderCloudUsage();
 
   const liveNote = document.querySelector("#live-note");
   liveNote.hidden = !usesLiveCloud;
   if (usesLiveCloud) {
     liveNote.textContent = "Live requests send selected notes through Relay to your model provider. API usage may be billed.";
   }
-  document.querySelector("#benchmark-live").hidden = !usesLiveCloud;
-  runButton.firstElementChild.textContent = usesLiveCloud ? "Run live task" : "Run task";
-  compareButton.lastElementChild.textContent = usesLiveCloud ? "Compare live policies" : "Compare 3 policies";
-  benchmarkButton.textContent = usesLiveCloud ? "Run live comparison" : "Run comparison";
+  document.querySelector("#benchmark-live").hidden = !RelayCloudUsage.cloudActive(primary, cloud, "adaptive");
+  runButton.firstElementChild.textContent = usesLiveModels ? "Run live task" : "Run task";
+  compareButton.lastElementChild.textContent = usesLiveModels ? "Compare live policies" : "Compare 3 policies";
+  benchmarkButton.textContent = usesLiveModels ? "Run live comparison" : "Run comparison";
+}
+
+function renderCloudUsage() {
+  const control = document.querySelector("#cloud-usage");
+  const primary = getModelById(selectedSlots.primary);
+  const fallback = getModelById(selectedSlots.cloud);
+  const policy = form.elements.policy.value;
+  control.hidden = !RelayCloudUsage.cloudActive(primary, fallback, policy);
+  if (control.hidden) {
+    control.open = false;
+    return;
+  }
+  const candidate = busy ? usageProgress : selectedRun;
+  const run = candidate?.primary_model_id === selectedSlots.primary
+    && candidate?.cloud_model_id === selectedSlots.cloud && candidate?.policy === policy ? candidate : null;
+  const tokens = run ? run.metrics?.cloud_tokens : 0;
+  const budget = run ? run.budget : form.elements.budget.valueAsNumber;
+  const usage = RelayCloudUsage.describe(tokens, budget);
+  document.querySelector("#usage-percent").textContent = usage.label;
+  document.querySelector("#usage-fill").style.width = usage.fill + "%";
+  const scope = busy && run ? "Current task" : "Last task";
+  document.querySelector("#usage-detail").textContent = run
+    ? (Number.isFinite(tokens) ? `${scope}: ${count(tokens)} of ${count(budget)} cloud tokens.` : `${scope}: the provider did not report complete usage. Further cloud calls stop for this task.`)
+    : `No cloud calls for this selection yet. Next task limit: ${count(budget)} tokens.`;
 }
 
 async function runExecution(compare) {
@@ -1575,6 +1607,7 @@ async function runExecution(compare) {
   if (!form.checkValidity()) {
     navigate("workbench");
     if (!budgetInput.validity.valid) document.querySelector("#budget-control").open = true;
+    if (!notes.validity.valid) document.querySelector("#source-notes").open = true;
     form.reportValidity();
     return;
   }
@@ -1587,6 +1620,8 @@ async function runExecution(compare) {
   const policy = form.elements.policy.value;
   showNotice();
   busy = true;
+  usageProgress = null;
+  renderCloudUsage();
   for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = true;
   const busyPanel = document.querySelector(compare ? "#compare" : ".trace-panel");
   busyPanel.setAttribute("aria-busy", "true");
@@ -1639,6 +1674,7 @@ async function runExecution(compare) {
     showNotice(error.message);
   } finally {
     busy = false;
+    renderCloudUsage();
     busyPanel.setAttribute("aria-busy", "false");
     for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = false;
   }
@@ -1663,6 +1699,7 @@ document.querySelector("#budget-slider").addEventListener("input", event => {
 });
 document.querySelector("#policy").addEventListener("change", syncForm);
 window.addEventListener("resize", resizeInputs);
+document.querySelector("#source-notes").addEventListener("toggle", resizeInputs);
 for (const link of document.querySelectorAll("[data-view]")) {
   link.addEventListener("click", event => {
     event.preventDefault();
@@ -1695,6 +1732,10 @@ form.addEventListener("submit", (e) => {
 });
 form.addEventListener("invalid", event => {
   if (event.target.id === "budget") document.querySelector("#budget-control").open = true;
+  if (event.target.id === "notes") {
+    document.querySelector("#source-notes").open = true;
+    resizeInputs();
+  }
 }, true);
 form.addEventListener("input", (event) => {
   if (event.target.matches("#goal, #notes")) event.target.setCustomValidity("");

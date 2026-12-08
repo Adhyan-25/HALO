@@ -5,6 +5,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
+import shutil
 import sys
 import threading
 import webbrowser
@@ -50,8 +51,28 @@ def acquire_instance():
     return handle
 
 
-def show_error(message):
-    ctypes.windll.user32.MessageBoxW(None, message, "Relay", 0x10)
+def prepare_help():
+    """Keep help available in a browser even if WebView2 cannot start."""
+    help_directory = APP_DIRECTORY / "Help"
+    try:
+        help_directory.mkdir(parents=True, exist_ok=True)
+        for name in ("guide.css", "home.css"):
+            shutil.copyfile(Path(__file__).resolve().parent / "web" / name, help_directory / name)
+        guide = (Path(__file__).resolve().parent / "web" / "guide.html").read_text(encoding="utf-8")
+        # The persistent copy remains readable after the one-file bundle exits.
+        # Its navigation should open the hosted app, rather than a file directory.
+        guide = guide.replace('href="./workbench"', 'href="https://relay-adaptive-runtime.vercel.app/workbench"')
+        guide = guide.replace('href="./"', 'href="https://relay-adaptive-runtime.vercel.app/"')
+        (help_directory / "guide.html").write_text(guide, encoding="utf-8")
+        return (help_directory / "guide.html").as_uri()
+    except OSError:
+        logging.exception("Could not prepare offline help")
+        return "https://relay-adaptive-runtime.vercel.app/guide"
+
+
+def offer_help(message, help_url):
+    if ctypes.windll.user32.MessageBoxW(None, message + "\n\nOpen the setup guide?", "Relay", 0x24) == 6:
+        webbrowser.open(help_url)
 
 
 def window_geometry():
@@ -79,10 +100,12 @@ def main():
     instance = None
     server = None
     server_thread = None
+    help_url = "https://relay-adaptive-runtime.vercel.app/guide"
     try:
         instance = acquire_instance()
         if instance is None:
             return
+        help_url = prepare_help()
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Relay.Desktop")
         import webview
         from app import create_server
@@ -109,21 +132,20 @@ def main():
     except OSError as exc:
         logging.exception("Desktop startup failed")
         if getattr(exc, "winerror", None) == 10048:
-            show_error(
+            offer_help(
                 "Relay cannot start because port 18765 is already in use. "
-                "Close the app using that port and try again."
+                "Close the app using that port and try again.", help_url
             )
         else:
-            show_error("Relay could not start. Details are in " + str(APP_DIRECTORY / "desktop.log"))
+            offer_help("Relay could not start. Details are in " + str(APP_DIRECTORY / "desktop.log"), help_url)
     except Exception:
         logging.exception("Desktop startup failed")
         message = (
-            "Relay could not open its window. It needs Microsoft Edge WebView2, "
-            "which is included with Windows 11.\n\n"
-            "Open Microsoft's WebView2 download page?"
+            "Relay could not open its window. Check that Microsoft Edge WebView2 "
+            "is installed. The guide includes graphical and command-line setup "
+            "and troubleshooting. Details are in " + str(APP_DIRECTORY / "desktop.log")
         )
-        if ctypes.windll.user32.MessageBoxW(None, message, "Relay", 0x24) == 6:
-            webbrowser.open("https://developer.microsoft.com/microsoft-edge/webview2/")
+        offer_help(message, help_url)
     finally:
         if server is not None:
             if server_thread is not None:

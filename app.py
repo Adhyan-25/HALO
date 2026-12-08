@@ -4,6 +4,7 @@ import json
 import math
 import logging
 import os
+import socket
 import sqlite3
 import threading
 import webbrowser
@@ -20,7 +21,10 @@ DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
 ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
           "/app.js": ("app.js", "text/javascript"), "/home.js": ("home.js", "text/javascript"),
-          "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css")}
+          "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css"),
+          "/guide": ("guide.html", "text/html"), "/guide/": ("guide.html", "text/html"),
+          "/guide.html": ("guide.html", "text/html"), "/guide.css": ("guide.css", "text/css"),
+          "/cloud-usage.js": ("cloud-usage.js", "text/javascript")}
 
 
 def database():
@@ -189,13 +193,24 @@ class Handler(BaseHTTPRequestHandler):
             RUN_LOCK.release()
 
 
+class LocalHTTPServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR permits two apps to bind the same address, producing
+    # unpredictable replies instead of a useful "port in use" startup error.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def create_server(port=8765):
     """Initialize persistent data and bind Relay to this computer."""
     discover_local_model()
     DATA.mkdir(parents=True, exist_ok=True)
     with database() as db:
         db.execute("CREATE TABLE IF NOT EXISTS runs(seq INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return LocalHTTPServer(("127.0.0.1", port), Handler)
 
 
 def main():
