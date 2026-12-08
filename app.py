@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from providers import discover_local_model, settings
+from providers import ProviderError, discover_local_model, relay_stage, server_providers, settings
 from runtime import run_workflow
 
 
@@ -103,22 +103,60 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
+        elif self.path == "/api/relay":
+            self.respond(200, {
+                "runtime": "local",
+                "server_providers": server_providers(),
+                "local_model": settings()["local_model"],
+            })
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
             self.respond(200, (WEB / filename).read_bytes(), mime)
         else:
             self.respond(404, {"error": "Unknown route."})
 
+    def _read_json(self, limit=150000):
+        length = int(self.headers.get("Content-Length", "0"))
+        if self.headers.get_content_type() != "application/json" or not 0 < length <= limit:
+            raise ValueError("Send a JSON request body.")
+        return json.loads(self.rfile.read(length))
+
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path == "/api/relay":
+            try:
+                body = self._read_json(200000)
+                if not isinstance(body, dict):
+                    raise ValueError("Expected a JSON object.")
+                result = relay_stage(
+                    str(body.get("provider", "")),
+                    str(body.get("model", "")),
+                    str(body.get("prompt", "")),
+                    int(body.get("max_output_tokens", 1200)),
+                    str(body.get("stage", "extract")),
+                    body.get("api_key"),
+                )
+                return self.respond(200, result)
+            except ProviderError as exc:
+                status = getattr(exc, "http_status", 502)
+                return self.respond(status, {"error": str(exc)})
+            except (ValueError, TypeError, UnicodeError) as exc:
+                return self.respond(400, {"error": str(exc)})
+        if self.path == "/api/record":
+            try:
+                run = self._read_json(300000)
+                if not isinstance(run, dict) or not isinstance(run.get("id"), str):
+                    raise ValueError("Expected a run payload.")
+                with database() as db:
+                    db.execute("INSERT INTO runs(payload) VALUES (?)", (json.dumps(run),))
+                return self.respond(200, {"ok": True})
+            except (ValueError, UnicodeError) as exc:
+                return self.respond(400, {"error": str(exc)})
         if self.path not in ("/api/run", "/api/compare"):
             return self.respond(404, {"error": "Unknown route."})
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 0 < length <= 150000:
-                raise ValueError("Send a JSON request with goal and notes.")
-            values = inputs(json.loads(self.rfile.read(length)))
+            values = inputs(self._read_json())
         except (ValueError, UnicodeError) as exc:
             return self.respond(400, {"error": str(exc)})
         if not RUN_LOCK.acquire(blocking=False):

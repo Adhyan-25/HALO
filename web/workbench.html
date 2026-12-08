@@ -3,143 +3,261 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1b312a">
-  <title>Relay · Model routing workbench</title>
+  <meta name="theme-color" content="#eee5d1">
+  <meta name="description" content="Relay web workbench for adaptive model routing, citation checks, token budgets, and BYOK cloud escalation.">
+  <title>Relay · Adaptive routing workbench</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workbench</a>
-  <header class="masthead">
-    <div class="shell topbar">
+
+  <header class="site-header">
+    <div class="wrap header-inner">
       <a class="brand" href="/" aria-label="Relay home">
-        <span class="brand-icon" aria-hidden="true">↳</span>
+        <span class="brand-mark" aria-hidden="true">↳</span>
         <span>Relay</span>
       </a>
       <nav class="nav" aria-label="Workspace">
         <a href="/">Home</a>
         <a href="#workbench" aria-current="page">Workbench</a>
-        <a href="#history">History</a>
         <a href="#compare">Benchmark</a>
+        <a href="#history">History</a>
       </nav>
-      <button id="providers-open" class="provider-button" type="button">Providers <span class="provider-dot" aria-hidden="true"></span></button>
+      <div class="header-tools">
+        <span id="runtime-pill" class="runtime-pill" title="Active execution runtime">Web</span>
+        <button id="providers-open" class="key-pill" type="button" aria-haspopup="dialog">
+          <span class="provider-dot" data-status="partial" aria-hidden="true"></span>
+          <span id="key-pill-label">Models &amp; Keys</span>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main class="shell" id="main">
-    <section class="intro" aria-labelledby="title">
-      <div>
+  <main class="wrap workspace-main" id="main">
+    <section class="workspace-bar" aria-labelledby="title">
+      <div class="workspace-heading">
+        <p class="label section-label"><span class="signal" aria-hidden="true"></span> Adaptive routing studio</p>
         <h1 id="title">Model routing workbench</h1>
-        <p>Run a task across local and cloud models, then inspect each handoff.</p>
+        <p class="workspace-sub">Start with a lightweight or free model, check every citation verbatim, and escalate inside your token budget.</p>
       </div>
-      <div class="route-diagram" aria-hidden="true">
-        <div class="route-node route-entry"><b>↳</b><span>Task</span></div>
-        <div class="route-node route-local"><b>◇</b><span>Local</span></div>
-        <div class="route-node route-cloud"><b>◆</b><span>Cloud</span></div>
-        <div class="route-node route-result"><b>✓</b><span>Result</span></div>
-        <span class="wire wire-entry"></span><span class="wire wire-mid"></span><span class="wire wire-exit"></span>
-      </div>
+      <aside class="crt-rail" id="crt-rail" data-phase="ready" aria-label="Live routing pipeline">
+        <div class="crt-rail-top">
+          <span><i aria-hidden="true"></i> ROUTE PIPELINE</span>
+          <span id="rail-mode">SIMULATOR</span>
+        </div>
+        <div class="crt-nodes">
+          <div class="crt-node" data-rail="prepare"><span>00</span><b>PREPARE</b></div>
+          <span class="crt-arrow" aria-hidden="true">→</span>
+          <div class="crt-node" data-rail="primary"><span>01</span><b>PRIMARY</b></div>
+          <span class="crt-arrow" aria-hidden="true">→</span>
+          <div class="crt-node" data-rail="verify"><span>02</span><b>VERIFY</b></div>
+          <span class="crt-arrow" aria-hidden="true">→</span>
+          <div class="crt-node" data-rail="cloud"><span>03</span><b>ESCALATE</b></div>
+        </div>
+        <p class="crt-rail-status" id="rail-status">Ready · Pick models or click any 🔒 model to link an API key.</p>
+      </aside>
     </section>
 
     <div id="notice" class="notice" role="status" hidden></div>
 
     <section id="workbench" class="view workbench" aria-label="Workbench">
-      <article class="panel task-panel">
+      <article class="panel composer-panel">
         <header class="panel-header">
-          <div><span class="panel-icon" aria-hidden="true">↳</span><h2>Task setup</h2></div>
-          <button type="button" class="text-button" id="load-example">Load example</button>
+          <div>
+            <span class="panel-icon" aria-hidden="true">↳</span>
+            <div>
+              <h2>Task &amp; model router</h2>
+              <p class="panel-sub">Select primary + escalation tiers and token limits</p>
+            </div>
+          </div>
+          <div class="preset-group" aria-label="Example tasks">
+            <button type="button" class="chip-button" data-preset="checkout">Checkout</button>
+            <button type="button" class="chip-button" data-preset="outage">API outage</button>
+            <button type="button" class="chip-button" data-preset="audit">Security</button>
+          </div>
         </header>
+
         <form id="task-form">
+          <div class="model-router-box">
+            <div class="router-box-head">
+              <span class="label">Model slots</span>
+              <button type="button" class="text-button" id="open-keys-inline">Manage API keys →</button>
+            </div>
+            <div class="slot-grid">
+              <div class="slot-field">
+                <span class="slot-label">Primary (first pass)</span>
+                <div class="picker-wrap" data-slot="primary">
+                  <button type="button" class="model-trigger" id="primary-trigger" aria-expanded="false" aria-haspopup="listbox">
+                    <span class="trigger-main">
+                      <span class="trigger-dot" aria-hidden="true"></span>
+                      <span class="trigger-name" id="primary-label">Relay Local Sim</span>
+                    </span>
+                    <span class="trigger-meta">
+                      <span class="trigger-tag" id="primary-tag">Free · Built-in</span>
+                      <span class="trigger-caret" aria-hidden="true">▾</span>
+                    </span>
+                  </button>
+                  <div class="model-menu" id="primary-menu" role="listbox" aria-label="Primary model" hidden></div>
+                </div>
+              </div>
+
+              <div class="slot-field">
+                <span class="slot-label">Escalation (cloud retry)</span>
+                <div class="picker-wrap" data-slot="cloud">
+                  <button type="button" class="model-trigger" id="cloud-trigger" aria-expanded="false" aria-haspopup="listbox">
+                    <span class="trigger-main">
+                      <span class="trigger-dot" aria-hidden="true"></span>
+                      <span class="trigger-name" id="cloud-label">Relay Cloud Sim</span>
+                    </span>
+                    <span class="trigger-meta">
+                      <span class="trigger-tag" id="cloud-tag">Free · Built-in</span>
+                      <span class="trigger-caret" aria-hidden="true">▾</span>
+                    </span>
+                  </button>
+                  <div class="model-menu" id="cloud-menu" role="listbox" aria-label="Escalation model" hidden></div>
+                </div>
+              </div>
+            </div>
+            <p class="field-note router-hint" id="router-hint">Click any locked 🔒 model (Claude, GPT, Gemini, Groq, OpenRouter) to link your API key and unlock live runs.</p>
+          </div>
+
           <label class="field" for="goal">
             <span class="field-title">Goal</span>
-            <textarea name="goal" id="goal" rows="1" required maxlength="500">Summarize the checkout failures, customer impact, and rollback.</textarea>
+            <textarea name="goal" id="goal" rows="2" required maxlength="500">Summarize the checkout failures, customer impact, and rollback.</textarea>
           </label>
+
           <label class="field" for="notes">
-            <span class="field-title">Source notes</span>
-            <textarea name="notes" id="notes" required rows="6" maxlength="12000">Checkout failures spiked at 09:12 UTC after a payment retry rollout.
+            <span class="field-heading-row">
+              <span class="field-title">Source notes</span>
+              <span class="mono-meta" id="notes-meta">4 lines</span>
+            </span>
+            <textarea name="notes" id="notes" required rows="5" maxlength="12000">Checkout failures spiked at 09:12 UTC after a payment retry rollout.
 Customer impact peaked at roughly 8% of checkout attempts.
 The rollback completed at 09:26 UTC, and error rates returned to baseline by 09:34.
 The payments team is investigating the root cause.</textarea>
           </label>
-          <fieldset class="field mode-field">
-            <legend class="field-title">Execution mode</legend>
-            <div class="segmented">
-              <label><input name="mode" type="radio" value="demo" checked><span><span aria-hidden="true">◇</span> Demo</span></label>
-              <label><input name="mode" type="radio" value="live"><span><span aria-hidden="true">◆</span> Live</span></label>
-            </div>
-            <p class="field-note" id="mode-note">Simulated model responses and usage. No provider credentials required.</p>
-          </fieldset>
+
           <div class="field-row">
             <label class="field" for="policy">
               <span class="field-title">Routing policy</span>
               <select name="policy" id="policy">
-                <option value="adaptive">Adaptive</option>
-                <option value="local">Local only</option>
-                <option value="strong">Strong only</option>
+                <option value="adaptive">Adaptive (primary → verify → escalate)</option>
+                <option value="local">Primary only (no escalation)</option>
+                <option value="strong">Escalation only (direct cloud)</option>
               </select>
             </label>
-            <label class="field" for="budget">
-              <span class="field-title">Cloud token budget</span>
+
+            <div class="field">
+              <label class="field-heading-row" for="budget">
+                <span class="field-title">Cloud token budget</span>
+                <span class="mono-meta" id="budget-readout">5,000 cap</span>
+              </label>
               <input name="budget" id="budget" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="5000">
-            </label>
+              <div class="budget-chips" aria-label="Budget presets">
+                <button type="button" class="chip-button" data-budget="600">600 (tight)</button>
+                <button type="button" class="chip-button" data-budget="2000">2,000</button>
+                <button type="button" class="chip-button" data-budget="5000">5,000</button>
+                <button type="button" class="chip-button" data-budget="15000">15,000</button>
+              </div>
+            </div>
           </div>
-          <p class="field-note" id="policy-note">Routes by stage, validation results, and recent outcomes.</p>
+
+          <p class="field-note" id="policy-note">Starts with your Primary model; escalates to your Escalation model only if citation checks fail.</p>
           <p class="field-note live-note" id="live-note" hidden></p>
+
           <div class="form-actions">
-            <button type="submit" class="primary" id="run-button"><span aria-hidden="true">▶</span> <span>Run task</span></button>
-            <button type="button" class="secondary" id="compare-button"><span aria-hidden="true">⇄</span> <span>Compare policies</span></button>
+            <button type="submit" class="button button-primary" id="run-button">
+              <span aria-hidden="true">▶</span>
+              <span>Run task</span>
+            </button>
+            <button type="button" class="button button-secondary" id="compare-button">
+              <span aria-hidden="true">⇄</span>
+              <span>Compare 3 policies</span>
+            </button>
           </div>
         </form>
       </article>
 
       <article class="panel trace-panel" aria-labelledby="trace-title" aria-busy="false">
         <header class="panel-header">
-          <div><span class="panel-icon" aria-hidden="true">⌁</span><h2 id="trace-title" tabindex="-1">Execution trace</h2></div>
+          <div>
+            <span class="panel-icon" aria-hidden="true">⌁</span>
+            <div>
+              <h2 id="trace-title" tabindex="-1">Execution trace</h2>
+              <p class="panel-sub">Step prompts, deterministic checks, and budget ledger</p>
+            </div>
+          </div>
           <span id="trace-state" class="badge">Awaiting run</span>
         </header>
+
         <div id="trace" class="trace-body" aria-live="polite">
           <div class="empty trace-empty">
             <div class="empty-glyph" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-            <h3>Ready for a run</h3>
-            <p>Start a task to see routing decisions, model usage, latency, and the final response.</p>
+            <h3>Ready for dispatch</h3>
+            <p>Run a task in Simulator mode or link an API key from the model selector to inspect live routing, quote verification, and cloud token budget enforcement.</p>
           </div>
         </div>
       </article>
     </section>
 
-    <section id="history" class="view panel list-panel" aria-labelledby="history-title" hidden>
-      <header class="panel-header">
-        <div><span class="panel-icon" aria-hidden="true">≡</span><h2 id="history-title">Run history</h2></div>
-        <span class="badge" id="history-count">0 runs</span>
-      </header>
-      <div id="history-content"></div>
-    </section>
-
     <section id="compare" class="view panel list-panel" aria-labelledby="benchmark-title" hidden>
       <header class="panel-header">
-        <div><span class="panel-icon" aria-hidden="true">⇄</span><h2 id="benchmark-title">Policy benchmark</h2></div>
-        <button type="button" id="benchmark-button" class="secondary compact">Run comparison</button>
+        <div>
+          <span class="panel-icon" aria-hidden="true">⇄</span>
+          <div>
+            <h2 id="benchmark-title">Policy benchmark</h2>
+            <p class="panel-sub">Same goal, source notes, and token budget across all three routing policies</p>
+          </div>
+        </div>
+        <button type="button" id="benchmark-button" class="button button-secondary compact">Run comparison</button>
       </header>
-      <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>Running a live comparison can send your goal and excerpts from your source notes to the cloud provider and incur charges. Each policy receives its own cloud token budget.</p>
+      <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>This comparison includes live cloud API calls using your selected models and each policy receives its own cloud token budget.</p>
       <div id="compare-content">
         <div class="empty">
           <h3>Compare the same task across policies</h3>
-          <p>Run Adaptive, Local only, and Strong only with the goal, notes, mode, and budget from the workbench.</p>
+          <p>Run Adaptive, Primary only, and Escalation only with your active models and budget from the workbench.</p>
         </div>
       </div>
     </section>
+
+    <section id="history" class="view panel list-panel" aria-labelledby="history-title" hidden>
+      <header class="panel-header">
+        <div>
+          <span class="panel-icon" aria-hidden="true">≡</span>
+          <div>
+            <h2 id="history-title">Run history</h2>
+            <p class="panel-sub">Saved traces from this browser (and local SQLite when running python app.py)</p>
+          </div>
+        </div>
+        <div class="header-actions-inline">
+          <span class="badge" id="history-count">0 runs</span>
+          <button type="button" id="clear-history" class="text-button">Clear</button>
+        </div>
+      </header>
+      <div id="history-content"></div>
+    </section>
   </main>
 
-  <dialog id="providers" aria-labelledby="providers-title">
-    <div class="panel-header">
-      <div><span class="panel-icon" aria-hidden="true">◇</span><h2 id="providers-title">Model providers</h2></div>
-      <form method="dialog"><button type="submit" class="close-button" aria-label="Close providers">×</button></form>
+  <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
+    <div class="panel-header dialog-head">
+      <div>
+        <span class="panel-icon" aria-hidden="true">🔑</span>
+        <div>
+          <h2 id="providers-title">Link model &amp; API key</h2>
+          <p class="panel-sub">Unlock locked models or test free-tier providers</p>
+        </div>
+      </div>
+      <form method="dialog"><button type="submit" class="close-button" aria-label="Close modal">×</button></form>
     </div>
-    <div class="provider-content">
-      <p>Live runs use the provider settings on this server.</p>
-      <div id="provider-status"></div>
-      <p class="provider-help">To change providers, set <code>OLLAMA_MODEL</code> or <code>OPENAI_MODEL</code> in the launching environment and restart Relay. Live cloud runs also need <code>OPENAI_API_KEY</code>.</p>
+
+    <div class="dialog-body">
+      <div class="provider-tabs" id="provider-tabs" role="tablist" aria-label="Cloud providers"></div>
+      <div id="provider-panel" class="provider-detail"></div>
+      <div class="dialog-footer-note">
+        <p class="field-note">Keys stay in your browser storage and are only forwarded statelessly via <code>/api/relay</code> for the request you trigger — never stored or logged on the server.</p>
+      </div>
     </div>
   </dialog>
 </body>

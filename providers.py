@@ -7,6 +7,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -16,6 +17,26 @@ from typing import Any
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags"
+RELAY_ENV_KEYS = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+}
+RELAY_LABELS = {
+    "ollama": "Ollama",
+    "anthropic": "Anthropic Claude",
+    "openai": "OpenAI",
+    "gemini": "Google Gemini",
+    "groq": "Groq",
+    "openrouter": "OpenRouter",
+}
+OPENAI_COMPAT_URLS = {
+    "openai": OPENAI_URL,
+    "groq": "https://api.groq.com/openai/v1/chat/completions",
+    "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+}
 _discovered_local_model = ""
 _cooldowns: dict[str, float] = {}
 
@@ -40,6 +61,15 @@ def settings() -> dict[str, Any]:
         "cloud_model": cloud_model,
         "local_configured": bool(local_model),
         "cloud_configured": bool(cloud_model and api_key),
+        "server_providers": server_providers(),
+    }
+
+
+def server_providers() -> dict[str, bool]:
+    """Return which cloud providers have an API key set in the server environment."""
+    return {
+        provider: bool(os.environ.get(env_name, "").strip())
+        for provider, env_name in RELAY_ENV_KEYS.items()
     }
 
 
@@ -283,3 +313,192 @@ def _zero_usage_error(message: str, *, model: str | None) -> ProviderError:
 def _estimate_tokens(text: str) -> int:
     # Stable offline estimate; live providers return their own usage when available.
     return max(1, (len(text) + 3) // 4)
+
+
+def _strip_json_fence(text: str) -> str:
+    stripped = text.strip()
+    match = re.match(r"^```(?:json)?\s*([\s\S]*?)\s*```$", stripped, re.IGNORECASE)
+    return match.group(1).strip() if match else stripped
+
+
+def _http_error_detail(provider: str, exc: urllib.error.HTTPError) -> str:
+    label = RELAY_LABELS.get(provider, provider)
+    detail = ""
+    try:
+        raw = exc.read().decode("utf-8", errors="replace")
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            err = parsed.get("error")
+            detail = (err.get("message") if isinstance(err, dict) else None) or parsed.get("message") or ""
+    except (OSError, ValueError, TypeError):
+        pass
+    clean = str(detail).strip()[:180]
+    suffix = f" {clean}" if clean else ""
+    if exc.code in (401, 403):
+        return f"{label} rejected the API key (HTTP {exc.code}).{suffix}"
+    if exc.code == 429:
+        return f"{label} rate-limited this request (HTTP 429).{suffix}"
+    return f"{label} request failed (HTTP {exc.code}).{suffix}"
+
+
+def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[str, Any],
+                   model: str, timeout: int = 45) -> dict[str, Any]:
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err = ProviderError(_http_error_detail(provider, exc), model=model)
+        err.http_status = exc.code  # type: ignore[attr-defined]
+        raise err from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        err = ProviderError(f"{RELAY_LABELS.get(provider, provider)} is unavailable or timed out.", model=model)
+        err.http_status = 504  # type: ignore[attr-defined]
+        raise err from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        err = ProviderError(f"{RELAY_LABELS.get(provider, provider)} returned an invalid response.", model=model)
+        err.http_status = 502  # type: ignore[attr-defined]
+        raise err from None
+
+
+def relay_stage(
+    provider: str,
+    model: str,
+    prompt: str,
+    max_output_tokens: int,
+    stage: str = "extract",
+    api_key: str | None = None,
+) -> dict[str, Any]:
+    """Execute one workbench stage against Ollama or a cloud provider."""
+    provider = provider.strip()
+    model = model.strip()
+    if not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", model):
+        raise ValueError("Enter a valid model identifier.")
+    if not prompt or len(prompt) > 50000:
+        raise ValueError("Prompt must be between 1 and 50,000 characters.")
+    limit = max(32, min(4096, int(max_output_tokens)))
+
+    if provider == "ollama":
+        resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
+        if not resolved:
+            err = ProviderError("No local Ollama model is installed or configured.", model=None)
+            err.http_status = 400  # type: ignore[attr-defined]
+            raise err
+        body: dict[str, Any] = {
+            "model": resolved,
+            "stream": False,
+            "messages": _messages(prompt),
+            "options": {"num_predict": limit, "temperature": 0},
+        }
+        if stage in ("extract", "compose"):
+            body["format"] = _ollama_schema(stage)
+        if os.environ.get("RELAY_OLLAMA_CPU") == "1":
+            body["options"].update(num_gpu=0, num_ctx=4096)
+        timeout = 420 if os.environ.get("RELAY_OLLAMA_CPU") == "1" else 90
+        payload = _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout)
+        text = payload.get("message", {}).get("content", "")
+        return {
+            "text": _strip_json_fence(text if isinstance(text, str) else ""),
+            "input_tokens": payload.get("prompt_eval_count"),
+            "output_tokens": payload.get("eval_count"),
+            "model": payload.get("model", resolved),
+            "auth_source": "local",
+        }
+
+    if provider not in RELAY_ENV_KEYS:
+        raise ValueError("Choose a supported model provider.")
+    user_key = (api_key or "").strip()
+    key = user_key or os.environ.get(RELAY_ENV_KEYS[provider], "").strip()
+    if not key:
+        err = ProviderError(f"Link your {RELAY_LABELS[provider]} API key to unlock {model}.", model=model)
+        err.http_status = 401  # type: ignore[attr-defined]
+        raise err
+
+    system_prompt = "Return only a single valid JSON object with no markdown fences or extra text."
+    if provider == "anthropic":
+        payload = _relay_request(
+            provider,
+            "https://api.anthropic.com/v1/messages",
+            {
+                "Content-Type": "application/json",
+                "x-api-key": key,
+                "anthropic-version": "2023-06-01",
+            },
+            {
+                "model": model,
+                "max_tokens": limit,
+                "temperature": 0,
+                "system": system_prompt,
+                "messages": [{"role": "user", "content": prompt}],
+            },
+            model,
+        )
+        parts = payload.get("content") or []
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
+        usage = payload.get("usage") or {}
+        return {
+            "text": _strip_json_fence(text),
+            "input_tokens": usage.get("input_tokens"),
+            "output_tokens": usage.get("output_tokens"),
+            "model": payload.get("model", model),
+            "auth_source": "byok" if user_key else "server",
+        }
+
+    if provider == "gemini":
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='')}:generateContent"
+        payload = _relay_request(
+            provider,
+            url,
+            {"Content-Type": "application/json", "x-goog-api-key": key},
+            {
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0, "maxOutputTokens": limit, "responseMimeType": "application/json"},
+            },
+            model,
+        )
+        candidates = payload.get("candidates") or []
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        usage = payload.get("usageMetadata") or {}
+        return {
+            "text": _strip_json_fence(text),
+            "input_tokens": usage.get("promptTokenCount"),
+            "output_tokens": usage.get("candidatesTokenCount"),
+            "model": payload.get("modelVersion", model),
+            "auth_source": "byok" if user_key else "server",
+        }
+
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
+    compat_body: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": prompt}],
+    }
+    if provider == "openai":
+        compat_body["max_completion_tokens"] = limit
+        compat_body["response_format"] = {"type": "json_object"}
+    elif provider == "groq":
+        compat_body["max_tokens"] = limit
+        compat_body["temperature"] = 0
+        compat_body["response_format"] = {"type": "json_object"}
+    else:
+        headers["HTTP-Referer"] = "https://relay-adaptive-runtime.vercel.app"
+        headers["X-Title"] = "Relay Adaptive Runtime"
+        compat_body["max_tokens"] = limit
+        compat_body["temperature"] = 0
+
+    payload = _relay_request(provider, OPENAI_COMPAT_URLS[provider], headers, compat_body, model)
+    choices = payload.get("choices") or []
+    content = choices[0].get("message", {}).get("content", "") if choices else ""
+    usage = payload.get("usage") or {}
+    return {
+        "text": _strip_json_fence(content if isinstance(content, str) else ""),
+        "input_tokens": usage.get("prompt_tokens"),
+        "output_tokens": usage.get("completion_tokens"),
+        "model": payload.get("model", model),
+        "auth_source": "byok" if user_key else "server",
+    }

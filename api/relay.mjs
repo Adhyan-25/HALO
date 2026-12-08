@@ -1,0 +1,243 @@
+const PROVIDER_LABELS = {
+  anthropic: "Anthropic Claude",
+  openai: "OpenAI",
+  gemini: "Google Gemini",
+  groq: "Groq",
+  openrouter: "OpenRouter",
+};
+
+const MAX_PROMPT_CHARS = 50000;
+const REQUEST_TIMEOUT_MS = 45000;
+
+function jsonResponse(payload, status = 200) {
+  return Response.json(payload, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+function stripJsonFence(text) {
+  if (typeof text !== "string") return "";
+  const trimmed = text.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+function safeTokenCount(value) {
+  return Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function parseProviderError(provider, status) {
+  const label = PROVIDER_LABELS[provider];
+  if (status === 401 || status === 403) return "Check your API key and model access (" + label + ", HTTP " + status + ").";
+  if (status === 429) return label + " reached its rate limit or quota (HTTP 429).";
+  if (status === 400 || status === 404) return label + " could not run this model (HTTP " + status + ").";
+  return label + " request failed (HTTP " + status + ").";
+}
+
+function geminiOutputTokens(usage) {
+  const candidates = safeTokenCount(usage?.candidatesTokenCount);
+  const thinking = safeTokenCount(usage?.thoughtsTokenCount) ?? 0;
+  return candidates === null ? null : candidates + thinking;
+}
+
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey }) {
+  const systemPrompt = "Return only a single valid JSON object with no markdown fences or extra text.";
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+
+  if (provider === "anthropic") {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal,
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxOutputTokens,
+        temperature: 0,
+        system: systemPrompt,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    const raw = await response.text();
+    if (!response.ok) {
+      throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
+    }
+    const data = JSON.parse(raw);
+    const text = Array.isArray(data?.content)
+      ? data.content.filter((part) => part?.type === "text").map((part) => part.text || "").join("")
+      : "";
+    return {
+      text: stripJsonFence(text),
+      input_tokens: safeTokenCount(data?.usage?.input_tokens),
+      output_tokens: safeTokenCount(data?.usage?.output_tokens),
+      model: data?.model || model,
+    };
+  }
+
+  if (provider === "gemini") {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const response = await fetch(url, {
+      method: "POST",
+      signal,
+      headers: {
+        "content-type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens,
+          responseMimeType: "application/json",
+        },
+      }),
+    });
+    const raw = await response.text();
+    if (!response.ok) {
+      throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
+    }
+    const data = JSON.parse(raw);
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const text = Array.isArray(parts) ? parts.map((part) => part?.text || "").join("") : "";
+    return {
+      text: stripJsonFence(text),
+      input_tokens: safeTokenCount(data?.usageMetadata?.promptTokenCount),
+      output_tokens: geminiOutputTokens(data?.usageMetadata),
+      model: data?.modelVersion || model,
+    };
+  }
+
+  const endpoints = {
+    openai: "https://api.openai.com/v1/chat/completions",
+    groq: "https://api.groq.com/openai/v1/chat/completions",
+    openrouter: "https://openrouter.ai/api/v1/chat/completions",
+  };
+  const headers = {
+    "content-type": "application/json",
+    authorization: `Bearer ${apiKey}`,
+  };
+  if (provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://relay-adaptive-runtime.vercel.app";
+    headers["X-Title"] = "Relay Adaptive Runtime";
+  }
+
+  const body = {
+    model,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: prompt },
+    ],
+  };
+  if (provider === "openai") {
+    body.max_completion_tokens = maxOutputTokens;
+    body.response_format = { type: "json_object" };
+  } else if (provider === "groq") {
+    body.max_completion_tokens = maxOutputTokens;
+    body.temperature = 0;
+    if (model.startsWith("openai/gpt-oss-")) body.reasoning_effort = "low";
+    body.response_format = { type: "json_object" };
+  } else {
+    body.max_tokens = maxOutputTokens;
+    body.temperature = 0;
+    if (model === "openrouter/free") body.response_format = { type: "json_object" };
+  }
+
+  const response = await fetch(endpoints[provider], {
+    method: "POST",
+    signal,
+    headers,
+    body: JSON.stringify(body),
+  });
+  const raw = await response.text();
+  if (!response.ok) {
+    throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
+  }
+  const data = JSON.parse(raw);
+  const content = data?.choices?.[0]?.message?.content;
+  const text = typeof content === "string" ? content : "";
+  return {
+    text: stripJsonFence(text),
+    input_tokens: safeTokenCount(data?.usage?.prompt_tokens),
+    output_tokens: safeTokenCount(data?.usage?.completion_tokens),
+    model: data?.model || model,
+  };
+}
+
+export async function GET() {
+  return jsonResponse({ runtime: "vercel", server_providers: {} });
+}
+
+export async function POST(request) {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+    return jsonResponse({ error: "Send a JSON request body." }, 415);
+  }
+  if (Number(request.headers.get("content-length")) > 210000) {
+    return jsonResponse({ error: "The request is too large." }, 413);
+  }
+  let body;
+  try {
+    const raw = await request.text();
+    if (raw.length > 210000) return jsonResponse({ error: "The request is too large." }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return jsonResponse({ error: "Expected a valid JSON request body." }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonResponse({ error: "Expected a JSON object." }, 400);
+  }
+
+  const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+  if (!Object.hasOwn(PROVIDER_LABELS, provider)) {
+    return jsonResponse({ error: "Choose a supported cloud provider." }, 400);
+  }
+
+  const model = typeof body.model === "string" ? body.model.trim() : "";
+  if (!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) {
+    return jsonResponse({ error: "Enter a valid model identifier." }, 400);
+  }
+
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!prompt || prompt.length > MAX_PROMPT_CHARS) {
+    return jsonResponse({ error: "Prompt must be between 1 and 50,000 characters." }, 400);
+  }
+
+  const requestedTokens = Number(body.max_output_tokens);
+  const maxOutputTokens = Number.isFinite(requestedTokens)
+    ? Math.max(16, Math.min(4096, Math.trunc(requestedTokens)))
+    : 1200;
+
+  const userKey = typeof body.api_key === "string" ? body.api_key.trim() : "";
+  if (!userKey) {
+    return jsonResponse(
+      {
+        error: `Link your ${PROVIDER_LABELS[provider]} API key to unlock ${model}.`,
+        code: "KEY_REQUIRED",
+      },
+      401,
+    );
+  }
+
+  if (userKey.length > 2048 || /[\r\n]/.test(userKey)) {
+    return jsonResponse({ error: "Enter a valid API key." }, 400);
+  }
+
+  try {
+    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: userKey });
+    return jsonResponse({
+      ...result,
+      auth_source: "byok",
+    });
+  } catch (error) {
+    const status = error?.name === "TimeoutError" ? 504 : Number.isInteger(error?.status) ? error.status : 502;
+    const message = error?.name === "TimeoutError"
+      ? `${PROVIDER_LABELS[provider]} timed out before returning a response.`
+      : Number.isInteger(error?.status) ? error.message : "Upstream model request failed.";
+    console.error(`[relay] provider=${provider} model=${model} status=${status}`);
+    return jsonResponse({ error: message }, status >= 400 && status < 600 ? status : 502);
+  }
+}

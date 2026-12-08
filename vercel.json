@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "web",
+  "rewrites": [
+    {
+      "source": "/workbench",
+      "destination": "/workbench.html"
+    }
+  ],
+  "functions": {
+    "api/relay.mjs": {
+      "maxDuration": 60,
+      "excludeFiles": "{web,__pycache__}/**"
+    }
+  }
+}

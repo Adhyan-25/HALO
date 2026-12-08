@@ -18,7 +18,7 @@ Open [Relay on localhost](http://127.0.0.1:8765/) if the browser does not open. 
 
 The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference.
 
-1. Leave **Demo** selected and click **Load example**.
+1. Open the Workbench and leave the two **Relay Sim** models selected. Choose an example preset.
 2. Click **Run task**. Expand the step details to see the model, input, routing reason, and validation result.
 3. Click **Compare policies**. The benchmark runs the same goal, notes, and per-policy budget through adaptive, local-only, and cloud-only routing.
 4. Open **History** to revisit saved runs and their traces.
@@ -47,22 +47,33 @@ One verified run used three incident notes. The simulated local composer deliber
 
 The counts describe this simulated fixture. Live benchmarks are still needed to tell whether the routing policy saves money or time across real tasks. Compare completion alongside token usage because a failed run and a completed brief deliver different outcomes.
 
-## Use live models
+## Hosted Web Studio
 
-| Provider | Setup |
-| --- | --- |
-| Ollama | Start Ollama with at least one installed model. Relay discovers a model at startup. Set `OLLAMA_MODEL` to pick a specific installed model, then restart Relay. |
-| OpenAI API | Set `OPENAI_API_KEY` and `OPENAI_MODEL` in the environment that starts Relay. Choose a model that supports Chat Completions with JSON output. The Codex desktop model setting is separate. |
+Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in a browser. The landing page and Workbench share the retro theme.
 
-Select **Live → Local only** to keep inference on your machine. Adaptive and cloud-only runs can send the goal and selected evidence to the configured cloud API. Live comparisons execute three workflows and may incur charges. To estimate those charges, set `RELAY_INPUT_USD_PER_MILLION` and `RELAY_OUTPUT_USD_PER_MILLION` to the model's flat input and output prices. Unknown usage stays unknown. The token budget is a conservative application estimate and actual provider billing can differ.
+- Choose a Primary model and an Escalation model. Locked entries open the provider dialog with a link to create your API key.
+- Groq, Gemini, OpenRouter, Anthropic Claude and OpenAI are supported. Free-tier eligibility depends on the provider, account and selected model. A key is required for real cloud inference. Simulators work immediately without credentials.
+- **Save & unlock** saves a key without calling the provider. **Test & unlock** makes a small live request and may be billed.
+- Keys use tab session storage by default. Persistent browser storage is an explicit opt-in. Keys and selected excerpts pass through Relay's stateless server function to the provider. Keys are excluded from saved run traces.
+- All real cloud calls, including a cloud model in the Primary slot, count toward the per-workflow cloud-token allowance. Comparisons apply that allowance separately to each policy. Unknown usage stays unknown and stops further cloud calls within that workflow.
+- The browser stores recent runs and routing outcomes. Outcomes are matched to the selected model pair. Mixed simulated/live runs fail rather than certify a live result from a simulator.
+- Cost estimates use the catalog's approximate rates when known and matched to the chosen model. Missing rates and account billing details remain unpriced. The token allowance is an application estimate, not a provider billing cap.
 
-If Ollama cannot initialize its GPU, start Relay with `python app.py --cpu`. This requests CPU inference with a 4096-token context and allows up to seven minutes per local request. On the original development machine, Ollama detected `deepseek-r1:7b`, but GPU initialization failed and the initial CPU attempts timed out. A verified live brief on that setup and a credentialed cloud run are still pending.
+### Run locally
+
+Start with Python as described above. Local Ollama is available in the model picker after discovery. Use an installed model suitable for JSON output. If GPU loading fails, launch with \`python app.py --cpu\`.
+
+Local Python also accepts \`ANTHROPIC_API_KEY\`, \`OPENAI_API_KEY\`, \`GEMINI_API_KEY\`, \`GROQ_API_KEY\` and \`OPENROUTER_API_KEY\` in its environment. Hosted Web Studio requires each visitor's own key. A desktop AI subscription and the provider's API billing are separate.
+
+### Deploy to Vercel
+
+\`vercel.json\` serves the \`web/\` directory and the \`api/relay.mjs\` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use the local Python version for that.
 
 ## What's implemented
 
-- A standalone, single-user browser workbench served by Python on the loopback interface.
+- A standalone browser workbench that runs through local Python or a Vercel-hosted Web Studio.
 - A cited brief workflow, compact model handoffs, deterministic validation, bounded retries, and outcome-informed routing.
-- Demo, Ollama, and OpenAI API adapters. Live provider errors appear in the trace and HTTP 429 responses apply a cooldown.
+- Demo, Ollama, OpenAI, Claude, Gemini, Groq and OpenRouter adapters. Live provider errors appear in the trace and HTTP 429 responses apply a cooldown.
 - Per-run token allowances, optional estimated cloud spend, and a side-by-side policy comparison.
 - SQLite run history. Desktop and narrow mobile layouts were checked in Edge, including the demo, benchmark, and saved trace.
 
@@ -86,4 +97,4 @@ The current workflow produces an extractive brief from input notes. Its checks e
 | [providers.py](providers.py) | Demo responses, Ollama discovery and inference, and OpenAI API calls. |
 | [web/](web/) | Workbench, run history, provider status, and benchmark views. |
 
-Run records, prompts, and selected excerpts are stored in `~/.relay-workbench/runs.sqlite3`. Set `RELAY_DATA_DIR` to put the database elsewhere. API keys stay in the server environment.
+Local Python run records, prompts, and selected excerpts are stored in `~/.relay-workbench/runs.sqlite3`. Set `RELAY_DATA_DIR` to put the database elsewhere. API keys stay in the server environment.
