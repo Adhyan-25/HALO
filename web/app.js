@@ -1605,6 +1605,7 @@ function openAllowanceSettings() {
 
 async function runExecution(compare) {
   if (busy) return;
+  if (HaloUpdates.isInstalling()) { showNotice("HALO is updating. You can start a new task after it restarts."); return; }
   if (settingsDialog.open) settingsDialog.close();
   const goal = form.elements.goal;
   const notes = form.elements.notes;
@@ -1851,6 +1852,7 @@ async function bootstrap() {
   document.querySelector("#runtime-pill").textContent = runtimeInfo.runtime === "local"
     ? (runtimeInfo.desktop ? "HALO Desktop" : "Local server")
     : "Web Studio";
+  if (runtimeInfo.desktop) HaloUpdates.start(() => busy);
 
   renderSlotControls();
   syncForm();

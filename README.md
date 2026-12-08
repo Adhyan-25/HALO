@@ -10,11 +10,11 @@ The question HALO is built to answer: **Can adaptive routing reduce cloud usage 
 
 ## Download for Windows
 
-**[Download HALO.exe](https://github.com/Adhyan-25/halo-adaptive-runtime/releases/download/desktop-v0.2.0/HALO.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/halo-adaptive-runtime/releases/tag/desktop-v0.2.0)
+**[Download HALO.exe](https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest/download/HALO.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest)
 
 Download the executable, keep it in a folder of your choice, and double-click it. HALO opens the Workbench in its own desktop window. Python, the server, and the interface are bundled: no Git, terminal commands, Python installation, or package installation is needed to run the app. Closing the window shuts down its server. Opening it again restores saved history and preferences. You can create a Windows shortcut to the executable.
 
-This portable preview targets Windows 10/11 x64. It uses [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), normally present on current Windows installations. The complete setup guide is bundled with the executable and available from Settings. If the window cannot start, Relay offers to open a persistent offline copy in your browser, including WebView2 installation and troubleshooting. The executable is unsigned; publisher signing, an installer, and automatic updates are still planned. Downloads and GitHub star links currently require access to this private repository.
+This portable preview targets Windows 10/11 x64. It uses [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), normally present on current Windows installations. The complete setup guide is bundled with the executable and available from Settings. If the window cannot start, Relay offers to open a persistent offline copy in your browser, including WebView2 installation and troubleshooting. The executable is unsigned; publisher signing and an installer are still planned. Built-in update checks and user-controlled installation are available from v0.3.0. Downloads are public and do not require a GitHub account. HALO checks for desktop updates on startup; use Updates to check manually or install and restart.
 
 Demo mode works without credentials or model downloads. For real inference, connect a cloud API key in Settings, or install [Ollama](https://ollama.com/) and download a model separately. Relay discovers an installed Ollama model when it starts. Model weights are not bundled with Relay.
 
@@ -93,7 +93,7 @@ python -m venv .desktop-venv
 .\.desktop-venv\Scripts\python.exe tools/build_desktop.py
 ```
 
-The output is `dist/HALO.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, offline guide, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow checks cloud-usage accounting and Windows port exclusivity before building artifacts manually or for `desktop-v*` tags. Release assets are published separately after verification.
+The output is `dist/HALO.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, offline guide, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow checks cloud-usage accounting and Windows port exclusivity before building artifacts manually or for `desktop-v*` tags. A desktop-v* tag matching app_version.py builds and publishes the executable, checksum, and notices automatically. Increment the version for every release; never replace an existing version to ship an update.
 
 The first desktop package was launched from a folder outside the repository. Its native window completed a Demo workflow, and saved history was checked after restarting. This was checked on the development computer; a clean Windows installation still needs release validation.
 

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/link-previews.css">
   <script defer src="/link-previews.js"></script>
   <script defer src="/cloud-usage.js"></script>
+  <script defer src="/desktop-updates.js"></script>
   <script defer src="/app.js"></script>
 <meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
   <meta property="og:description" content="Route requests across local and cloud models with evidence checks and transparent usage.">
@@ -32,6 +33,7 @@
       </nav>
       <a class="repo-star" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><span aria-hidden="true">☆</span><span>Star repo</span></a>
       <button id="settings-open" class="quiet-button" type="button" aria-haspopup="dialog"><span aria-hidden="true">⚙</span> Settings</button>
+      <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" hidden>Updates</button>
     </div>
   </header>
 
@@ -128,6 +130,13 @@
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how HALO runs your request.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
+      <section class="settings-section desktop-updates" id="desktop-updates" aria-labelledby="updates-title" hidden>
+        <div class="updates-summary"><h3 id="updates-title">App updates</h3><span id="installed-version" class="badge"></span></div>
+        <p id="update-status" class="update-status" role="status" aria-live="polite">Checking for updates…</p>
+        <p id="update-detail" class="field-note">HALO checks when it opens. You choose when to install.</p>
+        <div class="settings-actions"><button id="update-check" type="button" class="button button-secondary compact">Check for updates</button><button id="update-install" type="button" class="button button-primary compact" hidden>Update &amp; restart</button></div>
+        <p class="field-note">History, preferences, and remembered connections are kept. Session-only API keys need to be entered again after restart.</p>
+      </section>
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage &amp; limits</h3>
         <p class="field-note">The cloud indicator shows how much of the current request's allowance remains. Local inference doesn't draw from it.</p>

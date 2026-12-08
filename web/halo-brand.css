@@ -4,9 +4,9 @@
   position: relative; isolation: isolate; overflow: visible;
   background: url("./halo-logo.svg") center top/contain no-repeat !important;
   border: 0 !important; border-radius: 0 !important; color: transparent !important; font-size: 0 !important;
-  animation: halo-breathe 4s ease-in-out infinite, halo-sway 7s ease-in-out infinite;
+  animation: halo-breathe 4s ease-in-out infinite;
 }
-.brand { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 0 !important; letter-spacing: .12em !important; font-size: 22px; line-height: 1; padding-block: 5px; transition: transform .2s; }
+.brand { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 0 !important; letter-spacing: .12em !important; font-size: 22px; line-height: 1; padding-block: 5px; }
 .home-brand, .site-header .header-inner > .brand { view-transition-name: halo-brand; }
 @view-transition { navigation: auto; }
 ::view-transition-old(root) { animation: halo-page-out .14s ease-in both; }
@@ -15,7 +15,6 @@
 @keyframes halo-page-out { to { opacity: .82; } }
 @keyframes halo-page-in { from { opacity: .82; } to { opacity: 1; } }
 .brand-mark { width: 68px !important; height: 34px !important; margin-bottom: -4px; flex: 0 0 auto; }
-.brand:hover { transform: translateY(-1px); }
 .brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
 /* Keep the stacked name visible in the mobile workbench header too. */
 .header-inner > .brand > span:last-child { display: block; }
@@ -30,9 +29,8 @@
 .hero-halo { display: flex; width: max-content; flex-direction: column; align-items: center; margin: 0 0 20px; }
 .hero-halo-mark { display: block; width: 132px; height: 58px; margin-bottom: -5px; }
 .hero-halo-name { font: 600 24px/1 Georgia, serif; letter-spacing: .28em; padding-left: .28em; color: #75531a; text-shadow: 0 0 20px #e7b95266; }
- :where(h1, h2, h3) { transition: transform .22s ease-out, text-shadow .22s ease-out; transform-origin: left center; }
- :where(h1, h2, h3):hover { transform: scale(1.018); text-shadow: 0 5px 18px #a67d3520; }
- :where(button, .button, .workbench-link, .star-link, .repo-star):hover { transform: scale(1.035); }
+ :where(h1, h2, h3) { transition: text-shadow .22s ease-out; }
+ :where(h1, h2, h3):hover { text-shadow: 0 5px 18px #a67d3520; }
 .halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #382b18 0, #191713 38%, #0d0e10 78%); color: #ffe7b0; pointer-events: auto; }
 .halo-loading { display: none; }
 .show-halo-loading .halo-loading { display: grid; }
@@ -56,7 +54,6 @@
 @keyframes halo-birth-light { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2); } 22% { opacity: .95; } 100% { opacity: .3; transform: translate(-50%, -50%) scale(1); } }
 @keyframes halo-arrive { 0% { opacity: 0; filter: brightness(4) blur(16px); transform: translateY(-22vh) scale(.35) rotate(-12deg); } 35% { opacity: 1; filter: brightness(2.5) blur(5px); } 100% { opacity: 1; filter: brightness(1) blur(0); transform: translateY(0) scale(1) rotate(0); } }
 @keyframes halo-type-in { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
-@keyframes halo-sway { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(2deg); } }
 @keyframes halo-radiance { 0%, 100% { opacity: .5; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.12); } }
 @keyframes halo-emit { 0% { opacity: 0; transform: translate3d(0,0,0); } 12% { opacity: .95; } 65% { opacity: .65; } 100% { opacity: 0; transform: translate3d(var(--drift),var(--fall),0); } }
 @keyframes halo-fall { 0% { opacity: 0; transform: translate3d(0,0,0); } 10% { opacity: .65; } 80% { opacity: .45; } 100% { opacity: 0; transform: translate3d(var(--drift),calc(100vh + 24px),0); } }
@@ -90,7 +87,6 @@
   .halo-loading::before, .halo-loading-name, .halo-loading-subtitle { animation: none; }
   .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark { background-image: url("./halo-favicon.svg") !important; }
   :where(h1, h2, h3), :where(button, .button, .workbench-link, .star-link, .repo-star) { transition: none; }
-  :where(h1, h2, h3):hover, :where(button, .button, .workbench-link, .star-link, .repo-star):hover { transform: none; }
   .halo-atmosphere, .halo-emissions, .halo-loading-mark > i { display: none; }
   .halo-loading.is-ready { transition: none; }
 }

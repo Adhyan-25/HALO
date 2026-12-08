@@ -48,6 +48,8 @@ select { -webkit-appearance: none; appearance: none; background-image: none; }
 button { cursor: pointer; }
 button:disabled { cursor: wait; opacity: .65; }
 :focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; }
+#workbench input:not([type="range"]):focus, #workbench textarea:focus { outline: none; }
+#goal:focus-visible { outline: none; box-shadow: none; }
 ::selection { background: #edb37c; color: var(--ink); }
 
 .wrap { width: min(1320px, calc(100% - 64px)); margin-inline: auto; }
@@ -340,6 +342,15 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .quiet-button, .text-button { color: var(--muted); background: transparent; border: 0; padding: 10px; font-size: 13px; }
 .quiet-button { display: flex; align-items: center; gap: 7px; border-radius: 8px; }
 .quiet-button:hover, .text-button:hover { color: var(--rust); background: #b8ad971c; }
+.updates-nav { padding: 8px 11px; border: 1px solid var(--line-soft); border-radius: 8px; color: var(--muted); background: var(--paper-soft); font-size: 12px; white-space: nowrap; }
+.updates-nav[data-state="available"] { color: var(--paper-soft); background: var(--rust); border-color: var(--rust); }
+.updates-nav[data-state="up_to_date"] { color: var(--pass); }
+.desktop-updates { padding: 16px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--paper-soft); }
+.updates-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.update-status { font-size: 15px; font-weight: 600; color: var(--ink); }
+.desktop-updates[data-state="up_to_date"] .update-status { color: var(--pass); }
+.desktop-updates[data-state="error"] .update-status { color: var(--rust); }
+@media (max-width: 700px) { .header-inner:has(.updates-nav:not([hidden])) { flex-wrap: wrap; gap: 8px 12px; padding-block: 10px; } .desktop-updates .settings-actions { align-items: stretch; flex-direction: column; } }
 .quiet-button > span { font-size: 18px; }
 .workspace-main { padding-block: 48px 70px; }
 .workbench { width: min(750px, 100%); margin-inline: auto; }
