@@ -9,6 +9,7 @@
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/composer.css">
   <link rel="stylesheet" href="/link-previews.css">
   <script defer src="/link-previews.js"></script>
   <script defer src="/cloud-usage.js"></script>
@@ -44,13 +45,27 @@
       </div>
       <article class="composer-panel" aria-label="New question">
         <form id="task-form">
-          <div class="composer-top">
-            <button type="button" class="model-trigger" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
-              <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span>
-            </button>
-            <div class="composer-status">
-
-              <details class="usage-control" id="cloud-usage" hidden>
+          <div class="prompt-composer">
+            <label class="field goal-field" for="goal">
+              <span class="field-title sr-only">Your question</span>
+              <textarea name="goal" id="goal" rows="1" required maxlength="500" placeholder="Ask HALO anything…"></textarea>
+            </label>
+            <div class="composer-rail">
+              <details class="source-notes" id="source-notes">
+                <summary aria-label="Add or edit source notes"><span class="notes-icon" aria-hidden="true">＋</span><span class="notes-action-label">Sources</span><span class="mono-meta" id="notes-meta">Add notes</span></summary>
+                <div class="source-notes-popover">
+                  <label class="field notes-field" for="notes">
+                    <span class="sr-only">Source notes</span>
+                    <textarea name="notes" id="notes" rows="2" required maxlength="12000" placeholder="Paste your source notes…" aria-describedby="notes-help"></textarea>
+                  </label>
+                  <p class="field-note" id="notes-help">Add the facts your brief should use. Your notes stay here when you collapse this section.</p>
+                </div>
+              </details>
+              <span class="composer-rail-spacer"></span>
+              <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
+                <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span><span class="model-chevron" aria-hidden="true">⌄</span>
+              </button>
+              <details class="usage-control composer-usage" id="cloud-usage" hidden>
                 <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong></summary>
                 <div class="usage-popover">
                   <strong>Remaining for this request</strong>
@@ -60,24 +75,8 @@
                   <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
                 </div>
               </details>
+              <button type="submit" id="run-button" class="button button-primary composer-send" aria-label="Send request" title="Send · Ctrl+Enter"><span class="sr-only">Send</span><span aria-hidden="true">↑</span></button>
             </div>
-          </div>
-          <label class="field goal-field" for="goal">
-            <span class="field-title">Your question</span>
-            <textarea name="goal" id="goal" rows="1" required maxlength="500" placeholder="What would you like to know?"></textarea>
-          </label>
-          <details class="source-notes" id="source-notes">
-            <summary><span class="notes-icon" aria-hidden="true">＋</span><span>Source notes</span><span class="mono-meta" id="notes-meta">Add notes</span></summary>
-            <label class="field notes-field" for="notes">
-              <span class="sr-only">Source notes</span>
-              <textarea name="notes" id="notes" rows="2" required maxlength="12000" placeholder="Paste your source notes…" aria-describedby="notes-help"></textarea>
-            </label>
-            <p class="field-note" id="notes-help">Add the facts your brief should use. Your notes stay here when you collapse this section.</p>
-          </details>
-
-          <div class="composer-bottom">
-            <span class="keyboard-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
-            <button type="submit" id="run-button" class="button button-primary"><span>Send</span><span aria-hidden="true">↑</span></button>
           </div>
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
