@@ -6,16 +6,19 @@ const steps = Array.from(document.querySelectorAll(".journey-step"));
 const stageLinks = Array.from(document.querySelectorAll(".route-index a"));
 const homeBrand = document.querySelector(".home-brand");
 const brandSlot = document.querySelector(".brand-slot");
+const heroBrandSlot = document.querySelector(".hero-brand-slot");
 const headerInner = document.querySelector(".header-inner");
+let homeBrandInHeader = false;
 
 function placeHomeBrand(inHeader) {
   const target = inHeader ? headerInner : document.querySelector(".hero-copy");
-  const anchor = inHeader ? brandSlot : document.querySelector(".hero-label");
+  const anchor = inHeader ? brandSlot : heroBrandSlot;
   if (!homeBrand || homeBrand.parentElement === target) return;
   const from = homeBrand.getBoundingClientRect();
   target.insertBefore(homeBrand, anchor);
   homeBrand.classList.toggle("home-brand-in-nav", inHeader);
   brandSlot.hidden = inHeader;
+  heroBrandSlot.hidden = !inHeader;
   const to = homeBrand.getBoundingClientRect();
   if (motion.matches) return;
   homeBrand.style.transition = "none";
@@ -47,7 +50,11 @@ function updateScroll() {
   const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
   const amount = scrollRange > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollRange)) : 0;
   progress.style.transform = `scaleX(${amount})`;
-  placeHomeBrand(window.scrollY > 110);
+  const shouldMoveBrand = homeBrandInHeader ? window.scrollY > 78 : window.scrollY > 122;
+  if (shouldMoveBrand !== homeBrandInHeader) {
+    homeBrandInHeader = shouldMoveBrand;
+    placeHomeBrand(homeBrandInHeader);
+  }
 
   let current = 0;
   steps.forEach((step, index) => {

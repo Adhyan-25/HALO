@@ -21,6 +21,7 @@
 .header-inner > .brand > span:last-child { display: block; }
 .brand-slot { display: block; width: 68px; height: 56px; }
 .hero-copy > .home-brand { width: max-content; margin: 0 0 18px; font-size: 25px; }
+.hero-brand-slot { display: block; width: 132px; height: 88px; margin-bottom: 18px; }
 .hero-copy > .home-brand .brand-mark { width: 132px !important; height: 58px !important; margin-bottom: -5px; }
 .header-inner > .home-brand { width: max-content; margin: 0; font-size: 22px; }
 .home-brand { will-change: transform; }
