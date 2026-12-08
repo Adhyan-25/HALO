@@ -37,6 +37,15 @@
 }
 .gold-orbit.is-drawn canvas { visibility: visible; }
 .gold-orbit.is-drawn img { visibility: hidden; }
+
+.brand-halo.gold-orbit { width: 78px; height: 25px; margin: 0 0 -4px; overflow: visible; background: none !important; animation: none; }
+.brand-halo.gold-orbit canvas { top: -2px; height: calc(100% + 34px); }
+.minimal-brand.gold-brand { flex-direction: column; gap: 0; padding-block: 2px; }
+.minimal-brand .brand-halo.gold-orbit { width: 58px; height: 19px; margin-bottom: -3px; }
+.minimal-brand .brand-halo.gold-orbit canvas { height: calc(100% + 28px); }
+.halo-loading-mark.gold-orbit { background: none !important; animation: halo-loading-arrive 1.8s cubic-bezier(.16,.75,.22,1) both, halo-loading-breathe 4s ease-in-out 1.8s infinite; }
+.halo-loading-mark.gold-orbit canvas { height: calc(100% + 220px); }
+
 .minimal-hero > :is(h1, .minimal-actions) { position: relative; }
 
 .brand-mark { width: 68px !important; height: 34px !important; margin-bottom: -4px; flex: 0 0 auto; }

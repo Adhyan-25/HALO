@@ -31,7 +31,7 @@
       // Keep the splash self-contained; defer hidden page particles until it exits.
       addParticles(loader, 32, "halo-atmosphere halo-atmosphere-loading");
       const loadingMark = loader.querySelector(".halo-loading-mark");
-      if (loadingMark) {
+      if (loadingMark && !loadingMark.classList.contains("gold-orbit")) {
         loadingMark.replaceChildren();
         addParticles(loadingMark, 16, "halo-emissions");
       }
@@ -55,6 +55,7 @@
     // Remove the hidden particle field after the fade to stop its animations.
     window.setTimeout(() => {
       loader.remove();
+      document.dispatchEvent(new Event("halo:loader-hidden"));
       if (!reducedMotion.matches) addPageParticles();
     }, 650);
   }

@@ -1,6 +1,6 @@
 (() => {
-  const orbit = document.querySelector(".gold-orbit");
-  const canvas = orbit?.querySelector("canvas");
+  document.querySelectorAll(".gold-orbit").forEach((orbit) => {
+  const canvas = orbit.querySelector("canvas");
   const ctx = canvas?.getContext("2d");
   if (!ctx) return;
 
@@ -9,7 +9,10 @@
   const theme = document.documentElement;
   const warm = ["#9e601e", "#bb791f", "#e2a537", "#b47c24"];
   const luminous = ["#d9912b", "#edaf45", "#ffd471", "#fff0b2"];
-  const dust = Array.from({ length: 1800 }, (_, index) => ({
+  const densityScale = Math.min(1, orbit.clientWidth / 352);
+  const dustCount = Math.max(300, Math.round(1800 * densityScale));
+  const sparkCount = Math.max(36, Math.round(216 * densityScale));
+  const dust = Array.from({ length: dustCount }, (_, index) => ({
     angle: index * 2.399963,
     spread: (Math.random() - Math.random()) * 2,
     phase: Math.random() * fullTurn,
@@ -18,8 +21,8 @@
     color: index % warm.length,
     filament: index % 3 - 1,
   }));
-  const sparks = Array.from({ length: 216 }, (_, index) => ({
-    offset: index / 216,
+  const sparks = Array.from({ length: sparkCount }, (_, index) => ({
+    offset: index / sparkCount,
     angle: Math.random() * fullTurn,
     duration: 1.45 + Math.random() * 1.65,
     reach: 62 + Math.random() * 216,
@@ -125,7 +128,9 @@
   }
 
   function update() {
-    const running = visible && !document.hidden && !motion.matches;
+    const splash = document.querySelector("#halo-loading");
+    const splashActive = theme.classList.contains("show-halo-loading") && splash && !splash.classList.contains("is-ready");
+    const running = visible && !document.hidden && !motion.matches && (!splashActive || orbit.closest("#halo-loading"));
     if (running && !frame) frame = requestAnimationFrame(tick);
     if (!running) {
       cancelAnimationFrame(frame);
@@ -163,6 +168,8 @@
   });
   motion.addEventListener("change", update);
   document.addEventListener("visibilitychange", update);
+  document.addEventListener("halo:loader-hidden", update);
   updateTheme();
   resize();
+  });
 })();
