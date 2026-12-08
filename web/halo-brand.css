@@ -60,10 +60,10 @@
 .hero-halo-name { font: 600 24px/1 Georgia, serif; letter-spacing: .28em; padding-left: .28em; color: #75531a; text-shadow: 0 0 20px #e7b95266; }
  :where(h1, h2, h3) { transition: text-shadow .22s ease-out; }
  :where(h1, h2, h3):hover { text-shadow: 0 5px 18px #a67d3520; }
-.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse 46% 34% at 50% 43%, #8c5c252c 0%, transparent 76%), radial-gradient(ellipse at 50% 46%, #31271a 0%, #1a1813 46%, #0c0e0d 100%); color: #fff0b2; pointer-events: auto; }
+.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse 46% 28% at 50% 30%, #d9912b32 0%, #edaf4519 38%, transparent 78%), radial-gradient(ellipse 70% 52% at 50% 38%, #6d4b251c 0%, transparent 78%), radial-gradient(ellipse at 50% 46%, #31271a 0%, #1a1813 46%, #0c0e0d 100%); color: #fff0b2; pointer-events: auto; }
 .halo-loading { display: none; }
 .show-halo-loading .halo-loading { display: grid; }
-.halo-loading::before { content: ""; position: absolute; width: min(105vw, 1000px); aspect-ratio: 1; top: 42%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(ellipse, #fff0b277 0%, #ffd47155 4%, #edaf452b 16%, #d9912b12 38%, transparent 70%); animation: halo-birth-light 2.2s ease-out both; pointer-events: none; }
+.halo-loading::before { content: ""; position: absolute; width: min(105vw, 1000px); aspect-ratio: 1; top: 30%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(ellipse, #fff0b277 0%, #ffd47155 4%, #edaf452b 16%, #d9912b12 38%, transparent 70%); animation: halo-birth-light 2.2s ease-out both; pointer-events: none; }
 .halo-loading::after { content: ""; position: absolute; inset: clamp(18px, 4vw, 52px); border: 1px solid #d9912b32; pointer-events: none; }
 .halo-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility .6s; }
 .halo-loading-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(90vw, 860px); max-height: 90dvh; text-align: center; padding: 16px; }
