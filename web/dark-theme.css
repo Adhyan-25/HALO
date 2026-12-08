@@ -86,6 +86,7 @@ html[data-theme="dark"] :is(.example-goal, .paper-sample, .route-sample strong, 
   background: #302d24;
 }
 html[data-theme="dark"] .example-goal { background: #2d2a21; }
+html[data-theme="dark"] .routing-choices,
 html[data-theme="dark"] .benchmark,
 html[data-theme="dark"] .getting-started,
 html[data-theme="dark"] .questions-band,
@@ -95,6 +96,15 @@ html[data-theme="dark"] .troubleshooting {
   border-color: var(--line);
   background: #211f1a;
 }
+html[data-theme="dark"] .benchmark-ticket {
+  color: var(--ink);
+  border-color: var(--line);
+  background: #29271f;
+  box-shadow: 0 12px 28px #0005;
+}
+html[data-theme="dark"] .benchmark-ticket figcaption { border-color: var(--line); }
+html[data-theme="dark"] .benchmark-ticket figcaption span,
+html[data-theme="dark"] .benchmark-ticket .ticket-note { color: var(--muted); }
 html[data-theme="dark"] .receipt-strip,
 html[data-theme="dark"] .closing {
   color: #f0dfb8;
