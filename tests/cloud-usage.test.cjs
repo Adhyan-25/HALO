@@ -21,16 +21,23 @@ test('unknown usage is never displayed as zero', () => {
   }
 });
 
-test('the label retains overages while the visual fill stays bounded', () => {
-  assert.equal(describe(6000, 5000).label, '120%');
-  assert.equal(describe(6000, 5000).fill, 100);
-  assert.equal(describe(25, 5000).label, '0.5%');
-  assert.equal(describe(1250, 5000).label, '25%');
+test('the label and fill show remaining allowance', () => {
+  assert.equal(describe(1000, 5000).label, '80% left');
+  assert.equal(describe(1000, 5000).fill, 80);
+  assert.equal(describe(0, 5000).label, '100% left');
+  assert.equal(describe(25, 5000).label, '99.5% left');
+  assert.equal(describe(1250, 5000).label, '75% left');
+});
+
+test('exhausted and exceeded allowances never become negative remaining usage', () => {
+  assert.equal(describe(5000, 5000).label, '0% left');
+  assert.equal(describe(6000, 5000).label, '0% left');
+  assert.equal(describe(6000, 5000).fill, 0);
 });
 
 test('zero or invalid budgets do not produce infinity or a false percentage', () => {
-  assert.equal(describe(0, 0).label, '0%');
-  assert.equal(describe(2, 0).label, 'Over limit');
+  assert.equal(describe(0, 0).label, '0% left');
+  assert.equal(describe(2, 0).label, '0% left');
   assert.equal(describe(2, NaN).label, 'Set limit');
   assert.equal(describe(2, -100).label, 'Set limit');
 });

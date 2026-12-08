@@ -42,12 +42,13 @@
             <div class="composer-status">
               <span class="mode-indicator" id="mode-indicator">Demo</span>
               <details class="usage-control" id="cloud-usage" hidden>
-                <summary aria-label="Cloud task budget usage"><span>Usage</span><strong id="usage-percent">0%</strong><span aria-hidden="true">⌄</span></summary>
+                <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong><span aria-hidden="true">⌄</span></summary>
                 <div class="usage-popover">
-                  <strong>Cloud usage · this task</strong>
+                  <strong>Remaining for this task</strong>
                   <p id="usage-detail" role="status">No cloud calls yet.</p>
                   <div class="usage-track" aria-hidden="true"><span id="usage-fill"></span></div>
-                  <p class="field-note">Share of this task's cloud-token budget, including retries. Provider account quotas and billing are separate.</p>
+                  <p class="field-note">Resets for each task. Includes retries. This is your Relay allowance; provider account limits are separate.</p>
+                  <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
                 </div>
               </details>
             </div>
@@ -66,16 +67,7 @@
           </details>
 
           <div class="composer-bottom">
-            <details class="budget-control" id="budget-control">
-              <summary><span>Cloud budget</span><strong id="budget-readout">5,000 tokens</strong><span aria-hidden="true">⌄</span></summary>
-              <div class="budget-popover">
-                <label class="field-heading-row" for="budget-slider"><strong>Tokens per task</strong><output id="budget-slider-output" for="budget-slider">5,000</output></label>
-                <input id="budget-slider" type="range" min="0" max="20000" step="500" value="5000" aria-label="Cloud token budget slider">
-                <div class="range-labels"><span>0</span><span>20,000</span></div>
-                <label class="exact-budget" for="budget">Exact limit <input id="budget" name="budget" type="number" min="0" max="100000" step="1" value="5000" required inputmode="numeric"></label>
-                <p class="field-note">Counts every cloud call, including retries. Local inference uses no cloud tokens. Admission is estimated, so actual provider usage can differ.</p>
-              </div>
-            </details>
+            <span class="keyboard-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
             <button type="submit" id="run-button" class="button button-primary"><span>Run task</span><span aria-hidden="true">↑</span></button>
           </div>
           <p class="field-note live-note" id="live-note" hidden></p>
@@ -128,6 +120,20 @@
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how Relay runs your task.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
+      <section class="settings-section" aria-labelledby="allowance-title">
+        <h3 id="allowance-title">Usage &amp; limits</h3>
+        <p class="field-note">The cloud indicator shows how much of the current task's allowance remains. Local inference doesn't draw from it.</p>
+        <details class="allowance-settings" id="budget-control">
+          <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong><span aria-hidden="true">⌄</span></summary>
+          <div class="allowance-fields">
+            <label class="field-heading-row" for="budget-slider"><strong>Tokens per task</strong><output id="budget-slider-output" for="budget-slider">5,000</output></label>
+            <input id="budget-slider" form="task-form" type="range" min="0" max="20000" step="500" value="5000" aria-label="Cloud token allowance slider">
+            <div class="range-labels"><span>0</span><span>20,000</span></div>
+            <label class="exact-budget" for="budget">Exact limit <input id="budget" name="budget" form="task-form" type="number" min="0" max="100000" step="1" value="5000" required inputmode="numeric"></label>
+            <p class="field-note">Each task and comparison policy gets its own allowance. Admission is estimated; actual provider usage can differ. This is separate from provider account quotas and billing.</p>
+          </div>
+        </details>
+      </section>
       <section class="settings-section" aria-labelledby="routing-title">
         <h3 id="routing-title">Routing</h3>
         <label class="field" for="policy"><span class="field-title">When to switch models</span><select name="policy" id="policy" form="task-form" aria-label="When to switch models"><option value="adaptive">Adaptive · Retry when needed</option><option value="local">Selected model only</option><option value="strong">Fallback model only</option></select></label>

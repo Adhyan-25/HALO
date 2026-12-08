@@ -54,8 +54,8 @@ The counts describe this simulated fixture. Live benchmarks are still needed to 
 Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in a browser. The landing page and Workbench share the retro theme.
 
 - Click the model name to search all models or filter the list. Expand **About this model** for descriptions and catalog rates. Locked entries open the provider dialog with a link to create your API key.
-- Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. The compact **Cloud budget** control expands to a slider and exact token limit. Preferences are saved in this browser.
-- **Usage %** appears when the selected policy can call a real cloud model. It shows the current or last matching task's share of its cloud-token budget, updating after each provider response. Click it for exact token counts and scope. Unknown usage stays unknown; overages can exceed 100%. It does not represent a provider account quota. Demo and local-only routes hide it.
+- Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. Under **Usage & limits**, expand **Custom allowance** for the slider and exact limit. Preferences are saved in this browser.
+- **% left** appears only for a policy that can call a real cloud model. It shows the current task allowance remaining, updates after provider responses, and stays unknown when usage is incomplete. Exact token controls live in Settings. Provider account quotas are separate.
 - Groq, Gemini, OpenRouter, Anthropic Claude and OpenAI are supported. Free-tier eligibility depends on the provider, account and selected model. A key is required for real cloud inference. Simulators work immediately without credentials.
 - **Save & unlock** saves a key without calling the provider. **Test & unlock** makes a small live request and may be billed.
 - Keys use tab session storage by default. Persistent browser storage is an explicit opt-in. Keys and selected excerpts pass through Relay's stateless server function to the provider. Keys are excluded from saved run traces.

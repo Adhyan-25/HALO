@@ -358,6 +358,21 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .usage-popover .field-note { font-size: 11px; }
 .usage-track { height: 5px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
 .usage-track > span { display: block; height: 100%; background: var(--rust); }
+.allowance-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pass); }
+.usage-control[data-level="low"] .allowance-dot, .usage-control[data-level="empty"] .allowance-dot { background: var(--rust); }
+.usage-control[data-level="unknown"] .allowance-dot { background: var(--muted); }
+.usage-control > summary strong { font-weight: 500; color: var(--ink); }
+.usage-track > span { background: var(--pass); transition: width .2s; }
+.usage-control[data-level="low"] .usage-track > span, .usage-control[data-level="empty"] .usage-track > span { background: var(--rust); }
+.usage-popover .text-button { padding: 8px 0 0; color: var(--rust); font-size: 12px; }
+.allowance-settings { margin-top: 15px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.allowance-settings > summary { display: flex; align-items: center; gap: 10px; padding: 12px; cursor: pointer; font-size: 12px; list-style: none; }
+.allowance-settings > summary::-webkit-details-marker { display: none; }
+.allowance-settings > summary strong { margin-left: auto; font-weight: 500; color: var(--muted); }
+.allowance-fields { padding: 10px 16px 16px; font-size: 12px; }
+.keyboard-hint { color: var(--muted); font-size: 10px; }
+.keyboard-hint kbd { font: inherit; }
+@media (max-width: 700px) { .keyboard-hint { visibility: hidden; } }
 .model-trigger { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; border: 1px solid transparent; padding: 8px 9px; border-radius: 8px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 650; text-align: left; }
 .model-trigger:hover { background: #e9dec46b; }
 .model-trigger > span[id$="-label"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

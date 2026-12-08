@@ -1361,12 +1361,21 @@ function renderTrace(run) {
     const copyBtn = element("button", "chip-button", "Copy");
     copyBtn.type = "button";
     copyBtn.addEventListener("click", async () => {
+      if (copyBtn.disabled) return;
+      copyBtn.disabled = true;
+      copyBtn.setAttribute("aria-busy", "true");
       try {
         await navigator.clipboard.writeText(run.result);
         copyBtn.textContent = "Copied";
-        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
       } catch {
-        copyBtn.textContent = "Select text";
+        copyBtn.textContent = "Couldn't copy";
+        copyBtn.title = "Select the answer text to copy it manually.";
+      } finally {
+        copyBtn.setAttribute("aria-busy", "false");
+        setTimeout(() => {
+          copyBtn.disabled = false;
+          copyBtn.textContent = "Copy";
+        }, 1400);
       }
     });
     resultHead.append(copyBtn);
@@ -1385,21 +1394,7 @@ function renderTrace(run) {
     resultBox.append(sources);
   }
   trace.append(resultBox);
-  const briefUsage = element("div", "brief-usage");
-  const tokenLabel = metrics.cloud_tokens === null ? "Cloud usage unknown" : count(metrics.cloud_tokens) + " cloud tokens";
-  briefUsage.append(element("span", "", (run.mode === "demo" ? "Demo · " : "") + tokenLabel));
-  const usageTrack = element("div", "brief-usage-track");
-  usageTrack.setAttribute("role", "meter");
-  usageTrack.setAttribute("aria-label", "Cloud tokens used");
-  usageTrack.setAttribute("aria-valuemin", "0");
-  usageTrack.setAttribute("aria-valuemax", String(Math.max(1, cap, used)));
-  if (Number.isFinite(metrics.cloud_tokens)) usageTrack.setAttribute("aria-valuenow", String(used));
-  usageTrack.setAttribute("aria-valuetext", Number.isFinite(metrics.cloud_tokens) ? used + " of " + cap + " tokens" : "Unknown usage");
-  const usageFill = element("span");
-  usageFill.style.width = pct + "%";
-  usageTrack.append(usageFill);
-  briefUsage.append(usageTrack, element("span", "", count(cap) + " limit"));
-  trace.append(briefUsage, explanation);
+  trace.append(explanation);
 }
 
 function dataTable(headings, rows) {
@@ -1591,9 +1586,17 @@ function renderCloudUsage() {
   document.querySelector("#usage-percent").textContent = usage.label;
   document.querySelector("#usage-fill").style.width = usage.fill + "%";
   const scope = busy && run ? "Current task" : "Last task";
+  control.dataset.level = !Number.isFinite(tokens) ? "unknown" : usage.fill <= 10 ? "empty" : usage.fill <= 25 ? "low" : "ready";
   document.querySelector("#usage-detail").textContent = run
-    ? (Number.isFinite(tokens) ? `${scope}: ${count(tokens)} of ${count(budget)} cloud tokens.` : `${scope}: the provider did not report complete usage. Further cloud calls stop for this task.`)
-    : `No cloud calls for this selection yet. Next task limit: ${count(budget)} tokens.`;
+    ? (Number.isFinite(tokens) ? `${scope}: ${count(Math.max(0, budget - tokens))} of ${count(budget)} tokens left. ${tokens > budget ? "Reported usage exceeded the allowance." : ""}` : `${scope}: the provider did not report complete usage. Remaining allowance is unknown.`)
+    : `Your next task starts with the full ${count(budget)}-token allowance.`;
+}
+
+function openAllowanceSettings() {
+  document.querySelector("#cloud-usage").open = false;
+  if (!settingsDialog.open) settingsDialog.showModal();
+  document.querySelector("#budget-control").open = true;
+  form.elements.budget.focus();
 }
 
 async function runExecution(compare) {
@@ -1606,7 +1609,7 @@ async function runExecution(compare) {
   notes.setCustomValidity(notes.value.trim() ? "" : "Enter at least one source note.");
   if (!form.checkValidity()) {
     navigate("workbench");
-    if (!budgetInput.validity.valid) document.querySelector("#budget-control").open = true;
+    if (!budgetInput.validity.valid) openAllowanceSettings();
     if (!notes.validity.valid) document.querySelector("#source-notes").open = true;
     form.reportValidity();
     return;
@@ -1698,6 +1701,33 @@ document.querySelector("#budget-slider").addEventListener("input", event => {
   syncForm();
 });
 document.querySelector("#policy").addEventListener("change", syncForm);
+document.querySelector("#usage-settings").addEventListener("click", openAllowanceSettings);
+form.elements.budget.addEventListener("input", syncForm);
+form.elements.budget.addEventListener("invalid", openAllowanceSettings);
+form.elements.budget.addEventListener("change", savePreferences);
+form.addEventListener("keydown", event => {
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    if (!busy) form.requestSubmit();
+  }
+});
+document.addEventListener("pointerdown", event => {
+  const usage = document.querySelector("#cloud-usage");
+  if (!usage.contains(event.target)) usage.open = false;
+});
+document.addEventListener("keydown", event => {
+  const usage = document.querySelector("#cloud-usage");
+  if (event.key === "Escape" && usage.open) {
+    usage.open = false;
+    usage.querySelector("summary").focus();
+  }
+});
+for (const dialog of [settingsDialog, modelPicker, document.querySelector("#providers")]) {
+  dialog.addEventListener("click", event => {
+    const bounds = dialog.getBoundingClientRect();
+    if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
+  });
+}
 window.addEventListener("resize", resizeInputs);
 document.querySelector("#source-notes").addEventListener("toggle", resizeInputs);
 for (const link of document.querySelectorAll("[data-view]")) {
