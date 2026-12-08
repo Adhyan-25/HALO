@@ -61,6 +61,29 @@
 @keyframes halo-emit { 0% { opacity: 0; transform: translate3d(0,0,0); } 12% { opacity: .95; } 65% { opacity: .65; } 100% { opacity: 0; transform: translate3d(var(--drift),var(--fall),0); } }
 @keyframes halo-fall { 0% { opacity: 0; transform: translate3d(0,0,0); } 10% { opacity: .65; } 80% { opacity: .45; } 100% { opacity: 0; transform: translate3d(var(--drift),calc(100vh + 24px),0); } }
 @media (max-width: 760px) { .halo-atmosphere i:nth-child(even) { display: none; } .hero-halo { margin-bottom: 15px; } .hero-halo-mark { width: 106px; height: 47px; } .hero-halo-name { font-size: 20px; } }
+/* A wider, shallow orbit crowns the name without changing its layout height. */
+.brand-mark {
+  width: 96px !important;
+  background-image: url("./halo-wordmark.svg") !important;
+  background-size: 100% auto !important;
+  background-position: center calc(50% + 3px) !important;
+}
+.brand .brand-mark::before {
+  content: "";
+  position: absolute;
+  inset: 45% -8% -40%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 35%, #e8bc5a22, transparent 70%);
+}
+.hero-copy > .home-brand .brand-mark {
+  background-position: center calc(50% + 8px) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark { background-size: contain !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
   .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark, .halo-loading-mark::before, .hero-halo-mark::before { animation: none; }
