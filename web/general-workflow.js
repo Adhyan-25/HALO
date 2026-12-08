@@ -71,7 +71,7 @@
   }
   async function execute(options) {
     const { goal, notes = "", policy = "adaptive", budget = 5000, strategy = "auto", primaryId, cloudId,
-      call, onProgress = () => {}, history = [], costLimit = null, eligibleModel = () => true,
+      call, onProgress = () => {}, onStageStart, history = [], costLimit = null, eligibleModel = () => true,
       noEligibleMessage = "No connected model is eligible. Enable models in Settings → Routing pool." } = options;
     if (!text(goal,4000) || typeof notes !== "string" || notes.length > 12000) throw new Error("Enter a task up to 4,000 characters and optional context up to 12,000 characters.");
     if (!["adaptive","local","strong"].includes(policy) || !Number.isInteger(budget) || budget < 0 || budget > 100000
@@ -150,9 +150,11 @@
             run.metrics.cloud_tokens_reserved+=reserve;
             run.metrics.cloud_calls++;
           }
+          step.status = "running";
           emit();
           const start=now(); let result=null;
           try {
+            if (onStageStart) await onStageStart(step);
             const response=entry.provider==="sim" ? {text:JSON.stringify(simulate(stage,{...context,goal})),input_tokens:0,output_tokens:0}
               : await call(entry,prompt,stage,{...context,goal},limit);
             step.model=response.model||entry.model;

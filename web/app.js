@@ -322,7 +322,6 @@ const providerDialog = document.querySelector("#providers");
 const runButton = document.querySelector("#run-button");
 const compareButton = document.querySelector("#compare-button");
 const benchmarkButton = document.querySelector("#benchmark-button");
-const crtRail = document.querySelector("#crt-rail");
 const railStatus = document.querySelector("#rail-status");
 const railMode = document.querySelector("#rail-mode");
 let activePrompt = null;
@@ -360,7 +359,6 @@ HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
   [savedModelSlots.primary, savedModelSlots.cloud, ...Object.keys(routingPool)]);
 let selectedSlots = loadSavedSlots();
 
-const originalTrace = trace.firstElementChild.cloneNode(true);
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
 const modelSearch = document.querySelector("#model-search");
@@ -568,13 +566,38 @@ function providerUnlockSource(provider) {
   return "locked";
 }
 
-function setRail(states, statusText, modeTag) {
-  for (const [name, state] of Object.entries(states)) {
-    const node = crtRail.querySelector(`[data-rail="${name}"]`);
-    if (node) node.dataset.state = state;
-  }
+function setRail(statusText, modeTag) {
   if (statusText) railStatus.textContent = statusText;
   if (modeTag) railMode.textContent = modeTag;
+}
+
+const workflowSteps = document.querySelector("#workflow-steps");
+const workflowLabels = {
+  plan: "Plan the task", solve: "Draft the answer", assess: "Check the answer",
+  synthesize: "Combine the results", extract: "Find relevant sources", compose: "Write the brief"
+};
+
+function renderWorkflowSteps(steps, status = "running") {
+  const rows = [{ title: "Prepare request", status: steps.length || status !== "running" ? "ok" : "running" }];
+  for (const step of steps) {
+    const label = workflowLabels[step.stage] || humanize(step.stage);
+    const detail = step.task_id && step.task_title && step.task_id !== "direct" ? step.task_title : "";
+    rows.push({ title: detail ? `${label} · ${detail}` : label, status: step.status });
+  }
+  rows.forEach((row, index) => {
+    const item = workflowSteps.children[index] || workflowSteps.appendChild(element("li", "workflow-step"));
+    if (!item.firstChild) item.append(element("span", "workflow-step-icon"), element("span", "workflow-step-title"), element("span", "workflow-step-status"));
+    item.dataset.state = row.status;
+    item.firstChild.setAttribute("aria-hidden", "true");
+    item.firstChild.textContent = row.status === "ok" ? "✓" : row.status === "running" ? "" : "–";
+    item.children[1].textContent = row.title;
+    item.lastChild.textContent = { running: "Working", ok: "Done", skipped: "Skipped", rejected: "Needs retry", failed: "Failed" }[row.status] || "";
+  });
+  while (workflowSteps.children.length > rows.length) workflowSteps.lastChild.remove();
+}
+
+function showSimulatorStep(step) {
+  if (step.provider === "sim") return new Promise(resolve => setTimeout(resolve, 280));
 }
 
 function activeModeTag() {
@@ -1443,13 +1466,13 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   return data;
 }
 
-async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cloudId, strictZeroCost }) {
+async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cloudId, strictZeroCost, showProgress }) {
   const started = performance.now();
   const primaryEntry = getModelById(primaryId);
   const cloudEntry = getModelById(cloudId);
   const mode = primaryEntry.provider === "sim" && cloudEntry.provider === "sim" ? "demo" : "live";
 
-  setRail({ prepare: "active", primary: "idle", verify: "idle", cloud: "idle" }, "Splitting and ranking source notes...", activeModeTag());
+  setRail("Splitting and ranking source notes…", activeModeTag());
   const { ranked: evidence, requiredIds: requiredSourceIds, sourceCount } = sourceUnits(notes, goal);
   const complexity = requiredSourceIds.length >= 3 ? "multi-source" : "short";
   const steps = [];
@@ -1491,13 +1514,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
     }
 
     setRail(
-      {
-        prepare: "passed",
-        primary: slotName === "primary" ? "active" : (steps.some((s) => s.slot === "primary" && s.status === "ok") ? "passed" : "failed"),
-        verify: "idle",
-        cloud: slotName === "cloud" ? "active" : "idle"
-      },
-      `Running ${stage} on ${entry.label}...`,
+      `Running ${stage} on ${entry.label}…`,
       mode === "demo" ? "SIMULATOR" : "LIVE CLOUD"
     );
 
@@ -1512,7 +1529,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
       const remaining = budget - knownTokens;
       if (requiredBudget > remaining) {
         step.error = `Cloud request needs a ${integer.format(requiredBudget)}-token allowance. ${integer.format(Math.max(0, remaining))} tokens remain.`;
-        setRail({ prepare: "passed", primary: "passed", verify: "failed", cloud: "failed" }, "Blocked by cloud token budget.", mode === "demo" ? "SIMULATOR" : "LIVE CLOUD");
+        setRail("Blocked by cloud token budget.", mode === "demo" ? "SIMULATOR" : "LIVE CLOUD");
         return null;
       }
       step.reserved_cloud_tokens = requiredBudget;
@@ -1521,6 +1538,11 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
       usageProgress.metrics.cloud_calls = cloudCalls;
     }
 
+    step.status = "running";
+    if (showProgress) {
+      renderWorkflowSteps(steps);
+      await showSimulatorStep(step);
+    }
     const attemptStart = performance.now();
     let checked = null;
     const context = {
@@ -1536,7 +1558,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
       step.input_tokens = Number.isInteger(response.input_tokens) && response.input_tokens >= 0 ? response.input_tokens : null;
       step.output_tokens = Number.isInteger(response.output_tokens) && response.output_tokens >= 0 ? response.output_tokens : null;
       step.raw_text = response.text || "";
-      setRail({ prepare: "passed", verify: "active" }, `Verifying ${stage} citations verbatim...`);
+      setRail(`Verifying ${stage} citations…`);
       try {
         checked = checkedRecords(stage, response.text, sources, requiredIds);
         step.status = "ok";
@@ -1559,6 +1581,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
         usageProgress.metrics.cloud_tokens_known = knownTokens;
         renderCloudUsage();
       }
+      if (showProgress) renderWorkflowSteps(steps);
     }
     return checked;
   }
@@ -1636,12 +1659,6 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
 
   const finalStatus = result ? "completed" : "failed";
   setRail(
-    {
-      prepare: "passed",
-      primary: steps.some((s) => s.slot === "primary" && s.status === "ok") ? "passed" : (steps.some((s) => s.slot === "primary") ? "failed" : "idle"),
-      verify: finalStatus === "completed" ? "passed" : "failed",
-      cloud: steps.some((s) => s.slot === "cloud" && s.status === "ok") ? "passed" : (steps.some((s) => s.slot === "cloud") ? "failed" : "idle")
-    },
     finalStatus === "completed"
       ? `Verified brief complete · ${integer.format(knownTokens)} cloud tokens used.`
       : `Stopped · ${error}`,
@@ -1824,10 +1841,10 @@ function streamAssistantText(target, text) {
     return;
   }
   const reveal = () => {
-    if (token !== assistantAnimationToken) return;
+    if (token !== assistantAnimationToken || !target.isConnected) return;
     const next = Math.min(chunks.length, index + batchSize);
     visible += chunks.slice(index, next).join("");
-    target.textContent = visible;
+    renderAssistantMarkdown(target, visible);
     index = next;
     if (index < chunks.length) setTimeout(reveal, 24);
     else {
@@ -1835,7 +1852,7 @@ function streamAssistantText(target, text) {
       target.classList.remove("is-streaming");
     }
   };
-  reveal();
+  requestAnimationFrame(reveal);
 }
 
 function renderUserMessage(prompt) {
@@ -1864,26 +1881,23 @@ function renderTrace(run) {
   renderCloudUsage();
   trace.replaceChildren();
   document.querySelector(".trace-panel").hidden = !run && !busy;
-  document.querySelector("#workbench").classList.toggle("has-answer", Boolean(run) || busy);
+  if (run || busy) document.querySelector("#workbench").classList.add("has-answer");
+  if (run) renderWorkflowSteps(run.steps || [], run.status);
   const prompt = run ? { goal: run.goal, notes: run.notes || activePrompt?.notes } : activePrompt;
   const userMessage = renderUserMessage(prompt);
-  if (userMessage) trace.append(userMessage);
+  const promptPanel = document.querySelector("#conversation-prompt");
+  promptPanel.replaceChildren();
+  if (userMessage) promptPanel.append(userMessage);
   if (!run) {
     traceState.textContent = busy ? "Working" : "Awaiting run";
-    traceState.dataset.status = "";
-    const empty = originalTrace.cloneNode(true);
-    if (busy) {
-      empty.querySelector("h3").textContent = "HALO is working";
-      empty.querySelector("p").textContent = railStatus.textContent || "Choosing a route within your allowance…";
-      empty.classList.add("working-card");
-    }
-    trace.append(empty);
+    traceState.dataset.status = busy ? "running" : "";
     return;
   }
 
   traceState.textContent = run.status === "running" ? "Working" : run.status === "completed" ? "Complete" : humanize(run.status);
   document.querySelector("#trace-title").textContent = run.workflow === "general" ? "Your answer" : "Your brief";
   traceState.dataset.status = run.status;
+  if (run.status === "running") return;
 
   const explanation = element("details", "run-explanation");
   explanation.append(element("summary", "", "How this ran"));
@@ -1970,9 +1984,8 @@ function renderTrace(run) {
   if (run.result) {
     const answer = element("div", "assistant-content");
     resultBox.append(answer);
-    streamAssistantText(answer, run.result);
-  } else if (run.status === "running") {
-    resultBox.append(element("p", "assistant-working", "HALO is working through your request…"));
+    if (busy && activePrompt) streamAssistantText(answer, run.result);
+    else renderAssistantMarkdown(answer, run.result);
   } else {
     resultBox.append(element("p", "step-error", run.error || "No verified brief was produced."));
   }
@@ -2239,20 +2252,21 @@ async function runExecution(compare) {
   const poolSnapshot = taskModels("adaptive");
   const pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
-  const executeWorkflow = values => workflow === "brief" ? executeBriefWorkflow({ ...values, strictZeroCost }) : HaloTasks.execute({
+  const executeWorkflow = values => workflow === "brief" ? executeBriefWorkflow({ ...values, strictZeroCost, showProgress: !compare }) : HaloTasks.execute({
     ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot, history:runs,
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
     call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost),
+    onStageStart: compare ? undefined : showSimulatorStep,
     onProgress: current => {
       usageProgress = current;
+      if (compare) return;
       const last = current.steps[current.steps.length - 1];
-      setRail({ prepare:current.plan.length?"passed":"active", primary:current.status === "running"?"active":"passed",
-        verify:current.status==="completed"?"passed":current.status==="running"?"active":"failed",
-        cloud:last?.tier==="cloud"?"active":"idle" },
+      setRail(
         current.status === "running" ? (last ? humanize(last.stage)+": "+last.task_title+" · "+last.model : "Preparing task") : current.status+" · "+(current.error||current.evaluation),
         current.mode === "demo" ? "SIMULATOR" : "LIVE MODELS");
-      renderTrace(current);
+      renderCloudUsage();
+      renderWorkflowSteps(current.steps, current.status);
     }
   });
   showNotice();
@@ -2261,7 +2275,9 @@ async function runExecution(compare) {
   if (!compare) {
     activePrompt = { goal: goalText, notes: sourceNotes };
     goal.value = "";
-    setRail({ prepare: "active", primary: "idle", verify: "idle", cloud: "idle" }, "Preparing your request…", activeModeTag());
+    resizeInputs();
+    renderWorkflowSteps([]);
+    setRail("Preparing your request…", activeModeTag());
     runButton.dataset.state = "working";
     runButton.setAttribute("aria-busy", "true");
     runButton.setAttribute("aria-label", "HALO is working on your request");
@@ -2300,6 +2316,7 @@ async function runExecution(compare) {
       renderComparison();
       if (comparison.length) renderTrace(comparison[0]);
     } else {
+      await new Promise(resolve => setTimeout(resolve, 180));
       const result = await executeWorkflow({
         goal: goalText,
         notes: sourceNotes,
@@ -2313,20 +2330,22 @@ async function runExecution(compare) {
       renderTrace(result);
       if (!document.querySelector("#workbench").hidden) {
         document.querySelector("#trace-title").focus({ preventScroll: true });
-        document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
       }
     }
   } catch (error) {
     showNotice(error.message);
     if (!compare) {
       trace.replaceChildren();
-      const userMessage = renderUserMessage(activePrompt);
-      if (userMessage) trace.append(userMessage);
       const stopped = element("p", "step-error", error.message || "HALO could not complete this request.");
       stopped.setAttribute("role", "status");
       trace.append(stopped);
       traceState.textContent = "Stopped";
       traceState.dataset.status = "failed";
+      for (const step of workflowSteps.querySelectorAll('[data-state="running"]')) {
+        step.dataset.state = "failed";
+        step.lastChild.textContent = "Stopped";
+        step.firstChild.textContent = "–";
+      }
       railStatus.textContent = "Stopped · " + (error.message || "Request failed.");
     }
   } finally {
@@ -2335,6 +2354,7 @@ async function runExecution(compare) {
     busyPanel.setAttribute("aria-busy", "false");
     for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = false;
     if (!compare) {
+      activePrompt = null;
       delete runButton.dataset.state;
       runButton.removeAttribute("aria-busy");
       runButton.setAttribute("aria-label", "Send request");

@@ -73,9 +73,10 @@
           <h2 id="trace-title" tabindex="-1">Your answer</h2>
           <span id="trace-state" class="badge">Awaiting run</span>
         </header>
+        <div id="conversation-prompt" class="conversation-prompt"></div>
         <aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline">
           <div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div>
-          <div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div>
+          <ol id="workflow-steps" class="workflow-steps" aria-label="Workflow steps"></ol>
           <p id="rail-status" role="status" aria-live="polite">Ready for your request.</p>
         </aside>
         <div id="trace" class="trace-body" aria-live="off">
