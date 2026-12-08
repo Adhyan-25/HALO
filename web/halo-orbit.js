@@ -75,8 +75,10 @@
   function draw(time) {
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
-    const colors = dark ? luminous : warm;
+    const compact = width < 120;
+    const colors = dark || compact ? luminous : warm;
     const scale = width / 352;
+    const particleScale = compact ? .56 : scale;
     const current = time * 1.18;
 
     // Two moving concentrations overlap the continuous dust field.
@@ -94,8 +96,8 @@
       const thickness = orbitHeight * (.034 + .034 * surge);
       const offset = (grain.spread + grain.filament * (.27 + ripple * .3)) * thickness;
       const [x, y] = position(angle, time, offset);
-      const opacity = (.20 + surge * .55 + .13 * ripple) / (1 + grain.spread ** 2);
-      const size = Math.max(.48, grain.size * scale * (1 + surge * .4));
+      const opacity = (compact ? .38 + surge * .46 + .08 * ripple : .20 + surge * .55 + .13 * ripple) / (1 + grain.spread ** 2);
+      const size = Math.max(compact ? .78 : .48, grain.size * particleScale * (1 + surge * .4));
       ctx.globalAlpha = opacity;
       ctx.fillStyle = colors[grain.color];
       ctx.fillRect(x, y, size, size);
