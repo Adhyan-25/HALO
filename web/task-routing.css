@@ -1,0 +1,21 @@
+/* General tasks and routing settings retain the workbench palette. */
+.pool-model { border-bottom: 1px solid var(--line-soft); padding: 10px 0; }
+.pool-model > summary { display:flex; gap:12px; align-items:center; justify-content:space-between; cursor:pointer; }
+.pool-toggle { display:flex; gap:9px; align-items:center; font-size:13px; min-width:0; }
+.pool-toggle input { flex:0 0 auto; accent-color:var(--rust); }
+.pool-toggle span { overflow-wrap:anywhere; }
+.pool-fields { display:flex; flex-wrap:wrap; gap:12px; padding:12px 0; }
+.pool-fields > p, .pool-fields > .pool-toggle { flex-basis:100%; }
+.pool-field { display:flex; flex:1 1 100px; flex-direction:column; gap:5px; font-size:11px; min-width:0; }
+.pool-field input { width:100%; border:1px solid var(--line); border-radius:6px; padding:8px; color:var(--ink); background:var(--paper-input); }
+.custom-model { margin-top:14px; }
+.custom-model-fields { padding:12px 0; }
+.task-progress { padding:20px; border-top:1px solid var(--line-soft); }
+.task-plan { padding-left:22px; display:grid; gap:12px; }
+.task-plan li > span { display:block; }
+.task-plan p { margin:5px 0; font-size:13px; }
+.task-progress pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.workbench .composer-model { background:#4a4b3b; border-color:#8f876d; }
+.workbench .composer-model:hover { background:#565745; }
+@media(max-width:540px) { .pool-model > summary { align-items:flex-start; flex-direction:column; gap:2px; } }
+

@@ -1,0 +1,132 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const H = require("../web/general-workflow.js");
+const models = [
+  { id:"cheap", model:"cheap", label:"Cheap", provider:"fake", isCloud:true, connected:true, rates:{in:0.1,out:0.2} },
+  { id:"strong", model:"strong", label:"Strong", provider:"fake", isCloud:true, connected:true, rates:{in:2,out:4} }
+];
+const reply = (value, n=20) => ({text:JSON.stringify(value), input_tokens:n, output_tokens:n});
+const answer = value => ({answer:value, handoff:value});
+const judge = { passed:true, explanation:"Meets the requested deliverable.", issues:[] };
+function options(extra={}) {
+  return {goal:"Explain why the sky is blue.", notes:"", policy:"adaptive", budget:100000, models,
+    call:async(entry,prompt,stage) => reply(stage==="assess" ? judge : answer("Rayleigh scattering.")), ...extra};
+}
+test("a question without notes returns a general answer with separate assessment",async()=>{
+  const r=await H.execute(options());
+  assert.equal(r.status,"completed");
+  assert.match(r.result,/Rayleigh/);
+  assert.equal(r.workflow,"general");
+  assert.equal(r.steps.filter(s=>s.stage==="plan").length,0);
+  assert.equal(r.evaluation,"Model assessed; not fact verified");
+  assert.equal(r.metrics.cloud_tokens,80);
+});
+test("unknown prices sort after local, confirmed free, and priced models",()=>{
+  const sorted=H.rankModels([{...models[0],id:"unknown",rates:null},models[0],
+    {...models[0],id:"free",freeConfirmed:true}, {...models[0],id:"local",isCloud:false}]);
+  assert.deepEqual(sorted.map(m=>m.id),["local","free","cheap","unknown"]);
+});
+test("disconnected models and mixed simulators never enter real routing",async()=>{
+  const r=await H.execute(options({models:[{...models[0],connected:false},{...models[1],provider:"sim"}]}));
+  assert.equal(r.status,"failed"); assert.equal(r.steps.length,0);
+});
+test("zero budget blocks requests before calling provider",async()=>{
+  let calls=0; const r=await H.execute(options({budget:0,call:async()=>{calls++;}}));
+  assert.equal(calls,0); assert.equal(r.status,"failed");
+});
+test("unknown usage halts further cloud inference, including assessment",async()=>{
+  let calls=0; const r=await H.execute(options({call:async()=>{calls++; return {text:JSON.stringify(answer("Draft"))};}}));
+  assert.equal(calls,1); assert.equal(r.metrics.cloud_tokens,null); assert.equal(r.status,"partial");
+  assert.equal(r.result,""); assert.equal(r.partial_results.length,1);
+});
+test("malformed answer retries once then escalates only that stage",async()=>{
+  const calls=[]; const r=await H.execute(options({call:async(m,p,s)=>{
+    calls.push([m.id,s]); return m.id==="cheap"&&s==="solve" ? reply({wrong:true}) : reply(s==="assess"?judge:answer("Completed"));
+  }}));
+  assert.equal(r.status,"completed");
+  assert.deepEqual(calls.slice(0,3),[["cheap","solve"],["cheap","solve"],["strong","solve"]]);
+});
+test("complex plan validates dependencies and only sends relevant predecessor handoffs",async()=>{
+  const calls=[]; const r=await H.execute(options({goal:"Compare two approaches and then design a rollout plan.",
+    call:async(m,p,s,c)=>{
+      calls.push({s,p,c});
+      if(s==="plan")return reply({steps:[
+        {id:"s1",title:"Compare",instruction:"Compare approaches",depends_on:[],criteria:["Tradeoffs"]},
+        {id:"s2",title:"Rollout",instruction:"Design rollout",depends_on:["s1"],criteria:["Stages"]}
+      ]});
+      return reply(s==="assess"?judge:answer(s==="synthesize"?"Combined answer":"Step answer"));
+    }}));
+  assert.equal(r.plan.length,2); assert.equal(r.status,"completed");
+  const solve=calls.filter(x=>x.s==="solve");
+  assert.match(solve[1].p,/Step answer/); assert.equal(solve[0].c.dependencies.length,0);
+  assert.equal(r.metrics.cloud_tokens,calls.length*40);
+});
+test("cycles, future dependencies and more than five steps are rejected",()=>{
+  assert.throws(()=>H.checkPlan({steps:[{id:"a",title:"a",instruction:"a",depends_on:["a"],criteria:["x"]}]}));
+  assert.throws(()=>H.checkPlan({steps:Array.from({length:6},(_,i)=>({id:"s"+i,title:"t",instruction:"i",depends_on:[],criteria:["x"]}))}));
+});
+test("failed assessment sends feedback into repair, without rerunning dependencies",async()=>{
+  let solve=0,assess=0;
+  const r=await H.execute(options({call:async(m,p,s)=>{
+    if(s==="assess")return reply(++assess===1?{passed:false,explanation:"Missing mechanism",issues:["Explain mechanism"]}:judge);
+    solve++; if(solve>1)assert.match(p,/Explain mechanism/);
+    return reply(answer("Scattering mechanism"));
+  }}));
+  assert.equal(r.status,"completed"); assert.equal(solve,2); assert.equal(assess,2);
+});
+test("explicit pinned policy uses only the selected model",async()=>{
+  const calls=[]; await H.execute(options({policy:"local",primaryId:"strong",call:async(m,p,s)=>{
+    calls.push(m.id); return reply(s==="assess"?judge:answer("Answer"));
+  }})); assert.ok(calls.every(id=>id==="strong"));
+});
+test("simulator output is labeled as a demonstration, not a live answer",async()=>{
+  const r=await H.execute(options({models:[{...models[0],provider:"sim",isCloud:false},{...models[1],provider:"sim",isCloud:false}],call:undefined}));
+  assert.equal(r.mode,"demo"); assert.match(r.result,/simulation/i); assert.equal(r.metrics.cloud_cost_usd,0);
+});
+test("invalid input fails without network calls",async()=>{
+  await assert.rejects(()=>H.execute(options({goal:""})),/task/i);
+});
+test("a dollar cap blocks unknown prices rather than treating them as free",async()=>{
+  let calls=0;const r=await H.execute(options({costLimit:1,models:[{...models[0],rates:null}],
+    call:async()=>{calls++;}}));
+  assert.equal(calls,0);assert.match(r.error,/prices/);
+});
+test("a confirmed free model consumes quota tokens but no estimated API spend",async()=>{
+  const r=await H.execute(options({costLimit:0,models:[{...models[0],freeConfirmed:true}]}));
+  assert.equal(r.status,"completed");assert.equal(r.metrics.cloud_tokens,80);assert.equal(r.metrics.cloud_cost_usd,0);
+});
+test("price allowance includes assessment and stops rather than accepting an unassessed answer",async()=>{
+  const r=await H.execute(options({costLimit:0.000001}));
+  assert.equal(r.status,"failed");assert.match(r.error,/dollar/);
+});
+test("task dependencies are not rerun when the later task needs escalation",async()=>{
+  const counts={s1:0,s2:0};
+  const r=await H.execute(options({strategy:"planned",call:async(m,p,s,c)=>{
+    if(s==="plan")return reply({steps:[
+      {id:"s1",title:"One",instruction:"One",depends_on:[],criteria:["One"]},
+      {id:"s2",title:"Two",instruction:"Two",depends_on:["s1"],criteria:["Two"]}
+    ]});
+    const task=JSON.parse(p.slice(p.indexOf("\n")+1)).task;
+    if(s==="solve"){counts[task.id]++;if(task.id==="s2"&&m.id==="cheap")return reply({bad:true});}
+    return reply(s==="assess"?judge:answer("Result"));
+  }}));
+  assert.equal(r.status,"completed");assert.equal(counts.s1,1);assert.equal(counts.s2,3);
+});
+test("persistent quality failure escalates the answer to another eligible model",async()=>{
+  let author;
+  const r=await H.execute(options({call:async(m,p,s)=>{
+    if(s==="solve"){author=m.id;return reply(answer(author));}
+    return reply(author==="cheap"?{passed:false,explanation:"Missing deliverable",issues:["Add the deliverable"]}:judge);
+  }}));
+  assert.equal(r.status,"completed");assert.equal(r.result,"strong");
+});
+test("unknown pricing leaves spend unknown after a successful call",async()=>{
+  const r=await H.execute(options({models:[{...models[0],rates:null}]}));
+  assert.equal(r.status,"completed");assert.equal(r.metrics.cloud_cost_usd,null);
+});
+test("models with consistently failed recent outcomes are bypassed for that stage",async()=>{
+  const history=[{workflow:"general",mode:"live",complexity:"direct",steps:Array.from({length:3},()=>({stage:"solve",model_id:"cheap",status:"rejected"}))}];
+  const called=[];const r=await H.execute(options({history,call:async(m,p,s)=>{
+    called.push([m.id,s]);return reply(s==="assess"?judge:answer("Answer"));
+  }}));assert.equal(r.status,"completed");assert.equal(called[0][0],"strong");
+});

@@ -336,6 +336,10 @@ let busy = false;
 let activeDialogProvider = "anthropic";
 let pendingUnlockTarget = null;
 let runtimeInfo = { runtime: "web", server_providers: {}, local_model: "" };
+const POOL_KEY = "halo.routing.pool.v1";
+const CUSTOM_MODELS_KEY = "halo.routing.custom.v1";
+let routingPool = readTaskStorage(POOL_KEY, {});
+restoreCustomTaskModels();
 let selectedSlots = loadSavedSlots();
 
 const originalTrace = trace.firstElementChild.cloneNode(true);
@@ -480,8 +484,9 @@ function getModelById(id) {
 }
 
 function resolvedModelName(entry) {
+  if (entry.exactModel) return entry.model;
   if (entry.provider === "ollama") {
-    return runtimeInfo.local_model || "ollama (local)";
+    return entry.model === "auto" ? runtimeInfo.local_model || "auto" : entry.model;
   }
   const override = getCustomModelOverride(entry.provider);
   return override && !MODELS.some((model) => model.provider === entry.provider && model.model === override) ? override : entry.model;
@@ -521,7 +526,7 @@ function activeModeTag() {
 function renderSlotControls() {
   for (const slot of ["primary", "cloud"]) {
     let entry = getModelById(selectedSlots[slot]);
-    if (!isProviderUnlocked(entry.provider)) {
+    if (entry.id !== selectedSlots[slot] || !isProviderUnlocked(entry.provider)) {
       selectedSlots[slot] = slot === "primary" ? "sim:local" : "sim:cloud";
       entry = getModelById(selectedSlots[slot]);
     }
@@ -536,6 +541,7 @@ function renderSlotControls() {
   document.querySelector(".provider-dot").dataset.status = connected ? "ready" : "partial";
   railMode.textContent = activeModeTag();
   if (modelPicker.open) renderModelResults();
+  renderRoutingPool();
 }
 
 function renderModelResults() {
@@ -993,7 +999,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput) {
   return data;
 }
 
-async function executeWorkflow({ goal, notes, policy, budget, primaryId, cloudId }) {
+async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cloudId }) {
   const started = performance.now();
   const primaryEntry = getModelById(primaryId);
   const cloudEntry = getModelById(cloudId);
@@ -1240,12 +1246,15 @@ function renderStep(step, previousStep) {
   const info = element("div", "step-info");
   if (step.reason) info.append(element("p", "", step.reason));
   if (step.error) info.append(element("p", "step-error", step.error));
+  if (step.task_title) info.append(element("p", "", "Task: " + step.task_title));
+  if (step.check_method) info.append(element("p", "", step.check_method + ": " + step.assessment.explanation));
   if (step.tier !== "builtin" && step.status !== "skipped") {
     const metrics = element("dl", "metrics");
     for (const [label, val] of [
       ["Latency", time(step.latency_ms)],
       ["Input tokens", count(step.input_tokens)],
       ["Output tokens", count(step.output_tokens)],
+      ["Est. API cost", step.provider === "sim" ? "Simulation" : step.tier === "local" ? "$0 API" : step.rates && Number.isFinite(step.input_tokens) && Number.isFinite(step.output_tokens) ? currency.format((step.input_tokens * step.rates.in + step.output_tokens * step.rates.out) / 1e6) : "Unknown"],
       ["Tier", step.tier === "cloud" ? "Cloud budget" : "Local / 0 cloud"]
     ]) {
       const box = element("div");
@@ -1290,14 +1299,15 @@ function renderTrace(run) {
     traceState.dataset.status = "";
     const empty = originalTrace.cloneNode(true);
     if (busy) {
-      empty.querySelector("h3").textContent = "Working on your brief";
-      empty.querySelector("p").textContent = "Reading the notes and checking the evidence…";
+      empty.querySelector("h3").textContent = "Working on your task";
+      empty.querySelector("p").textContent = "Choosing a route within your allowance…";
     }
     trace.append(empty);
     return;
   }
 
   traceState.textContent = humanize(run.status);
+  document.querySelector("#trace-title").textContent = run.workflow === "general" ? "Your answer" : "Your brief";
   traceState.dataset.status = run.status;
 
   const explanation = element("details", "run-explanation");
@@ -1357,7 +1367,7 @@ function renderTrace(run) {
 
   const resultBox = element("section", "result-ticket");
   const resultHead = element("div", "result-head");
-  resultHead.append(element("span", "answer-caption", run.result ? "Checked against your notes" : "Please try again"));
+  resultHead.append(element("span", "answer-caption", run.workflow === "general" ? run.evaluation : run.result ? "Checked against your notes" : "Please try again"));
   if (run.result) {
     const copyBtn = element("button", "chip-button", "Copy");
     copyBtn.type = "button";
@@ -1399,6 +1409,7 @@ function renderTrace(run) {
     if (links) resultBox.append(links);
   }
   trace.append(resultBox);
+  if (run.workflow === "general") renderTaskDetails(run);
   trace.append(explanation);
 }
 
@@ -1468,16 +1479,17 @@ function renderComparison() {
   const rows = comparison.map((run) => [
     policyName(run.policy),
     badge(run.status),
+    element("span", "", run.workflow === "general" ? run.evaluation : "Citation checks"),
     element("span", "metric-cell", time(run.metrics?.latency_ms)),
     element("span", "metric-cell", count(run.metrics?.cloud_tokens)),
     element("span", "metric-cell", run.mode === "demo" ? "Unpriced" : cost(run.metrics?.cloud_cost_usd)),
     element("span", "metric-cell", count(run.metrics?.validation_rejections)),
     traceButton(run)
   ]);
-  const table = dataTable(["Policy", "Status", "Latency", "Cloud tokens", "Est. spend", "Rejections", "Trace"], rows);
+  const table = dataTable(["Policy", "Status", "Check method", "Latency", "Cloud tokens", "Est. spend", "Rejections", "Trace"], rows);
   const note = first.mode === "demo"
-    ? "Simulator usage and timings are deterministic estimates."
-    : "Cloud spend estimates use approximate list pricing when the provider reports token usage.";
+    ? "Simulation demonstrates routing; it does not measure real model performance."
+    : "Each policy ran independently on the same request. Model assessments are not a quality benchmark. Spend includes planning, assessment and retries, using configured or approximate catalog prices; unknown pricing stays unknown.";
   container.replaceChildren(heading, element("p", "benchmark-note", note), table);
 }
 
@@ -1540,11 +1552,17 @@ function syncForm() {
   const primary = getModelById(selectedSlots.primary);
   const cloud = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
-  const usesLiveModels = primary.provider !== "sim" || cloud.provider !== "sim";
-  const usesLiveCloud = RelayCloudUsage.cloudActive(primary, cloud, policy);
+  const usesLiveModels = form.elements.workflow.value === "general" ? taskModels().some(m=>m.provider !== "sim") : primary.provider !== "sim" || cloud.provider !== "sim";
+  const usesLiveCloud = taskCloudActive(primary, cloud, policy);
   const budgetVal = form.elements.budget.valueAsNumber;
 
-  document.querySelector("#policy-note").textContent = POLICIES[policy].help;
+  const general = form.elements.workflow.value === "general";
+  form.elements.notes.required = !general;
+  form.elements.notes.setCustomValidity("");
+  document.querySelector("#task-strategy").disabled = !general;
+  document.querySelector("#cost-limit").disabled = !general;
+  document.querySelector("#policy-note").textContent = general && policy === "adaptive"
+    ? "Uses enabled, connected models in cost order. Retry or escalate only the stage that needs it. Select a single-model policy to pin a model." : POLICIES[policy].help;
   document.querySelector("#budget-readout").textContent = Number.isFinite(budgetVal)
     ? `${integer.format(budgetVal)} tokens`
     : "Enter budget";
@@ -1563,9 +1581,9 @@ function syncForm() {
   const liveNote = document.querySelector("#live-note");
   liveNote.hidden = !usesLiveCloud;
   if (usesLiveCloud) {
-    liveNote.textContent = "Live requests send selected notes through HALO to your model provider. API usage may be billed.";
+    liveNote.textContent = "Your task, optional context and stage outputs go to enabled providers. Planning, checks and retries count toward usage.";
   }
-  document.querySelector("#benchmark-live").hidden = !RelayCloudUsage.cloudActive(primary, cloud, "adaptive");
+  document.querySelector("#benchmark-live").hidden = !taskCloudActive(primary, cloud, "adaptive");
   runButton.firstElementChild.textContent = "Send";
   compareButton.lastElementChild.textContent = usesLiveModels ? "Compare live policies" : "Compare 3 policies";
   benchmarkButton.textContent = usesLiveModels ? "Run live comparison" : "Run comparison";
@@ -1576,14 +1594,14 @@ function renderCloudUsage() {
   const primary = getModelById(selectedSlots.primary);
   const fallback = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
-  control.hidden = !RelayCloudUsage.cloudActive(primary, fallback, policy);
+  control.hidden = !taskCloudActive(primary, fallback, policy);
   if (control.hidden) {
     control.open = false;
     return;
   }
   const candidate = busy ? usageProgress : selectedRun;
   const run = candidate?.primary_model_id === selectedSlots.primary
-    && candidate?.cloud_model_id === selectedSlots.cloud && candidate?.policy === policy ? candidate : null;
+    && candidate?.cloud_model_id === selectedSlots.cloud && (busy || candidate?.policy === policy) ? candidate : null;
   const tokens = run ? run.metrics?.cloud_tokens : 0;
   const budget = run ? run.budget : form.elements.budget.valueAsNumber;
   const usage = RelayCloudUsage.describe(tokens, budget);
@@ -1611,7 +1629,8 @@ async function runExecution(compare) {
   const notes = form.elements.notes;
   const budgetInput = form.elements.budget;
   goal.setCustomValidity(goal.value.trim() ? "" : "Enter a goal.");
-  notes.setCustomValidity(notes.value.trim() ? "" : "Enter at least one source note.");
+  notes.required = form.elements.workflow.value === "brief";
+  notes.setCustomValidity(!notes.required || notes.value.trim() ? "" : "Add source notes for a cited brief, or choose General task in Settings.");
   if (!form.checkValidity()) {
     navigate("workbench");
     if (!budgetInput.validity.valid) openAllowanceSettings();
@@ -1626,6 +1645,26 @@ async function runExecution(compare) {
   const primaryId = selectedSlots.primary;
   const cloudId = selectedSlots.cloud;
   const policy = form.elements.policy.value;
+  const workflow = form.elements.workflow.value;
+  const strategy = document.querySelector("#task-strategy").value;
+  const costField = document.querySelector("#cost-limit");
+  const costLimit = costField.value === "" ? null : costField.valueAsNumber;
+  const poolSnapshot = taskModels("adaptive");
+  const pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
+  const executeWorkflow = values => workflow === "brief" ? executeBriefWorkflow(values) : HaloTasks.execute({
+    ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot, history:runs,
+    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit),
+    onProgress: current => {
+      usageProgress = current;
+      const last = current.steps[current.steps.length - 1];
+      setRail({ prepare:current.plan.length?"passed":"active", primary:current.status === "running"?"active":"passed",
+        verify:current.status==="completed"?"passed":current.status==="running"?"active":"failed",
+        cloud:last?.tier==="cloud"?"active":"idle" },
+        current.status === "running" ? (last ? humanize(last.stage)+": "+last.task_title+" · "+last.model : "Preparing task") : current.status+" · "+(current.error||current.evaluation),
+        current.mode === "demo" ? "SIMULATOR" : "LIVE MODELS");
+      renderTrace(current);
+    }
+  });
   showNotice();
   busy = true;
   usageProgress = null;
@@ -1821,6 +1860,7 @@ window.addEventListener("popstate", () => showView(location.hash.slice(1)));
 window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
 
 async function bootstrap() {
+  const initialSlots = { ...selectedSlots };
   showView(location.hash.slice(1));
   syncForm();
   renderHistory();
@@ -1835,6 +1875,10 @@ async function bootstrap() {
       ...runtimeInfo,
       ...relayRes.value
     };
+  }
+  installLocalTaskModels(runtimeInfo.local_models);
+  if (selectedSlots.primary === initialSlots.primary && selectedSlots.cloud === initialSlots.cloud) {
+    selectedSlots = loadSavedSlots();
   }
   if (stateRes.status === "fulfilled" && stateRes.value) {
     runtimeInfo.runtime = "local";
@@ -1863,6 +1907,9 @@ function restorePreferences() {
   try {
     const preferences = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
     if (Object.hasOwn(POLICIES, preferences.policy)) form.elements.policy.value = preferences.policy;
+    if (["general","brief"].includes(preferences.workflow)) form.elements.workflow.value = preferences.workflow;
+    if (["auto","direct","planned"].includes(preferences.strategy)) document.querySelector("#task-strategy").value = preferences.strategy;
+    if (preferences.costLimit === null || (Number.isFinite(preferences.costLimit) && preferences.costLimit >= 0)) document.querySelector("#cost-limit").value = preferences.costLimit ?? "";
     if (Number.isInteger(preferences.budget) && preferences.budget >= 0 && preferences.budget <= 100000) {
       form.elements.budget.value = preferences.budget;
     }
@@ -1875,6 +1922,9 @@ function savePreferences() {
   try {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       policy: form.elements.policy.value,
+      workflow: form.elements.workflow.value,
+      strategy: document.querySelector("#task-strategy").value,
+      costLimit: document.querySelector("#cost-limit").value === "" ? null : document.querySelector("#cost-limit").valueAsNumber,
       budget: form.elements.budget.valueAsNumber
     }));
   } catch {
@@ -1882,6 +1932,7 @@ function savePreferences() {
   }
 }
 
+initTaskControls();
 restorePreferences();
 form.addEventListener("change", savePreferences);
 document.querySelector("#policy").addEventListener("change", savePreferences);

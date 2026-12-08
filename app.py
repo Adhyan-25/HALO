@@ -21,6 +21,11 @@ WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
 ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
+          "/general-workflow.js": ("general-workflow.js", "text/javascript"),
+          "/task-routing-ui.js": ("task-routing-ui.js", "text/javascript"),
+          "/task-routing.css": ("task-routing.css", "text/css"),
+          "/composer.css": ("composer.css", "text/css"),
+          "/halo-loading-performance.css": ("halo-loading-performance.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/home.js": ("home.js", "text/javascript"),
           "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css"),
           "/guide": ("guide.html", "text/html"), "/guide/": ("guide.html", "text/html"),
@@ -75,6 +80,8 @@ def resource_metrics(run):
 def inputs(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
+    if body.get("workflow", "brief") != "brief":
+        raise ValueError("Direct /api/run and /api/compare support cited briefs only. Use the Workbench for general tasks; desktop and hosted Workbench share the same task engine.")
     values = {}
     for key, limit in (("goal", 500), ("notes", 12000)):
         value = body.get(key)
@@ -121,6 +128,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
+        elif self.path == "/api/models":
+            discover_local_model()
+            self.respond(200, {"local_model": settings()["local_model"], "local_models": settings()["local_models"]})
         elif self.path == "/api/updates" and getattr(self.server, "updater", None):
             self.respond(200, self.server.updater.snapshot())
         elif self.path == "/api/relay":
@@ -129,6 +139,7 @@ class Handler(BaseHTTPRequestHandler):
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "server_providers": server_providers(),
                 "local_model": settings()["local_model"],
+                "local_models": settings()["local_models"],
             })
         elif self.path == "/api/local-models":
             self.respond(200, local_models.overview())
@@ -189,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": str(exc)})
         if self.path == "/api/record":
             try:
-                run = self._read_json(300000)
+                run = self._read_json(3000000)
                 if not isinstance(run, dict) or not isinstance(run.get("id"), str):
                     raise ValueError("Expected a run payload.")
                 with database() as db:

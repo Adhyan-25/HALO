@@ -38,6 +38,7 @@ OPENAI_COMPAT_URLS = {
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
 }
 _discovered_local_model = ""
+_installed_local_models: list[str] = []
 _cooldowns: dict[str, float] = {}
 
 
@@ -58,6 +59,7 @@ def settings() -> dict[str, Any]:
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     return {
         "local_model": local_model,
+        "local_models": list(_installed_local_models),
         "cloud_model": cloud_model,
         "local_configured": bool(local_model),
         "cloud_configured": bool(cloud_model and api_key),
@@ -75,21 +77,29 @@ def server_providers() -> dict[str, bool]:
 
 def discover_local_model() -> str:
     """Choose the first installed Ollama model when no model was specified."""
-    global _discovered_local_model
+    global _discovered_local_model, _installed_local_models
     explicit = os.environ.get("OLLAMA_MODEL", "").strip()
-    if explicit:
-        _discovered_local_model = explicit
-        return explicit
     _discovered_local_model = ""
+    _installed_local_models = []
     request = urllib.request.Request(OLLAMA_TAGS_URL, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=1) as response:
             payload = json.loads(response.read().decode("utf-8"))
         models = payload.get("models", []) if isinstance(payload, dict) else []
-        if models and isinstance(models[0], dict):
-            _discovered_local_model = str(models[0].get("name") or models[0].get("model") or "").strip()
+        if not isinstance(models, list):
+            models = []
+        _installed_local_models = list(dict.fromkeys(
+            name for item in models[:40] if isinstance(item, dict)
+            if re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", name := str(item.get("name") or item.get("model") or "").strip())
+        ))
+        if _installed_local_models:
+            _discovered_local_model = _installed_local_models[0]
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
         pass
+    if explicit:
+        _discovered_local_model = explicit
+        if explicit not in _installed_local_models:
+            _installed_local_models.insert(0, explicit)
     return _discovered_local_model
 
 
@@ -397,6 +407,8 @@ def relay_stage(
         }
         if stage in ("extract", "compose"):
             body["format"] = _ollama_schema(stage)
+        else:
+            body["format"] = "json"
         if os.environ.get("RELAY_OLLAMA_CPU") == "1":
             body["options"].update(num_gpu=0, num_ctx=4096)
         timeout = 420 if os.environ.get("RELAY_OLLAMA_CPU") == "1" else 90
