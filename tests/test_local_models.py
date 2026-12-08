@@ -1,0 +1,147 @@
+import http.client
+import io
+import json
+from pathlib import Path
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+from unittest.mock import MagicMock, patch
+
+import app
+import local_models
+
+
+def stream(*events):
+    response = MagicMock()
+    response.__enter__.return_value = io.BytesIO(b"".join(json.dumps(e).encode() + b"\n" for e in events))
+    return response
+
+
+def wait(manager):
+    deadline = time.time() + 5
+    while manager.snapshot()["state"] == "pulling" and time.time() < deadline:
+        time.sleep(0.01)
+    return manager.snapshot()
+
+
+class SuggestTests(unittest.TestCase):
+    def test_largest_model_that_fits_the_gpu(self):
+        result = local_models.suggest({"ram_gb": 16, "gpu": {"name": "RTX", "vram_gb": 8}}, [])
+        self.assertEqual(result["recommended"], "qwen2.5:7b")
+        self.assertIn("GPU", result["reason"])
+
+    def test_cpu_only_uses_ram(self):
+        result = local_models.suggest({"ram_gb": 8, "gpu": None}, [])
+        self.assertEqual(result["recommended"], "qwen2.5:3b")
+        self.assertEqual({o["model"]: o["runs_on"] for o in result["options"]}["qwen2.5:7b"], None)
+
+    def test_cpu_is_capped_for_speed_even_with_lots_of_ram(self):
+        result = local_models.suggest({"ram_gb": 32, "gpu": None}, [])
+        self.assertEqual(result["recommended"], "qwen2.5:3b")
+        self.assertTrue(all(o["fits"] for o in result["options"]))
+
+    def test_low_memory_and_unknown_memory_still_recommend(self):
+        self.assertEqual(local_models.suggest({"ram_gb": 2, "gpu": None}, [])["recommended"], "qwen2.5:1.5b")
+        self.assertEqual(local_models.suggest({"ram_gb": None, "gpu": None}, [])["recommended"], "qwen2.5:3b")
+
+    def test_marks_installed_models(self):
+        options = local_models.suggest({"ram_gb": 32, "gpu": None}, ["qwen2.5:3b"])["options"]
+        self.assertEqual([o["model"] for o in options if o["installed"]], ["qwen2.5:3b"])
+
+
+class StatusTests(unittest.TestCase):
+    def test_not_running(self):
+        with patch.object(local_models.urllib.request, "urlopen", side_effect=urllib.error.URLError("refused")):
+            status = local_models.ollama_status()
+        self.assertFalse(status["running"])
+        self.assertEqual(status["download_url"], local_models.OLLAMA_DOWNLOAD_URL)
+
+    def test_lists_installed_models(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"models": [{"name": "qwen2.5:3b", "size": 1_900_000_000}]}).encode()
+        with patch.object(local_models.urllib.request, "urlopen", return_value=response):
+            status = local_models.ollama_status()
+        self.assertTrue(status["running"])
+        self.assertEqual(status["models"], [{"model": "qwen2.5:3b", "size_gb": 1.9}])
+
+
+class PullTests(unittest.TestCase):
+    def test_success_reports_progress_and_rediscovers(self):
+        done = MagicMock()
+        manager = local_models.PullManager(on_done=done)
+        events = stream({"status": "pulling manifest"}, {"status": "downloading", "total": 100, "completed": 40},
+                        {"status": "success"})
+        with patch.object(local_models.urllib.request, "urlopen", return_value=events):
+            manager.start("qwen2.5:3b")
+            state = wait(manager)
+        self.assertEqual((state["state"], state["completed"], state["total"]), ("done", 40, 100))
+        done.assert_called_once()
+
+    def test_ollama_error_is_reported(self):
+        manager = local_models.PullManager()
+        with patch.object(local_models.urllib.request, "urlopen", return_value=stream({"error": "disk full"})):
+            manager.start("qwen2.5:3b")
+            state = wait(manager)
+        self.assertEqual((state["state"], state["error"]), ("error", "disk full"))
+
+    def test_ollama_not_running(self):
+        manager = local_models.PullManager()
+        with patch.object(local_models.urllib.request, "urlopen", side_effect=urllib.error.URLError("refused")):
+            manager.start("qwen2.5:3b")
+            state = wait(manager)
+        self.assertIn("isn't running", state["error"])
+
+    def test_only_catalog_models(self):
+        with self.assertRaises(ValueError):
+            local_models.PullManager().start("../../evil")
+
+
+class RouteTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        with patch.object(app, "DATA", Path(self.folder.name)), patch.object(app, "discover_local_model"):
+            self.server = app.create_server(0)
+        self.worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.worker.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.worker.join()
+        self.server.server_close()
+        self.folder.cleanup()
+
+    def request(self, method, path, body=None, origin=None):
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port)
+        headers = {"Content-Type": "application/json", **({"Origin": origin} if origin else {})}
+        client.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        response = client.getresponse()
+        result = response.status, json.loads(response.read())
+        client.close()
+        return result
+
+    def test_overview(self):
+        with patch.object(local_models, "overview", return_value={"suggestion": {"recommended": "qwen2.5:3b"}}):
+            code, payload = self.request("GET", "/api/local-models")
+        self.assertEqual((code, payload["suggestion"]["recommended"]), (200, "qwen2.5:3b"))
+
+    def test_pull_rejects_unknown_model(self):
+        self.assertEqual(self.request("POST", "/api/local-models/pull", {"model": "x"})[0], 400)
+
+    def test_pull_starts(self):
+        with patch.object(local_models.PULLS, "start", return_value={"state": "pulling"}) as start:
+            code, payload = self.request("POST", "/api/local-models/pull", {"model": "qwen2.5:3b"})
+        self.assertEqual((code, payload["state"]), (200, "pulling"))
+        start.assert_called_once_with("qwen2.5:3b")
+
+    def test_external_origin_cannot_pull(self):
+        with patch.object(local_models.PULLS, "start") as start:
+            self.assertEqual(self.request("POST", "/api/local-models/pull", {"model": "qwen2.5:3b"},
+                                          "https://evil.example")[0], 403)
+        start.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

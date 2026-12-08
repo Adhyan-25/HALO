@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from providers import ProviderError, discover_local_model, relay_stage, server_providers, settings
+import local_models
 from runtime import run_workflow
 
 
@@ -129,6 +130,8 @@ class Handler(BaseHTTPRequestHandler):
                 "server_providers": server_providers(),
                 "local_model": settings()["local_model"],
             })
+        elif self.path == "/api/local-models":
+            self.respond(200, local_models.overview())
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
             self.respond(200, (WEB / filename).read_bytes(), mime)
@@ -177,6 +180,12 @@ class Handler(BaseHTTPRequestHandler):
                 status = getattr(exc, "http_status", 502)
                 return self.respond(status, {"error": str(exc)})
             except (ValueError, TypeError, UnicodeError) as exc:
+                return self.respond(400, {"error": str(exc)})
+        if self.path == "/api/local-models/pull":
+            try:
+                body = self._read_json(1024)
+                return self.respond(200, local_models.PULLS.start(str(body.get("model", "")) if isinstance(body, dict) else ""))
+            except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
         if self.path == "/api/record":
             try:
