@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="15" rx="13" ry="5" fill="none" stroke="#a87a29" stroke-width="3"/><ellipse cx="16" cy="15" rx="10" ry="3" fill="none" stroke="#ffe7b0" stroke-width="1"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs><linearGradient id="g" x1="5" y1="27" x2="27" y2="5" gradientUnits="userSpaceOnUse"><stop stop-color="#a8772a"/><stop offset=".48" stop-color="#ffe9a3"/><stop offset="1" stop-color="#bb862d"/></linearGradient></defs>
+  <g transform="rotate(-30 16 16)" stroke-linecap="round">
+    <ellipse cx="16" cy="16" rx="13" ry="4.5" stroke="#bc8a35" stroke-width="2.4" opacity=".3"/>
+    <ellipse cx="16" cy="16" rx="13" ry="4.5" stroke="url(#g)" stroke-width="1.6"/>
+    <ellipse cx="16" cy="16" rx="13" ry="3.4" stroke="#fff4c6" stroke-width=".65" opacity=".8"/>
+  </g>
+</svg>
