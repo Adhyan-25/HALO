@@ -18,14 +18,25 @@
     }
     parent.append(field);
   }
-  if (!reducedMotion.matches) {
+  function addPageParticles() {
     addParticles(document.body, 38, "halo-atmosphere");
-    const loading = showLoader ? loader : null;
-    if (loading) addParticles(loading, 60, "halo-atmosphere halo-atmosphere-loading");
-    for (const mark of document.querySelectorAll(".brand-mark, .welcome-mark, .desktop-glyph, .halo-loading-mark, .hero-halo-mark")) {
-      // Every spark begins at the ring and falls into the surrounding UI.
+    for (const mark of document.querySelectorAll(".brand-mark, .welcome-mark, .desktop-glyph, .hero-halo-mark")) {
       mark.replaceChildren();
-      addParticles(mark, mark.matches(".halo-loading-mark, .hero-halo-mark") ? 28 : mark.matches(".brand-mark") ? 18 : 12, "halo-emissions");
+      addParticles(mark, mark.matches(".brand-mark") ? 18 : 12, "halo-emissions");
+    }
+  }
+
+  if (!reducedMotion.matches) {
+    if (showLoader && loader) {
+      // Keep the splash self-contained; defer hidden page particles until it exits.
+      addParticles(loader, 32, "halo-atmosphere halo-atmosphere-loading");
+      const loadingMark = loader.querySelector(".halo-loading-mark");
+      if (loadingMark) {
+        loadingMark.replaceChildren();
+        addParticles(loadingMark, 16, "halo-emissions");
+      }
+    } else {
+      addPageParticles();
     }
   }
   if (!loader || !showLoader) return;
@@ -42,7 +53,10 @@
     window.clearTimeout(failsafeTimer);
     loader.classList.add("is-ready");
     // Remove the hidden particle field after the fade to stop its animations.
-    window.setTimeout(() => loader.remove(), 650);
+    window.setTimeout(() => {
+      loader.remove();
+      if (!reducedMotion.matches) addPageParticles();
+    }, 650);
   }
   function ready() {
     if (readyRequested || finished) return;
