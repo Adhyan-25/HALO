@@ -59,7 +59,7 @@ def prepare_help():
     help_directory = APP_DIRECTORY / "Help"
     try:
         help_directory.mkdir(parents=True, exist_ok=True)
-        for name in ("guide.css", "guide.js", "home.css", "halo-brand.css", "halo-loader.js", "halo-loading-performance.css", "halo-logo.svg", "halo-favicon.svg"):
+        for name in ("guide.css", "guide.js", "home.css", "dark-theme.css", "theme.js", "halo-brand.css", "halo-loader.js", "halo-loading-performance.css", "halo-logo.svg", "halo-favicon.svg"):
             shutil.copyfile(Path(__file__).resolve().parent / "web" / name, help_directory / name)
         guide = (Path(__file__).resolve().parent / "web" / "guide.html").read_text(encoding="utf-8")
         # The persistent copy remains readable after the one-file bundle exits.

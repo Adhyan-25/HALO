@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eee5d1">
   <meta name="description" content="HALO routes each step to a model that fits, checks the evidence, and escalates when needed.">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem("halo-theme")==="dark"?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
   <script>if (performance.getEntriesByType("navigation")[0]?.type === "reload") document.documentElement.classList.add("show-halo-loading");</script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
@@ -25,7 +26,9 @@
   <meta name="twitter:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <link rel="stylesheet" href="./halo-brand.css">
   <link rel="stylesheet" href="./halo-loading-performance.css">
+  <link rel="stylesheet" href="./dark-theme.css">
   <script defer src="./halo-loader.js"></script>
+  <script defer src="./theme.js"></script>
 </head>
 <body>
 <div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark"><i style="--x:25%;--s:3px;--d:2.5s;--delay:.1s;--drift:-8px"></i><i style="--x:45%;--s:2px;--d:2.1s;--delay:.4s;--drift:7px"></i><i style="--x:64%;--s:3px;--d:2.8s;--delay:.8s;--drift:-4px"></i><i style="--x:78%;--s:2px;--d:2.3s;--delay:.3s;--drift:9px"></i></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
@@ -39,7 +42,7 @@
         <a href="#start">Get started</a>
         <a href="/guide">Setup guide</a>
       </nav>
-      <div class="header-actions"><a class="star-link" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub">☆ <span>Star repo</span></a><a class="workbench-link" href="/workbench">Workbench <span aria-hidden="true">↗</span></a></div>
+      <div class="header-actions"><a class="star-link" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub">☆ <span>Star repo</span></a><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button><a class="workbench-link" href="/workbench">Workbench <span aria-hidden="true">↗</span></a></div>
     </div>
     <div class="scroll-progress" aria-hidden="true"></div>
   </header>

@@ -38,6 +38,8 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
           "/halo-brand.css": ("halo-brand.css", "text/css"),
+          "/dark-theme.css": ("dark-theme.css", "text/css"),
+          "/theme.js": ("theme.js", "text/javascript"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
 ASSETS["/halo-loading-performance.css"] = ("halo-loading-performance.css", "text/css")
 

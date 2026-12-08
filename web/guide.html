@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#eee5d1">
   <meta name="description" content="Set up HALO Desktop on Windows, connect a provider, or run a local Ollama model.">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem("halo-theme")==="dark"?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
   <script>if (performance.getEntriesByType("navigation")[0]?.type === "reload") document.documentElement.classList.add("show-halo-loading");</script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="stylesheet" href="./home.css"><link rel="stylesheet" href="./guide.css">
@@ -23,7 +25,9 @@
   <meta name="twitter:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <link rel="stylesheet" href="./halo-brand.css">
 <link rel="stylesheet" href="./halo-loading-performance.css">
+<link rel="stylesheet" href="./dark-theme.css">
   <script defer src="./halo-loader.js"></script>
+  <script defer src="./theme.js"></script>
   <script defer src="./guide.js"></script>
 </head>
 <body class="guide-page">
@@ -32,7 +36,7 @@
 <header class="site-header"><div class="wrap header-inner">
 <a class="brand" href="./" aria-label="Reload HALO"><span class="brand-mark" aria-hidden="true">↳</span>HALO</a>
 <nav aria-label="Main navigation"><a href="./">Overview</a><a href="./#start">Get HALO</a><a href="#help" aria-current="page">Setup guide</a></nav>
-<a class="workbench-link" href="./workbench">Open workbench ↗</a></div></header>
+<div class="guide-header-actions"><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button><a class="workbench-link" href="./workbench">Open workbench ↗</a></div></div></header>
 <main id="main">
 <section class="guide-hero wrap" aria-labelledby="guide-title"><div class="guide-hero-copy">
 <p class="label guide-eyebrow"><span class="signal" aria-hidden="true"></span> DESKTOP PREVIEW · WINDOWS 10 / 11 · X64</p>
