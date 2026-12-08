@@ -1,7 +1,5 @@
 # HALO — Hybrid Adaptive Local-first Orchestration
 
-![HALO logo](web/halo-logo.svg)
-
 **HALO is a local-first workbench for finding out when a smaller model is enough.** It breaks a workflow into steps, picks a model for each step, checks the output, and escalates when a check fails. The first workflow turns source notes into a short, cited brief.
 
 HALO is the new name for Relay. The GitHub repository and Vercel project are renamed; the existing website URL, local data folders, API routes and storage keys remain in place for compatibility.
