@@ -25,6 +25,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/guide": ("guide.html", "text/html"), "/guide/": ("guide.html", "text/html"),
           "/guide.html": ("guide.html", "text/html"), "/guide.css": ("guide.css", "text/css"),
           "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
+          "/desktop-updates.js": ("desktop-updates.js", "text/javascript"),
           "/link-previews.js": ("link-previews.js", "text/javascript"),
           "/link-previews.css": ("link-previews.css", "text/css"),
           "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
@@ -117,6 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
+        elif self.path == "/api/updates" and getattr(self.server, "updater", None):
+            self.respond(200, self.server.updater.snapshot())
         elif self.path == "/api/relay":
             self.respond(200, {
                 "runtime": "local",
@@ -139,6 +142,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path in ("/api/updates/check", "/api/updates/install"):
+            updater = getattr(self.server, "updater", None)
+            if updater is None:
+                return self.respond(404, {"error": "Updates are available in HALO Desktop."})
+            try:
+                if not isinstance(self._read_json(1024), dict):
+                    raise ValueError("Expected a JSON object.")
+                if self.path.endswith("/install") and RUN_LOCK.locked():
+                    return self.respond(409, {"error": "Wait for the current task to finish before updating."})
+                return self.respond(200, updater.install() if self.path.endswith("/install") else updater.check())
+            except (ValueError, TypeError, UnicodeError) as exc:
+                return self.respond(400, {"error": str(exc)})
         if self.path == "/api/relay":
             try:
                 body = self._read_json(200000)

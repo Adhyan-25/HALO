@@ -10,6 +10,9 @@ import sys
 import threading
 import webbrowser
 
+from app_version import VERSION
+from desktop_updates import UpdateManager, apply_update
+
 
 DESKTOP_PORT = 18765
 APP_DIRECTORY = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Relay"
@@ -96,6 +99,10 @@ def window_geometry():
 def main():
     if sys.platform != "win32":
         raise RuntimeError("This launcher supports Windows. Use app.py on other platforms.")
+    if len(sys.argv) == 3 and sys.argv[1] == "--apply-update":
+        configure_logging()
+        apply_update(sys.argv[2])
+        return
     configure_logging()
     instance = None
     server = None
@@ -117,13 +124,18 @@ def main():
         )
         server_thread.start()
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-        webview.create_window(
+        window = webview.create_window(
             "HALO",
             f"http://127.0.0.1:{DESKTOP_PORT}/workbench",
             background_color="#f0e8d6",
             text_select=True,
             **window_geometry(),
         )
+        server.updater = UpdateManager(
+            VERSION, sys.executable if getattr(sys, "frozen", False) else None,
+            APP_DIRECTORY / "Updates", window.destroy,
+        )
+        server.updater.check()
         webview.start(
             gui="edgechromium",
             private_mode=False,

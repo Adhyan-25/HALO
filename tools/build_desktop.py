@@ -3,26 +3,42 @@ import hashlib
 from importlib import metadata
 from pathlib import Path
 import platform
+import runpy
 import struct
 import subprocess
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "desktop"
 DIST = ROOT / "dist"
+VERSION = runpy.run_path(str(ROOT / "app_version.py"))["VERSION"]
+
+
+def write_version_info():
+    version = tuple(map(int, VERSION.split("."))) + (0,)
+    path = BUILD / "version-info.txt"
+    path.write_text(f'''VSVersionInfo(
+      ffi=FixedFileInfo(filevers={version!r}, prodvers={version!r}, mask=0x3f,
+          flags=0, OS=0x40004, fileType=0x1, subtype=0, date=(0, 0)),
+      kids=[StringFileInfo([StringTable('040904B0', [
+          StringStruct('FileDescription', 'HALO Desktop'),
+          StringStruct('FileVersion', '{VERSION}'),
+          StringStruct('ProductName', 'HALO'),
+          StringStruct('ProductVersion', '{VERSION}'),
+          StringStruct('OriginalFilename', 'HALO.exe')])]),
+          VarFileInfo([VarStruct('Translation', [1033, 1200])])])''', encoding="utf-8")
+    return path
 
 
 def make_icon():
-    image = Image.new("RGBA", (256, 256), "#f0e8d6")
-    draw = ImageDraw.Draw(image)
-    draw.ellipse((16, 16, 240, 240), fill="#101012")
-    draw.ellipse((36, 68, 220, 138), outline="#f5d78e", width=12)
-    draw.ellipse((119, 160, 128, 169), fill="#c9a45c")
-    path = BUILD / "relay.ico"
-    image.save(path, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    # Preserve the transparent background and open center of the HALO artwork.
+    with Image.open(ROOT / "assets" / "halo-icon.png") as source:
+        image = source.convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
+    path = BUILD / "halo.ico"
+    image.save(path, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     return path
 
 
@@ -51,12 +67,14 @@ def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     DIST.mkdir(exist_ok=True)
     icon = make_icon()
+    version_info = write_version_info()
     notices = write_notices()
     subprocess.run(
         [
             sys.executable, "-m", "PyInstaller",
             "--noconfirm", "--clean", "--onefile", "--windowed",
             "--name", "HALO", "--icon", str(icon),
+            "--version-file", str(version_info),
             "--workpath", str(BUILD / "pyinstaller"),
             "--specpath", str(BUILD),
             "--distpath", str(DIST),
