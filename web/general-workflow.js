@@ -50,46 +50,26 @@
     return goal.length > 240 || /\b(compare|design|implement|research|analy[sz]e)\b.*\b(and|then|plan|tradeoffs|steps)\b/i.test(goal)
       || /\b(first|then|finally)\b[\s\S]*\b(then|finally)\b/i.test(goal);
   }
-  function relevantContext(notes, task) {
-    if (notes.length <= 3000) return notes;
-    const words = new Set((task.instruction + " " + task.criteria.join(" ")).toLowerCase().match(/\b\w{4,}\b/g) || []);
-    const chunks = notes.split(/\n+/).flatMap(line => line.match(/.{1,500}/gu) || []);
-    const ranked = chunks.map((excerpt, index) => ({
-      excerpt, index,
-      score: (excerpt.toLowerCase().match(/\b\w{4,}\b/g) || []).filter(word => words.has(word)).length
-    })).sort((a, b) => b.score - a.score || a.index - b.index);
-    return ranked.slice(0, 5).sort((a, b) => a.index - b.index).map(item => item.excerpt).join("\n");
-  }
-  function simulate(stage, context) {
-    if (stage === "plan") return { steps:[
-      {id:"s1",title:"Understand the request",instruction:"Identify requirements and tradeoffs.",depends_on:[],criteria:["State the requirements"]},
-      {id:"s2",title:"Prepare the response",instruction:"Use the requirements to propose a response.",depends_on:["s1"],criteria:["Cover the original request"]}
-    ]};
-    if (stage === "assess") return {passed:true,explanation:"Simulated assessment for the routing demonstration only.",issues:[]};
-    const answer = "Routing simulation only. Connect a real model to answer this task: " + context.goal;
-    return { answer, handoff:answer.slice(0,2000) };
-  }
   async function execute(options) {
-    const { goal, notes = "", policy = "adaptive", budget = 5000, strategy = "auto", primaryId, cloudId,
-      call, onProgress = () => {}, onStageStart, history = [], costLimit = null, eligibleModel = () => true,
+    const { goal, policy = "adaptive", budget = 5000, strategy = "auto", primaryId, cloudId,
+      call, onProgress = () => {}, history = [], costLimit = null, eligibleModel = () => true,
       noEligibleMessage = "No connected model is eligible. Enable models in Settings → Routing pool." } = options;
-    if (!text(goal,4000) || typeof notes !== "string" || notes.length > 12000) throw new Error("Enter a task up to 4,000 characters and optional context up to 12,000 characters.");
+    if (!text(goal,4000)) throw new Error("Enter a task up to 4,000 characters.");
     if (!["adaptive","local","strong"].includes(policy) || !Number.isInteger(budget) || budget < 0 || budget > 100000
         || (costLimit !== null && (!Number.isFinite(costLimit) || costLimit < 0))) throw new Error("Choose a valid policy and allowance.");
     const started=now();
     const supplied=options.models || [];
-    const live=supplied.some(m=>m.provider!=="sim");
-    const eligible=supplied.filter(m=>m.connected && (!live || m.provider!=="sim") && eligibleModel(m));
+    const eligible=supplied.filter(m=>m.connected && eligibleModel(m));
     let ranked=rankModels(eligible).slice(0,12);
     if (policy!=="adaptive") ranked=ranked.filter(m=>m.id===(policy==="local"?primaryId:cloudId)).slice(0,1);
     const run={
       id:globalThis.crypto?.randomUUID?.().replaceAll("-","") || String(Date.now())+Math.random().toString(36).slice(2),
-      created_at:new Date().toISOString(), workflow:"general", goal, policy, mode:live?"live":"demo", budget,
+      created_at:new Date().toISOString(), workflow:"general", goal, policy, mode:"live", budget,
       cost_limit_usd:costLimit, primary_model_id:primaryId, cloud_model_id:cloudId,
       primary_label:supplied.find(m=>m.id===primaryId)?.label, cloud_label:supplied.find(m=>m.id===cloudId)?.label,
       complexity:complexity(goal,strategy)?"planned":"direct", status:"running", result:"", error:null,
-      evaluation:live?"Model assessment pending":"Simulated demonstration",
-      evidence:[], source_count:0, plan:[], partial_results:[], steps:[],
+      evaluation:"Model assessment pending",
+      plan:[], partial_results:[], steps:[],
       metrics:{cloud_tokens:0,cloud_tokens_known:0,cloud_tokens_reserved:0,cloud_calls:0,cloud_cost_usd:0,
         local_inference_ms:0,validation_rejections:0,latency_ms:0}
     };
@@ -136,7 +116,7 @@
           if(prompt.length>50000 || (entry.contextTokens && reserve>entry.contextTokens)) {
             lastError=step.error="Context exceeds this model's configured limit."; continue;
           }
-          if(entry.isCloud && entry.provider!=="sim") {
+          if(entry.isCloud) {
             if(unknownUsage) { lastError=step.error="Cloud usage is unknown; further cloud calls stopped."; break; }
             if(reserve>budget-run.metrics.cloud_tokens_known) {
               lastError=step.error="Insufficient cloud token allowance for this stage (including maximum output)."; break;
@@ -154,9 +134,7 @@
           emit();
           const start=now(); let result=null;
           try {
-            if (onStageStart) await onStageStart(step);
-            const response=entry.provider==="sim" ? {text:JSON.stringify(simulate(stage,{...context,goal})),input_tokens:0,output_tokens:0}
-              : await call(entry,prompt,stage,{...context,goal},limit);
+            const response=await call(entry,prompt,stage,{...context,goal},limit);
             step.model=response.model||entry.model;
             step.input_tokens=tokenCount(response.input_tokens); step.output_tokens=tokenCount(response.output_tokens);
             step.raw_text=response.text||"";
@@ -167,7 +145,7 @@
             step.input_tokens=tokenCount(err.input_tokens); step.output_tokens=tokenCount(err.output_tokens);
           } finally {
             step.latency_ms=Math.round(now()-start);
-            if(entry.isCloud && entry.provider!=="sim") {
+            if(entry.isCloud) {
               const known=[step.input_tokens,step.output_tokens].filter(n=>n!==null).reduce((a,b)=>a+b,0);
               run.metrics.cloud_tokens_known+=known;
               if(step.input_tokens===null || step.output_tokens===null) unknownUsage=true;
@@ -212,7 +190,7 @@
     }
     try {
       if(!ranked.length) throw new Error(noEligibleMessage);
-      const context={optional_context:notes};
+      const context={};
       const base={id:"answer",title:"Answer your request",instruction:goal,criteria:["Address the user request; state relevant uncertainty."],depends_on:[],effort:"low"};
       if(run.complexity==="planned") {
         run.plan=(await attemptStage("plan",base,context,checkPlan)).value;
@@ -221,20 +199,20 @@
       const completed=new Map();
       for(const task of run.plan) {
         const dependencies=task.depends_on.map(id=>({id,result:completed.get(id).handoff}));
-        const result=await deliver(task,{optional_context:relevantContext(notes,task),dependencies});
+        const result=await deliver(task,{dependencies});
         completed.set(task.id,result);
       }
       if(run.plan.length===1) run.result=completed.values().next().value.answer;
       else {
         const final={id:"final",title:"Combine the results",instruction:goal,criteria:["Integrate every completed step into a useful response to the original request."]};
-        run.result=(await deliver(final,{optional_context:relevantContext(notes,final),steps:run.plan.map(s=>({title:s.title,handoff:completed.get(s.id).handoff}))},"synthesize")).answer;
+        run.result=(await deliver(final,{steps:run.plan.map(s=>({title:s.title,handoff:completed.get(s.id).handoff}))},"synthesize")).answer;
       }
       run.status="completed";
-      if (live) run.evaluation="Model assessed; not fact verified";
+      run.evaluation="Model assessed; not fact verified";
     } catch(err) {
       run.status=run.partial_results.length?"partial":"failed";
       run.error=err.message;
-      if (live) run.evaluation="Assessment incomplete";
+      run.evaluation="Assessment incomplete";
     }
     emit(); return run;
   }

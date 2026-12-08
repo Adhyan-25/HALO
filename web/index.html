@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eee5d1">
-  <meta name="description" content="HALO routes each step to a model that fits, checks the evidence, and escalates when needed.">
+  <meta name="description" content="HALO routes each task to an eligible model based on capability, cost, and observed results.">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem("halo-theme")==="dark"?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
   <script>if (performance.getEntriesByType("navigation")[0]?.type === "reload") document.documentElement.classList.add("show-halo-loading");</script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
@@ -15,18 +15,20 @@
   <meta property="og:site_name" content="HALO">
   <meta property="og:url" content="https://relay-adaptive-runtime.vercel.app/">
   <meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
-  <meta property="og:description" content="Route tasks across local and cloud models with evidence checks and transparent usage.">
+  <meta property="og:description" content="Route tasks across local and cloud models with cost-aware selection and transparent usage.">
   <meta property="og:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="HALO: Give each task the right model.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
-  <meta name="twitter:description" content="Route tasks across local and cloud models with evidence checks and transparent usage.">
+  <meta name="twitter:description" content="Route tasks across local and cloud models with cost-aware selection and transparent usage.">
   <meta name="twitter:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <link rel="stylesheet" href="./halo-brand.css">
   <link rel="stylesheet" href="./halo-loading-performance.css">
   <link rel="stylesheet" href="./dark-theme.css">
+  <link rel="stylesheet" href="/motion-polish.css">
+  <script defer src="/scroll-reveal.js"></script>
   <script defer src="./halo-loader.js"></script>
   <script defer src="./theme.js"></script>
 </head>
@@ -65,72 +67,48 @@
     </section>
 
     <section class="receipt-strip" aria-label="Runtime features">
-      <div class="wrap"><span>◉ &nbsp; Local inference</span><span>✦ &nbsp; Source checks</span><span>↗ &nbsp; Cloud fallback</span><span>≡ &nbsp; Run history</span></div>
+      <div class="wrap"><span>◉ &nbsp; Local inference</span><span>✦ &nbsp; Adaptive routing</span><span>↗ &nbsp; Cloud fallback</span><span>≡ &nbsp; Run history</span></div>
     </section>
 
     <section class="wrap overview section-space" id="overview" aria-labelledby="overview-title">
       <div class="section-intro reveal">
         <p class="label section-label">Meet HALO</p>
-        <h2 id="overview-title">A brief you can<br>trace back.</h2>
-
+        <h2 id="overview-title">One task.<br>The right model.</h2>
+        <p>Bring your local and connected cloud models into one place. HALO routes each request with cost, model fit, and prior outcomes in mind.</p>
       </div>
       <div class="input-output reveal">
         <article class="example-sheet input-sheet">
           <p class="label sheet-label">You bring</p>
-          <h3>A task and its source notes</h3>
-          <p class="example-goal">“Summarize the checkout incident.”</p>
-          <ul class="note-lines">
-            <li>Checkout failed after the rollout.</li>
-            <li>Customer impact peaked at 8%.</li>
-            <li>The team rolled back the change.</li>
-          </ul>
-          <p class="sheet-footnote">Your task + your evidence.</p>
+          <h3>A task and your available models</h3>
+          <p class="example-goal">“Compare these options and recommend a path.”</p>
+          <ul class="note-lines"><li>Local models already installed</li><li>Free cloud models you connected</li><li>Paid models you choose to enable</li></ul>
+          <p class="sheet-footnote">Your task. Your model pool. Your limits.</p>
         </article>
         <div class="sheet-arrow" aria-hidden="true">↳</div>
         <article class="example-sheet output-sheet">
-          <p class="label sheet-label">HALO returns</p>
-          <h3>A cited brief and a run record</h3>
-          <ul class="note-lines">
-            <li>Checkout failed after the rollout. <span class="citation">[S1]</span></li>
-            <li>Customer impact peaked at 8%. <span class="citation">[S2]</span></li>
-            <li>The team rolled back the change. <span class="citation">[S3]</span></li>
-          </ul>
-          <p class="sheet-footnote">Open the full run trace.</p>
+          <p class="label sheet-label">HALO routes</p>
+          <h3>A useful answer with a clear run trace</h3>
+          <ul class="note-lines"><li>Plans complex requests into smaller steps</li><li>Starts with the lowest-cost eligible model</li><li>Escalates only when a step needs it</li></ul>
+          <p class="sheet-footnote">Inspect model choices, usage, and retries.</p>
         </article>
       </div>
-      <div class="use-case-line reveal">
-        <span class="label">Good first tasks</span>
-        <span>Incident summaries</span><span>Research-note briefs</span><span>Decision recaps</span>
-      </div>
+      <div class="use-case-line reveal"><span class="label">Use the models you already have</span><span>Local Ollama</span><span>Free cloud access</span><span>Paid API models</span></div>
     </section>
 
     <section class="wrap journey" id="how" aria-labelledby="route-title">
       <div class="journey-heading">
         <p class="label section-label">How HALO works</p>
-        <h2 id="route-title">Follow the handoff.</h2>
-        <ol class="route-index" aria-label="Workflow stages">
-          <li class="active"><a href="#prepare">01 <span>Load the notes</span></a></li>
-          <li><a href="#select">02 <span>Select the evidence</span></a></li>
-          <li><a href="#verify">03 <span>Check and retry</span></a></li>
+        <h2 id="route-title">Spend compute where it helps.</h2>
+        <ol class="route-index" aria-label="Routing stages">
+          <li class="active"><a href="#prepare">01 <span>Plan the task</span></a></li>
+          <li><a href="#select">02 <span>Choose a model</span></a></li>
+          <li><a href="#verify">03 <span>Assess and adapt</span></a></li>
         </ol>
       </div>
       <div class="journey-steps">
-        <article class="journey-step reveal" id="prepare">
-          <div class="step-kicker"><span>01 / INPUT</span><span aria-hidden="true">↳</span></div>
-          <h3>Load the notes.</h3>
-          <pre class="paper-sample"><span>INCIDENT NOTES</span>
-[S1] Checkout failed after rollout.</pre>
-        </article>
-        <article class="journey-step reveal" id="select">
-          <div class="step-kicker"><span>02 / CONTEXT</span><span aria-hidden="true">⌁</span></div>
-          <h3>Send the useful parts.</h3>
-          <div class="paper-sample route-sample"><span>Source notes</span><span aria-hidden="true">→</span><strong>Selected excerpts</strong><span aria-hidden="true">→</span><span>Brief</span></div>
-        </article>
-        <article class="journey-step reveal" id="verify">
-          <div class="step-kicker"><span>03 / VALIDATION</span><span aria-hidden="true">✓</span></div>
-          <h3>Check the citations.</h3>
-          <div class="paper-sample"><div class="sample-error">× Missing citation <b>[S3]</b></div><div class="sample-pass">✓ Citations verified <b>COMPLETE</b></div></div>
-        </article>
+        <article class="journey-step reveal" id="prepare"><div class="step-kicker"><span>01 / PLAN</span><span aria-hidden="true">↳</span></div><h3>Break down complex work.</h3><div class="paper-sample"><span>ONE REQUEST</span><br>Understand → solve → combine</div></article>
+        <article class="journey-step reveal" id="select"><div class="step-kicker"><span>02 / ROUTE</span><span aria-hidden="true">⌁</span></div><h3>Start with a cost-aware fit.</h3><div class="paper-sample route-sample"><span>Eligible models</span><span aria-hidden="true">→</span><strong>Lowest estimated cost</strong><span aria-hidden="true">→</span><span>Task step</span></div></article>
+        <article class="journey-step reveal" id="verify"><div class="step-kicker"><span>03 / ADAPT</span><span aria-hidden="true">✓</span></div><h3>Assess and move up only if needed.</h3><div class="paper-sample"><div class="sample-pass">✓ Model assessment</div><div class="sample-pass">↗ Fallback when needed</div></div></article>
       </div>
     </section>
 
@@ -145,7 +123,7 @@
           <article class="policy-card reveal">
             <p class="label policy-kind">Default policy</p>
             <h3>Adaptive</h3>
-            <div class="policy-path" aria-label="Selected model, evidence check, fallback if needed"><span>Model</span><span aria-hidden="true">→</span><span>Check</span><span aria-hidden="true">→</span><span>Fallback?</span></div>
+            <div class="policy-path" aria-label="Selected model, task assessment, fallback if needed"><span>Model</span><span aria-hidden="true">→</span><span>Check</span><span aria-hidden="true">→</span><span>Fallback?</span></div>
           </article>
           <article class="policy-card reveal">
             <h3>Selected model only</h3>
@@ -162,12 +140,12 @@
     <section class="benchmark" id="bench" aria-labelledby="bench-title">
       <div class="wrap bench-layout">
         <div class="bench-copy reveal">
-          <p class="label section-label">A simulated comparison</p>
+          <p class="label section-label">An example route</p>
           <h2 id="bench-title">Count the<br>cloud tokens.</h2>
           <a class="text-link" href="/workbench#compare">Open benchmarks <span aria-hidden="true">↗</span></a>
         </div>
         <figure class="benchmark-ticket reveal">
-          <figcaption><strong>Routing receipt</strong><span>3 SOURCE NOTES · DEMO</span></figcaption>
+          <figcaption><strong>Example routing receipt</strong><span>ILLUSTRATIVE ROUTE</span></figcaption>
           <table>
             <thead><tr><th scope="col">Policy</th><th scope="col">Est. tokens</th><th scope="col">Outcome</th></tr></thead>
             <tbody>
@@ -176,7 +154,7 @@
               <tr><th scope="row">Local only</th><td>0</td><td class="sample-error">× Failed check</td></tr>
             </tbody>
           </table>
-          <p class="ticket-note">Simulated values, not live benchmark results or savings claims.</p>
+          <p class="ticket-note">Illustrative values, not live benchmark results or savings claims.</p>
         </figure>
       </div>
     </section>
@@ -218,15 +196,15 @@
       <div class="wrap">
         <div class="section-intro reveal">
           <p class="label section-label">Start where you are</p>
-          <h2 id="start-title">Try the workflow.<br>Then bring a model.</h2>
+          <h2 id="start-title">Connect your model.<br>Route a task.</h2>
 
         </div>
         <div class="setup-grid">
           <article class="setup-card reveal">
             <span class="setup-symbol" aria-hidden="true">↳</span>
-            <h3>Demo</h3>
-            <p class="setup-requirement">Ready in your browser</p>
-            <a class="text-link" href="/workbench">Try an example ↗</a>
+            <h3>Illustrative route</h3>
+            <p class="setup-requirement">See how task routing works</p>
+            <a class="text-link" href="/why-halo">Understand the router ↗</a>
           </article>
           <article class="setup-card reveal">
             <span class="setup-symbol" aria-hidden="true">↗</span>
@@ -251,8 +229,8 @@
 
       </div>
       <div class="status-grid">
-        <article class="status-card reveal"><h3><span class="status-indicator" aria-hidden="true"></span>Available today</h3><ul><li>Cited briefs and source checks.</li><li>Local and cloud routing.</li><li>Usage limits and run history.</li></ul></article>
-        <article class="status-card planned reveal"><h3>Next to build and measure</h3><ul><li>Measured model comparisons.</li><li>Hardware-aware routing.</li><li>More workflow types.</li></ul></article>
+        <article class="status-card reveal"><h3><span class="status-indicator" aria-hidden="true"></span>Available today</h3><ul><li>Cost-aware routing across local and cloud models.</li><li>Task planning, assessments, and fallbacks.</li><li>Usage limits, comparisons, and run history.</li></ul></article>
+        <article class="status-card planned reveal"><h3>Next to build and measure</h3><ul><li>Measured model comparisons.</li><li>Hardware-aware routing.</li><li>Faster model-fit decisions.</li></ul></article>
       </div>
     </section>
 
@@ -260,17 +238,17 @@
       <div class="wrap questions-layout">
         <div class="reveal"><p class="label section-label">A few useful details</p><h2 id="questions-title">Before<br>you begin.</h2></div>
         <div class="faq-list">
-          <details class="reveal"><summary>What should I put in Task and Source notes?</summary><p>Task says what the brief should answer. Source notes hold the supporting facts.</p></details>
-          <details class="reveal"><summary>Does a citation check mean the answer is true?</summary><p>Checks verify citations against your notes. They cannot prove the notes are true.</p></details>
-          <details class="reveal"><summary>Can I try it without paying for an API?</summary><p>Demo is simulated. Cloud models need a provider API key.</p></details>
-          <details class="reveal"><summary>Where do my notes and API key go?</summary><p>Cloud runs send selected notes through HALO to your provider. Keys stay out of traces.</p></details>
+          <details class="reveal"><summary>How does HALO choose a model?</summary><p>It considers enabled, connected models, estimated API prices, model limits, and recorded outcomes. Adaptive routing starts with the lowest-cost eligible option and escalates only when needed.</p></details>
+          <details class="reveal"><summary>Can HALO break a complex task into steps?</summary><p>Yes. Automatic planning can split a complex request into smaller steps, route each step, and combine the results.</p></details>
+          <details class="reveal"><summary>Can I try it without paying for an API?</summary><p>Connect a provider's free tier or use a local Ollama model. Provider availability and usage limits apply.</p></details>
+          <details class="reveal"><summary>Where does my task and API key go?</summary><p>Cloud runs send your task through HALO to the provider you selected. Keys stay out of saved traces.</p></details>
         </div>
       </div>
     </section>
 
     <section class="closing">
       <div class="wrap closing-inner reveal">
-        <div><h2>See the route for yourself.</h2><p>Run a sample in the Workbench.</p></div>
+        <div><h2>Connect a model. Route a task.</h2><p>Choose a provider model or an installed local model in the Workbench.</p></div>
         <a class="button button-primary" href="/workbench">Try HALO <span aria-hidden="true">↗</span></a>
       </div>
     </section>

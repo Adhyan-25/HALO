@@ -1,0 +1,110 @@
+/* HALO's editorial sizing and confident, restrained interaction finish. */
+:root {
+  --halo-control-height: 48px;
+  --halo-control-radius: 10px;
+  --halo-card-radius: 20px;
+  --halo-hover-scale: 1.045;
+  --halo-hover-rise: -6px;
+}
+
+/* Roomier surfaces echo the reference page while keeping the established palette. */
+.home-page :is(.example-sheet, .journey-step, .policy-card, .budget-example,
+  .desktop-poster, .setup-card, .status-card) {
+  border-radius: var(--halo-card-radius);
+}
+.home-page .setup-card { padding: clamp(24px, 3vw, 34px); }
+.guide-page :is(.guide-stamp, .cloud-card, .provider-card, .local-card,
+  .note-strip, .update-card, .task-slip, .task-details) {
+  border-radius: var(--halo-card-radius);
+}
+.halo-minimal :is(.account-panel, .admin-card, .local-card, .cloud-card,
+  .provider-card, .update-card, .budget-simulator, .task-slip, .task-details) {
+  border-radius: 16px;
+}
+
+/* Buttons have a consistent, comfortable target size across the site. */
+.home-page .button,
+.halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
+  .star-link, .theme-toggle, .dispatch-control button) {
+  min-height: var(--halo-control-height);
+  border-radius: var(--halo-control-radius);
+}
+.home-page .button { padding-inline: 21px; }
+.halo-minimal .minimal-actions a { padding-inline: 20px; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-page :is(.button, .example-sheet, .journey-step, .policy-card,
+    .budget-example, .desktop-poster, .setup-card, .status-card),
+  .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
+    .star-link, .theme-toggle, .dispatch-control button,
+    .minimal-disclosure, .guide-stamp, .setup-steps li, .runtime-note,
+    .cloud-card, .provider-card, .note-strip, .local-card, .task-slip,
+    .task-details, .file-grid > div, .update-card, .trouble-list details,
+    .account-panel, .admin-card, .budget-simulator) {
+    position: relative;
+    transform-origin: center;
+    transition: transform 260ms cubic-bezier(.2,.8,.2,1),
+      box-shadow 260ms cubic-bezier(.2,.8,.2,1),
+      background-color 180ms ease-out;
+    will-change: transform;
+  }
+
+  .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
+    .desktop-heading h2, .closing h2),
+  .halo-minimal .minimal-title {
+    transform-origin: left center;
+    transition: transform 260ms cubic-bezier(.2,.8,.2,1);
+  }
+  .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
+    .desktop-heading h2, .closing h2):hover,
+  .halo-minimal .minimal-title:hover {
+    transform: scale(1.035);
+  }
+
+  .home-page .button:hover,
+  .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
+    .star-link, .theme-toggle, .dispatch-control button):hover {
+    z-index: 2;
+    transform: translateY(-3px) scale(1.07);
+  }
+  .home-page :is(.example-sheet, .journey-step, .policy-card, .budget-example,
+    .desktop-poster, .setup-card, .status-card):hover,
+  .halo-minimal :is(.minimal-disclosure, .guide-stamp, .setup-steps li,
+    .runtime-note, .cloud-card, .provider-card, .note-strip, .local-card,
+    .task-slip, .task-details, .file-grid > div, .update-card,
+    .trouble-list details, .account-panel, .admin-card, .budget-simulator):hover {
+    z-index: 1;
+    transform: translateY(var(--halo-hover-rise)) scale(var(--halo-hover-scale));
+    box-shadow: 0 18px 36px #48301830, 0 3px 8px #48301818;
+  }
+  .home-page .button:active,
+  .halo-minimal :is(.minimal-actions a, .button, .quiet-button,
+    .workbench-link, .star-link, .dispatch-control button):active {
+    transform: translateY(0) scale(.98);
+  }
+}
+
+/* Scroll reveals change only opacity/transform, so the page never reflows. */
+html.halo-motion-enabled .halo-scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition: opacity 520ms ease-out var(--halo-reveal-delay, 0ms),
+    transform 520ms ease-out var(--halo-reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+html.halo-motion-enabled .halo-scroll-reveal.halo-scroll-visible,
+html.halo-motion-enabled .halo-scroll-reveal:focus-within {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@media (max-width: 760px) {
+  :root { --halo-hover-scale: 1.02; --halo-hover-rise: -3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.halo-motion-enabled .halo-scroll-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

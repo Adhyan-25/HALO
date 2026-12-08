@@ -17,12 +17,12 @@ from pathlib import Path
 OLLAMA = "http://127.0.0.1:11434"
 OLLAMA_DOWNLOAD_URL = "https://ollama.com/download"
 
-# qwen2.5 follows Ollama's JSON-schema `format`, which HALO's extract/compose checks need.
+# Qwen 2.5 supports structured JSON output for the shared task router.
 # Sizes are the default q4_K_M downloads listed on ollama.com/library/qwen2.5.
 CATALOG = [
-    {"model": "qwen2.5:1.5b", "size_gb": 0.99, "note": "Fastest; may miss citations on longer notes."},
+    {"model": "qwen2.5:1.5b", "size_gb": 0.99, "note": "Fastest; suited to short, direct tasks."},
     {"model": "qwen2.5:3b", "size_gb": 1.9, "note": "Good balance for laptops."},
-    {"model": "qwen2.5:7b", "size_gb": 4.7, "note": "Most reliable briefs on a typical GPU."},
+    {"model": "qwen2.5:7b", "size_gb": 4.7, "note": "Higher reasoning capacity for complex tasks."},
     {"model": "qwen2.5:14b", "size_gb": 9.0, "note": "Best quality; needs a large GPU or lots of RAM."},
 ]
 CATALOG_NAMES = {entry["model"] for entry in CATALOG}

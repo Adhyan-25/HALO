@@ -17,7 +17,7 @@ const transitions = {
   },
   check: {
     delay: 520, phase: "check",
-    rows: [["local", "passed", "RETURNED"], ["check", "failed", "[S3] MISSING"]]
+    rows: [["local", "passed", "RETURNED"], ["check", "passed", "ASSESSED"]]
   },
   cloud: {
     delay: 530, phase: "cloud",
@@ -26,12 +26,12 @@ const transitions = {
   complete: {
     delay: 650, phase: "complete",
     rows: [["cloud", "passed", "CHECKED"]],
-    message: "Brief verified. Sources [S1–S3] accounted for."
+    message: "Task completed. Model assessment passed."
   },
   failed: {
     delay: 500, phase: "failed",
     rows: [["cloud", "idle", "SKIPPED"]],
-    message: "Run stopped. Required citation [S3] is missing."
+    message: "Local route needs help. HALO can escalate the task."
   }
 };
 

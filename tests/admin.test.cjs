@@ -71,7 +71,7 @@ test("safe demo test mode is available to the owner and never calls a model", as
   const handler = createAdminHandler({ env, fetcher: service.fetcher });
   const response = await handler(request("POST", "owner-session", { action: "demo-test" }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { mode: "demo", live_inference: false, scenarios: ["simulator-only routing", "free-cloud onboarding with mocked metadata", "sign-up and login with mocked identities", "per-user credential isolation"] });
+  assert.deepEqual(await response.json(), { mode: "demo", live_inference: false, scenarios: ["no-connected-model routing", "free-cloud onboarding with mocked metadata", "sign-up and login with mocked identities", "per-user credential isolation"] });
   assert.equal(service.calls.some(call => call.url.hostname === "api.openai.com"), false);
 });
 

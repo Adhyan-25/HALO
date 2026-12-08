@@ -106,7 +106,7 @@ test("uses anonymous metadata GET, TTL, last known good across reloads, and bund
 });
 
 test("merges into existing registry, preserves custom and selected IDs, and browses with no connection", () => {
-  const builtin = {id: "sim:local", provider: "sim", label: "Simulator", model: "sim", slots: ["primary"]};
+  const builtin = {id: "ollama:auto", provider: "ollama", label: "Local Ollama", model: "auto", slots: ["primary"]};
   const direct = {id: "openai:team/free", provider: "openai", label: "Direct", model: "team/free", slots: ["primary"]};
   const custom = {id: "openrouter:team/custom", provider: "openrouter", model: "team/custom", custom: true};
   const registry = [builtin, direct, custom];

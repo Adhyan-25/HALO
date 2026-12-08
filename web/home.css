@@ -375,10 +375,7 @@ tbody tr:first-child { background: #f8e5ab; }
   padding-block: 10px;
   border-bottom: 1px dashed #c7b798;
 }
-.citation {
-  color: var(--rust);
-  white-space: nowrap;
-}
+
 .sheet-footnote {
   font-size: 12px;
   color: var(--muted);
@@ -943,63 +940,58 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
   .section-intro { gap: 18px; margin-bottom: 24px; }
 }
 
-/* Give each landing-page section a viewport of space and keep the layout sparse. */
-body.home-page > .site-header,
-body.home-page > footer { display: none; }
-body.home-page > main { min-height: 100svh; }
-body.home-page > main > section:not(.home-hero-compact) {
-  min-height: 100svh;
-  display: grid;
-  align-content: center;
-  box-sizing: border-box;
-  padding-block: clamp(44px, 8svh, 76px);
-}
+/* Keep the homepage opening focused while allowing its sections to flow naturally. */
+body.home-page > .site-header { display: block; }
+body.home-page > footer { display: block; }
+body.home-page > main { min-height: 0; }
 body.home-page .home-hero-compact {
   width: min(100% - 48px, 1200px);
-  min-height: 100svh;
-  padding-block: clamp(36px, 7svh, 80px);
+  min-height: calc(100svh - 68px);
+  padding-block: clamp(28px, 5svh, 52px);
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-items: center;
   text-align: center;
 }
 body.home-page .home-hero-compact .hero-copy {
-  width: min(100%, 1100px);
+  width: min(100%, 900px);
   justify-items: center;
 }
 body.home-page .home-hero-compact .gold-orbit {
-  width: min(100%, 28rem);
-  height: clamp(96px, 13vw, 132px);
-  margin: 0 auto 12px;
+  width: min(100%, 22rem);
+  height: clamp(82px, 10vw, 108px);
+  margin: 0 auto 8px;
 }
-body.home-page .home-hero-compact h1 { font-size: clamp(58px, 9.5vw, 112px); }
+body.home-page .home-hero-compact h1 { font-size: clamp(48px, 6.7vw, 82px); }
 body.home-page .home-hero-compact .hero-actions {
   justify-content: center;
-  gap: clamp(18px, 3vw, 34px);
-  margin-top: clamp(28px, 4vh, 44px);
+  gap: clamp(14px, 2.5vw, 26px);
+  margin-top: clamp(20px, 3vh, 32px);
 }
 @media (min-width: 761px) {
-  body.home-page .example-sheet,
-  body.home-page .budget-example { min-height: 44svh; }
-  body.home-page .journey-step,
-  body.home-page .policy-card,
-  body.home-page .setup-card,
-  body.home-page .status-card { min-height: 38svh; }
-  body.home-page .example-sheet,
-  body.home-page .journey-step,
-  body.home-page .policy-card,
-  body.home-page .setup-card,
-  body.home-page .status-card { display: flex; flex-direction: column; }
-  body.home-page .sheet-footnote,
-  body.home-page .paper-sample,
-  body.home-page .policy-path,
-  body.home-page .setup-card .text-link { margin-top: auto; }
-  body.home-page .desktop-poster { min-height: 68svh; }
-  body.home-page .desktop-capabilities article { display: flex; flex-direction: column; justify-content: center; }
+  body.home-page .header-inner { min-height: 64px; }
+  body.home-page .site-header nav { gap: clamp(12px, 1.3vw, 20px); }
 }
 @media (max-width: 760px) {
-  body.home-page .home-hero-compact { width: calc(100% - 32px); min-height: 100svh; }
-  body.home-page .home-hero-compact h1 { font-size: clamp(48px, 10vw, 76px); }
-  body.home-page .home-hero-compact .hero-actions { gap: 18px; }
-  body.home-page > main > section:not(.home-hero-compact) { min-height: 100svh; padding-block: 48px; }
+  body.home-page .header-inner { min-height: 58px; }
+  body.home-page .site-header nav {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 18px;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  body.home-page .site-header nav::-webkit-scrollbar { display: none; }
+  body.home-page .site-header nav a { padding-block: 8px 10px; }
+  body.home-page .home-hero-compact {
+    width: calc(100% - 32px);
+    min-height: calc(100svh - 104px);
+    padding-block: 24px;
+  }
+  body.home-page .home-hero-compact .gold-orbit { width: min(78vw, 18rem); height: 78px; }
+  body.home-page .home-hero-compact h1 { font-size: clamp(44px, 9vw, 68px); }
+  body.home-page .home-hero-compact .hero-actions { gap: 14px; margin-top: 22px; }
 }

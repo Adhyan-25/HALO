@@ -6,7 +6,7 @@ const PROVIDERS = [
 const AUTH_REQUIRED = "Sign in to HALO to continue.";
 const ADMIN_REQUIRED = "This account does not have HALO admin access.";
 const UNAVAILABLE = "HALO admin tools are unavailable.";
-const DEMO_SCENARIOS = ["simulator-only routing", "free-cloud onboarding with mocked metadata", "sign-up and login with mocked identities", "per-user credential isolation"];
+const DEMO_SCENARIOS = ["no-connected-model routing", "free-cloud onboarding with mocked metadata", "sign-up and login with mocked identities", "per-user credential isolation"];
 
 function allowedOrigin(value) {
   try {

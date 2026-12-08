@@ -191,7 +191,7 @@ const HaloCatalogue = (() => {
       if (!model.slots?.includes(slot)) return false;
       const entry = metadata(model);
       const state = priceState(entry, status);
-      const cloud = model.isCloud && model.provider !== "sim";
+      const cloud = model.isCloud;
       if (filter === "connected" && !unlocked(model.provider)) return false;
       if (filter === "cloud" && !cloud) return false;
       if (filter === "local" && cloud) return false;
@@ -213,7 +213,7 @@ const HaloCatalogue = (() => {
     if (sort === "context") models.sort((a, b) => context(b) - context(a) || byName(a, b));
     if (sort === "price") models.sort((a, b) => input(a) - input(b) || byName(a, b));
     if (sort === "default") {
-      const order = ["sim", "ollama", "groq", "gemini", "openrouter", "anthropic", "openai"];
+      const order = ["ollama", "groq", "gemini", "openrouter", "anthropic", "openai"];
       models.sort((a, b) => Number(a.discovered === true) - Number(b.discovered === true) ||
         order.indexOf(a.provider) - order.indexOf(b.provider));
     }

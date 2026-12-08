@@ -3,7 +3,7 @@
   "use strict";
   function cloudActive(primary, fallback, policy) {
     const models = policy === "local" ? [primary] : policy === "strong" ? [fallback] : [primary, fallback];
-    return models.some(model => model?.isCloud && model.provider !== "sim");
+    return models.some(model => model?.isCloud);
   }
 
   function describe(tokens, budget) {

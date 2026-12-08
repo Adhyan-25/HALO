@@ -9,7 +9,7 @@ function restoreCustomTaskModels() {
   const saved = readTaskStorage(CUSTOM_MODELS_KEY, []);
   if (!Array.isArray(saved)) return;
   for (const item of saved.slice(0,30)) {
-    if (item && Object.hasOwn(PROVIDERS,item.provider) && !["sim","ollama"].includes(item.provider)
+    if (item && Object.hasOwn(PROVIDERS,item.provider) && item.provider !== "ollama"
         && HaloCatalogue.validModelId(item.provider,item.model)) addTaskModel(item.provider,item.model,false);
   }
 }
@@ -43,9 +43,7 @@ function taskModels(policy=form.elements.policy.value) {
   });
 }
 function taskCloudActive(primary,fallback,policy) {
-  return form.elements.workflow.value==="general"
-    ? taskModels(policy).some(m=>m.connected && m.isCloud && m.provider!=="sim")
-    : RelayCloudUsage.cloudActive(primary,fallback,policy);
+  return taskModels(policy).some(m=>m.connected && m.isCloud);
 }
 function renderRoutingPool() {
   const root=document.querySelector("#routing-pool");
@@ -71,7 +69,7 @@ function renderRoutingPool() {
     row.append(head);
     const fields=element("div","pool-fields");
     fields.append(element("p","field-note",model.provider+" · "+model.model));
-    if(model.isCloud && model.provider!=="sim") {
+    if(model.isCloud) {
       for(const [key,title,base] of [["input","Input $ / 1M",model.rates?.in],["output","Output $ / 1M",model.rates?.out],["context","Context tokens",undefined]]) {
         const wrapper=element("label","pool-field",title);
         const input=element("input");input.type="number";input.min=key==="context"?"512":"0";
@@ -91,7 +89,7 @@ function renderRoutingPool() {
       });
       free.append(check,element("span","","My account provides this model free (quota still applies)"));
       fields.append(free);
-    } else fields.append(element("p","field-note",model.provider==="sim"?"Routing demonstration only; cannot answer real questions.":"Runs on your device. No API charge; hardware use and latency still count."));
+    } else fields.append(element("p","field-note","Runs on your device. No API charge; hardware use and latency still count."));
     row.append(fields);root.append(row);
   }
 }
@@ -116,7 +114,7 @@ function renderTaskDetails(run) {
     const output=run.partial_results?.find(r=>r.id===step.id);
     const item=element("li");
     item.append(element("strong","",step.title),element("span","field-note",
-      output?.assessed?(run.mode==="demo"?"Simulated check":"Model assessed"):output?"Draft · awaiting assessment":run.status==="running"?"Pending":"Incomplete"),
+      output?.assessed?"Model assessed":output?"Draft · awaiting assessment":run.status==="running"?"Pending":"Incomplete"),
       element("p","",step.instruction));
     item.append(element("p","field-note","Estimated effort: "+(step.effort||"unknown")+" · planning estimate"));
     if(step.depends_on?.length)item.append(element("p","field-note","Uses: "+step.depends_on.join(", ")));
@@ -133,7 +131,6 @@ function renderTaskDetails(run) {
 }
 function initTaskControls() {
   document.querySelector("#settings-open").addEventListener("click",renderRoutingPool);
-  document.querySelector("#workflow").addEventListener("change",()=>{syncForm();savePreferences();});
   document.querySelector("#add-custom-model").addEventListener("click",()=>{
     const provider=document.querySelector("#custom-provider").value, model=document.querySelector("#custom-model").value.trim();
     const status=document.querySelector("#custom-model-status");

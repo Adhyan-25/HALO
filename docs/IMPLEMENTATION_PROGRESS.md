@@ -1,4 +1,9 @@
-# Implementation progress
+# HALO implementation progress
+
+## Current product direction
+
+HALO is a cost-aware intelligent model router for general tasks. The Workbench uses one task input, plans complex work into steps, routes those steps among enabled local and connected cloud models, assesses results, and retries or escalates when useful. Historical notes below record earlier implementation and verification work; current behavior is described in the product docs and source.
+
 
 ## Task 01 — Dynamic model catalogue and free-cloud discovery
 
@@ -22,7 +27,7 @@
 - `python -m unittest discover -s tests -p 'test_*.py'` passed all 40 tests. The local model download test intentionally logged its mocked disk-full failure.
 - `node --check` passed for `web/model-catalogue.js`, `web/app.js`, `web/task-routing-ui.js` and `api/relay.mjs`. `python -m py_compile app.py providers.py` and `git diff --check` passed.
 - A local Edge smoke check using Playwright passed with mocked catalogue data. It covered anonymous browsing, verified-free and zero-rate filters, context sorting, comparison, existing key onboarding, custom selection across reloads, stale cache after a failed refresh and simulator selection. It observed zero inference requests. The page also logged pre-existing console messages for the blocked inline loading script and missing local wordmark.
-- A second Edge smoke check cleared the isolated browser profile's saved catalogue, blocked the catalogue request, then ran a General task through the bundled simulator without source notes. It passed without an inference request.
+- A second Edge smoke check cleared the isolated browser profile's saved catalogue, blocked the catalogue request, then ran a General task through the bundled simulator without any extra input. It passed without an inference request.
 - `python tools/build_desktop.py` passed in an isolated Windows source copy with the existing desktop virtual environment. It produced a 12.7 MiB `HALO.exe`. The archive contained the catalogue script and Workbench, and the SHA-256 matched the generated manifest. The Edge checks exercised the shared Workbench served from source.
 
 ### Boundaries
@@ -40,7 +45,7 @@ Only public OpenRouter text chat metadata is discovered. Account limits, uptime,
 
 - Free Cloud reuses the provider dialog. Unconnected users can dismiss it with Escape, connect with a masked key, then select Auto Free or a compatible catalogue variant. Existing connections skip the prompt. OpenRouter keys are session-only, and the form distinguishes validated, saved and validation unavailable. The old local-storage key moves to the active session when read.
 - Both relays validate against [GET /api/v1/key](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key), without a completion. They return a status only. A rejected key does not replace the current key. A temporary metadata outage can save an unverified key for the current session. No remaining account-wide free quota is inferred from spend or key metadata.
-- Free Cloud selection enables Strict Zero Cost in Settings. The workflows screen out paid candidates, and both relays independently enforce the policy for each request. Auto Free relies on [OpenRouter's free router contract](https://openrouter.ai/openrouter/free). Specific models require canonical `:free` IDs and complete zero pricing in fresh public metadata, including request and cache rates. The relay sends one model with a [zero provider price ceiling](https://openrouter.ai/docs/guides/routing/provider-selection), disables web search and file processing, and rejects caller-supplied add-ons or fallback models. The legacy Python brief routes reject strict live requests and direct users to the Workbench.
+- Free Cloud selection enables Strict Zero Cost in Settings. The workflows screen out paid candidates, and both relays independently enforce the policy for each request. Auto Free relies on [OpenRouter's free router contract](https://openrouter.ai/openrouter/free). Specific models require canonical `:free` IDs and complete zero pricing in fresh public metadata, including request and cache rates. The relay sends one model with a [zero provider price ceiling](https://openrouter.ai/docs/guides/routing/provider-selection), disables web search and file processing, and rejects caller-supplied add-ons or fallback models. The retired direct run endpoints return users to the shared Workbench router.
 - The dialog shows policy checked December 8, 2026, based on [OpenRouter pricing](https://openrouter.ai/pricing), [limits](https://openrouter.ai/docs/api-reference/limits) and the [free-model collection](https://openrouter.ai/collections/free-models). HALO's usage panel distinguishes observed attempts and tokens from provider request quota and account credits.
 
 ### Verification
@@ -117,3 +122,10 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 - Reviewed the isolated TV dark-theme branch and confirmed its edits are limited to the home console casing, trim, bezel, LEDs and their theme transitions. The CRT display itself keeps its existing olive palette for legibility.
 - Clarified provider-key storage wording in the 14A branch so the hosted account vault is not presented as Windows desktop sync.
 - No tests or build checks were run in this turn. Existing verification results above are historical results from the earlier 14A/14B work, not a fresh run after these wording/theme changes.
+# HALO model picker cleanup — 2026-12-09
+
+- Confirmed the workbench still included HALO Local/Cloud simulator registry entries and a fake-response path in the shared task engine. The default model slots were populated with those entries, and README/setup copy promised simulator runs.
+- Removed HALO simulator entries and the simulated execution path. The model picker is now a compact searchable flat list positioned beside the active selector. A selected real model is checked; unavailable providers continue into their connection flow.
+- Runs now require an enabled connected provider or discovered Ollama model. If none is available, the Workbench asks the user to connect one instead of producing a mock answer. Updated homepage, setup guide, README and current routing docs to describe HALO as a gateway.
+- Updated focused test expectations to remove simulator-specific behavior. Tests and builds were not run in this task.
+- Remaining visual verification: open the Workbench at desktop and mobile widths and check picker anchoring, scrolling and provider-link behavior.

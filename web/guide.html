@@ -26,6 +26,8 @@
 <link rel="stylesheet" href="./dark-theme.css">
   <script defer src="./theme.js"></script>
   <link rel="stylesheet" href="/minimal.css">
+  <link rel="stylesheet" href="/motion-polish.css">
+  <script defer src="/scroll-reveal.js"></script>
   <script defer src="/guide.js"></script>
   <script defer src="/halo-orbit.js"></script>
 </head>
@@ -49,12 +51,12 @@
 <section class="tab-panel click-panel"><ol class="setup-steps">
 <li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest" target="_blank" rel="noopener noreferrer">HALO Desktop v0.3.0 preview release</a> and download <code>HALO.exe</code>.</p></div></li>
 <li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Open the downloaded executable. HALO starts its local service and opens the Workbench in a separate window. It bundles Python, the server, the interface, and this guide; you don’t need to install Python.</p></div></li>
-<li><span class="step-number">03</span><div><h3>Run a simulated request</h3><p>Enter your own task, choose Demo, and run it. No provider key or model download is needed.</p></div></li>
-<li><span class="step-number">04</span><div><h3>Pick what to connect next</h3><p>Use a cloud model with your provider API key, or install Ollama and download a local model separately. These are optional; the demo is ready right away.</p></div></li></ol></section>
+<li><span class="step-number">03</span><div><h3>Choose a model</h3><p>Select a connected provider model, or choose a cloud model to open its connection setup.</p></div></li>
+<li><span class="step-number">04</span><div><h3>Run your request</h3><p>HALO routes each task through the connected models you enabled. Ollama models run locally when installed.</p></div></li></ol></section>
 <section class="tab-panel cli-panel"><ol class="setup-steps">
 <li><span class="step-number">01</span><div><h3>Download the preview</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download desktop-v0.3.0 --repo Adhyan-25/halo-adaptive-runtime --pattern HALO.exe</code></pre></div></li>
 <li><span class="step-number">02</span><div><h3>Launch it</h3><p>Start the app from PowerShell:</p><pre><code>Start-Process .\HALO.exe</code></pre><p>The bundled runtime starts the server and opens the Workbench window. Python is not required.</p></div></li>
-<li><span class="step-number">03</span><div><h3>Try Demo first</h3><p>Enter a task and run it with Demo. Responses are simulated and no provider call is made.</p></div></li></ol></section>
+<li><span class="step-number">03</span><div><h3>Connect a model</h3><p>Choose a cloud provider and add your own API key, or install Ollama to use a local model.</p></div></li></ol></section>
 </fieldset>
 <div class="runtime-note"><span class="label">WINDOWS COMPONENT</span><div><strong>WebView2 Runtime</strong><p>Windows 11 usually includes this runtime. If HALO reports that WebView2 is missing, install Microsoft’s Evergreen Runtime, then reopen HALO. Microsoft offers an online bootstrapper and an offline installer on its <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener noreferrer">official download page</a>. <a href="https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution" target="_blank" rel="noopener noreferrer">Microsoft’s distribution guide</a> explains the options.</p><p>Optional PowerShell install with Windows Package Manager:</p><pre><code>winget install --id Microsoft.EdgeWebView2Runtime --exact --source winget</code></pre><p class="source-note">Package ID verified in the <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/m/Microsoft/EdgeWebView2Runtime" target="_blank" rel="noopener noreferrer">Microsoft winget-pkgs manifests</a>.</p></div></div>
 </div></section>
@@ -88,9 +90,9 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
     <details class="minimal-disclosure" id="topic-first-task">
       <summary>Run your first task</summary>
       <div class="minimal-detail">
-<section class="wrap guide-section" id="first-task" aria-labelledby="task-title"><div class="guide-section-heading"><h2 id="task-title" class="sr-only">Run your first task</h2><p>The current workflow makes a source-grounded brief that you can inspect.</p></div>
-<div class="first-task-layout"><div class="task-slip"><p class="label">TASK</p><h3>Say what the brief should answer.</h3><p>Example: “Summarize the incident and include its customer impact and resolution.”</p><p class="label">SOURCE NOTES</p><h3>Paste the supporting facts.</h3><p>Click the <strong>Source notes</strong> button, then paste your notes. HALO assigns source IDs automatically and uses them in the citations.</p></div>
-<div class="task-details"><h3>Then run and inspect.</h3><p>HALO routes the task according to the selected model and policy, checks exact quotes and citation references, and can retry with a fallback when checks fail. Open <strong>How this ran</strong> to inspect models, prompts, checks, usage, and retries.</p><p>Comparisons run the task through available routing policies. Read the trace and result alongside the comparison; the checks verify source references, not whether the original notes are true.</p><p>There are no coding agents or scheduled jobs in this preview.</p><a class="button" href="./workbench">Open the Workbench <span aria-hidden="true">↗</span></a></div></div></section>
+<section class="wrap guide-section" id="first-task" aria-labelledby="task-title"><div class="guide-section-heading"><h2 id="task-title" class="sr-only">Run your first task</h2><p>HALO chooses a model for your task, tracks the route, and adapts when a step needs more capability.</p></div>
+<div class="first-task-layout"><div class="task-slip"><p class="label">TASK</p><h3>Describe the result you need.</h3><p>Example: “Compare these approaches and recommend the most cost-effective plan.”</p><p class="label">MODEL POOL</p><h3>Enable the models you want HALO to route across.</h3><p>Choose local models, connected free cloud models, or paid API models in Settings → Routing pool.</p></div>
+<div class="task-details"><h3>Then run and inspect.</h3><p>Adaptive routing starts with the lowest-cost eligible model, plans complex tasks into steps, assesses model output, and retries or escalates when needed. Open <strong>How this ran</strong> to inspect model choices, prompts, usage, and retries.</p><p>Comparisons run the same task through different routing policies. Compare the result, usage, and route trace side by side.</p><p>There are no coding agents or scheduled jobs in this preview.</p><a class="button" href="./workbench">Open the Workbench <span aria-hidden="true">↗</span></a></div></div></section>
       </div>
     </details>
     <details class="minimal-disclosure" id="topic-privacy">
@@ -98,7 +100,7 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
       <div class="minimal-detail">
 <section class="privacy-band" id="privacy" aria-labelledby="privacy-title"><div class="wrap guide-section">
 <div class="guide-section-heading split-heading"><div><h2 id="privacy-title" class="sr-only">Files and privacy</h2></div><p>The desktop server is local-only and bound to loopback on port 18765. The hosted service uses a separate stateless proxy path for cloud requests.</p></div>
-<div class="file-grid"><div><code>%LOCALAPPDATA%\Relay\WebView</code><span>Desktop browser profile and local web data</span></div><div><code>~\.relay-workbench\runs.sqlite3</code><span>Run history database</span></div><div><code>%LOCALAPPDATA%\Relay\desktop.log</code><span>Desktop app log</span></div></div><p class="privacy-foot">Cloud requests from the desktop app go from its local service directly to the selected provider. The hosted app uses a stateless proxy. API keys are excluded from traces. When you run a cloud model, HALO sends the task and selected source notes to that provider.</p>
+<div class="file-grid"><div><code>%LOCALAPPDATA%\Relay\WebView</code><span>Desktop browser profile and local web data</span></div><div><code>~\.relay-workbench\runs.sqlite3</code><span>Run history database</span></div><div><code>%LOCALAPPDATA%\Relay\desktop.log</code><span>Desktop app log</span></div></div><p class="privacy-foot">Cloud requests from the desktop app go from its local service directly to the selected provider. The hosted app uses a stateless proxy. API keys are excluded from traces. When you run a cloud model, HALO sends your task to that provider.</p>
 </div></section>
       </div>
     </details>

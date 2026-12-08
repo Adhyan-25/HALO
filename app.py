@@ -1,14 +1,12 @@
 """Relay local workbench. Start with python app.py."""
 import argparse
 import json
-import math
 import logging
 import os
 import socket
 import sqlite3
 import threading
 import webbrowser
-from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,7 +17,6 @@ from providers import (
 )
 from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
-from runtime import run_workflow
 
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -52,8 +49,6 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/guide.js": ("guide.js", "text/javascript"),
           "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
           "/desktop-updates.js": ("desktop-updates.js", "text/javascript"),
-          "/link-previews.js": ("link-previews.js", "text/javascript"),
-          "/link-previews.css": ("link-previews.css", "text/css"),
           "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
           "/halo-wordmark.svg": ("halo-wordmark.svg", "image/svg+xml"),
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
@@ -76,53 +71,10 @@ def recent(limit=40):
         return [json.loads(row[0]) for row in rows]
 
 
-def resource_metrics(run):
-    """Price reported live usage only when the operator supplied both rates."""
-    steps = run["steps"]
-    cloud = [s for s in steps if s["tier"] == "cloud" and s["status"] != "skipped"]
-    cost = None
-    if run["mode"] == "live":
-        if not cloud:
-            cost = 0
-        else:
-            try:
-                rates = {key: float(os.environ[env]) for key, env in (
-                    ("input_tokens", "RELAY_INPUT_USD_PER_MILLION"),
-                    ("output_tokens", "RELAY_OUTPUT_USD_PER_MILLION"))}
-                if all(math.isfinite(price) and price >= 0 for price in rates.values()):
-                    estimate = sum(s[k] * price / 1e6 for s in cloud for k, price in rates.items())
-                    cost = estimate if math.isfinite(estimate) else None
-            except (KeyError, ValueError, TypeError, OverflowError):
-                pass
-    return {
-        "cloud_cost_usd": cost,
-        "local_inference_ms": round(sum(s["latency_ms"] for s in steps if s["tier"] == "local"), 1),
-        "validation_rejections": sum(s["status"] == "rejected" for s in steps),
-    }
-
-
 def inputs(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
-    if body.get("workflow", "brief") != "brief":
-        raise ValueError("Direct /api/run and /api/compare support cited briefs only. Use the Workbench for general tasks; desktop and hosted Workbench share the same task engine.")
-    values = {}
-    for key, limit in (("goal", 500), ("notes", 12000)):
-        value = body.get(key)
-        if not isinstance(value, str) or not 0 < len(value.strip()) <= limit:
-            raise ValueError(f"Enter {key} between 1 and {limit} characters.")
-        values[key] = value.strip()
-    for key, allowed in (("policy", ("adaptive", "local", "strong")), ("mode", ("demo", "live"))):
-        value = body.get(key, allowed[0])
-        if value not in allowed:
-            raise ValueError(f"Choose a supported {key}.")
-        values[key] = value
-    if body.get("strict_zero_cost", False) is not False and values["mode"] == "live":
-        raise ValueError("Use the Workbench for Strict Zero Cost. This legacy live route can call paid models.")
-    budget = body.get("budget", 5000)
-    if type(budget) is not int or not 0 <= budget <= 100000:
-        raise ValueError("Enter a whole cloud token budget between 0 and 100000.")
-    return dict(values, budget=budget)
+    raise ValueError("Use the Workbench for general tasks; direct execution endpoints are retired.")
 
 
 def hosted_account_url():
@@ -276,15 +228,20 @@ class Handler(BaseHTTPRequestHandler):
                     fields = {"provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost"}
                     if body.keys() - fields:
                         raise ValueError("Strict Zero Cost accepts only a single text model and no add-ons or fallbacks.")
-                result = relay_stage(
-                    provider,
-                    model,
-                    str(body.get("prompt", "")),
-                    int(body.get("max_output_tokens", 1200)),
-                    str(body.get("stage", "extract")),
-                    body.get("api_key"),
-                    strict,
-                )
+                if not RUN_LOCK.acquire(blocking=False):
+                    return self.respond(409, {"error": "A model request is running. Try the update again when it finishes."})
+                try:
+                    result = relay_stage(
+                        provider,
+                        model,
+                        str(body.get("prompt", "")),
+                        int(body.get("max_output_tokens", 1200)),
+                        str(body.get("stage", "solve")),
+                        body.get("api_key"),
+                        strict,
+                    )
+                finally:
+                    RUN_LOCK.release()
                 return self.respond(200, result)
             except ProviderError as exc:
                 status = getattr(exc, "http_status", 502)
@@ -313,32 +270,11 @@ class Handler(BaseHTTPRequestHandler):
         if updater and updater.snapshot()["state"] in ("downloading", "installing"):
             return self.respond(409, {"error": "HALO is updating. Start a new task after it restarts."})
         try:
-            values = inputs(self._read_json())
+            inputs(self._read_json())
         except (ValueError, UnicodeError) as exc:
             return self.respond(400, {"error": str(exc)})
-        if not RUN_LOCK.acquire(blocking=False):
-            return self.respond(409, {"error": "A workflow is running. Try again after it finishes."})
-        try:
-            history = recent(100)
-            comparison = self.path == "/api/compare"
-            policies = ["adaptive", "local", "strong"] if comparison else [values["policy"]]
-            runs = []
-            for policy in policies:
-                values["policy"] = policy
-                run = run_workflow(**values, history=history)
-                run["metrics"].update(resource_metrics(run))
-                run["created_at"] = datetime.now(timezone.utc).isoformat()
-                runs.append(run)
-                with database() as db:
-                    db.execute("INSERT INTO runs(payload) VALUES (?)", (json.dumps(run),))
-            self.respond(200, {"runs": runs} if comparison else runs[0])
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except Exception:
-            logging.exception("The runtime could not finish")
-            self.respond(500, {"error": "The runtime could not finish. Check the Relay log for details."})
-        finally:
-            RUN_LOCK.release()
+        return self.respond(400, {"error": "Use the HALO Workbench for general task routing."})
+
 
 
 class LocalHTTPServer(ThreadingHTTPServer):

@@ -4,14 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f0e8d6">
-  <meta name="description" content="Run general tasks across local and connected cloud models. Compare routing, usage and cost, with source context when you need it.">
+  <meta name="description" content="HALO intelligently routes tasks across local and connected cloud models, starting with the lowest-cost capable model.">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem("halo-theme")==="dark"?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/composer.css">
-  <link rel="stylesheet" href="/link-previews.css">
-  <script defer src="/link-previews.js"></script>
   <script defer src="/cloud-usage.js"></script>
   <script defer src="/general-workflow.js"></script>
   <script defer src="/model-catalogue.js"></script>
@@ -24,19 +22,20 @@
   <meta property="og:site_name" content="HALO">
   <meta property="og:url" content="https://relay-adaptive-runtime.vercel.app/workbench">
   <meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
-  <meta property="og:description" content="Run tasks across local and cloud models in the HALO Workbench.">
+  <meta property="og:description" content="Route tasks across local and cloud models in the HALO Workbench.">
   <meta property="og:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="HALO: Give each task the right model.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
-  <meta name="twitter:description" content="Run tasks across local and cloud models in the HALO Workbench.">
+  <meta name="twitter:description" content="Route tasks across local and cloud models in the HALO Workbench.">
   <meta name="twitter:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <link rel="stylesheet" href="./halo-brand.css">
   <link rel="stylesheet" href="./dark-theme.css">
   <script defer src="./theme.js"></script>
   <link rel="stylesheet" href="/minimal.css">
+  <link rel="stylesheet" href="/motion-polish.css">
   <script defer src="/halo-orbit.js"></script>
 </head>
 <body class="halo-minimal workbench-page">
@@ -70,7 +69,7 @@
         </header>
         <div id="conversation-prompt" class="conversation-prompt"></div>
         <aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline">
-          <div class="crt-rail-top"><span>Workflow</span><span id="rail-mode">Simulator</span></div>
+          <div class="crt-rail-top"><span>Workflow</span><span id="rail-mode">HALO Router</span></div>
           <ol id="workflow-steps" class="workflow-steps" aria-label="Workflow steps"></ol>
           <p id="rail-status" class="sr-only" role="status"></p>
         </aside>
@@ -84,19 +83,9 @@
               <textarea name="goal" id="goal" rows="1" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
             </label>
             <div class="composer-rail">
-              <details class="source-notes" id="source-notes">
-                <summary aria-label="Add or edit source notes"><span class="notes-icon" aria-hidden="true">+</span><span>Sources</span><span class="mono-meta" id="notes-meta" hidden></span></summary>
-                <div class="source-notes-popover">
-                  <label class="field notes-field" for="notes">
-                    <span class="sr-only">Source notes</span>
-                    <textarea name="notes" id="notes" rows="2" maxlength="12000" placeholder="Paste notes or references…" aria-describedby="notes-help"></textarea>
-                  </label>
-                  <p class="field-note" id="notes-help">Required for cited briefs.</p>
-                </div>
-              </details>
               <span class="composer-rail-spacer"></span>
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
-                <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span>
+                <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">Choose a model</span><span id="primary-tag" class="trigger-tag" hidden></span>
               </button>
               <details class="usage-control composer-usage" id="cloud-usage" hidden>
                 <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong></summary>
@@ -142,7 +131,7 @@
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage &amp; limits</h3>
         <label class="storage-toggle"><input type="checkbox" id="strict-zero-cost"> Strict Zero Cost</label>
-        <p class="field-note">Allow local models, simulators and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
+        <p class="field-note">Allow local models and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
 
         <details class="allowance-settings" id="budget-control">
           <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong></summary>
@@ -157,18 +146,17 @@
       </section>
       <section class="settings-section" aria-labelledby="routing-title">
         <h3 id="routing-title">Routing</h3>
-        <label class="field" for="workflow"><span class="field-title">Workflow</span><select id="workflow" name="workflow" form="task-form"><option value="general">General task · Optional context</option><option value="brief">Cited brief · Source notes required</option></select></label>
         <label class="field" for="task-strategy"><span class="field-title">Task breakdown</span><select id="task-strategy" form="task-form"><option value="auto">Automatic · Plan complex requests</option><option value="direct">Direct answer</option><option value="planned">Plan steps · Up to five</option></select></label>
         <label class="field" for="cost-limit"><span class="field-title">Estimated API spend limit per run (USD, optional)</span><input id="cost-limit" form="task-form" type="number" min="0" step="0.01" placeholder="No dollar limit"><span class="field-note">A dollar limit requires known prices. Planning, assessments and retries count. Actual billing may differ.</span></label>
         <label class="field" for="policy"><span class="field-title">When to switch models</span><select name="policy" id="policy" form="task-form" aria-label="When to switch models"><option value="adaptive">Adaptive · Retry when needed</option><option value="local">Selected model only</option><option value="strong">Fallback model only</option></select></label>
         <p id="policy-note" class="field-note"></p>
         <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
-        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">HALO Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span></button>
-        <p class="field-note">For general tasks, Adaptive uses the routing pool below. The selected and fallback slots are used by pinned policies and cited briefs. Every cloud request counts toward the token allowance, including free-tier calls.</p>
+        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Choose fallback</span><span class="trigger-tag" id="cloud-tag" hidden></span></button>
+        <p class="field-note">Adaptive routing uses the enabled models below, starting with the lowest estimated cost that fits. Every cloud request counts toward the token allowance, including free-tier calls.</p>
       </section>
       <section class="settings-section" aria-labelledby="connections-title">
         <h3 id="pool-title">Routing pool</h3>
-        <p class="field-note">Enable models HALO may use automatically, including for paid escalation. Local models come first, then account-confirmed free models, then estimated API cost. Unknown prices come last. Only connected models run; simulators never fill in for live models.</p>
+        <p class="field-note">Enable models HALO may use automatically, including for paid escalation. Local models come first, then account-confirmed free models, then estimated API cost. Unknown prices come last. HALO only routes to models that are connected.</p>
         <div id="routing-pool"></div>
         <p class="field-note">Prices are USD per million tokens. Catalog values are approximate, not account billing. Set the rates and context limit for your model. Local models have no API charge but use your hardware.</p>
         <details class="custom-model"><summary>Add an API model by identifier</summary><div class="custom-model-fields">
@@ -191,42 +179,25 @@
         <p class="field-note">Get set up with graphical or command-line instructions, connect a model, and troubleshoot the desktop app.</p>
         <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
-      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The Workbench shows preparation, model calls, evidence checks, and fallback attempts above your answer while each request runs.</p></details>
+      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The Workbench shows task planning, model choices, assessments, usage, and fallback attempts while each request runs.</p></details>
     </div>
   </dialog>
 
   <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
-    <header class="dialog-head"><div><h2 id="model-picker-title">Models</h2></div><form method="dialog"><button class="close-button" aria-label="Close model picker">×</button></form></header>
-    <div class="model-search-row">
-      <label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off">
-      <label class="sr-only" for="model-filter">Filter models</label><select id="model-filter">
-        <option value="all">All models</option><option value="connected">Ready to use</option>
-        <option value="free">Verified free (text)</option><option value="zero-tokens">Zero text token rates</option>
-        <option value="cloud">Cloud</option><option value="openrouter">OpenRouter</option>
-        <option value="local">Local &amp; simulators</option><option value="image">Image input listed</option>
-      </select>
-      <label class="sr-only" for="model-sort">Sort models</label><select id="model-sort">
-        <option value="default">Default order</option><option value="name">Name A–Z</option>
-        <option value="context">Largest context</option><option value="price">Lowest OpenRouter input rate</option>
-      </select>
+    <h2 id="model-picker-title" class="sr-only">Choose a model</h2>
+    <div class="model-picker-search">
+      <label class="sr-only" for="model-search">Search models</label>
+      <input id="model-search" type="search" placeholder="Search models…" autocomplete="off">
+      <button id="catalogue-refresh" class="catalogue-refresh" type="button" aria-label="Refresh model catalogue" title="Refresh catalogue">↻</button>
     </div>
-    <div class="catalogue-controls">
-      <button id="free-cloud" class="text-button" type="button">Free Cloud</button>
-      <p id="catalogue-status" class="field-note" role="status"></p>
-      <button id="catalogue-refresh" class="text-button" type="button">Refresh OpenRouter</button>
-    </div>
-    <details id="model-compare" class="catalogue-compare" hidden>
-      <summary id="model-compare-label">Compare models</summary>
-      <div id="model-compare-table"></div>
-    </details>
-    <div id="model-results" class="model-results" aria-label="Models"></div>
-    <button id="model-more" class="text-button catalogue-more" type="button" hidden>Show more models</button>
+    <p id="catalogue-status" class="catalogue-status" role="status"></p>
+    <div id="model-results" class="model-results" role="listbox" aria-label="Available models"></div>
     <p class="model-count" id="model-count" role="status"></p>
   </dialog>
 
   <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
     <header class="dialog-head"><div><h2 id="providers-title">Providers</h2></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
-    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">OpenRouter keys stay in this tab session. Keys and selected source excerpts pass through HALO to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
+    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">OpenRouter keys stay in this tab session. HALO sends your task to the selected provider when you run it. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
   </dialog>
 </body>
 </html>

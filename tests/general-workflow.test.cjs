@@ -26,8 +26,8 @@ test("unknown prices sort after local, confirmed free, and priced models",()=>{
     {...models[0],id:"free",freeConfirmed:true}, {...models[0],id:"local",isCloud:false}]);
   assert.deepEqual(sorted.map(m=>m.id),["local","free","cheap","unknown"]);
 });
-test("disconnected models and mixed simulators never enter real routing",async()=>{
-  const r=await H.execute(options({models:[{...models[0],connected:false},{...models[1],provider:"sim"}]}));
+test("disconnected provider models never enter routing",async()=>{
+  const r=await H.execute(options({models:[{...models[0],connected:false},{...models[1],connected:false}]}));
   assert.equal(r.status,"failed"); assert.equal(r.steps.length,0);
 });
 test("zero budget blocks requests before calling provider",async()=>{
@@ -94,10 +94,6 @@ test("explicit pinned policy uses only the selected model",async()=>{
   const calls=[]; await H.execute(options({policy:"local",primaryId:"strong",call:async(m,p,s)=>{
     calls.push(m.id); return reply(s==="assess"?judge:answer("Answer"));
   }})); assert.ok(calls.every(id=>id==="strong"));
-});
-test("simulator output is labeled as a demonstration, not a live answer",async()=>{
-  const r=await H.execute(options({models:[{...models[0],provider:"sim",isCloud:false},{...models[1],provider:"sim",isCloud:false}],call:undefined}));
-  assert.equal(r.mode,"demo"); assert.match(r.result,/simulation/i); assert.equal(r.metrics.cloud_cost_usd,0);
 });
 test("invalid input fails without network calls",async()=>{
   await assert.rejects(()=>H.execute(options({goal:""})),/task/i);

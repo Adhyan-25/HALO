@@ -16,7 +16,7 @@ class TaskProviderTests(unittest.TestCase):
             self.assertEqual(providers.discover_local_model(), "tiny:latest")
             self.assertEqual(providers.settings()["local_models"], ["tiny:latest", "large:7b"])
 
-    def test_general_ollama_stages_request_json_without_citation_schema(self):
+    def test_general_ollama_stages_request_json(self):
         response = {"message": {"content": '{"answer":"Hello","handoff":"Hello"}'}, "prompt_eval_count": 10, "eval_count": 12}
         with patch.object(providers, "_relay_request", return_value=response) as request:
             result = providers.relay_stage("ollama", "tiny:latest", "Answer", 1000, "solve")
@@ -24,7 +24,7 @@ class TaskProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[3]["model"], "tiny:latest")
         self.assertEqual(result["output_tokens"], 12)
 
-    def test_direct_python_endpoint_explicitly_declares_its_supported_workflow(self):
+    def test_direct_python_endpoint_routes_users_to_the_workbench(self):
         with self.assertRaisesRegex(ValueError, "Workbench for general tasks"):
             app.inputs({"workflow": "general", "goal": "Explain this"})
 

@@ -4,10 +4,7 @@ const { cloudActive, describe } = require('../web/cloud-usage.js');
 
 const local = { provider: 'ollama', isCloud: false };
 const cloud = { provider: 'openai', isCloud: true };
-const demo = { provider: 'sim', isCloud: true };
-
-test('cloud usage follows the effective policy, excluding simulated cloud', () => {
-  assert.equal(cloudActive(local, demo, 'adaptive'), false);
+test('cloud usage follows the effective policy and selected provider models', () => {
   assert.equal(cloudActive(local, cloud, 'adaptive'), true);
   assert.equal(cloudActive(local, cloud, 'local'), false);
   assert.equal(cloudActive(cloud, local, 'strong'), false);

@@ -155,8 +155,10 @@ html[data-theme="dark"] :is(.composer-model, .fallback-trigger, .provider-tab, .
 html[data-theme="dark"] .composer-model:hover,
 html[data-theme="dark"] .provider-tab[aria-selected="true"],
 html[data-theme="dark"] .model-option:hover,
-html[data-theme="dark"] .model-row:has(.model-option[aria-pressed="true"]) { background: #3a3426; }
-html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field input, #notes, #budget) {
+html[data-theme="dark"] .model-row:has(.model-option[aria-pressed="true"]) { background: #302d24; }
+html[data-theme="dark"] .model-search-row select:is(:hover, :focus-visible),
+html[data-theme="dark"] .model-trigger:focus-visible { background-color: #3a3426; }
+html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field input, #budget) {
   color: var(--ink);
   border-color: var(--line-soft);
   background: #1d1c17;
@@ -173,6 +175,10 @@ html[data-theme="dark"] .notice { color: #f2dfc0; border-color: #77543f; backgro
 html[data-theme="dark"] .allowance-settings,
 html[data-theme="dark"] .provider-tab,
 html[data-theme="dark"] .model-search-row :is(input, select) { border-color: var(--line); }
+html[data-theme="dark"] .model-picker-dialog option:checked {
+  color: var(--ink);
+  background-color: #443a26;
+}
 html[data-theme="dark"] .budget-slider::-webkit-slider-thumb,
 html[data-theme="dark"] #budget-slider::-webkit-slider-thumb,
 html[data-theme="dark"] #budget-slider::-moz-range-thumb { border-color: #28251d; }
