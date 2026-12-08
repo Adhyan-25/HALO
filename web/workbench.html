@@ -17,6 +17,7 @@
   <script defer src="/general-workflow.js"></script>
   <script defer src="/model-catalogue.js"></script>
   <script defer src="/task-routing-ui.js"></script>
+  <script defer src="/provider-key-store.js"></script>
   <link rel="stylesheet" href="/task-routing.css">
   <script defer src="/desktop-updates.js"></script>
   <script defer src="/app.js"></script>
@@ -49,6 +50,8 @@
         <a href="#workbench" aria-current="page">Workbench</a>
         <a href="#history">History</a>
         <a href="/why-halo">Why HALO?</a>
+        <a href="/account">Account</a>
+        <a href="/admin">Admin</a>
       </nav>
       <a class="repo-star" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><span aria-hidden="true">☆</span><span>Star repo</span></a>
       <button id="settings-open" class="quiet-button" type="button" aria-haspopup="dialog"><span aria-hidden="true">⚙</span> Settings</button>
@@ -65,6 +68,20 @@
         <h1>How can HALO help?</h1>
         <p>Ask a question or give HALO a task. Context is optional.</p>
       </div>
+      <article class="trace-panel" aria-labelledby="trace-title" aria-busy="false" hidden>
+        <header class="answer-heading">
+          <h2 id="trace-title" tabindex="-1">Your answer</h2>
+          <span id="trace-state" class="badge">Awaiting run</span>
+        </header>
+        <aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline">
+          <div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div>
+          <div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div>
+          <p id="rail-status" role="status" aria-live="polite">Ready for your request.</p>
+        </aside>
+        <div id="trace" class="trace-body" aria-live="off">
+          <div class="empty trace-empty"><h3>Preparing your answer</h3><p>Choosing a route and checking the evidence.</p></div>
+        </div>
+      </article>
       <article class="composer-panel" aria-label="New question">
         <form id="task-form">
           <div class="prompt-composer">
@@ -97,7 +114,7 @@
                   <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
                 </div>
               </details>
-              <button type="submit" id="run-button" class="button button-primary composer-send" aria-label="Send request" title="Send · Ctrl+Enter"><span class="sr-only">Send</span><span aria-hidden="true">↑</span></button>
+              <button type="submit" id="run-button" class="button button-primary composer-send" aria-label="Send request" title="Send · Ctrl+Enter"><span class="sr-only" id="run-button-label">Send request</span><span class="send-glyph" aria-hidden="true">↑</span><span class="send-spinner" aria-hidden="true"></span></button>
             </div>
           </div>
           <p class="field-note live-note" id="live-note" hidden></p>
@@ -123,16 +140,6 @@
           </div>
         </details>
       </div>
-
-      <article class="trace-panel" aria-labelledby="trace-title" aria-busy="false" hidden>
-        <header class="answer-heading">
-          <h2 id="trace-title" tabindex="-1">Your brief</h2>
-          <span id="trace-state" class="badge">Awaiting run</span>
-        </header>
-        <div id="trace" class="trace-body" aria-live="polite">
-          <div class="empty trace-empty"><h3>Preparing your brief</h3><p>Reading your notes and checking the evidence.</p></div>
-        </div>
-      </article>
     </section>
 
     <section id="compare" class="view panel list-panel" aria-labelledby="benchmark-title" hidden>
@@ -209,7 +216,7 @@
         <p class="field-note">Get set up with graphical or command-line instructions, connect a model, and troubleshoot the desktop app.</p>
         <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
-      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The live pipeline records preparation, model calls, evidence checks, and fallback attempts.</p><aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline"><div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div><div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div><p id="rail-status">Ready for your request.</p></aside></details>
+      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The Workbench shows preparation, model calls, evidence checks, and fallback attempts above your answer while each request runs.</p></details>
     </div>
   </dialog>
 

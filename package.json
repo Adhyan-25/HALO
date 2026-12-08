@@ -1,0 +1,12 @@
+{
+  "name": "halo-workbench",
+  "private": true,
+  "engines": { "node": "22.x" },
+  "scripts": { "admin:owner": "node scripts/admin-owner.mjs" },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.2"
+  }
+}

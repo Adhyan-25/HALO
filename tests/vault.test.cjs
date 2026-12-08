@@ -1,0 +1,196 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { randomBytes } = require("node:crypto");
+
+const origin = "https://halo.example";
+const userA = "00000000-0000-4000-8000-000000000001";
+const userB = "00000000-0000-4000-8000-000000000002";
+const keyA = "OPENROUTER_TEST_KEY_NOT_REAL_1234";
+const keyB = "OPENROUTER_TEST_KEY_NOT_REAL_9876";
+const env = {
+  HALO_AUTH_ORIGINS: origin,
+  SUPABASE_URL: "https://supabase.example",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+  SUPABASE_SECRET_KEY: "sb_secret_test",
+  HALO_VAULT_KEYS: JSON.stringify({ "1": randomBytes(32).toString("base64"), "2": randomBytes(32).toString("base64") }),
+  HALO_VAULT_ACTIVE_VERSION: "2",
+};
+
+function service() {
+  const users = new Map([["alice-session", userA], ["bob-session", userB]]);
+  const rows = new Map();
+  const dbCalls = [];
+  const fetcher = async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === "/auth/v1/user") {
+      const userId = users.get((options.headers?.Authorization || "").replace(/^Bearer /, ""));
+      return Response.json(userId ? { id: userId, email_confirmed_at: "verified", is_anonymous: false } : {}, { status: userId ? 200 : 401 });
+    }
+    if (parsed.pathname === "/rest/v1/halo_provider_connections") {
+      dbCalls.push({ method: options.method || "GET", headers: options.headers || {}, body: options.body || "", search: parsed.searchParams.toString() });
+      const owner = parsed.searchParams.get("user_id")?.slice(3);
+      const provider = parsed.searchParams.get("provider")?.slice(3);
+      const mapKey = `${owner}:${provider}`;
+      if (options.method === "POST") {
+        const row = JSON.parse(options.body);
+        rows.set(`${row.user_id}:${row.provider}`, row);
+        return new Response(null, { status: 204 });
+      }
+      if (options.method === "DELETE") {
+        rows.delete(mapKey);
+        return new Response(null, { status: 204 });
+      }
+      return Response.json([...rows.values()].filter(row => row.user_id === owner && (!provider || row.provider === provider)));
+    }
+    throw new Error(`Unexpected mocked URL: ${parsed.origin}${parsed.pathname}`);
+  };
+  return { fetcher, rows, dbCalls };
+}
+
+function request(path, { method = "GET", token, body, originHeader = origin } = {}) {
+  const headers = new Headers();
+  if (originHeader) headers.set("origin", originHeader);
+  if (token) headers.set("cookie", `__Host-halo-access=${token}`);
+  if (body !== undefined) {
+    headers.set("content-type", "application/json");
+    return new Request(origin + path, { method, headers, body: JSON.stringify(body) });
+  }
+  return new Request(origin + path, { method, headers });
+}
+
+test("vault is unavailable unless Supabase and both server-only vault secrets exist", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const handler = createVaultHandler({ env: { ...env, HALO_VAULT_KEYS: "", SUPABASE_SECRET_KEY: "" } });
+  const response = await handler(request("/api/vault"));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { state: "unavailable" });
+});
+
+test("unauthenticated and forged-owner requests cannot read or mutate vault data", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const mock = service();
+  const handler = createVaultHandler({ env, fetcher: mock.fetcher });
+  assert.equal((await handler(request("/api/vault"))).status, 401);
+  const response = await handler(request("/api/vault", { method: "POST", token: "alice-session", body: {
+    action: "save", provider: "openrouter", api_key: keyA, user_id: userB,
+  } }));
+  assert.equal(response.status, 400);
+  assert.equal(mock.dbCalls.length, 0);
+});
+
+test("saved key is encrypted at rest and list exposes only masked metadata", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const mock = service();
+  const handler = createVaultHandler({ env, fetcher: mock.fetcher });
+  const saved = await handler(request("/api/vault", { method: "POST", token: "alice-session", body: {
+    action: "save", provider: "openrouter", api_key: keyA,
+  } }));
+  assert.equal(saved.status, 200);
+  const result = await saved.json();
+  assert.deepEqual(result.connection, { provider: "openrouter", masked: "••••1234", key_version: 2 });
+  const row = mock.rows.get(`${userA}:openrouter`);
+  assert.ok(row.ciphertext);
+  assert.doesNotMatch(JSON.stringify(row), /OPENROUTER_TEST_KEY_NOT_REAL_1234/);
+  assert.equal(row.user_id, userA);
+  assert.equal(row.key_version, 2);
+
+  const listed = await handler(request("/api/vault", { token: "alice-session" }));
+  assert.deepEqual(await listed.json(), { connections: [result.connection] });
+  assert.doesNotMatch(await listed.text().catch(() => ""), /OPENROUTER_TEST_KEY_NOT_REAL_1234/);
+});
+
+test("replace and delete stay scoped to the verified account", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const mock = service();
+  const handler = createVaultHandler({ env, fetcher: mock.fetcher });
+  await handler(request("/api/vault", { method: "POST", token: "alice-session", body: { action: "save", provider: "openrouter", api_key: keyA } }));
+  await handler(request("/api/vault", { method: "POST", token: "bob-session", body: { action: "save", provider: "openrouter", api_key: keyB } }));
+  await handler(request("/api/vault", { method: "POST", token: "alice-session", body: { action: "save", provider: "openrouter", api_key: "OPENROUTER_REPLACED_TEST_3333" } }));
+  assert.equal(mock.rows.size, 2);
+  const removed = await handler(request("/api/vault", { method: "DELETE", token: "alice-session", body: { provider: "openrouter" } }));
+  assert.equal(removed.status, 200);
+  assert.equal(mock.rows.has(`${userA}:openrouter`), false);
+  assert.equal(mock.rows.has(`${userB}:openrouter`), true);
+});
+
+test("provider resolution decrypts only for the verified owner and supports old key versions", async () => {
+  const { createVaultHandler, resolveVaultCredential, sealProviderKey } = await import("../api/vault.mjs");
+  const oldKey = randomBytes(32).toString("base64");
+  const mock = service();
+  const legacy = sealProviderKey({ key: oldKey, version: 1, userId: userA, provider: "openrouter", secret: keyA });
+  mock.rows.set(`${userA}:openrouter`, { user_id: userA, provider: "openrouter", ...legacy, key_version: 1, masked_hint: "1234" });
+  const resolved = await resolveVaultCredential(request("/api/vault", { token: "alice-session" }), "openrouter", {
+    env: { ...env, HALO_VAULT_KEYS: JSON.stringify({ "1": oldKey, "2": JSON.parse(env.HALO_VAULT_KEYS)["2"] }) },
+    fetcher: mock.fetcher,
+  });
+  assert.equal(resolved, keyA);
+  const handler = createVaultHandler({ env, fetcher: mock.fetcher });
+  const other = await resolveVaultCredential(request("/api/vault", { token: "bob-session" }), "openrouter", { env, fetcher: mock.fetcher });
+  assert.equal(other, null);
+  assert.equal((await handler(request("/api/vault", { token: "bob-session" }))).status, 200);
+});
+
+test("CSRF, provider allowlist, body limits, and tampered ciphertext fail closed", async () => {
+  const { createVaultHandler, resolveVaultCredential, sealProviderKey } = await import("../api/vault.mjs");
+  const mock = service();
+  const handler = createVaultHandler({ env, fetcher: mock.fetcher });
+  assert.equal((await handler(request("/api/vault", { method: "POST", token: "alice-session", originHeader: "https://evil.example", body: {
+    action: "save", provider: "openrouter", api_key: keyA,
+  } }))).status, 403);
+  assert.equal((await handler(request("/api/vault", { method: "POST", token: "alice-session", body: {
+    action: "save", provider: "untrusted", api_key: keyA,
+  } }))).status, 400);
+  const encrypted = sealProviderKey({ key: Buffer.from(JSON.parse(env.HALO_VAULT_KEYS)["2"], "base64"), version: 2,
+    userId: userA, provider: "openrouter", secret: keyA });
+  mock.rows.set(`${userA}:openrouter`, { user_id: userA, provider: "openrouter", ...encrypted, key_version: 2 });
+  mock.rows.get(`${userA}:openrouter`).auth_tag = "tampered";
+  await assert.rejects(resolveVaultCredential(request("/api/vault", { token: "alice-session" }), "openrouter", { env, fetcher: mock.fetcher }));
+});
+
+test("vault mutations enforce an authenticated per-user burst limit", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const mock = service();
+  const handler = createVaultHandler({ env, fetcher: mock.fetcher });
+  let last;
+  for (let attempt = 0; attempt < 13; attempt += 1) {
+    last = await handler(request("/api/vault", { method: "POST", token: "alice-session", body: {
+      action: "save", provider: "openrouter", api_key: keyA,
+    } }));
+  }
+  assert.equal(last.status, 429);
+});
+
+test("relay forwards a saved key only for the authenticated owner and never returns it", async () => {
+  const { sealProviderKey } = await import("../api/vault.mjs");
+  const { POST } = await import("../api/relay.mjs");
+  const old = { fetch: globalThis.fetch, env: { ...process.env } };
+  const mock = service();
+  const sealed = sealProviderKey({ key: Buffer.from(JSON.parse(env.HALO_VAULT_KEYS)["2"], "base64"), version: 2, userId: userA, provider: "openai", secret: keyA });
+  mock.rows.set(`${userA}:openai`, { user_id: userA, provider: "openai", ...sealed, key_version: 2, masked_hint: "1234" });
+  Object.assign(process.env, env);
+  globalThis.fetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === "supabase.example") return mock.fetcher(url, options);
+    if (parsed.hostname === "api.openai.com") {
+      assert.equal(options.headers.authorization, `Bearer ${keyA}`);
+      return Response.json({ model: "gpt-test", choices: [{ message: { content: '{"ok":true}' } }], usage: { prompt_tokens: 2, completion_tokens: 1 } });
+    }
+    throw new Error(`Unexpected mocked URL: ${parsed.origin}${parsed.pathname}`);
+  };
+  try {
+    const response = await POST(request("/api/relay", { method: "POST", token: "alice-session", body: {
+      provider: "openai", model: "gpt-4o-mini", prompt: "Return JSON.", stage: "ping", max_output_tokens: 32, use_saved_connection: true,
+    } }));
+    assert.equal(response.status, 200);
+    const payload = await response.text();
+    assert.match(payload, /"auth_source":"account"/);
+    assert.doesNotMatch(payload, /OPENAI_TEST_KEY_NOT_REAL/);
+    assert.equal((await POST(request("/api/relay", { method: "POST", token: "bob-session", body: {
+      provider: "openai", model: "gpt-4o-mini", prompt: "Return JSON.", stage: "ping", use_saved_connection: true,
+    } }))).status, 401);
+  } finally {
+    globalThis.fetch = old.fetch;
+    for (const key of Object.keys(process.env)) if (!(key in old.env)) delete process.env[key];
+    Object.assign(process.env, old.env);
+  }
+});

@@ -11,14 +11,45 @@
       "destination": "/guide.html"
     },
     {
+      "source": "/account",
+      "destination": "/account.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
       "source": "/why-halo",
       "destination": "/why-halo.html"
     }
   ],
+  "headers": [
+    {
+      "source": "/:page(account|account\\.html|admin|admin\\.html)",
+      "headers": [
+        {"key": "Cache-Control", "value": "no-store"},
+        {"key": "Referrer-Policy", "value": "no-referrer"},
+        {"key": "X-Content-Type-Options", "value": "nosniff"},
+        {"key": "Content-Security-Policy", "value": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"}
+      ]
+    }
+  ],
   "functions": {
+    "api/account.mjs": {
+      "maxDuration": 60,
+      "excludeFiles": "{web,__pycache__,tests,supabase}/**"
+    },
     "api/relay.mjs": {
       "maxDuration": 60,
       "excludeFiles": "{web,__pycache__}/**"
+    },
+    "api/vault.mjs": {
+      "maxDuration": 15,
+      "excludeFiles": "{web,__pycache__,tests,supabase}/**"
+    },
+    "api/admin.mjs": {
+      "maxDuration": 15,
+      "excludeFiles": "{web,__pycache__,tests,supabase}/**"
     }
   }
 }

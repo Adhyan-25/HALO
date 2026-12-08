@@ -1,0 +1,10 @@
+.account-main { max-width: 640px; padding-block: clamp(2rem, 7vw, 5rem); }
+.account-main h1 { margin: 0 0 .75rem; }
+.account-panel { margin-block: 1.5rem; padding: clamp(1rem, 4vw, 1.75rem); border: 1px solid var(--line, #9d8c6a); border-radius: 12px; }
+.account-panel h2 { margin: 0 0 .6rem; }
+.account-panel form { display: grid; gap: .75rem; margin-block: .75rem; }
+.account-panel label { display: grid; gap: .3rem; }
+.account-panel input { width: 100%; }
+.account-panel button { justify-self: start; }
+.account-panel .account-actions { display: flex; flex-wrap: wrap; gap: .5rem .9rem; margin-top: .9rem; }
+.account-panel details { margin-block: 1rem; }

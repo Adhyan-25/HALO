@@ -1,3 +1,5 @@
+import { resolveVaultCredential } from "./vault.mjs";
+
 const PROVIDER_LABELS = {
   anthropic: "Anthropic Claude",
   openai: "OpenAI",
@@ -275,7 +277,11 @@ export async function POST(request) {
     : 1200;
 
   const userKey = typeof body.api_key === "string" ? body.api_key.trim() : "";
-  if (!userKey) {
+  const useSavedConnection = body.use_saved_connection === true;
+  if (useSavedConnection && userKey) {
+    return jsonResponse({ error: "Choose either a temporary key or your saved account connection." }, 400);
+  }
+  if (!userKey && !useSavedConnection) {
     return jsonResponse(
       {
         error: `Link your ${PROVIDER_LABELS[provider]} API key to unlock ${model}.`,
@@ -291,17 +297,29 @@ export async function POST(request) {
 
   const guarded = provider === "openrouter" && (strict || model === "openrouter/free" || (!alias && model.endsWith(":free")));
   if (guarded) {
-    const fields = new Set(["provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost"]);
+    const fields = new Set(["provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost", "use_saved_connection"]);
     if (Object.keys(body).some(field => !fields.has(field))) {
       return jsonResponse({ error: "Strict Zero Cost accepts only a single text model and no add-ons or fallbacks." }, 400);
     }
   }
   if (guarded && !await verifiedFreeModel(model)) return jsonResponse({ error: ZERO_COST_ERROR }, 400);
+  let resolvedKey = userKey;
+  if (useSavedConnection) {
+    const origin = request.headers.get("origin");
+    if (!origin || origin !== new URL(request.url).origin) return jsonResponse({ error: "Open HALO from the account page." }, 403);
+    try {
+      resolvedKey = await resolveVaultCredential(request, provider);
+    } catch (error) {
+      if (error?.status === 401) return jsonResponse({ error: "Your HALO session expired. Sign in again to use this connection.", code: "AUTH_SESSION" }, 401);
+      return jsonResponse({ error: error?.status === 503 ? error.message : "Saved provider connection is unavailable." }, error?.status || 503);
+    }
+    if (!resolvedKey) return jsonResponse({ error: `No saved ${PROVIDER_LABELS[provider]} connection was found.`, code: "KEY_REQUIRED" }, 401);
+  }
   try {
-    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: userKey, guarded });
+    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded });
     return jsonResponse({
       ...result,
-      auth_source: "byok",
+      auth_source: useSavedConnection ? "account" : "byok",
     });
   } catch (error) {
     const status = error?.name === "TimeoutError" ? 504 : Number.isInteger(error?.status) ? error.status : 502;

@@ -17,6 +17,7 @@ from providers import (
     ProviderError, discover_local_model, openrouter_free_route, openrouter_key_status,
     relay_stage, server_providers, settings,
 )
+from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
 from runtime import run_workflow
 
@@ -24,6 +25,7 @@ from runtime import run_workflow
 WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
+CREDENTIAL_STORE = CredentialStore()
 ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
           "/why-halo": ("why-halo.html", "text/html"), "/why-halo/": ("why-halo.html", "text/html"),
           "/why-halo.html": ("why-halo.html", "text/html"),
@@ -33,9 +35,13 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/account": ("account.html", "text/html"),
           "/account.js": ("account.js", "text/javascript"),
           "/account.css": ("account.css", "text/css"),
+          "/admin": ("admin.html", "text/html"), "/admin/": ("admin.html", "text/html"),
+          "/admin.html": ("admin.html", "text/html"),
+          "/admin.js": ("admin.js", "text/javascript"), "/admin.css": ("admin.css", "text/css"),
           "/model-catalogue.js": ("model-catalogue.js", "text/javascript"),
           "/general-workflow.js": ("general-workflow.js", "text/javascript"),
           "/task-routing-ui.js": ("task-routing-ui.js", "text/javascript"),
+          "/provider-key-store.js": ("provider-key-store.js", "text/javascript"),
           "/task-routing.css": ("task-routing.css", "text/css"),
           "/composer.css": ("composer.css", "text/css"),
           "/halo-loading-performance.css": ("halo-loading-performance.css", "text/css"),
@@ -162,6 +168,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/account":
             self.respond(200, {"state": "external" if hosted_account_url() else "unavailable"})
+        elif self.path == "/api/admin":
+            self.respond(503, {"state": "unavailable", "error": "Admin tools are available only on the authenticated HALO website."})
+        elif self.path == "/api/provider-credentials":
+            try:
+                self.respond(200, {"available": True, "keys": CREDENTIAL_STORE.list()})
+            except CredentialStoreUnavailable:
+                self.respond(503, {"available": False, "keys": {}})
         elif self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
         elif self.path == "/api/models":
@@ -212,6 +225,24 @@ class Handler(BaseHTTPRequestHandler):
             if not opened:
                 return self.respond(503, {"error": "Could not open your web browser."})
             return self.respond(200, {"message": "Continue in your web browser."})
+        if self.path in ("/api/provider-credentials", "/api/provider-credentials/delete"):
+            try:
+                body = self._read_json(4096)
+                if not isinstance(body, dict):
+                    raise ValueError("Expected a JSON object.")
+                if self.path.endswith("/delete"):
+                    if set(body) != {"provider"}:
+                        raise ValueError("Invalid credential request.")
+                    CREDENTIAL_STORE.delete(body["provider"])
+                    return self.respond(200, {"removed": True})
+                if set(body) != {"provider", "api_key"}:
+                    raise ValueError("Invalid credential request.")
+                CREDENTIAL_STORE.set(body["provider"], body["api_key"])
+                return self.respond(200, {"saved": True})
+            except CredentialStoreUnavailable:
+                return self.respond(503, {"error": "Windows Credential Manager is unavailable. The key stays in this tab only."})
+            except (ValueError, TypeError, UnicodeError) as exc:
+                return self.respond(400, {"error": str(exc)})
         if self.path in ("/api/updates/check", "/api/updates/install"):
             updater = getattr(self.server, "updater", None)
             if updater is None:

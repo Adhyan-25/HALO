@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>HALO Account</title>
+  <link rel="icon" href="/halo-favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/halo-brand.css">
+  <link rel="stylesheet" href="/dark-theme.css">
+  <link rel="stylesheet" href="/account.css">
+  <script defer src="/theme.js"></script>
+  <script defer src="/account.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="HALO home"><span>HALO</span></a>
+      <nav class="nav" aria-label="Workspace"><a href="/workbench">Workbench</a></nav>
+    </div>
+  </header>
+  <main class="wrap account-main">
+    <h1>HALO Account</h1>
+    <p>Manage your HALO profile. Workbench history stays on this device. Manage model connections in the Workbench.</p>
+    <div class="account-panel" aria-labelledby="account-heading">
+      <h2 id="account-heading" tabindex="-1">Account access</h2>
+      <p id="account-status" role="status" aria-live="polite">Checking account availability…</p>
+      <noscript><p>Enable JavaScript to manage a HALO account.</p></noscript>
+      <div id="account-content"></div>
+    </div>
+    <a href="/workbench">Continue to Workbench</a>
+  </main>
+</body>
+</html>

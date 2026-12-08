@@ -34,7 +34,10 @@ jobs:
         with:
           node-version: "22"
       - name: Check frontend behavior
-        run: node --test tests/*.test.cjs
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/*.test.cjs
       - name: Verify release version
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         run: |

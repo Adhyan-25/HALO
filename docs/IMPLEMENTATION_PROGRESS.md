@@ -61,15 +61,59 @@ A real account is only needed to use OpenRouter. OAuth/PKCE and HALO sign-in and
 - The current tree already supported anonymous Workbench use, local desktop history and provider key connections. It had no HALO auth or account sessions, user schema, or Supabase configuration. The connected Supabase project inventory was empty and Vercel reported no project integrations in its listing. No repository `AGENTS.md` was found. Task 01 and Task 01A changes were present in the working tree.
 - The new account page supports registration, typed email verification, password sign-in and reset, a display name, logout, and password-confirmed deletion. Vercel runs the pinned Supabase SDK in its account function. Supabase Auth remains the authority for verified emails, passwords, sessions and rate limits. Cookies are HttpOnly, Secure, SameSite Strict and host-only. Account requests require an exact allowed origin, and profile access uses the verified Supabase identity and row-level security.
 - Desktop opens the account page in the system browser when the owner sets `HALO_ACCOUNT_ORIGIN`. Without configuration it displays **Accounts unavailable** and offers the guest Workbench. The Vercel page also supports this guest state. Account sessions, passwords, and server keys stay out of the desktop runtime.
-- Added one versioned profile migration, local code templates, a safe environment example and owner setup for the Free plan. Prompt/history sync is off. The account API reports provider key sync as disabled for Task 14A. Task 14B admin bootstrap is outside this work.
+- Added one versioned profile migration, local code templates, a safe environment example and owner setup for the Free plan. Prompt/history sync is off. Provider-key sync and owner admin are handled in Tasks 14A and 14B below.
 
 ### Verification
 
-- `npm ci` installs the pinned server SDK and test-only Postgres dependency. `node --test tests/*.test.cjs` passed 56 tests, covering the SDK with mocked upstream calls and actual profile isolation and deletion cascade in disposable Postgres.
+- `npm ci --ignore-scripts --no-audit --no-fund` installed the pinned server SDK and test-only Postgres dependency. `node --test tests/*.test.cjs` passed 56 tests, covering the SDK with mocked upstream calls and actual profile isolation and deletion cascade in disposable Postgres.
 - `python -m unittest discover -s tests -p 'test_*.py'` passed 47 tests, including guest account entry, origin checks and the desktop browser handoff. The existing disk failure test logged its expected mocked error.
 - `node --check api/account.mjs`, `node --check web/account.js`, `python -m py_compile app.py`, Vercel JSON parsing and `git diff --check` passed. A narrow-viewport Edge smoke check against the local account handler with mocked Supabase passed registration, email verification, secure cookie handling, profile save/reload, logout and the unavailable guest state.
-- `python tools/build_desktop.py` passed in a disposable Windows source copy using the existing desktop virtual environment. It produced a 12.8 MiB verification build.
+- `python tools/build_desktop.py` passed in a disposable Windows source copy using the existing desktop virtual environment. The 12.8 MiB verification build matched its SHA-256 manifest and contained the account page assets. Server dependencies, environment files and Supabase configuration were absent from the executable archive.
 
 ### Pending owner setup
 
-See [ACCOUNT_SETUP.md](ACCOUNT_SETUP.md) for the service comparison, checklist and exact environment settings. Live Supabase, real email delivery and hosted preview tests are pending. No configured HALO Auth project was available and the local Docker daemon was inactive. The current Free plan restricts the default SMTP service, so hosted use of the supplied code templates requires approved custom SMTP. No project was provisioned, no remote migration was applied, and nothing was deployed, released, committed or pushed for this task.
+See [ACCOUNT_SETUP.md](ACCOUNT_SETUP.md) for the service comparison, checklist and exact environment settings. On December 8, 2026, a Supabase project named HALO was created in the confirmed organization on the Free plan, region `ap-south-1` (project ref `ooelbprgtepfwxozffua`). The profile migration was applied and verified in migration history as `20261208152525`; the `halo_profiles` table has RLS enabled and the Supabase security advisor returned no lints. The Vercel HALO project now has `HALO_AUTH_ORIGINS`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` set for Production only. Values were checked without decrypting the sensitive key.
+
+Custom SMTP, email templates, and the Auth email/redirect/security settings remain pending because Supabase's SMTP requires a mail-provider credential and the available connector cannot manage those Auth settings. The user's Gmail address is not an SMTP credential; the user must create an app password and enter it directly in Supabase. `SUPABASE_SECRET_KEY` is also not yet configured, so account deletion and the provider vault remain unavailable until the server-only key is added to Vercel. The account and 14A vault code are now deployed at the production domain; live email and hosted account tests remain pending. The local Docker daemon was inactive. Nothing was released, committed or pushed.
+
+## Task 14A — Encrypted provider-key vault
+
+### Verified starting point
+
+- Task 01A had moved browser keys into session storage, but they still persisted beyond the active tab. Windows did not have a protected credential-store adapter. Task 14 accounts existed, but the API deliberately reported provider sync as disabled. The relay accepted temporary browser keys only.
+- Supabase project `HALO` was healthy and had only the existing `halo_profiles` table before this task. Vercel Production had the account origin, project URL and publishable key. It did not have a Supabase server secret or vault encryption key.
+
+### Changes
+
+- Browser provider keys now live in a memory-only store. Startup removes legacy local/session storage copies and gives the user a dismissible choice to keep them for the tab, forget them, or save them to Windows Credential Manager. New desktop keys use the current Windows user's Credential Manager. When Windows storage is unavailable, HALO reports that it did not persist the key.
+- The new `halo_provider_connections` table stores AES-256-GCM ciphertext, a per-record nonce/authentication tag, version and masked suffix. AAD binds ciphertext to the verified Auth user ID and provider. RLS is enabled; direct grants are revoked from `anon` and `authenticated`; only the server role has table access. The Vercel vault function verifies confirmed Auth identities and returns masked metadata only.
+- Signed-in hosted users can explicitly opt in to save, use for the current tab, replace or remove their own account connection. Relay requests resolve that encrypted connection only after verifying the same account's cookie, then send it to the allowlisted upstream provider. No key enters the response. Existing temporary BYOK remains supported. The Windows executable cannot yet use a cloud-saved connection from another device; it uses local Credential Manager or temporary tab memory.
+- The key-save labels now say “HALO account” without implying that the Windows executable can pull that vault. Desktop and hosted account connections remain separate until a secure device authorization flow is added.
+- The additive vault migration was applied to the healthy Supabase project. A fresh server-only 32-byte keyring and active version were added to Vercel Production. `SUPABASE_SECRET_KEY` and custom SMTP are still missing, so the vault is unavailable and hosted email sign-up cannot yet be verified. No real provider key was added or used.
+
+### Verification
+
+- `node --test tests/*.test.cjs` passed 74 tests. `python -m unittest discover -s tests -p 'test_*.py'` passed 50 tests; output includes the existing expected mocked disk-full log.
+- PGlite covers vault table grants, RLS and account deletion cascade. Mocked vault tests cover encryption, user isolation, replace/delete, key rotation, tampering and relay forwarding. No live inference was used.
+- `node --check` passed for the account, vault, relay, and admin modules plus their browser scripts and bootstrap CLI. Python compilation, Vercel JSON parsing, and `git diff --check` passed. The Vercel production deployment reached READY; `/`, `/workbench`, and `/api/relay` returned 200 on `halo-ai-gateway.vercel.app`. `/api/vault` returned the expected fail-closed 503 because `SUPABASE_SECRET_KEY` is still absent.
+- The vault is deployed but unavailable until the server-only Supabase key is configured. Custom SMTP and live account/vault checks remain pending. Native WebView testing and desktop-to-cloud vault authorization are not implemented.
+
+## Task 14B — Owner admin and safe testing dashboard
+
+### Changes
+
+- Added service-only role and audit tables with no grants to public, anonymous or authenticated roles. First-owner bootstrap is a one-time database routine bound to an existing verified Auth UID; explicit owner revocation is serialized and rejects removal of the last owner. The bootstrap CLI asks for the existing account email and explicit confirmation; it never creates users or passwords and is not a public API route.
+- Added a protected admin API, page and navigation. Every API request verifies the Auth session and role table independently of UI state. The page shows aggregate account count, server provider configuration presence, sanitized audit rows and metadata availability. It exposes no emails, passwords, tokens, prompts, raw provider keys or per-user connection data. Mock scenarios never contact providers or run inference.
+- The model list is public metadata and subscription data has no HALO-owned store, so both are reported as not editable rather than duplicated. MFA is documented as recommended. Live owner bootstrap requires a verified owner account, SMTP and the server-only key.
+
+### Verification
+
+- `node --test tests/*.test.cjs` passed all 74 tests after both features were implemented; `python -m unittest discover -s tests -p 'test_*.py'` passed all 50 tests. Syntax checks, Python compilation, Vercel JSON parsing, and `git diff --check` passed.
+- The admin migration remains local and the admin page/API are not part of the published 14A deployment. No owner account was created or promoted, and no live model request ran. Admin release requires its reviewed migration to be applied and an owner account to be configured.
+- The 14A production deployment is live; 14B has not been deployed. No Git commit or push was made. The user-shared provider credential was not read from the desktop, copied, stored, or used; it should be rotated because it was included in chat.
+
+### Current-turn update
+
+- Reviewed the isolated TV dark-theme branch and confirmed its edits are limited to the home console casing, trim, bezel, LEDs and their theme transitions. The CRT display itself keeps its existing olive palette for legibility.
+- Clarified provider-key storage wording in the 14A branch so the hosted account vault is not presented as Windows desktop sync.
+- No tests or build checks were run in this turn. Existing verification results above are historical results from the earlier 14A/14B work, not a fresh run after these wording/theme changes.

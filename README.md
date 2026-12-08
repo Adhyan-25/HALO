@@ -20,6 +20,10 @@ Demo mode works without credentials or model downloads. For real inference, conn
 
 Prefer a browser? Open [HALO Web Studio](https://halo-adhyan-25.vercel.app/workbench).
 
+## HALO accounts
+
+Open **Account** from the website or Workbench to register, verify your email, sign in, manage your display name, reset your password, sign out, or delete your account. On Windows, the account page opens in your system browser after the owner configures the web address. Local Workbench data stays on the device. Account access requires an online configuration, and the Workbench is also available to guests. See [account setup and testing](docs/ACCOUNT_SETUP.md).
+
 ## Try your first task
 
 The home page has a retro routing console, a Windows download button, and a desktop feature sheet. Choose **Adaptive** or **Local only** and press **Dispatch** to see a simulated retry. Open the **Workbench** tab to run tasks, view history, and compare policies. The Workbench is also available directly at `/workbench`; the full guide is at `/guide`. Motion follows your device's reduced-motion preference.

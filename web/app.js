@@ -308,6 +308,11 @@ const SLOT_STORAGE_KEY = "relay.workbench.slots.v1";
 const KEY_STORAGE_PREFIX = "relay.provider.key.";
 const MODEL_OVERRIDE_PREFIX = "relay.provider.model.";
 const PREFERENCES_STORAGE_KEY = "relay.workbench.preferences.v1";
+const safeStorage = name => { try { return window[name]; } catch { return null; } };
+const providerKeyStore = HaloProviderKeyStore.createProviderKeyStore({
+  localStorage: safeStorage("localStorage"), sessionStorage: safeStorage("sessionStorage"),
+});
+const legacyKeyProviders = providerKeyStore.legacyProviders();
 
 const form = document.querySelector("#task-form");
 const trace = document.querySelector("#trace");
@@ -320,6 +325,9 @@ const benchmarkButton = document.querySelector("#benchmark-button");
 const crtRail = document.querySelector("#crt-rail");
 const railStatus = document.querySelector("#rail-status");
 const railMode = document.querySelector("#rail-mode");
+let activePrompt = null;
+let renderedFinalRunId = null;
+let assistantAnimationToken = 0;
 
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const currency = new Intl.NumberFormat(undefined, {
@@ -336,6 +344,10 @@ let busy = false;
 let activeDialogProvider = "anthropic";
 let pendingUnlockTarget = null;
 let runtimeInfo = { runtime: "web", server_providers: {}, local_model: "" };
+let accountVaultAvailable = false;
+let accountVaultSignedIn = false;
+const savedConnections = Object.create(null);
+const savedConnectionConsent = new Set();
 const POOL_KEY = "halo.routing.pool.v1";
 const CUSTOM_MODELS_KEY = "halo.routing.custom.v1";
 let routingPool = readTaskStorage(POOL_KEY, {});
@@ -444,42 +456,66 @@ function saveSlots() {
 }
 
 function getStoredKey(provider) {
+  return providerKeyStore.get(provider);
+}
+
+function setStoredKey(provider, key) {
+  providerKeyStore.set(provider, key);
+  if (!runtimeInfo.desktop) return;
+  const endpoint = key ? "/api/provider-credentials" : "/api/provider-credentials/delete";
+  const body = key ? { provider, api_key: key } : { provider };
+  void fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(async response => {
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || "Windows Credential Manager is unavailable.");
+      return response.json();
+    })
+    .then(() => showNotice(key ? "Connection saved in Windows Credential Manager." : "Connection removed from Windows Credential Manager."))
+    .catch(() => showNotice("This connection is available only in this tab. HALO could not use Windows Credential Manager."));
+}
+
+async function loadAccountProviderConnections() {
+  if (runtimeInfo.runtime !== "vercel") return;
   try {
-    if (provider === "openrouter") {
-      const name = KEY_STORAGE_PREFIX + provider;
-      const legacy = localStorage.getItem(name);
-      if (legacy) {
-        if (!sessionStorage.getItem(name)) sessionStorage.setItem(name, legacy);
-        localStorage.removeItem(name);
-      }
-      return sessionStorage.getItem(name) || "";
+    const session = await fetch("/api/account", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "session" }), cache: "no-store",
+    });
+    if (!session.ok || (await session.json()).state !== "signed-in") return;
+    accountVaultSignedIn = true;
+    const response = await fetch("/api/vault", { cache: "no-store" });
+    if (!response.ok) return;
+    const result = await response.json();
+    accountVaultAvailable = true;
+    for (const item of result.connections || []) {
+      if (typeof item?.provider === "string" && typeof item?.masked === "string") savedConnections[item.provider] = item;
     }
-    return sessionStorage.getItem(KEY_STORAGE_PREFIX + provider)
-      || localStorage.getItem(KEY_STORAGE_PREFIX + provider)
-      || "";
   } catch {
-    return "";
+    /* Account and vault access are optional; simulator and local paths remain usable. */
   }
 }
 
-function setStoredKey(provider, key, persist) {
-  try {
-    sessionStorage.removeItem(KEY_STORAGE_PREFIX + provider);
-    localStorage.removeItem(KEY_STORAGE_PREFIX + provider);
-    if (!key) return;
-    const store = persist && provider !== "openrouter" ? localStorage : sessionStorage;
-    store.setItem(KEY_STORAGE_PREFIX + provider, key);
-  } catch {
-    /* ignore */
-  }
+async function saveAccountProviderConnection(provider, apiKey) {
+  const response = await fetch("/api/vault", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "save", provider, api_key: apiKey }), cache: "no-store",
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.connection) throw new Error(result?.error || "Could not save the encrypted account connection.");
+  accountVaultAvailable = true;
+  accountVaultSignedIn = true;
+  savedConnections[provider] = result.connection;
+  return result.connection;
 }
 
-function isPersistedInLocal(provider) {
-  try {
-    return Boolean(localStorage.getItem(KEY_STORAGE_PREFIX + provider));
-  } catch {
-    return false;
-  }
+async function removeAccountProviderConnection(provider) {
+  const response = await fetch("/api/vault", {
+    method: "DELETE", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider }), cache: "no-store",
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error || "Could not remove the account connection.");
+  delete savedConnections[provider];
+  savedConnectionConsent.delete(provider);
 }
 
 function getCustomModelOverride(provider) {
@@ -519,13 +555,15 @@ function isProviderUnlocked(provider) {
   if (provider === "ollama") {
     return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.local_model);
   }
-  return Boolean(runtimeInfo.server_providers?.[provider] || getStoredKey(provider));
+  return Boolean(runtimeInfo.server_providers?.[provider] || getStoredKey(provider)
+    || (savedConnections[provider] && savedConnectionConsent.has(provider)));
 }
 
 function providerUnlockSource(provider) {
   if (provider === "sim") return "builtin";
   if (provider === "ollama") return isProviderUnlocked("ollama") ? "local" : "locked";
   if (getStoredKey(provider)) return "byok";
+  if (savedConnections[provider] && savedConnectionConsent.has(provider)) return "account";
   if (runtimeInfo.server_providers?.[provider]) return "server";
   return "locked";
 }
@@ -805,6 +843,7 @@ function renderOpenRouterConnection(panel, prefillModel) {
   const target = pending?.provider === "openrouter" ? pending : null;
   const free = !target || target.id === AUTO_FREE_ID || isVerifiedFree(target);
   const connected = Boolean(getStoredKey("openrouter"));
+  const saved = Boolean(savedConnections.openrouter);
   const instructions = element("p", "field-note", "Sign up with OpenRouter, create an API key, paste it here and connect, then choose a free model. Supported free inference needs no payment. Availability and limits apply, and the same key can access paid endpoints.");
   const sources = element("div", "settings-actions");
   for (const [label, href] of [
@@ -853,11 +892,45 @@ function renderOpenRouterConnection(panel, prefillModel) {
   const input = document.createElement("input");
   Object.assign(input, { type: "password", autocomplete: "off", placeholder: "sk-or-v1-…" });
   keyField.append(input);
+  const accountSave = document.createElement("input");
+  accountSave.type = "checkbox";
+  accountSave.disabled = !accountVaultSignedIn || !accountVaultAvailable;
+  accountSave.checked = false;
+  const accountSaveLabel = element("label", "storage-toggle");
+  accountSaveLabel.append(accountSave, element("span", "", accountSave.disabled
+    ? (!accountVaultSignedIn ? "Sign in to save this connection in your HALO account" : "Encrypted account vault is unavailable on this deployment")
+    : "Also save this connection in my HALO account"));
+  const savedUse = document.createElement("input");
+  savedUse.type = "checkbox";
+  savedUse.checked = false;
+  savedUse.disabled = !saved;
+  savedUse.addEventListener("change", () => {
+    if (savedUse.checked) savedConnectionConsent.add("openrouter");
+    else savedConnectionConsent.delete("openrouter");
+    use.hidden = !isProviderUnlocked("openrouter");
+    renderSlotControls();
+    syncForm();
+  });
+  const savedUseLabel = element("label", "storage-toggle");
+  savedUseLabel.append(savedUse, element("span", "", saved
+    ? `Use encrypted account connection ${savedConnections.openrouter.masked} in this tab`
+    : "No encrypted account connection saved"));
+  const savedRemove = element("button", "text-button", "Remove account connection");
+  savedRemove.type = "button";
+  savedRemove.hidden = !saved;
+  savedRemove.addEventListener("click", async () => {
+    savedRemove.disabled = true;
+    try {
+      await removeAccountProviderConnection("openrouter");
+      renderProviderDialog("openrouter", prefillModel);
+    } catch (error) { status.textContent = error.message; }
+    finally { savedRemove.disabled = false; }
+  });
   const status = element("p", "dialog-status", connected ? {
-    saved: "Key saved for this session. Validation has not been run.",
-    validated: "Key validated and saved for this session.",
-    unavailable: "Key saved for this session. Validation is currently unavailable."
-  }[openRouterKeyState] : (runtimeInfo.server_providers?.openrouter ? "Desktop server key active." : "No OpenRouter key connected."));
+    saved: "Key available in this tab. Validation has not been run.",
+    validated: "Key validated and available in this tab.",
+    unavailable: "Key available in this tab. Validation is currently unavailable."
+  }[openRouterKeyState] : (saved ? "Encrypted account connection found; opt in below to use it in this tab." : runtimeInfo.server_providers?.openrouter ? "Desktop server key active." : "No OpenRouter key connected."));
   status.setAttribute("role", "status");
   const actions = element("div", "dialog-actions");
   const connect = element("button", "button button-primary compact", connected ? "Replace key" : "Connect");
@@ -902,7 +975,11 @@ function renderOpenRouterConnection(panel, prefillModel) {
       status.textContent = "OpenRouter rejected this key. Check that you pasted an active inference key.";
       return;
     }
-    setStoredKey("openrouter", key, false);
+    setStoredKey("openrouter", key);
+    if (accountSave.checked) {
+      try { await saveAccountProviderConnection("openrouter", key); }
+      catch (error) { status.textContent = `${error.message} The key remains available in this tab.`; }
+    }
     input.value = "";
     if (getStoredKey("openrouter") !== key) {
       status.textContent = "HALO could not save the key to this browser session.";
@@ -916,7 +993,7 @@ function renderOpenRouterConnection(panel, prefillModel) {
   });
   use.dataset.useOpenrouter = "";
   actions.append(connect, use, disconnect);
-  panel.append(keyField, status, modelField, actions);
+  panel.append(keyField, accountSaveLabel, savedUseLabel, savedRemove, status, modelField, actions);
 }
 
 function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel = "") {
@@ -948,6 +1025,8 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   titleWrap.append(element("h3", "", p.name), element("p", "", p.tierHint));
   const statusLabel = source === "byok"
     ? "Key linked"
+    : source === "account"
+      ? "HALO account connection"
     : source === "server"
       ? "Server key active"
       : source === "local"
@@ -959,7 +1038,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     renderOpenRouterConnection(panel, prefillModel);
     return;
   }
-  if (!p.localOnly) panel.append(element("p", "field-note", "Your key and selected source excerpts pass through this HALO server to the provider. Session storage is the default. The connection check uses a small live request that may be billed."));
+  if (!p.localOnly) panel.append(element("p", "field-note", "Your key and selected source excerpts pass through this HALO server to the provider. Browser keys stay in this tab; an account vault save is optional. The connection check uses a small live request that may be billed."));
 
   if (p.docsUrl) {
     const link = element("a", "provider-link", p.freeTier ? "Get API key / check free-tier access ↗" : "Get API key ↗");
@@ -990,7 +1069,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   keyInput.setAttribute("aria-label", `${p.name} API key`);
   keyInput.autocomplete = "off";
   keyInput.placeholder = getStoredKey(p.id)
-    ? "Key saved in browser (paste a new key to replace)"
+    ? "Key available in this tab (paste a new key to replace)"
     : (runtimeInfo.server_providers?.[p.id] ? "Optional — server key active, or paste your own" : p.keyPlaceholder);
   keyInput.value = getStoredKey(p.id);
 
@@ -1013,11 +1092,36 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   modelInput.placeholder = p.defaultModel;
   modelField.append(modelInput);
 
-  const rememberWrap = element("label", "storage-toggle");
-  const rememberCheck = document.createElement("input");
-  rememberCheck.type = "checkbox";
-  rememberCheck.checked = isPersistedInLocal(p.id);
-  rememberWrap.append(rememberCheck, element("span", "", "Remember key after closing this browser (otherwise this tab session)"));
+  const accountSave = document.createElement("input");
+  accountSave.type = "checkbox";
+  accountSave.disabled = !accountVaultSignedIn || !accountVaultAvailable;
+  const accountSaveWrap = element("label", "storage-toggle");
+  accountSaveWrap.append(accountSave, element("span", "", accountSave.disabled
+    ? (!accountVaultSignedIn ? "Sign in to save this connection in your HALO account" : "Encrypted account vault is unavailable on this deployment")
+    : "Also save this connection in my HALO account"));
+  const savedUse = document.createElement("input");
+  savedUse.type = "checkbox";
+  savedUse.disabled = !savedConnections[p.id];
+  savedUse.checked = savedConnectionConsent.has(p.id);
+  savedUse.addEventListener("change", () => {
+    if (savedUse.checked) savedConnectionConsent.add(p.id);
+    else savedConnectionConsent.delete(p.id);
+    renderSlotControls();
+    syncForm();
+  });
+  const savedUseWrap = element("label", "storage-toggle");
+  savedUseWrap.append(savedUse, element("span", "", savedConnections[p.id]
+    ? `Use encrypted account connection ${savedConnections[p.id].masked} in this tab`
+    : "No encrypted account connection saved"));
+  const savedRemove = element("button", "text-button", "Remove account connection");
+  savedRemove.type = "button";
+  savedRemove.hidden = !savedConnections[p.id];
+  savedRemove.addEventListener("click", async () => {
+    savedRemove.disabled = true;
+    try { await removeAccountProviderConnection(p.id); renderProviderDialog(p.id, prefillModel); }
+    catch (error) { statusMsg.textContent = error.message; }
+    finally { savedRemove.disabled = false; }
+  });
 
   const statusMsg = element("p", "dialog-status", "");
   const actions = element("div", "dialog-actions");
@@ -1031,8 +1135,11 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   clearBtn.type = "button";
   clearBtn.hidden = !getStoredKey(p.id);
 
-  const applyUnlock = (keyVal, modelVal) => {
-    if (keyVal) setStoredKey(p.id, keyVal, rememberCheck.checked);
+  const applyUnlock = async (keyVal, modelVal) => {
+    if (keyVal) {
+      setStoredKey(p.id, keyVal);
+      if (accountSave.checked) await saveAccountProviderConnection(p.id, keyVal);
+    }
     const defaultForProvider = p.defaultModel;
     if (modelVal && modelVal !== defaultForProvider) setCustomModelOverride(p.id, modelVal);
     else setCustomModelOverride(p.id, "");
@@ -1051,23 +1158,29 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     syncForm();
   };
 
-  saveBtn.addEventListener("click", () => {
+  saveBtn.addEventListener("click", async () => {
     const keyVal = keyInput.value.trim();
     const modelVal = modelInput.value.trim();
-    if (!keyVal && !runtimeInfo.server_providers?.[p.id]) {
+    const useSaved = !keyVal && savedConnectionConsent.has(p.id) && Boolean(savedConnections[p.id]);
+    if (!keyVal && !useSaved && !runtimeInfo.server_providers?.[p.id]) {
       statusMsg.className = "dialog-status err";
       statusMsg.textContent = `Paste a ${p.name} API key first.`;
       return;
     }
-    applyUnlock(keyVal, modelVal);
-    providerDialog.close();
+    saveBtn.disabled = true;
+    try {
+      await applyUnlock(keyVal, modelVal);
+      providerDialog.close();
+    } catch (error) { statusMsg.className = "dialog-status err"; statusMsg.textContent = error.message; }
+    finally { saveBtn.disabled = false; }
   });
 
   testBtn.addEventListener("click", async () => {
     if (strictZeroCostControl.checked) return;
     const keyVal = keyInput.value.trim();
     const modelVal = modelInput.value.trim() || p.defaultModel;
-    if (!keyVal && !runtimeInfo.server_providers?.[p.id]) {
+    const useSaved = !keyVal && savedConnectionConsent.has(p.id) && Boolean(savedConnections[p.id]);
+    if (!keyVal && !useSaved && !runtimeInfo.server_providers?.[p.id]) {
       statusMsg.className = "dialog-status err";
       statusMsg.textContent = `Paste a ${p.name} API key to test.`;
       return;
@@ -1086,14 +1199,15 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
           stage: "ping",
           max_output_tokens: 64,
           prompt: 'Return only valid JSON: {"ok":true}',
-          api_key: keyVal || undefined
+          api_key: keyVal || undefined,
+          use_saved_connection: useSaved || undefined
         })
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data || data.error) {
         throw new Error(data?.error || `Verification failed (HTTP ${res.status}).`);
       }
-      applyUnlock(keyVal, modelVal);
+      await applyUnlock(keyVal, modelVal);
       statusMsg.className = "dialog-status ok";
       statusMsg.textContent = `Verified (${data.model || modelVal})! Unlocked and selected.`;
       clearBtn.hidden = false;
@@ -1116,7 +1230,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   });
 
   actions.append(saveBtn, testBtn, clearBtn);
-  formBox.append(keyField, modelField, rememberWrap, actions, statusMsg);
+  formBox.append(keyField, accountSaveWrap, savedUseWrap, savedRemove, modelField, actions, statusMsg);
   panel.append(formBox);
 }
 
@@ -1302,6 +1416,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   }
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
+  const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
+  if (!apiKey && !useSavedConnection) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const res = await fetch("/api/relay", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1312,7 +1428,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
       stage,
       max_output_tokens: maxOutput,
       strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
-      api_key: apiKey || undefined
+      api_key: apiKey || undefined,
+      use_saved_connection: useSavedConnection || undefined,
     })
   });
   const data = await res.json().catch(() => null);
@@ -1616,6 +1733,119 @@ function renderStep(step, previousStep) {
   return item;
 }
 
+function appendInlineMarkdown(parent, text) {
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)/g;
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index;
+    if (index > cursor) parent.append(document.createTextNode(text.slice(cursor, index)));
+    const token = match[0];
+    const kind = token.startsWith("`") ? "code" : token.startsWith("**") || token.startsWith("__") ? "strong" : "em";
+    const trim = kind === "code" || kind === "em" ? 1 : 2;
+    const child = document.createElement(kind);
+    child.textContent = token.slice(trim, -trim);
+    parent.append(child);
+    cursor = index + token.length;
+  }
+  if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
+}
+
+function renderAssistantMarkdown(target, text) {
+  target.replaceChildren();
+  const lines = String(text).replace(/\r/g, "").split("\n");
+  let paragraph = [];
+  let list = null;
+  let code = null;
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const block = element("p");
+    appendInlineMarkdown(block, paragraph.join(" "));
+    target.append(block);
+    paragraph = [];
+  };
+  const flushList = () => { list = null; };
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      flushParagraph(); flushList();
+      if (code) {
+        const pre = element("pre", "assistant-code");
+        pre.append(element("code", "", code.join("\n")));
+        target.append(pre);
+        code = null;
+      } else code = [];
+      continue;
+    }
+    if (code) { code.push(line); continue; }
+    if (!line.trim()) { flushParagraph(); flushList(); continue; }
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); flushList();
+      const block = element(`h${Math.min(4, heading[1].length + 1)}`);
+      appendInlineMarkdown(block, heading[2]);
+      target.append(block);
+      continue;
+    }
+    const item = line.match(/^\s*(?:([-*+])|(\d+)[.)])\s+(.+)$/);
+    if (item) {
+      flushParagraph();
+      const type = item[2] ? "ol" : "ul";
+      if (!list || list.tagName.toLowerCase() !== type) {
+        flushList();
+        list = element(type);
+        target.append(list);
+      }
+      const entry = element("li");
+      appendInlineMarkdown(entry, item[3]);
+      list.append(entry);
+      continue;
+    }
+    flushList();
+    paragraph.push(line.trim());
+  }
+  flushParagraph();
+  flushList();
+  if (code) {
+    const pre = element("pre", "assistant-code");
+    pre.append(element("code", "", code.join("\n")));
+    target.append(pre);
+  }
+}
+
+function streamAssistantText(target, text) {
+  const token = ++assistantAnimationToken;
+  const chunks = String(text).match(/\S+|\s+/g) || [String(text)];
+  const batchSize = Math.max(1, Math.ceil(chunks.length / 64));
+  let index = 0;
+  let visible = "";
+  target.classList.add("is-streaming");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    renderAssistantMarkdown(target, text);
+    target.classList.remove("is-streaming");
+    return;
+  }
+  const reveal = () => {
+    if (token !== assistantAnimationToken) return;
+    const next = Math.min(chunks.length, index + batchSize);
+    visible += chunks.slice(index, next).join("");
+    target.textContent = visible;
+    index = next;
+    if (index < chunks.length) setTimeout(reveal, 24);
+    else {
+      renderAssistantMarkdown(target, text);
+      target.classList.remove("is-streaming");
+    }
+  };
+  reveal();
+}
+
+function renderUserMessage(prompt) {
+  if (!prompt?.goal) return null;
+  const message = element("div", "conversation-user-message");
+  message.append(element("p", "", prompt.goal));
+  if (prompt.notes?.trim()) message.append(element("span", "conversation-context", "Context included"));
+  return message;
+}
+
 function emptyState(title, detail) {
   const empty = element("div", "empty");
   empty.append(element("h3", "", title), element("p", "", detail));
@@ -1623,24 +1853,35 @@ function emptyState(title, detail) {
 }
 
 function renderTrace(run) {
+  if (run?.result && renderedFinalRunId === run.id) {
+    selectedRun = run;
+    renderCloudUsage();
+    return;
+  }
+  if (run?.result) renderedFinalRunId = run.id;
+  else if (!run) renderedFinalRunId = null;
   selectedRun = run;
   renderCloudUsage();
   trace.replaceChildren();
   document.querySelector(".trace-panel").hidden = !run && !busy;
   document.querySelector("#workbench").classList.toggle("has-answer", Boolean(run) || busy);
+  const prompt = run ? { goal: run.goal, notes: run.notes || activePrompt?.notes } : activePrompt;
+  const userMessage = renderUserMessage(prompt);
+  if (userMessage) trace.append(userMessage);
   if (!run) {
-    traceState.textContent = busy ? "Running" : "Awaiting run";
+    traceState.textContent = busy ? "Working" : "Awaiting run";
     traceState.dataset.status = "";
     const empty = originalTrace.cloneNode(true);
     if (busy) {
-      empty.querySelector("h3").textContent = "Working on your task";
-      empty.querySelector("p").textContent = "Choosing a route within your allowance…";
+      empty.querySelector("h3").textContent = "HALO is working";
+      empty.querySelector("p").textContent = railStatus.textContent || "Choosing a route within your allowance…";
+      empty.classList.add("working-card");
     }
     trace.append(empty);
     return;
   }
 
-  traceState.textContent = humanize(run.status);
+  traceState.textContent = run.status === "running" ? "Working" : run.status === "completed" ? "Complete" : humanize(run.status);
   document.querySelector("#trace-title").textContent = run.workflow === "general" ? "Your answer" : "Your brief";
   traceState.dataset.status = run.status;
 
@@ -1726,8 +1967,15 @@ function renderTrace(run) {
     resultHead.append(copyBtn);
   }
   resultBox.append(resultHead);
-  if (run.result) resultBox.append(element("pre", "", run.result));
-  else resultBox.append(element("p", "step-error", run.error || "No verified brief was produced."));
+  if (run.result) {
+    const answer = element("div", "assistant-content");
+    resultBox.append(answer);
+    streamAssistantText(answer, run.result);
+  } else if (run.status === "running") {
+    resultBox.append(element("p", "assistant-working", "HALO is working through your request…"));
+  } else {
+    resultBox.append(element("p", "step-error", run.error || "No verified brief was produced."));
+  }
 
   if (run.evidence?.length) {
     const sources = element("details", "sources");
@@ -2010,6 +2258,15 @@ async function runExecution(compare) {
   showNotice();
   busy = true;
   usageProgress = null;
+  if (!compare) {
+    activePrompt = { goal: goalText, notes: sourceNotes };
+    goal.value = "";
+    setRail({ prepare: "active", primary: "idle", verify: "idle", cloud: "idle" }, "Preparing your request…", activeModeTag());
+    runButton.dataset.state = "working";
+    runButton.setAttribute("aria-busy", "true");
+    runButton.setAttribute("aria-label", "HALO is working on your request");
+    document.querySelector("#run-button-label").textContent = "HALO is working";
+  }
   renderCloudUsage();
   for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = true;
   const busyPanel = document.querySelector(compare ? "#compare" : ".trace-panel");
@@ -2061,11 +2318,28 @@ async function runExecution(compare) {
     }
   } catch (error) {
     showNotice(error.message);
+    if (!compare) {
+      trace.replaceChildren();
+      const userMessage = renderUserMessage(activePrompt);
+      if (userMessage) trace.append(userMessage);
+      const stopped = element("p", "step-error", error.message || "HALO could not complete this request.");
+      stopped.setAttribute("role", "status");
+      trace.append(stopped);
+      traceState.textContent = "Stopped";
+      traceState.dataset.status = "failed";
+      railStatus.textContent = "Stopped · " + (error.message || "Request failed.");
+    }
   } finally {
     busy = false;
     renderCloudUsage();
     busyPanel.setAttribute("aria-busy", "false");
     for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = false;
+    if (!compare) {
+      delete runButton.dataset.state;
+      runButton.removeAttribute("aria-busy");
+      runButton.setAttribute("aria-label", "Send request");
+      document.querySelector("#run-button-label").textContent = "Send request";
+    }
   }
 }
 
@@ -2246,6 +2520,19 @@ async function bootstrap() {
     }
   }
 
+  if (runtimeInfo.desktop) {
+    try {
+      const response = await fetch("/api/provider-credentials", { cache: "no-store" });
+      if (response.ok) {
+        const result = await response.json();
+        for (const [provider, key] of Object.entries(result.keys || {})) {
+          if (typeof key === "string" && key) providerKeyStore.set(provider, key);
+        }
+      }
+    } catch { /* Windows credential storage is optional; guest and tab memory still work. */ }
+  }
+  await loadAccountProviderConnections();
+
   document.querySelector("#runtime-pill").textContent = runtimeInfo.runtime === "local"
     ? (runtimeInfo.desktop ? "HALO Desktop" : "Local server")
     : "Web Studio";
@@ -2254,6 +2541,57 @@ async function bootstrap() {
   renderSlotControls();
   syncForm();
   if (!busy && !selectedRun) renderTrace(null);
+  if (legacyKeyProviders.length) showLegacyKeyMigration();
+}
+
+function showLegacyKeyMigration() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "standard-dialog legacy-key-dialog";
+  dialog.setAttribute("aria-labelledby", "legacy-key-title");
+  const title = element("h2", "", "Provider keys moved to safer storage");
+  title.id = "legacy-key-title";
+  const message = element("p", "field-note",
+    `${legacyKeyProviders.length} key${legacyKeyProviders.length === 1 ? " was" : "s were"} found in browser storage. HALO removed the stored copies and kept them in memory for this tab only.`);
+  const actions = element("div", "dialog-actions");
+  const keep = element("button", "button button-primary compact", "Keep for this tab");
+  keep.type = "button";
+  const saveWindows = element("button", "button button-secondary compact", "Save in Windows Credential Manager");
+  saveWindows.type = "button";
+  saveWindows.hidden = !runtimeInfo.desktop;
+  const forget = element("button", "text-button", "Forget these keys");
+  forget.type = "button";
+  keep.addEventListener("click", () => dialog.close());
+  forget.addEventListener("click", () => {
+    for (const provider of legacyKeyProviders) providerKeyStore.remove(provider);
+    dialog.close();
+    renderSlotControls();
+    syncForm();
+  });
+  saveWindows.addEventListener("click", async () => {
+    saveWindows.disabled = true;
+    for (const provider of legacyKeyProviders) {
+      const key = providerKeyStore.get(provider);
+      if (!key) continue;
+      try {
+        const response = await fetch("/api/provider-credentials", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider, api_key: key }),
+        });
+        if (!response.ok) throw new Error();
+      } catch {
+        saveWindows.disabled = false;
+        message.textContent = "Windows Credential Manager could not save the keys. They remain only in this tab.";
+        return;
+      }
+    }
+    dialog.close();
+    showNotice("Legacy keys were saved in Windows Credential Manager for this Windows user.");
+  });
+  actions.append(keep, saveWindows, forget);
+  dialog.append(title, message, actions);
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.showModal();
 }
 
 function restorePreferences() {

@@ -1,0 +1,208 @@
+"use strict";
+
+(() => {
+  const content = document.querySelector("#account-content");
+  const heading = document.querySelector("#account-heading");
+  const status = document.querySelector("#account-status");
+  let email = "";
+  let pending = false;
+
+  function element(tag, text) {
+    const item = document.createElement(tag);
+    if (text !== undefined) item.textContent = text;
+    return item;
+  }
+
+  function view(title, message = "", focus = true) {
+    heading.textContent = title;
+    status.textContent = message;
+    content.replaceChildren();
+    if (focus) heading.focus();
+  }
+
+  function button(label, handler) {
+    const control = element("button", label);
+    control.type = "button";
+    control.className = "text-button";
+    control.addEventListener("click", () => { if (!pending) handler(); });
+    return control;
+  }
+
+  function links(...controls) {
+    const group = element("div");
+    group.className = "account-actions";
+    group.append(...controls);
+    content.append(group);
+  }
+
+  async function request(action, values = {}) {
+    const response = await fetch("/api/account", action ? {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...values }),
+      cache: "no-store",
+    } : { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) {
+      throw Object.assign(new Error(result.error ?? "Could not complete that request."), { status: response.status });
+    }
+    return result;
+  }
+
+  async function perform(work, onError) {
+    if (pending) return;
+    pending = true;
+    content.setAttribute("aria-busy", "true");
+    const buttons = [...content.querySelectorAll("button")].filter(item => !item.disabled);
+    buttons.forEach(item => { item.disabled = true; });
+    status.textContent = "Working…";
+    try {
+      await work();
+    } catch (error) {
+      if (onError?.(error)) return;
+      status.textContent = error.status ? error.message : "Could not reach HALO accounts. Try again or continue as a guest.";
+    } finally {
+      pending = false;
+      content.removeAttribute("aria-busy");
+      buttons.forEach(item => { item.disabled = false; });
+    }
+  }
+
+  const emailField = () => ["email", "Email address", { type: "email", autocomplete: "email", maxLength: 254, value: email }];
+  const passwordField = fresh => ["password", fresh ? "New password" : "Password", {
+    type: "password", autocomplete: fresh ? "new-password" : "current-password", minLength: fresh ? 12 : 1, maxLength: 72,
+  }];
+  const codeField = ["code", "Email code", { inputMode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6,10}", maxLength: 10 }];
+
+  function authForm(label, fields, submit, { root = content, protectedAction = false } = {}) {
+    const form = element("form");
+    form.method = "post";
+    form.action = "/api/account";
+    for (const [name, caption, options] of fields) {
+      const fieldLabel = element("label", caption);
+      const input = Object.assign(element("input"), { name, required: true }, options);
+      fieldLabel.append(input);
+      form.append(fieldLabel);
+    }
+    const control = element("button", label);
+    control.type = "submit";
+    control.className = "button button-primary";
+    form.append(control);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (pending) return;
+      const values = Object.fromEntries(new FormData(form));
+      if (values.email) email = values.email;
+      form.querySelectorAll("input[type=password]").forEach(input => { input.value = ""; });
+      void perform(() => submit(values), error => {
+        if (!protectedAction || error.status !== 401) return false;
+        signIn("Sign in again to continue.");
+        return true;
+      });
+    });
+    root.append(form);
+  }
+
+  function signIn(message) {
+    view("Sign in", message);
+    authForm("Sign in", [emailField(), passwordField(false)], async values => profile(await request("sign-in", values)));
+    links(button("Create an account", signUp), button("Verify email", () => verifyEmail()),
+      button("Forgot password?", () => resetRequest()));
+  }
+
+  function signUp() {
+    view("Create a HALO account", "Use at least 12 characters for your password.");
+    authForm("Send verification code", [emailField(), passwordField(true)], async values => {
+      const result = await request("sign-up", values);
+      verifyEmail(result.message);
+    });
+    links(button("Back to sign in", () => signIn()));
+  }
+
+  function verifyEmail(message = "Enter the code sent to your email address.") {
+    view("Verify your email", message);
+    authForm("Verify email", [emailField(), codeField], async values => {
+      const result = await request("verify", values);
+      signIn(result.message);
+    });
+    links(button("Resend code", () => {
+      const field = content.querySelector("input[name=email]");
+      if (!field.reportValidity()) return;
+      email = field.value;
+      void perform(async () => { status.textContent = (await request("resend", { email })).message; });
+    }), button("Back to sign in", () => signIn()));
+  }
+
+  function resetRequest() {
+    view("Reset your password");
+    authForm("Send reset code", [emailField()], async values => {
+      const result = await request("request-reset", values);
+      resetPassword(result.message);
+    });
+    links(button("I already have a reset code", () => resetPassword()), button("Back to sign in", () => signIn()));
+  }
+
+  function resetPassword(message = "Enter your email code and a new password of at least 12 characters.") {
+    view("Choose a new password", message);
+    authForm("Change password", [emailField(), codeField, passwordField(true)], async values => {
+      const result = await request("reset", values);
+      signIn(result.message);
+    });
+    links(button("Request a new code", resetRequest), button("Back to sign in", () => signIn()));
+  }
+
+  function profile(result, message = "") {
+    email = result.account.email;
+    view("Account settings", message);
+    content.append(element("p", email));
+    authForm("Save profile", [["display_name", "Display name", {
+      value: result.account.display_name, required: false, maxLength: 80, autocomplete: "nickname",
+    }]], async values => profile(await request("save-profile", values), "Profile saved."), { protectedAction: true });
+    links(button("Change password by email", resetRequest), button("Sign out", () => void perform(async () => {
+      const result = await request("logout");
+      email = "";
+      signIn(result.message);
+    })));
+    if (!result.can_delete) {
+      content.append(element("p", "Account deletion is unavailable on this deployment."));
+      return;
+    }
+    const deletion = element("details");
+    deletion.append(element("summary", "Delete account"),
+      element("p", "This permanently deletes your HALO account and cloud profile. Local Workbench data stays on this device."));
+    authForm("Permanently delete account", [
+      passwordField(false), ["confirmation", "Type DELETE to confirm", { pattern: "DELETE", autocomplete: "off" }],
+    ], async values => {
+      const result = await request("delete", values);
+      email = "";
+      signIn(result.message);
+    }, { root: deletion });
+    content.append(deletion);
+  }
+
+  async function load() {
+    const availability = await request();
+    if (availability.state === "external") {
+      view("Manage your account online", "HALO account access opens in your system browser.");
+      links(button("Open account in browser", () => void perform(async () => {
+        status.textContent = (await request("open")).message;
+      })));
+    } else if (availability.state === "available") {
+      const result = await request("session");
+      if (result.state === "signed-in") profile(result);
+      else signIn();
+    } else {
+      view("Accounts unavailable", "HALO account access is not configured here. You can continue as a guest.");
+    }
+  }
+
+  function start() {
+    void perform(load, error => {
+      view("Accounts unavailable", error.status ? error.message : "Could not reach HALO accounts. You can continue as a guest.");
+      links(button("Try again", start));
+      return true;
+    });
+  }
+
+  start();
+})();
