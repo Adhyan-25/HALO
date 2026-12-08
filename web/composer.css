@@ -93,7 +93,6 @@
 .workbench .composer-model[aria-expanded="true"] { border-color: #b79a56; background: #474332; }
 .workbench .composer-model > span[id$="-label"] { min-width: 0; }
 .workbench .composer-model .trigger-tag { display: none; }
-.model-chevron { margin-left: 2px; color: #cbbb99; font-size: 15px; line-height: 1; }
 .workbench .composer-usage { position: relative; flex: 0 0 auto; }
 .workbench .composer-usage > summary {
   min-height: 38px;
