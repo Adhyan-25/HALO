@@ -25,6 +25,11 @@ WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
 ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
+          "/why-halo": ("why-halo.html", "text/html"), "/why-halo/": ("why-halo.html", "text/html"),
+          "/why-halo.html": ("why-halo.html", "text/html"),
+          "/why-halo.css": ("why-halo.css", "text/css"),
+          "/why-halo.js": ("why-halo.js", "text/javascript"),
+          "/theme-init.js": ("theme-init.js", "text/javascript"),
           "/account": ("account.html", "text/html"),
           "/account.js": ("account.js", "text/javascript"),
           "/account.css": ("account.css", "text/css"),
@@ -44,6 +49,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/link-previews.js": ("link-previews.js", "text/javascript"),
           "/link-previews.css": ("link-previews.css", "text/css"),
           "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
+          "/halo-wordmark.svg": ("halo-wordmark.svg", "image/svg+xml"),
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
           "/halo-brand.css": ("halo-brand.css", "text/css"),
           "/dark-theme.css": ("dark-theme.css", "text/css"),
