@@ -364,6 +364,8 @@ tbody tr:first-child { background: #f8e5ab; }
 }
 .sheet-arrow {
   position: absolute;
+  z-index: 2;
+  pointer-events: none;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
