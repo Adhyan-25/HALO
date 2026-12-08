@@ -34,6 +34,22 @@ test("zero budget blocks requests before calling provider",async()=>{
   let calls=0; const r=await H.execute(options({budget:0,call:async()=>{calls++;}}));
   assert.equal(calls,0); assert.equal(r.status,"failed");
 });
+test("model eligibility applies to the initial stage and every fallback", async () => {
+  const calls = [];
+  const run = await H.execute(options({
+    eligibleModel: model => model.id === "strong",
+    noEligibleMessage: "No verified free route is available.",
+    call: async model => { calls.push(model.id); return reply({ invalid: true }); }
+  }));
+  assert.equal(run.status, "failed");
+  assert.deepEqual(calls, ["strong", "strong"]);
+  const blocked = await H.execute(options({
+    eligibleModel: () => false,
+    noEligibleMessage: "No verified free route is available.",
+    call: async () => assert.fail("Ineligible model reached inference")
+  }));
+  assert.equal(blocked.error, "No verified free route is available.");
+});
 test("unknown usage halts further cloud inference, including assessment",async()=>{
   let calls=0; const r=await H.execute(options({call:async()=>{calls++; return {text:JSON.stringify(answer("Draft"))};}}));
   assert.equal(calls,1); assert.equal(r.metrics.cloud_tokens,null); assert.equal(r.status,"partial");

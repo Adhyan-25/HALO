@@ -10,14 +10,17 @@ function restoreCustomTaskModels() {
   if (!Array.isArray(saved)) return;
   for (const item of saved.slice(0,30)) {
     if (item && Object.hasOwn(PROVIDERS,item.provider) && !["sim","ollama"].includes(item.provider)
-        && /^[a-zA-Z0-9._:/-]{1,120}$/.test(item.model || "")) addTaskModel(item.provider,item.model,false);
+        && HaloCatalogue.validModelId(item.provider,item.model)) addTaskModel(item.provider,item.model,false);
   }
 }
 function addTaskModel(provider,model,persist=true) {
   const id=provider+":"+model;
-  if (!MODELS.some(m=>m.id===id)) MODELS.push({id,provider,model,label:model,
+  const existing = MODELS.findIndex(m=>m.id===id);
+  const custom = {id,provider,model,label:model,
     group:"Custom API models",sub:"Custom model identifier; availability depends on your provider account.",
-    tag:"Custom",isCloud:true,rates:null,slots:["primary","cloud"],custom:true});
+    tag:"Custom",isCloud:true,rates:null,slots:["primary","cloud"],custom:true,exactModel:true};
+  if (existing < 0) MODELS.push(custom);
+  else if (MODELS[existing].discovered) MODELS[existing] = custom;
   if(persist) {
     try { localStorage.setItem(CUSTOM_MODELS_KEY,JSON.stringify(MODELS.filter(m=>m.custom).map(m=>({provider:m.provider,model:m.model})))); }
     catch { /* optional storage */ }
@@ -49,6 +52,8 @@ function renderRoutingPool() {
   if(!root)return;
   root.replaceChildren();
   for(const model of MODELS) {
+    if (model.discovered && !Object.hasOwn(routingPool, model.id) &&
+        !Object.values(selectedSlots).includes(model.id)) continue;
     const cfg=routingPool[model.id]||{};
     const row=element("details","pool-model");
     const head=element("summary");
@@ -132,7 +137,7 @@ function initTaskControls() {
   document.querySelector("#add-custom-model").addEventListener("click",()=>{
     const provider=document.querySelector("#custom-provider").value, model=document.querySelector("#custom-model").value.trim();
     const status=document.querySelector("#custom-model-status");
-    if(!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)){status.textContent="Enter a valid API model identifier.";return;}
+    if(!HaloCatalogue.validModelId(provider,model)){status.textContent="Enter a valid API model identifier.";return;}
     const id=addTaskModel(provider,model);
     routingPool[id]={...(routingPool[id]||{}),enabled:true};storeTaskSettings();renderRoutingPool();
     status.textContent="Added. Connect the provider and set prices or confirm your account's free tier.";

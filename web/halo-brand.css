@@ -18,12 +18,7 @@
 .brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
 /* Keep the stacked name visible in the mobile workbench header too. */
 .header-inner > .brand > span:last-child { display: block; }
-.brand-slot { display: block; width: 68px; height: 56px; }
-.hero-copy > .home-brand { width: max-content; margin: 0 0 18px; font-size: 25px; }
-.hero-brand-slot { display: block; width: 132px; height: 88px; margin-bottom: 18px; }
-.hero-copy > .home-brand .brand-mark { width: 132px !important; height: 58px !important; margin-bottom: -5px; }
 .header-inner > .home-brand { width: max-content; margin: 0; font-size: 22px; }
-.home-brand { will-change: transform; }
 .desktop-glyph { width: 80px !important; height: 60px !important; }
 .welcome-mark { width: 72px !important; height: 48px !important; }
 .hero-halo { display: flex; width: max-content; flex-direction: column; align-items: center; margin: 0 0 20px; }
@@ -73,10 +68,6 @@
   pointer-events: none;
   background: radial-gradient(ellipse at 50% 35%, #e8bc5a22, transparent 70%);
 }
-.hero-copy > .home-brand .brand-mark {
-  background-position: center calc(50% + 8px) !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .brand-mark { background-size: contain !important; }
 }

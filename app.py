@@ -11,8 +11,12 @@ import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from providers import ProviderError, discover_local_model, relay_stage, server_providers, settings
+from providers import (
+    ProviderError, discover_local_model, openrouter_free_route, openrouter_key_status,
+    relay_stage, server_providers, settings,
+)
 import local_models
 from runtime import run_workflow
 
@@ -21,6 +25,10 @@ WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
 ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
+          "/account": ("account.html", "text/html"),
+          "/account.js": ("account.js", "text/javascript"),
+          "/account.css": ("account.css", "text/css"),
+          "/model-catalogue.js": ("model-catalogue.js", "text/javascript"),
           "/general-workflow.js": ("general-workflow.js", "text/javascript"),
           "/task-routing-ui.js": ("task-routing-ui.js", "text/javascript"),
           "/task-routing.css": ("task-routing.css", "text/css"),
@@ -95,10 +103,26 @@ def inputs(body):
         if value not in allowed:
             raise ValueError(f"Choose a supported {key}.")
         values[key] = value
+    if body.get("strict_zero_cost", False) is not False and values["mode"] == "live":
+        raise ValueError("Use the Workbench for Strict Zero Cost. This legacy live route can call paid models.")
     budget = body.get("budget", 5000)
     if type(budget) is not int or not 0 <= budget <= 100000:
         raise ValueError("Enter a whole cloud token budget between 0 and 100000.")
     return dict(values, budget=budget)
+
+
+def hosted_account_url():
+    """The desktop opens the owner-configured account page in the system browser."""
+    try:
+        origin = urlsplit(os.environ.get("HALO_ACCOUNT_ORIGIN", "").strip())
+        if (origin.scheme == "https" and origin.hostname and origin.username is None
+                and origin.password is None and origin.path in ("", "/")
+                and not origin.query and not origin.fragment
+                and not any(c.isspace() or c in "\\@" for c in origin.netloc)):
+            return f"https://{origin.netloc}/account"
+    except ValueError:
+        pass
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -112,7 +136,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+        if self.path == "/account":
+            self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -128,7 +154,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_request():
             return
-        if self.path == "/api/state":
+        if self.path == "/api/account":
+            self.respond(200, {"state": "external" if hosted_account_url() else "unavailable"})
+        elif self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
         elif self.path == "/api/models":
             discover_local_model()
@@ -160,6 +188,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path == "/api/account":
+            if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
+                return self.respond(403, {"error": "Open the account page from HALO."})
+            url = hosted_account_url()
+            if not url:
+                return self.respond(503, {"error": "HALO accounts are unavailable here. You can continue as a guest."})
+            try:
+                if self._read_json(256) != {"action": "open"}:
+                    raise ValueError()
+            except (ValueError, UnicodeError):
+                return self.respond(400, {"error": "Invalid account request."})
+            try:
+                opened = webbrowser.open(url, new=2)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                return self.respond(503, {"error": "Could not open your web browser."})
+            return self.respond(200, {"message": "Continue in your web browser."})
         if self.path in ("/api/updates/check", "/api/updates/install"):
             updater = getattr(self.server, "updater", None)
             if updater is None:
@@ -180,13 +226,25 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json(200000)
                 if not isinstance(body, dict):
                     raise ValueError("Expected a JSON object.")
+                if body.get("action") == "validate_openrouter_key":
+                    return self.respond(200, openrouter_key_status(body.get("api_key")))
+                strict = body.get("strict_zero_cost", False)
+                if not isinstance(strict, bool):
+                    raise ValueError("Strict Zero Cost must be a boolean.")
+                provider = str(body.get("provider", "")).strip()
+                model = str(body.get("model", "")).strip()
+                if strict or openrouter_free_route(provider, model):
+                    fields = {"provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost"}
+                    if body.keys() - fields:
+                        raise ValueError("Strict Zero Cost accepts only a single text model and no add-ons or fallbacks.")
                 result = relay_stage(
-                    str(body.get("provider", "")),
-                    str(body.get("model", "")),
+                    provider,
+                    model,
                     str(body.get("prompt", "")),
                     int(body.get("max_output_tokens", 1200)),
                     str(body.get("stage", "extract")),
                     body.get("api_key"),
+                    strict,
                 )
                 return self.respond(200, result)
             except ProviderError as exc:

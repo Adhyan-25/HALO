@@ -8,6 +8,58 @@ const PROVIDER_LABELS = {
 
 const MAX_PROMPT_CHARS = 50000;
 const REQUEST_TIMEOUT_MS = 45000;
+const OPENROUTER_API = "https://openrouter.ai/api/v1";
+const ZERO_COST_ERROR = "Strict Zero Cost could not verify a free text route. Try Auto Free, a listed verified free model, or a local model.";
+const ZERO_PRICE_FIELDS = ["prompt", "completion", "request", "input_cache_read", "input_cache_write"];
+const zero = value => (typeof value === "string" || typeof value === "number") &&
+  /^0+(?:\.0+)?(?:e[+-]?\d+)?$/i.test(String(value));
+
+async function openRouterMetadata(path, key) {
+  const headers = { accept: "application/json" };
+  if (key) headers.authorization = `Bearer ${key}`;
+  return fetch(OPENROUTER_API + path, { headers, redirect: "error", signal: AbortSignal.timeout(6000) });
+}
+
+async function openRouterKeyStatus(key) {
+  if (typeof key !== "string" || !/^[!-~]{1,2048}$/.test(key)) {
+    return jsonResponse({ error: "Enter a valid OpenRouter API key." }, 400);
+  }
+  try {
+    const response = await openRouterMetadata("/key", key);
+    if ([401, 403].includes(response.status)) return jsonResponse({ state: "rejected" });
+    if (response.ok) {
+      const { data } = await response.json();
+      if (typeof data?.is_free_tier === "boolean") {
+        return jsonResponse({ state: data.is_management_key || data.is_provisioning_key ? "rejected" : "validated" });
+      }
+    }
+  } catch {
+    // Metadata availability does not establish whether the key is valid.
+  }
+  return jsonResponse({ state: "unavailable" });
+}
+
+async function verifiedFreeModel(model) {
+  if (model === "openrouter/free") return true;
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*\/[a-zA-Z0-9][a-zA-Z0-9._-]*:free$/.test(model)) return false;
+  try {
+    const response = await openRouterMetadata("/models");
+    if (!response.ok) return false;
+    const raw = await response.text();
+    if (raw.length > 4 * 1024 * 1024) return false;
+    const matches = JSON.parse(raw).data.filter(row => row?.id === model);
+    if (matches.length !== 1) return false;
+    const { architecture, pricing, endpoints } = matches[0];
+    const hasText = modalities => Array.isArray(modalities) && modalities.includes("text");
+    return hasText(architecture?.input_modalities) && hasText(architecture?.output_modalities) &&
+      (endpoints === undefined || (Array.isArray(endpoints) && endpoints.includes("/api/v1/chat/completions"))) &&
+      ZERO_PRICE_FIELDS.every(field => zero(pricing?.[field])) &&
+      (!Object.hasOwn(pricing, "overrides") || (Array.isArray(pricing.overrides) && !pricing.overrides.length)) &&
+      Object.entries(pricing).every(([field, value]) => field === "overrides" || zero(value));
+  } catch {
+    return false;
+  }
+}
 
 function jsonResponse(payload, status = 200) {
   return Response.json(payload, {
@@ -41,7 +93,7 @@ function geminiOutputTokens(usage) {
   return candidates === null ? null : candidates + thinking;
 }
 
-async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey }) {
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded }) {
   const systemPrompt = "Return only a single valid JSON object with no markdown fences or extra text.";
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 
@@ -146,8 +198,13 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey }
     if (model === "openrouter/free") body.response_format = { type: "json_object" };
   }
 
+  if (guarded) {
+    body.provider = { allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0, image: 0, audio: 0 } };
+    body.plugins = ["web", "file-parser", "response-healing"].map(id => ({ id, enabled: false }));
+  }
   const response = await fetch(endpoints[provider], {
     method: "POST",
+    redirect: guarded ? "error" : "follow",
     signal,
     headers,
     body: JSON.stringify(body),
@@ -190,14 +247,20 @@ export async function POST(request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonResponse({ error: "Expected a JSON object." }, 400);
   }
+  if (body.action === "validate_openrouter_key") return openRouterKeyStatus(body.api_key);
+  const strict = Object.hasOwn(body, "strict_zero_cost") ? body.strict_zero_cost : false;
+  if (typeof strict !== "boolean") return jsonResponse({ error: "Strict Zero Cost must be a boolean." }, 400);
 
   const provider = typeof body.provider === "string" ? body.provider.trim() : "";
   if (!Object.hasOwn(PROVIDER_LABELS, provider)) {
     return jsonResponse({ error: "Choose a supported cloud provider." }, 400);
   }
+  if (strict && provider !== "openrouter") return jsonResponse({ error: ZERO_COST_ERROR }, 400);
 
   const model = typeof body.model === "string" ? body.model.trim() : "";
-  if (!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) {
+  const alias = provider === "openrouter" && model.length <= 120 &&
+    /^~[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/.test(model);
+  if (!alias && !/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) {
     return jsonResponse({ error: "Enter a valid model identifier." }, 400);
   }
 
@@ -226,8 +289,16 @@ export async function POST(request) {
     return jsonResponse({ error: "Enter a valid API key." }, 400);
   }
 
+  const guarded = provider === "openrouter" && (strict || model === "openrouter/free" || (!alias && model.endsWith(":free")));
+  if (guarded) {
+    const fields = new Set(["provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost"]);
+    if (Object.keys(body).some(field => !fields.has(field))) {
+      return jsonResponse({ error: "Strict Zero Cost accepts only a single text model and no add-ons or fallbacks." }, 400);
+    }
+  }
+  if (guarded && !await verifiedFreeModel(model)) return jsonResponse({ error: ZERO_COST_ERROR }, 400);
   try {
-    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: userKey });
+    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: userKey, guarded });
     return jsonResponse({
       ...result,
       auth_source: "byok",
@@ -238,6 +309,7 @@ export async function POST(request) {
       ? `${PROVIDER_LABELS[provider]} timed out before returning a response.`
       : Number.isInteger(error?.status) ? error.message : "Upstream model request failed.";
     console.error(`[relay] provider=${provider} model=${model} status=${status}`);
-    return jsonResponse({ error: message }, status >= 400 && status < 600 ? status : 502);
+    const hint = guarded ? " Free cloud could not complete this request. Try another verified free model or a local model." : "";
+    return jsonResponse({ error: message + hint }, status >= 400 && status < 600 ? status : 502);
   }
 }

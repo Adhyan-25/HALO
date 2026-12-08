@@ -15,6 +15,7 @@
   <script defer src="/link-previews.js"></script>
   <script defer src="/cloud-usage.js"></script>
   <script defer src="/general-workflow.js"></script>
+  <script defer src="/model-catalogue.js"></script>
   <script defer src="/task-routing-ui.js"></script>
   <link rel="stylesheet" href="/task-routing.css">
   <script defer src="/desktop-updates.js"></script>
@@ -157,6 +158,8 @@
       </section>
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage &amp; limits</h3>
+        <label class="storage-toggle"><input type="checkbox" id="strict-zero-cost"> Strict Zero Cost</label>
+        <p class="field-note">Allow local models, simulators and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
         <p class="field-note">The cloud indicator shows how much of the current request's allowance remains. Local inference doesn't draw from it.</p>
         <details class="allowance-settings" id="budget-control">
           <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong></summary>
@@ -211,14 +214,36 @@
 
   <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
     <header class="dialog-head"><div><h2 id="model-picker-title">Choose a model</h2><p>Connected models are ready to use. Select a locked model to link its key.</p></div><form method="dialog"><button class="close-button" aria-label="Close model picker">×</button></form></header>
-    <div class="model-search-row"><label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off"><label class="sr-only" for="model-filter">Filter models</label><select id="model-filter"><option value="all">All models</option><option value="connected">Ready to use</option><option value="cloud">Cloud</option><option value="local">Local &amp; simulators</option></select></div>
+    <div class="model-search-row">
+      <label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off">
+      <label class="sr-only" for="model-filter">Filter models</label><select id="model-filter">
+        <option value="all">All models</option><option value="connected">Ready to use</option>
+        <option value="free">Verified free (text)</option><option value="zero-tokens">Zero text token rates</option>
+        <option value="cloud">Cloud</option><option value="openrouter">OpenRouter</option>
+        <option value="local">Local &amp; simulators</option><option value="image">Image input listed</option>
+      </select>
+      <label class="sr-only" for="model-sort">Sort models</label><select id="model-sort">
+        <option value="default">Default order</option><option value="name">Name A–Z</option>
+        <option value="context">Largest context</option><option value="price">Lowest OpenRouter input rate</option>
+      </select>
+    </div>
+    <div class="catalogue-controls">
+      <button id="free-cloud" class="text-button" type="button">Free Cloud</button>
+      <p id="catalogue-status" class="field-note" role="status"></p>
+      <button id="catalogue-refresh" class="text-button" type="button">Refresh OpenRouter</button>
+    </div>
+    <details id="model-compare" class="catalogue-compare" hidden>
+      <summary id="model-compare-label">Compare models</summary>
+      <div id="model-compare-table"></div>
+    </details>
     <div id="model-results" class="model-results" aria-label="Models"></div>
+    <button id="model-more" class="text-button catalogue-more" type="button" hidden>Show more models</button>
     <p class="model-count" id="model-count" role="status"></p>
   </dialog>
 
   <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
     <header class="dialog-head"><div><h2 id="providers-title">Connect a provider</h2><p>Bring your own API key to use real models.</p></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
-    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">Your key is kept in tab session storage by default. Keys and selected source excerpts pass through HALO to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
+    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">OpenRouter keys stay in this tab session. Keys and selected source excerpts pass through HALO to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
   </dialog>
 </body>
 </html>

@@ -206,7 +206,6 @@ tbody tr:first-child { background: #f8e5ab; }
 .closing h2 { font-size: clamp(39px,6vw,67px); }
 .closing .button { border-color: #ffeac2; box-shadow: 4px 4px 0 #e8ba7d; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-block: 25px; }
-.footer .brand { font-size: 25px; }
 .footer .text-link { font-size: 12px; }
 
 .reveal-ready { opacity: 0; transform: translateY(20px); transition: opacity .55s ease-out var(--reveal-delay, 0ms), transform .55s ease-out var(--reveal-delay, 0ms); }

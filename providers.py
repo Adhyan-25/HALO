@@ -360,11 +360,15 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        open_request = (urllib.request.build_opener(_NoRedirect()).open
+                        if provider == "openrouter" else urllib.request.urlopen)
+        with open_request(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        err = ProviderError(_http_error_detail(provider, exc), model=model)
-        err.http_status = exc.code  # type: ignore[attr-defined]
+        message = (f"OpenRouter request failed (HTTP {exc.code})." if provider == "openrouter"
+                   else _http_error_detail(provider, exc))
+        err = ProviderError(message, model=model)
+        err.http_status = exc.code if 400 <= exc.code < 600 else 502  # type: ignore[attr-defined]
         raise err from None
     except (urllib.error.URLError, TimeoutError, OSError):
         err = ProviderError(f"{RELAY_LABELS.get(provider, provider)} is unavailable or timed out.", model=model)
@@ -376,6 +380,82 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         raise err from None
 
 
+OPENROUTER_API = "https://openrouter.ai/api/v1"
+ZERO_COST_ERROR = "Strict Zero Cost could not verify a free text route. Try Auto Free, a listed verified free model, or a local model."
+ZERO_PRICE_FIELDS = ("prompt", "completion", "request", "input_cache_read", "input_cache_write")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _openrouter_metadata(path, key=None):
+    headers = {"Accept": "application/json"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(OPENROUTER_API + path, headers=headers)
+    with urllib.request.build_opener(_NoRedirect()).open(request, timeout=6) as response:
+        raw = response.read(4 * 1024 * 1024 + 1)
+        if len(raw) > 4 * 1024 * 1024:
+            raise ValueError("Metadata response too large.")
+        return json.loads(raw)
+
+
+def openrouter_key_status(api_key):
+    if not isinstance(api_key, str) or not re.fullmatch(r"[!-~]{1,2048}", api_key):
+        raise ValueError("Enter a valid OpenRouter API key.")
+    try:
+        data = _openrouter_metadata("/key", api_key)["data"]
+        if not isinstance(data, dict) or not isinstance(data.get("is_free_tier"), bool):
+            return {"state": "unavailable"}
+        if data.get("is_management_key") or data.get("is_provisioning_key"):
+            return {"state": "rejected"}
+        return {"state": "validated"}
+    except urllib.error.HTTPError as exc:
+        return {"state": "rejected" if exc.code in (401, 403) else "unavailable"}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {"state": "unavailable"}
+
+
+def _verified_free_model(model):
+    # Auto Free's provider contract restricts it to free routes.
+    if model == "openrouter/free":
+        return True
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*:free", model):
+        return False
+    try:
+        rows = _openrouter_metadata("/models")["data"]
+        matches = [row for row in rows if isinstance(row, dict) and row.get("id") == model]
+        if len(matches) != 1:
+            return False
+        row = matches[0]
+        architecture = row["architecture"]
+        prices = row["pricing"]
+        if not isinstance(prices, dict):
+            return False
+        def zero(value):
+            return type(value) in (str, int, float) and bool(
+                re.fullmatch(r"0+(?:\.0+)?(?:e[+-]?\d+)?", str(value), re.ASCII | re.I)
+            )
+        return (
+            isinstance(architecture["input_modalities"], list) and "text" in architecture["input_modalities"]
+            and isinstance(architecture["output_modalities"], list) and "text" in architecture["output_modalities"]
+            and (("endpoints" not in row) or (isinstance(row["endpoints"], list)
+                 and "/api/v1/chat/completions" in row["endpoints"]))
+            and all(zero(prices.get(field)) for field in ZERO_PRICE_FIELDS)
+            and prices.get("overrides", []) == []
+            and all(zero(value) for field, value in prices.items() if field != "overrides")
+        )
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def openrouter_free_route(provider, model):
+    return provider == "openrouter" and (model == "openrouter/free"
+                                         or (not model.startswith("~") and model.endswith(":free")))
+
+
 def relay_stage(
     provider: str,
     model: str,
@@ -383,15 +463,22 @@ def relay_stage(
     max_output_tokens: int,
     stage: str = "extract",
     api_key: str | None = None,
+    strict_zero_cost: bool = False,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
     model = model.strip()
-    if not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", model):
+    alias = provider == "openrouter" and len(model) <= 120 and re.fullmatch(
+        r"~[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+", model
+    )
+    if not alias and not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", model):
         raise ValueError("Enter a valid model identifier.")
     if not prompt or len(prompt) > 50000:
         raise ValueError("Prompt must be between 1 and 50,000 characters.")
     limit = max(32, min(4096, int(max_output_tokens)))
+    guarded = provider == "openrouter" and strict_zero_cost or openrouter_free_route(provider, model)
+    if strict_zero_cost and provider not in ("openrouter", "ollama"):
+        raise ValueError(ZERO_COST_ERROR)
 
     if provider == "ollama":
         resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
@@ -424,12 +511,16 @@ def relay_stage(
 
     if provider not in RELAY_ENV_KEYS:
         raise ValueError("Choose a supported model provider.")
+    if api_key is not None and not isinstance(api_key, str):
+        raise ValueError("Enter a valid API key.")
     user_key = (api_key or "").strip()
     key = user_key or os.environ.get(RELAY_ENV_KEYS[provider], "").strip()
     if not key:
         err = ProviderError(f"Link your {RELAY_LABELS[provider]} API key to unlock {model}.", model=model)
         err.http_status = 401  # type: ignore[attr-defined]
         raise err
+    if guarded and not _verified_free_model(model):
+        raise ValueError(ZERO_COST_ERROR)
 
     system_prompt = "Return only a single valid JSON object with no markdown fences or extra text."
     if provider == "anthropic":
@@ -503,7 +594,22 @@ def relay_stage(
         compat_body["max_tokens"] = limit
         compat_body["temperature"] = 0
 
-    payload = _relay_request(provider, OPENAI_COMPAT_URLS[provider], headers, compat_body, model)
+    if provider == "openrouter" and model == "openrouter/free":
+        compat_body["response_format"] = {"type": "json_object"}
+    if guarded:
+        compat_body["provider"] = {
+            "allow_fallbacks": False,
+            "max_price": dict.fromkeys(("prompt", "completion", "request", "image", "audio"), 0),
+        }
+        compat_body["plugins"] = [
+            {"id": name, "enabled": False} for name in ("web", "file-parser", "response-healing")
+        ]
+    try:
+        payload = _relay_request(provider, OPENAI_COMPAT_URLS[provider], headers, compat_body, model)
+    except ProviderError as exc:
+        if guarded:
+            exc.args = (f"{exc} Free cloud could not complete this request. Try another verified free model or a local model.",)
+        raise
     choices = payload.get("choices") or []
     content = choices[0].get("message", {}).get("content", "") if choices else ""
     usage = payload.get("usage") or {}

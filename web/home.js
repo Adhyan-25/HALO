@@ -4,31 +4,6 @@ const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const progress = document.querySelector(".scroll-progress");
 const steps = Array.from(document.querySelectorAll(".journey-step"));
 const stageLinks = Array.from(document.querySelectorAll(".route-index a"));
-const homeBrand = document.querySelector(".home-brand");
-const brandSlot = document.querySelector(".brand-slot");
-const heroBrandSlot = document.querySelector(".hero-brand-slot");
-const headerInner = document.querySelector(".header-inner");
-let homeBrandInHeader = false;
-
-function placeHomeBrand(inHeader) {
-  const target = inHeader ? headerInner : document.querySelector(".hero-copy");
-  const anchor = inHeader ? brandSlot : heroBrandSlot;
-  if (!homeBrand || homeBrand.parentElement === target) return;
-  const from = homeBrand.getBoundingClientRect();
-  target.insertBefore(homeBrand, anchor);
-  homeBrand.classList.toggle("home-brand-in-nav", inHeader);
-  brandSlot.hidden = inHeader;
-  heroBrandSlot.hidden = !inHeader;
-  const to = homeBrand.getBoundingClientRect();
-  if (motion.matches) return;
-  homeBrand.style.transition = "none";
-  homeBrand.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
-  requestAnimationFrame(() => {
-    homeBrand.style.transition = "transform .48s cubic-bezier(.2,.7,.2,1)";
-    homeBrand.style.transform = "";
-  });
-}
-
 if ("IntersectionObserver" in window) {
   const reveal = new IntersectionObserver(entries => {
     for (const { isIntersecting, target } of entries) {
@@ -50,12 +25,6 @@ function updateScroll() {
   const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
   const amount = scrollRange > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollRange)) : 0;
   progress.style.transform = `scaleX(${amount})`;
-  const shouldMoveBrand = homeBrandInHeader ? window.scrollY > 78 : window.scrollY > 122;
-  if (shouldMoveBrand !== homeBrandInHeader) {
-    homeBrandInHeader = shouldMoveBrand;
-    placeHomeBrand(homeBrandInHeader);
-  }
-
   let current = 0;
   steps.forEach((step, index) => {
     if (step.getBoundingClientRect().top < window.innerHeight * 0.55) current = index;

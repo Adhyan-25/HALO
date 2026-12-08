@@ -92,8 +92,8 @@ const PROVIDERS = {
   openrouter: {
     id: "openrouter",
     name: "OpenRouter",
-    short: "Free router · Key required",
-    tierHint: "Free :free models & openrouter/free router (free account key)",
+    short: "OpenRouter · Key required",
+    tierHint: "Public model catalogue. Account access, rates and quotas vary by model.",
     requiresKey: true,
     freeTier: true,
     docsUrl: "https://openrouter.ai/keys",
@@ -168,7 +168,7 @@ const MODELS = [
     provider: "groq",
     model: "openai/gpt-oss-20b",
     sub: "Groq · Ultra-fast lightweight pass",
-    tag: "Free tier",
+    tag: "Free tier eligible",
     isCloud: true,
     rates: null,
     slots: ["primary", "cloud"]
@@ -180,7 +180,7 @@ const MODELS = [
     provider: "groq",
     model: "openai/gpt-oss-120b",
     sub: "Groq · Strong open-weights escalation",
-    tag: "Free tier",
+    tag: "Free tier eligible",
     isCloud: true,
     rates: null,
     slots: ["cloud", "primary"]
@@ -192,7 +192,7 @@ const MODELS = [
     provider: "gemini",
     model: "gemini-2.5-flash-lite",
     sub: "Google AI Studio · Fast low-cost extraction",
-    tag: "Free tier",
+    tag: "Free tier eligible",
     isCloud: true,
     rates: { in: 0.1, out: 0.4 },
     slots: ["primary", "cloud"]
@@ -204,7 +204,7 @@ const MODELS = [
     provider: "gemini",
     model: "gemini-2.5-flash",
     sub: "Google AI Studio · Balanced JSON & citation reasoning",
-    tag: "Free tier",
+    tag: "Free tier eligible",
     isCloud: true,
     rates: { in: 0.3, out: 2.5 },
     slots: ["cloud", "primary"]
@@ -212,11 +212,11 @@ const MODELS = [
   {
     id: "openrouter:openrouter/free",
     group: "Cloud providers · Key required",
-    label: "OpenRouter Free Auto",
+    label: "Auto Free",
     provider: "openrouter",
     model: "openrouter/free",
     sub: "OpenRouter · Auto-routes to available :free models",
-    tag: "Free tier",
+    tag: "Account limits apply",
     isCloud: true,
     rates: null,
     slots: ["primary", "cloud"]
@@ -339,7 +339,13 @@ let runtimeInfo = { runtime: "web", server_providers: {}, local_model: "" };
 const POOL_KEY = "halo.routing.pool.v1";
 const CUSTOM_MODELS_KEY = "halo.routing.custom.v1";
 let routingPool = readTaskStorage(POOL_KEY, {});
+let catalogueStorage;
+try { catalogueStorage = localStorage; } catch { /* the bundled list works without storage */ }
+const modelCatalogue = HaloCatalogue.createCatalogue({ storage: catalogueStorage });
 restoreCustomTaskModels();
+const savedModelSlots = readTaskStorage(SLOT_STORAGE_KEY, {});
+HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
+  [savedModelSlots.primary, savedModelSlots.cloud, ...Object.keys(routingPool)]);
 let selectedSlots = loadSavedSlots();
 
 const originalTrace = trace.firstElementChild.cloneNode(true);
@@ -347,6 +353,11 @@ const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
 const modelSearch = document.querySelector("#model-search");
 const modelFilter = document.querySelector("#model-filter");
+const modelSort = document.querySelector("#model-sort");
+const catalogueRefresh = document.querySelector("#catalogue-refresh");
+const comparedModels = new Set();
+const MODEL_PAGE_SIZE = 50;
+let modelResultLimit = MODEL_PAGE_SIZE;
 let pickerSlot = "primary";
 
 function element(tag, className, value) {
@@ -434,6 +445,15 @@ function saveSlots() {
 
 function getStoredKey(provider) {
   try {
+    if (provider === "openrouter") {
+      const name = KEY_STORAGE_PREFIX + provider;
+      const legacy = localStorage.getItem(name);
+      if (legacy) {
+        if (!sessionStorage.getItem(name)) sessionStorage.setItem(name, legacy);
+        localStorage.removeItem(name);
+      }
+      return sessionStorage.getItem(name) || "";
+    }
     return sessionStorage.getItem(KEY_STORAGE_PREFIX + provider)
       || localStorage.getItem(KEY_STORAGE_PREFIX + provider)
       || "";
@@ -447,7 +467,7 @@ function setStoredKey(provider, key, persist) {
     sessionStorage.removeItem(KEY_STORAGE_PREFIX + provider);
     localStorage.removeItem(KEY_STORAGE_PREFIX + provider);
     if (!key) return;
-    const store = persist ? localStorage : sessionStorage;
+    const store = persist && provider !== "openrouter" ? localStorage : sessionStorage;
     store.setItem(KEY_STORAGE_PREFIX + provider, key);
   } catch {
     /* ignore */
@@ -484,12 +504,14 @@ function getModelById(id) {
 }
 
 function resolvedModelName(entry) {
+  if (entry.id === AUTO_FREE_ID) return entry.model;
   if (entry.exactModel) return entry.model;
   if (entry.provider === "ollama") {
     return entry.model === "auto" ? runtimeInfo.local_model || "auto" : entry.model;
   }
   const override = getCustomModelOverride(entry.provider);
-  return override && !MODELS.some((model) => model.provider === entry.provider && model.model === override) ? override : entry.model;
+  return override && !MODELS.some(model => !model.discovered && model.provider === entry.provider &&
+    model.model === override) ? override : entry.model;
 }
 
 function isProviderUnlocked(provider) {
@@ -544,22 +566,118 @@ function renderSlotControls() {
   renderRoutingPool();
 }
 
+function catalogueMetadata(model) {
+  return !model.custom && resolvedModelName(model) === model.model ? model.catalogue : undefined;
+}
+
+function cataloguePriceLabel(model, status) {
+  const labels = {
+    free: "Verified free for text",
+    "zero-tokens": "Zero text token rates · other charges unknown",
+    paid: "Paid charges listed",
+    unknown: "Charges unknown"
+  };
+  return labels[HaloCatalogue.priceState(catalogueMetadata(model), status)];
+}
+
+function catalogueFacts(model, state) {
+  const entry = catalogueMetadata(model);
+  const actualId = resolvedModelName(model);
+  const overridden = model.model !== actualId && model.provider !== "ollama";
+  const source = entry ? "OpenRouter public catalogue" : model.custom || overridden ? "Manually configured" :
+    model.discovered ? "Saved OpenRouter model ID" :
+    model.provider === "ollama" && model.model !== "auto" ? "Ollama discovery" : "Bundled in HALO";
+  const availability = entry ? (state.status === "fresh" ? "Listed by OpenRouter; account access varies" :
+    "Unknown now; listed at last refresh") : model.provider === "sim" ? "Built in" :
+    model.provider === "ollama" && isProviderUnlocked("ollama") ? "Ollama detected" : "Unknown";
+  const local = ["sim", "ollama"].includes(model.provider);
+  const directRates = !local && !entry && !model.custom && !overridden ? model.rates : null;
+  const price = value => value == null ? "Unknown" : "$" + value.toLocaleString(undefined, {
+    maximumSignificantDigits: 8
+  });
+  const terms = values => values?.length ? values.join(", ") : "Unknown";
+  return [
+    ["Provider and ID", PROVIDERS[model.provider].name + " · " + actualId],
+    ["Metadata source", source],
+    ["Last refresh", entry ? new Date(state.fetchedAt).toLocaleString() +
+      (state.status === "fresh" ? "" : " (stale)") : "Unknown"],
+    ["Listed since", entry?.createdAt ? new Date(entry.createdAt).toLocaleDateString() : "Unknown"],
+    ["Availability", availability],
+    ["Pricing status", local ? "No cloud API charge" : entry ? cataloguePriceLabel(model, state.status) :
+      directRates ? "Bundled direct API estimate" : "Charges unknown"],
+    ["Input · USD / 1M tokens", price(entry?.prices.prompt ?? directRates?.in)],
+    ["Output · USD / 1M tokens", price(entry?.prices.completion ?? directRates?.out)],
+    ["Cache read · USD / 1M tokens", price(entry?.prices.input_cache_read)],
+    ["Cache write · USD / 1M tokens", price(entry?.prices.input_cache_write)],
+    ["1-hour cache write · USD / 1M tokens", price(entry?.prices.input_cache_write_1h)],
+    ["Reasoning · USD / 1M tokens", price(entry?.prices.internal_reasoning)],
+    ["Request · USD / request", price(entry?.prices.request)],
+    ["Context · tokens", count(entry?.contextTokens)],
+    ["Top provider context · tokens", count(entry?.topContextTokens)],
+    ["Top provider max output · tokens", count(entry?.maxOutputTokens)],
+    ["Input modalities", terms(entry?.input)],
+    ["Output modalities", terms(entry?.output)],
+    ["Supported parameters", terms(entry?.parameters)]
+  ];
+}
+
+function renderCatalogueComparison(state) {
+  const panel = document.querySelector("#model-compare");
+  const target = document.querySelector("#model-compare-table");
+  const models = MODELS.filter(model => comparedModels.has(model.id));
+  panel.hidden = !models.length;
+  document.querySelector("#model-compare-label").textContent = "Compare models (" + models.length + "/3)";
+  target.replaceChildren();
+  if (!models.length) return;
+  const table = element("table");
+  const header = table.createTHead().insertRow();
+  const field = element("th", "", "Model metadata");
+  field.scope = "col";
+  header.append(field);
+  for (const model of models) {
+    const cell = element("th", "", model.label);
+    cell.scope = "col";
+    const remove = element("button", "text-button", "Remove");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove " + model.label + " from comparison");
+    remove.addEventListener("click", () => {
+      comparedModels.delete(model.id);
+      renderModelResults();
+      (panel.hidden ? modelSearch : panel.querySelector("summary")).focus();
+    });
+    cell.append(remove);
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  const facts = models.map(model => catalogueFacts(model, state));
+  for (const [index, [name]] of facts[0].entries()) {
+    const row = body.insertRow();
+    const label = element("th", "", name);
+    label.scope = "row";
+    row.append(label, ...facts.map(fields => element("td", "", fields[index][1])));
+  }
+  target.append(table);
+}
+
 function renderModelResults() {
   const list = document.querySelector("#model-results");
-  const query = modelSearch.value.trim().toLowerCase();
-  const filter = modelFilter.value;
-  const providerOrder = ["sim", "ollama", "groq", "gemini", "openrouter", "anthropic", "openai"];
-  const models = MODELS.filter(model => {
-    if (!model.slots.includes(pickerSlot)) return false;
-    if (filter === "connected" && !isProviderUnlocked(model.provider)) return false;
-    if (filter === "cloud" && (!model.isCloud || model.provider === "sim")) return false;
-    if (filter === "local" && !["sim", "ollama"].includes(model.provider)) return false;
-    return (model.label + " " + PROVIDERS[model.provider].name + " " + model.model).toLowerCase().includes(query);
-  }).sort((a, b) => providerOrder.indexOf(a.provider) - providerOrder.indexOf(b.provider));
+  const state = modelCatalogue.current();
+  const models = HaloCatalogue.browseModels(MODELS, {
+    slot: pickerSlot, filter: modelFilter.value, sort: modelSort.value, query: modelSearch.value,
+    status: state.status, unlocked: isProviderUnlocked,
+    providerName: id => PROVIDERS[id].name, metadata: catalogueMetadata
+  });
+  const status = state.fetchedAt ? "OpenRouter · " +
+    (state.status === "stale" ? "stale · " : "") + "last refreshed " + new Date(state.fetchedAt).toLocaleString() :
+    "Bundled list · OpenRouter refresh unknown";
+  document.querySelector("#catalogue-status").textContent = status +
+    (catalogueRefresh.disabled ? " · refreshing…" : state.failed ? " · refresh unavailable" : "");
+  renderCatalogueComparison(state);
   list.replaceChildren();
   let lastGroup = "";
-  for (const model of models) {
-    const group = model.provider === "sim" ? "Try without a key" : PROVIDERS[model.provider].name;
+  for (const model of models.slice(0, modelResultLimit)) {
+    const group = modelSort.value === "default" ?
+      (model.provider === "sim" ? "Try without a key" : PROVIDERS[model.provider].name) : "";
     if (group !== lastGroup) {
       list.append(element("h3", "model-group-title", group));
       lastGroup = group;
@@ -571,29 +689,58 @@ function renderModelResults() {
     button.setAttribute("aria-pressed", String(model.id === selectedSlots[pickerSlot]));
     const info = element("span", "opt-info");
     info.append(element("strong", "", model.label));
-    const state = model.id === selectedSlots[pickerSlot] ? "Selected" : ready ? "Ready" : "Link key";
-    button.append(info, element("span", "model-state" + (ready ? "" : " locked"), ready ? state : "🔒 " + (model.provider === "ollama" ? "Local app" : state)));
-    button.addEventListener("click", () => {
-      modelPicker.close();
-      if (ready) {
-        selectedSlots[pickerSlot] = model.id;
-        saveSlots();
-        renderSlotControls();
-        syncForm();
-      } else {
-        pendingUnlockTarget = { slot: pickerSlot, modelId: model.id };
-        openProviderDialog(model.provider, model.model);
+    if (model.provider === "openrouter") info.append(element("small", "", cataloguePriceLabel(model, state.status)));
+    const selectionState = model.id === selectedSlots[pickerSlot] ? "Selected" : ready ? "Ready" : "Link key";
+    button.append(info, element("span", "model-state" + (ready ? "" : " locked"),
+      ready ? selectionState : "🔒 " + (model.provider === "ollama" ? "Local app" : selectionState)));
+    button.addEventListener("click", () => choosePickerModel(model));
+    const about = element("details", "model-about");
+    about.append(element("summary", "", "About this model"));
+    const entry = catalogueMetadata(model);
+    if (entry?.description || model.sub) about.append(element("p", "", entry?.description || model.sub));
+    if (entry) about.append(element("p", "", "Public list prices and limits may differ by endpoint. HALO sends text; listed modalities describe provider capability."));
+    const fields = element("dl", "catalogue-facts");
+    for (const [label, value] of catalogueFacts(model, state)) {
+      fields.append(element("dt", "", label), element("dd", "", value));
+    }
+    about.append(fields);
+    const compare = element("button", "text-button catalogue-toggle", "Compare");
+    compare.type = "button";
+    compare.dataset.compareModel = model.id;
+    compare.setAttribute("aria-pressed", String(comparedModels.has(model.id)));
+    compare.setAttribute("aria-label", "Compare " + model.label);
+    compare.disabled = comparedModels.size >= 3 && !comparedModels.has(model.id);
+    compare.addEventListener("click", () => {
+      if (!comparedModels.delete(model.id) && comparedModels.size < 3) comparedModels.add(model.id);
+      renderCatalogueComparison(modelCatalogue.current());
+      if (comparedModels.size) document.querySelector("#model-compare").open = true;
+      for (const control of list.querySelectorAll("[data-compare-model]")) {
+        const included = comparedModels.has(control.dataset.compareModel);
+        control.setAttribute("aria-pressed", String(included));
+        control.disabled = comparedModels.size >= 3 && !included;
       }
     });
-    const about = element("details", "model-about");
-    about.append(element("summary", "", "About this model"), element("p", "", model.sub));
-    about.append(element("p", "", "Model ID: " + model.model + ". " + (model.provider === "sim" ? "Deterministic simulated responses." : model.isCloud ? "Calls the provider through HALO. Account limits and billing apply." : "Uses Ollama on your computer.")));
-    if (model.rates) about.append(element("p", "", "Catalog estimate per million tokens: $" + model.rates.in + " input / $" + model.rates.out + " output. Actual provider billing can differ."));
-    row.append(button, about);
+    row.append(button, about, compare);
     list.append(row);
   }
   if (!models.length) list.append(emptyState("No matching models", "Try another search or choose All models."));
-  document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " model" : " models");
+  document.querySelector("#model-more").hidden = models.length <= modelResultLimit;
+  document.querySelector("#model-count").textContent = models.length > modelResultLimit ?
+    "Showing " + modelResultLimit + " of " + models.length + " models" :
+    models.length + (models.length === 1 ? " model" : " models");
+}
+
+async function refreshCatalogue(force = false) {
+  if (catalogueRefresh.disabled || (!force && modelCatalogue.current().status === "fresh")) return;
+  catalogueRefresh.disabled = true;
+  renderModelResults();
+  const state = await modelCatalogue.refresh(force);
+  HaloCatalogue.mergeModels(MODELS, state.models,
+    [...Object.values(selectedSlots), ...Object.keys(routingPool), ...comparedModels,
+      pendingUnlockTarget?.modelId]);
+  catalogueRefresh.disabled = false;
+  renderSlotControls();
+  if (!busy) syncForm();
 }
 
 function toggleMenu(slot) {
@@ -601,10 +748,175 @@ function toggleMenu(slot) {
   document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose a model" : "Choose a fallback model";
   modelSearch.value = "";
   modelFilter.value = "all";
+  modelSort.value = "default";
+  modelResultLimit = MODEL_PAGE_SIZE;
   renderModelResults();
   if (!modelPicker.open) modelPicker.showModal();
   document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger").setAttribute("aria-expanded", "true");
   modelSearch.focus();
+  void refreshCatalogue();
+}
+
+const AUTO_FREE_ID = "openrouter:openrouter/free";
+const strictZeroCostControl = document.querySelector("#strict-zero-cost");
+let openRouterKeyState = "saved";
+const isVerifiedFree = model => model.provider === "openrouter" &&
+  HaloCatalogue.priceState(catalogueMetadata(model), modelCatalogue.current().status) === "free";
+const isFreeVariant = id => /^[a-zA-Z0-9][a-zA-Z0-9._-]*\/[a-zA-Z0-9][a-zA-Z0-9._-]*:free$/.test(id);
+const compatibleFreeModel = model => isVerifiedFree(model) && isFreeVariant(model.model);
+const ZERO_COST_GUIDANCE = "Strict Zero Cost requires Auto Free, a verified OpenRouter free variant, or a local model.";
+
+function allowsStrictModel(entry) {
+  if (entry.provider === "sim" || entry.provider === "ollama") return true;
+  const model = resolvedModelName(entry);
+  return entry.provider === "openrouter" && (model === "openrouter/free" || isFreeVariant(model));
+}
+
+function selectSlotModel(slot, modelId) {
+  const model = getModelById(modelId);
+  if (modelId === AUTO_FREE_ID || isVerifiedFree(model)) {
+    strictZeroCostControl.checked = true;
+    strictZeroCostControl.dispatchEvent(new Event("change"));
+  }
+  selectedSlots[slot] = modelId;
+  saveSlots();
+  renderSlotControls();
+  syncForm();
+}
+
+function choosePickerModel(model) {
+  modelPicker.close();
+  if (isProviderUnlocked(model.provider)) {
+    selectSlotModel(pickerSlot, model.id);
+  } else {
+    pendingUnlockTarget = { slot: pickerSlot, modelId: model.id };
+    openProviderDialog(model.provider, model.model);
+  }
+}
+
+document.querySelector("#free-cloud").addEventListener("click", () => choosePickerModel(getModelById(AUTO_FREE_ID)));
+try { strictZeroCostControl.checked = localStorage.getItem("halo.strictZeroCost") === "true"; } catch {}
+strictZeroCostControl.addEventListener("change", () => {
+  try { localStorage.setItem("halo.strictZeroCost", String(strictZeroCostControl.checked)); } catch {}
+});
+
+function renderOpenRouterConnection(panel, prefillModel) {
+  const pending = pendingUnlockTarget && getModelById(pendingUnlockTarget.modelId);
+  const target = pending?.provider === "openrouter" ? pending : null;
+  const free = !target || target.id === AUTO_FREE_ID || isVerifiedFree(target);
+  const connected = Boolean(getStoredKey("openrouter"));
+  const instructions = element("p", "field-note", "Sign up with OpenRouter, create an API key, paste it here and connect, then choose a free model. Supported free inference needs no payment. Availability and limits apply, and the same key can access paid endpoints.");
+  const sources = element("div", "settings-actions");
+  for (const [label, href] of [
+    ["Create an API key", "https://openrouter.ai/keys"],
+    ["Free models", "https://openrouter.ai/collections/free-models"],
+    ["Pricing", "https://openrouter.ai/pricing"],
+    ["Rate limits", "https://openrouter.ai/docs/api-reference/limits"]
+  ]) {
+    const link = element("a", "provider-link", label);
+    Object.assign(link, { href, target: "_blank", rel: "noopener noreferrer" });
+    sources.append(link);
+  }
+  panel.append(instructions, sources, element("p", "field-note",
+    "OpenRouter’s ordinary free allowance is up to 20 requests per minute and 50 per day for free variants (verified December 8, 2026). Failed attempts can count. Remaining provider quota is unavailable here. HALO’s per-run token budget and your OpenRouter account credits are separate."));
+  panel.append(element("p", "field-note",
+    "OpenRouter documents a higher allowance of up to 1,000 requests per day for accounts that meet its $10 credit purchase threshold. The ordinary free allowance requires no credit purchase."));
+
+  const modelField = element("label", "field");
+  modelField.append(element("span", "field-title", free ? "Free model" : "Selected model"));
+  const modelChoice = document.createElement("select");
+  const choices = free ? [getModelById(AUTO_FREE_ID), ...MODELS.filter(compatibleFreeModel)] : [target];
+  for (const model of choices) {
+    const option = element("option", "", model.label);
+    option.value = model.id;
+    modelChoice.append(option);
+  }
+  modelChoice.value = choices.some(model => model.model === prefillModel) ?
+    choices.find(model => model.model === prefillModel).id : choices[0].id;
+  const facts = element("p", "field-note");
+  const describeModel = () => {
+    const model = getModelById(modelChoice.value);
+    const entry = catalogueMetadata(model);
+    const show = n => Number.isFinite(n) ? n.toLocaleString() : "Unknown";
+    facts.textContent = model.id === AUTO_FREE_ID
+      ? "Auto Free · $0 input/output token pricing. Context and output limits depend on the model OpenRouter selects."
+      : `Published USD per million tokens · Input ${show(entry?.prices.prompt)} · Output ${show(entry?.prices.completion)}. Context ${show(entry?.contextTokens)} tokens · Max output ${show(entry?.maxOutputTokens)} tokens.`;
+  };
+  modelChoice.addEventListener("change", describeModel);
+  describeModel();
+  modelField.append(modelChoice, facts);
+  if (free) modelField.append(element("p", "field-note",
+    "Choosing a Free Cloud model enables Strict Zero Cost in Settings. Specific models here require a verified OpenRouter free variant."));
+
+  const keyField = element("label", "field");
+  keyField.append(element("span", "field-title", "OpenRouter API key"));
+  const input = document.createElement("input");
+  Object.assign(input, { type: "password", autocomplete: "off", placeholder: "sk-or-v1-…" });
+  keyField.append(input);
+  const status = element("p", "dialog-status", connected ? {
+    saved: "Key saved for this session. Validation has not been run.",
+    validated: "Key validated and saved for this session.",
+    unavailable: "Key saved for this session. Validation is currently unavailable."
+  }[openRouterKeyState] : (runtimeInfo.server_providers?.openrouter ? "Desktop server key active." : "No OpenRouter key connected."));
+  status.setAttribute("role", "status");
+  const actions = element("div", "dialog-actions");
+  const connect = element("button", "button button-primary compact", connected ? "Replace key" : "Connect");
+  const use = element("button", "button button-secondary compact", "Use selected model");
+  const disconnect = element("button", "text-button", "Disconnect");
+  for (const control of [connect, use, disconnect]) control.type = "button";
+  use.hidden = !isProviderUnlocked("openrouter");
+  disconnect.hidden = !connected;
+  use.addEventListener("click", () => {
+    selectSlotModel(pendingUnlockTarget?.slot || "primary", modelChoice.value);
+    pendingUnlockTarget = null;
+    providerDialog.close();
+  });
+  disconnect.addEventListener("click", () => {
+    setStoredKey("openrouter", "", false);
+    openRouterKeyState = "saved";
+    renderSlotControls();
+    syncForm();
+    renderProviderDialog("openrouter", getModelById(modelChoice.value).model);
+    panel.querySelector("input").focus();
+  });
+  connect.addEventListener("click", async () => {
+    const key = input.value.trim();
+    if (!/^[!-~]{1,2048}$/.test(key)) {
+      status.textContent = "Paste a valid OpenRouter API key.";
+      input.focus();
+      return;
+    }
+    connect.disabled = input.disabled = disconnect.disabled = true;
+    status.textContent = "Checking key metadata…";
+    let state = "unavailable";
+    try {
+      const response = await fetch("/api/relay", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "validate_openrouter_key", api_key: key })
+      });
+      if (response.ok) state = (await response.json()).state;
+    } catch {}
+    if (!providerDialog.open || !input.isConnected) return;
+    connect.disabled = input.disabled = disconnect.disabled = false;
+    if (state === "rejected") {
+      status.textContent = "OpenRouter rejected this key. Check that you pasted an active inference key.";
+      return;
+    }
+    setStoredKey("openrouter", key, false);
+    input.value = "";
+    if (getStoredKey("openrouter") !== key) {
+      status.textContent = "HALO could not save the key to this browser session.";
+      return;
+    }
+    openRouterKeyState = state === "validated" ? "validated" : "unavailable";
+    renderSlotControls();
+    syncForm();
+    renderProviderDialog("openrouter", getModelById(modelChoice.value).model);
+    panel.querySelector("[data-use-openrouter]").focus();
+  });
+  use.dataset.useOpenrouter = "";
+  actions.append(connect, use, disconnect);
+  panel.append(keyField, status, modelField, actions);
 }
 
 function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel = "") {
@@ -643,6 +955,10 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
         : "Locked";
   head.append(titleWrap, badge(unlocked ? "ok" : "rejected", statusLabel));
   panel.append(head);
+  if (p.id === "openrouter") {
+    renderOpenRouterConnection(panel, prefillModel);
+    return;
+  }
   if (!p.localOnly) panel.append(element("p", "field-note", "Your key and selected source excerpts pass through this HALO server to the provider. Session storage is the default. The connection check uses a small live request that may be billed."));
 
   if (p.docsUrl) {
@@ -709,6 +1025,8 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   saveBtn.type = "button";
   const testBtn = element("button", "button button-secondary compact", "Test & unlock");
   testBtn.type = "button";
+  testBtn.disabled = strictZeroCostControl.checked;
+  if (testBtn.disabled) statusMsg.textContent = "Live connection tests are disabled in Strict Zero Cost.";
   const clearBtn = element("button", "text-button", "Remove key");
   clearBtn.type = "button";
   clearBtn.hidden = !getStoredKey(p.id);
@@ -721,7 +1039,10 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     if (pendingUnlockTarget) {
       const targetModel = getModelById(pendingUnlockTarget.modelId);
       if (targetModel.provider === p.id && isProviderUnlocked(p.id)) {
-        selectedSlots[pendingUnlockTarget.slot] = pendingUnlockTarget.modelId;
+        const editedDiscovery = targetModel.discovered && modelVal && modelVal !== targetModel.model &&
+          HaloCatalogue.validModelId(p.id, modelVal);
+        selectedSlots[pendingUnlockTarget.slot] = editedDiscovery ?
+          addTaskModel(p.id, modelVal) : pendingUnlockTarget.modelId;
         saveSlots();
       }
       pendingUnlockTarget = null;
@@ -743,6 +1064,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   });
 
   testBtn.addEventListener("click", async () => {
+    if (strictZeroCostControl.checked) return;
     const keyVal = keyInput.value.trim();
     const modelVal = modelInput.value.trim() || p.defaultModel;
     if (!keyVal && !runtimeInfo.server_providers?.[p.id]) {
@@ -802,6 +1124,10 @@ function openProviderDialog(provider = "anthropic", prefillModel = "") {
   renderProviderDialog(provider, prefillModel);
   providerDialog.showModal();
 }
+providerDialog.addEventListener("close", () => {
+  pendingUnlockTarget = null;
+  document.querySelector("#provider-panel").replaceChildren();
+});
 
 /* Faithful Relay Workflow Engine (mirrors runtime.py + providers.py) */
 function sourceUnits(notes, goal) {
@@ -969,7 +1295,7 @@ function learnedRoute(history, stage, mode, complexity, primaryModelId, cloudMod
   return null;
 }
 
-async function callModelStage(entry, prompt, stage, context, maxOutput) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost) {
   if (entry.provider === "sim") {
     await new Promise((r) => setTimeout(r, 140));
     return runSimulatorStage(entry.id === "sim:local" ? "primary" : "cloud", prompt, stage, context);
@@ -985,6 +1311,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput) {
       prompt,
       stage,
       max_output_tokens: maxOutput,
+      strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
       api_key: apiKey || undefined
     })
   });
@@ -999,7 +1326,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput) {
   return data;
 }
 
-async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cloudId }) {
+async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cloudId, strictZeroCost }) {
   const started = performance.now();
   const primaryEntry = getModelById(primaryId);
   const cloudEntry = getModelById(cloudId);
@@ -1013,7 +1340,8 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
   let cloudCalls = 0;
   let unknownUsage = false;
   let reservedTokens = 0;
-  usageProgress = { primary_model_id: primaryId, cloud_model_id: cloudId, policy, budget, metrics: { cloud_tokens: 0 } };
+  usageProgress = { primary_model_id: primaryId, cloud_model_id: cloudId, policy, budget,
+    metrics: { cloud_tokens: 0, cloud_tokens_known: 0, cloud_calls: 0 } };
   renderCloudUsage();
 
   async function invoke(stage, slotName, entry, sources, requiredIds, reason, priorError = null) {
@@ -1038,6 +1366,10 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
     steps.push(step);
     if (mode === "live" && entry.provider === "sim") {
       step.error = "Choose a real model for this slot before mixing it with live inference.";
+      return null;
+    }
+    if (strictZeroCost && !allowsStrictModel(entry)) {
+      step.error = ZERO_COST_GUIDANCE;
       return null;
     }
 
@@ -1069,6 +1401,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
       step.reserved_cloud_tokens = requiredBudget;
       reservedTokens += requiredBudget;
       cloudCalls += 1;
+      usageProgress.metrics.cloud_calls = cloudCalls;
     }
 
     const attemptStart = performance.now();
@@ -1081,7 +1414,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
       selection_limit: MAX_SELECTED_UNITS
     };
     try {
-      const response = await callModelStage(entry, prompt, stage, context, maxOutput);
+      const response = await callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost);
       step.model = response.model || step.model;
       step.input_tokens = Number.isInteger(response.input_tokens) && response.input_tokens >= 0 ? response.input_tokens : null;
       step.output_tokens = Number.isInteger(response.output_tokens) && response.output_tokens >= 0 ? response.output_tokens : null;
@@ -1106,6 +1439,7 @@ async function executeBriefWorkflow({ goal, notes, policy, budget, primaryId, cl
         if (step.output_tokens !== null) knownTokens += step.output_tokens;
         if (step.input_tokens === null || step.output_tokens === null) unknownUsage = true;
         usageProgress.metrics.cloud_tokens = unknownUsage ? null : knownTokens;
+        usageProgress.metrics.cloud_tokens_known = knownTokens;
         renderCloudUsage();
       }
     }
@@ -1612,6 +1946,11 @@ function renderCloudUsage() {
   document.querySelector("#usage-detail").textContent = run
     ? (Number.isFinite(tokens) ? `${scope}: ${count(Math.max(0, budget - tokens))} of ${count(budget)} tokens left. ${tokens > budget ? "Reported usage exceeded the allowance." : ""}` : `${scope}: the provider did not report complete usage. Remaining allowance is unknown.`)
     : `Your next request starts with the full ${count(budget)}-token allowance.`;
+  if (run && Number.isFinite(run.metrics?.cloud_calls)) {
+    const observedTokens = run.metrics.cloud_tokens_known ?? tokens;
+    document.querySelector("#usage-detail").textContent +=
+      ` HALO cloud attempts: ${count(run.metrics.cloud_calls)}. Reported tokens observed: ${count(observedTokens)}. This is separate from provider quota and credits.`;
+  }
 }
 
 function openAllowanceSettings() {
@@ -1651,9 +1990,12 @@ async function runExecution(compare) {
   const costLimit = costField.value === "" ? null : costField.valueAsNumber;
   const poolSnapshot = taskModels("adaptive");
   const pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
-  const executeWorkflow = values => workflow === "brief" ? executeBriefWorkflow(values) : HaloTasks.execute({
+  const strictZeroCost = strictZeroCostControl.checked;
+  const executeWorkflow = values => workflow === "brief" ? executeBriefWorkflow({ ...values, strictZeroCost }) : HaloTasks.execute({
     ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot, history:runs,
-    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit),
+    eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
+    noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
+    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost),
     onProgress: current => {
       usageProgress = current;
       const last = current.steps[current.steps.length - 1];
@@ -1736,8 +2078,19 @@ document.querySelector("#cloud-trigger").addEventListener("click", (e) => {
   e.stopPropagation();
   toggleMenu("cloud");
 });
-modelSearch.addEventListener("input", renderModelResults);
-modelFilter.addEventListener("change", renderModelResults);
+function resetModelResults() {
+  modelResultLimit = MODEL_PAGE_SIZE;
+  document.querySelector("#model-results").scrollTop = 0;
+  renderModelResults();
+}
+modelSearch.addEventListener("input", resetModelResults);
+modelFilter.addEventListener("change", resetModelResults);
+modelSort.addEventListener("change", resetModelResults);
+catalogueRefresh.addEventListener("click", () => { void refreshCatalogue(true); });
+document.querySelector("#model-more").addEventListener("click", () => {
+  modelResultLimit += MODEL_PAGE_SIZE;
+  renderModelResults();
+});
 document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
 document.querySelector("#open-benchmark").addEventListener("click", () => navigate("compare"));
 document.querySelector("#budget-slider").addEventListener("input", event => {
