@@ -26,7 +26,7 @@
   const loader = document.querySelector("#halo-loading");
   if (!loader) return;
   const startedAt = performance.now();
-  const minimumVisibleMs = 3200;
+  const minimumVisibleMs = reducedMotion.matches ? 3200 : 4000;
   let readyRequested = false;
   let finished = false;
   let revealTimer;
