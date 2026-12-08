@@ -4,6 +4,27 @@ const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const progress = document.querySelector(".scroll-progress");
 const steps = Array.from(document.querySelectorAll(".journey-step"));
 const stageLinks = Array.from(document.querySelectorAll(".route-index a"));
+const homeBrand = document.querySelector(".home-brand");
+const brandSlot = document.querySelector(".brand-slot");
+const headerInner = document.querySelector(".header-inner");
+
+function placeHomeBrand(inHeader) {
+  const target = inHeader ? headerInner : document.querySelector(".hero-copy");
+  const anchor = inHeader ? brandSlot : document.querySelector(".hero-label");
+  if (!homeBrand || homeBrand.parentElement === target) return;
+  const from = homeBrand.getBoundingClientRect();
+  target.insertBefore(homeBrand, anchor);
+  homeBrand.classList.toggle("home-brand-in-nav", inHeader);
+  brandSlot.hidden = inHeader;
+  const to = homeBrand.getBoundingClientRect();
+  if (motion.matches) return;
+  homeBrand.style.transition = "none";
+  homeBrand.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
+  requestAnimationFrame(() => {
+    homeBrand.style.transition = "transform .48s cubic-bezier(.2,.7,.2,1)";
+    homeBrand.style.transform = "";
+  });
+}
 
 if ("IntersectionObserver" in window) {
   const reveal = new IntersectionObserver(entries => {
@@ -26,6 +47,7 @@ function updateScroll() {
   const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
   const amount = scrollRange > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollRange)) : 0;
   progress.style.transform = `scaleX(${amount})`;
+  placeHomeBrand(window.scrollY > 110);
 
   let current = 0;
   steps.forEach((step, index) => {
