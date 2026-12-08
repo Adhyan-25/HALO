@@ -8,3 +8,4 @@
 .account-panel button { justify-self: start; }
 .account-panel .account-actions { display: flex; flex-wrap: wrap; gap: .5rem .9rem; margin-top: .9rem; }
 .account-panel details { margin-block: 1rem; }
+.account-guest-link { margin-top: 1rem; }

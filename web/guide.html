@@ -5,7 +5,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#eee5d1">
   <meta name="description" content="Set up HALO Desktop on Windows, connect a provider, or run a local Ollama model.">
-  <script>try{document.documentElement.dataset.theme=localStorage.getItem("halo-theme")==="dark"?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+  <script src="./theme-init.js"></script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="stylesheet" href="./home.css"><link rel="stylesheet" href="./guide.css">
 <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
@@ -25,16 +25,26 @@
   <link rel="stylesheet" href="./halo-brand.css">
 <link rel="stylesheet" href="./dark-theme.css">
   <script defer src="./theme.js"></script>
-  <link rel="stylesheet" href="/minimal.css">
-  <link rel="stylesheet" href="/motion-polish.css">
-  <script defer src="/scroll-reveal.js"></script>
-  <script defer src="/guide.js"></script>
-  <script defer src="/halo-orbit.js"></script>
+  <link rel="stylesheet" href="./minimal.css">
+  <link rel="stylesheet" href="./motion-polish.css">
+  <script defer src="./scroll-reveal.js"></script>
+  <script defer src="./guide.js"></script>
+  <script defer src="./halo-orbit.js"></script>
 </head>
 <body class="halo-minimal guide-page">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header minimal-header">
-    <div class="minimal-nav"><a class="minimal-brand gold-brand" href="/" aria-label="HALO home"><span class="brand-halo gold-orbit" aria-hidden="true"><canvas></canvas></span><span>HALO</span></a><nav aria-label="Main navigation"><a href="/workbench">Workbench</a><a href="/why-halo">Why HALO</a><a href="/guide" aria-current="page">Guide</a><a href="/account">Account</a></nav><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button></div>
+  <header class="site-header halo-header">
+    <div class="halo-nav">
+      <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/workbench">Workbench</a>
+        <a href="/why-halo">Why HALO</a>
+        <a href="/guide" aria-current="page">Guide</a>
+        <a href="/account">Account</a>
+        <a href="/admin">Admin</a>
+      </nav>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
+    </div>
   </header>
   <main id="main" class="minimal-main">
     <h1 class="minimal-title">Setup guide</h1>
@@ -49,12 +59,12 @@
 <input type="radio" name="setup-path" id="path-click" checked><input type="radio" name="setup-path" id="path-cli">
 <div class="tab-list"><label for="path-click">Click through</label><label for="path-cli">Command line</label></div>
 <section class="tab-panel click-panel"><ol class="setup-steps">
-<li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest" target="_blank" rel="noopener noreferrer">HALO Desktop v0.3.0 preview release</a> and download <code>HALO.exe</code>.</p></div></li>
+<li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO.exe</code>.</p></div></li>
 <li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Open the downloaded executable. HALO starts its local service and opens the Workbench in a separate window. It bundles Python, the server, the interface, and this guide; you don’t need to install Python.</p></div></li>
 <li><span class="step-number">03</span><div><h3>Choose a model</h3><p>Select a connected provider model, or choose a cloud model to open its connection setup.</p></div></li>
 <li><span class="step-number">04</span><div><h3>Run your request</h3><p>HALO routes each task through the connected models you enabled. Ollama models run locally when installed.</p></div></li></ol></section>
 <section class="tab-panel cli-panel"><ol class="setup-steps">
-<li><span class="step-number">01</span><div><h3>Download the preview</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download desktop-v0.3.0 --repo Adhyan-25/halo-adaptive-runtime --pattern HALO.exe</code></pre></div></li>
+<li><span class="step-number">01</span><div><h3>Download the preview</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download --repo Adhyan-25/halo-adaptive-runtime --pattern HALO.exe</code></pre></div></li>
 <li><span class="step-number">02</span><div><h3>Launch it</h3><p>Start the app from PowerShell:</p><pre><code>Start-Process .\HALO.exe</code></pre><p>The bundled runtime starts the server and opens the Workbench window. Python is not required.</p></div></li>
 <li><span class="step-number">03</span><div><h3>Connect a model</h3><p>Choose a cloud provider and add your own API key, or install Ollama to use a local model.</p></div></li></ol></section>
 </fieldset>

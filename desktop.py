@@ -16,6 +16,7 @@ from desktop_updates import UpdateManager, apply_update
 
 DESKTOP_PORT = 18765
 APP_DIRECTORY = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Relay"
+HELP_ORIGIN = "https://halo-ai-gateway.vercel.app"
 
 
 def configure_logging():
@@ -59,18 +60,22 @@ def prepare_help():
     help_directory = APP_DIRECTORY / "Help"
     try:
         help_directory.mkdir(parents=True, exist_ok=True)
-        for name in ("guide.css", "guide.js", "home.css", "dark-theme.css", "theme.js", "halo-brand.css", "halo-loader.js", "halo-loading-performance.css", "halo-logo.svg", "halo-favicon.svg"):
-            shutil.copyfile(Path(__file__).resolve().parent / "web" / name, help_directory / name)
-        guide = (Path(__file__).resolve().parent / "web" / "guide.html").read_text(encoding="utf-8")
+        web = Path(__file__).resolve().parent / "web"
+        for name in ("guide.css", "guide.js", "home.css", "dark-theme.css", "theme.js", "theme-init.js",
+                     "halo-brand.css", "halo-favicon.svg", "halo-logo.svg", "halo-orbit.js",
+                     "minimal.css", "motion-polish.css", "scroll-reveal.js"):
+            shutil.copyfile(web / name, help_directory / name)
+        guide = (web / "guide.html").read_text(encoding="utf-8")
         # The persistent copy remains readable after the one-file bundle exits.
         # Its navigation should open the hosted app, rather than a file directory.
-        guide = guide.replace('href="./workbench"', 'href="https://relay-adaptive-runtime.vercel.app/workbench"')
-        guide = guide.replace('href="./"', 'href="https://relay-adaptive-runtime.vercel.app/"')
+        for route in ("/", "/workbench", "/why-halo", "/account", "/admin"):
+            guide = guide.replace(f'href="{route}"', f'href="{HELP_ORIGIN}{route}"')
+        guide = guide.replace('href="/guide"', 'href="./guide.html"')
         (help_directory / "guide.html").write_text(guide, encoding="utf-8")
         return (help_directory / "guide.html").as_uri()
     except OSError:
         logging.exception("Could not prepare offline help")
-        return "https://relay-adaptive-runtime.vercel.app/guide"
+        return f"{HELP_ORIGIN}/guide"
 
 
 def offer_help(message, help_url):

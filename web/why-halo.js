@@ -17,18 +17,15 @@
     const preference = fields.preference.value;
     const hardware = fields.hardware.value;
     let local = hardware === "none" ? 0 : hardware === "modest" ? .17 : .34;
-    if (workload === "light") local += .1;
-    if (workload === "deep") local -= .09;
+    if (hardware !== "none" && workload === "light") local += .1;
+    if (hardware !== "none" && workload === "deep") local -= .09;
     let free = preference === "free" ? .49 : preference === "balanced" ? .34 : .16;
     let premium = workload === "deep" ? .17 : .08;
     if (preference === "paid") premium += .12;
     if (preference === "free") premium *= .5;
     local = Math.min(Math.max(local, 0), .7);
-    let paid = Math.max(0, 1 - local - free - premium);
-    if (paid < 0) {
-      free = Math.max(0, free + paid);
-      paid = 0;
-    }
+    free = Math.min(free, Math.max(0, 1 - local - premium));
+    const paid = Math.max(0, 1 - local - free - premium);
     const proportions = [local, free, paid, premium];
     const sum = proportions.reduce((total, share) => total + share, 0) || 1;
     const normalized = proportions.map(share => share / sum);

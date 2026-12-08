@@ -207,7 +207,7 @@ html[data-theme="dark"] .guide-page .file-grid code { color: #f0d08a; background
 html[data-theme="dark"] .guide-page .trouble-list,
 html[data-theme="dark"] .guide-page .trouble-list details,
 html[data-theme="dark"] .guide-page .setup-steps li { border-color: var(--line); }
-html[data-theme="dark"] .guide-page a:not(.brand):not(.button):not(.workbench-link) { color: #e4bd70; }
+html[data-theme="dark"] .guide-page main a:not(.button) { color: #e4bd70; }
 @media (prefers-reduced-motion: no-preference) {
   html[data-theme] body,
   html[data-theme] .site-header,

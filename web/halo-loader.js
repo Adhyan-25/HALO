@@ -5,6 +5,7 @@
   const navigationType = performance.getEntriesByType("navigation")[0]?.type;
   const showLoader = navigationType === "reload";
   if (loader && !showLoader) loader.remove();
+  if (loader && showLoader) document.documentElement.classList.add("show-halo-loading");
   function addParticles(parent, count, className) {
     const field = document.createElement("span");
     field.className = className;

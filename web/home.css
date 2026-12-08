@@ -968,24 +968,7 @@ body.home-page .home-hero-compact .hero-actions {
   gap: clamp(14px, 2.5vw, 26px);
   margin-top: clamp(20px, 3vh, 32px);
 }
-@media (min-width: 761px) {
-  body.home-page .header-inner { min-height: 64px; }
-  body.home-page .site-header nav { gap: clamp(12px, 1.3vw, 20px); }
-}
 @media (max-width: 760px) {
-  body.home-page .header-inner { min-height: 58px; }
-  body.home-page .site-header nav {
-    display: flex;
-    grid-column: 1 / -1;
-    grid-row: 2;
-    gap: 18px;
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-  }
-  body.home-page .site-header nav::-webkit-scrollbar { display: none; }
-  body.home-page .site-header nav a { padding-block: 8px 10px; }
   body.home-page .home-hero-compact {
     width: calc(100% - 32px);
     min-height: calc(100svh - 104px);

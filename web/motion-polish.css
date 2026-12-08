@@ -3,8 +3,10 @@
   --halo-control-height: 48px;
   --halo-control-radius: 10px;
   --halo-card-radius: 20px;
-  --halo-hover-scale: 1.045;
-  --halo-hover-rise: -6px;
+  --halo-hover-scale: 1.012;
+  --halo-hover-rise: -2px;
+  --halo-section-space: clamp(3.25rem, 7vw, 7rem);
+  --halo-content-gap: clamp(1rem, 2.5vw, 2rem);
 }
 
 /* Roomier surfaces echo the reference page while keeping the established palette. */
@@ -65,7 +67,7 @@
   .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
     .star-link, .theme-toggle, .dispatch-control button):hover {
     z-index: 2;
-    transform: translateY(-3px) scale(1.07);
+    transform: translateY(-1px) scale(1.025);
   }
   .home-page :is(.example-sheet, .journey-step, .policy-card, .budget-example,
     .desktop-poster, .setup-card, .status-card):hover,
@@ -99,7 +101,156 @@ html.halo-motion-enabled .halo-scroll-reveal:focus-within {
 }
 
 @media (max-width: 760px) {
-  :root { --halo-hover-scale: 1.02; --halo-hover-rise: -3px; }
+  :root { --halo-hover-scale: 1.008; --halo-hover-rise: -1px; }
+}
+
+/* The same navigation bar sits above each page's own controls. */
+body > .halo-header.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--paper);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, var(--paper));
+  backdrop-filter: none;
+}
+.halo-nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: .75rem 1.5rem;
+  width: min(1120px, calc(100% - 32px));
+  min-height: 64px;
+  margin-inline: auto;
+}
+.halo-nav > .halo-nav-brand {
+  justify-self: start;
+  color: var(--ink);
+  font: 650 .85rem/1.2 "Segoe UI", sans-serif;
+  letter-spacing: .16em;
+}
+body > .halo-header .halo-nav nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: .25rem clamp(.65rem, 2vw, 1.5rem);
+}
+body > .halo-header .halo-nav nav a {
+  padding: .5rem 0;
+  color: var(--muted);
+  font: 500 .875rem/1.25 "Segoe UI", sans-serif;
+  white-space: nowrap;
+}
+body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: .3em;
+}
+.halo-header .halo-nav .theme-toggle {
+  justify-self: end;
+  width: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  height: 38px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.halo-header .halo-nav .theme-toggle:hover { transform: none; }
+.halo-header .halo-nav .theme-toggle:hover {
+  background: color-mix(in srgb, var(--paper) 86%, var(--rust));
+}
+.halo-workspace-actions.nav {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  width: 100%;
+  margin: 0 0 clamp(1rem, 3vh, 2rem);
+}
+.halo-workspace-actions .quiet-button { padding-inline: .6rem; min-height: 36px; }
+@media (max-width: 600px) {
+  .halo-nav { grid-template-columns: 1fr auto; gap: .25rem .75rem; padding-block: .35rem; }
+  .halo-nav nav { grid-row: 2; grid-column: 1 / -1; }
+  .halo-nav .theme-toggle { grid-row: 1; grid-column: 2; }
+}
+
+/* Shared spacing and type for the page sections and Workbench panels. */
+.home-page :is(.section-space, .journey, .bench-layout) { padding-block: var(--halo-section-space); }
+.home-page :is(.input-output, .journey-steps, .policy-grid, .setup-grid, .status-grid) { gap: var(--halo-content-gap); }
+.home-page :is(.example-sheet, .journey-step, .policy-card, .setup-card, .status-card) {
+  padding: clamp(1.35rem, 3vw, 2.35rem);
+}
+.home-page :is(.journey-step, .policy-card, .setup-card, .status-card) { min-block-size: clamp(12rem, 25vh, 18rem); }
+.halo-minimal .minimal-main { width: min(1000px, calc(100% - 36px)); padding-block: var(--halo-section-space); }
+.halo-minimal .minimal-title { font-size: clamp(2.35rem, 5.5vw, 4.6rem); line-height: 1.07; text-wrap: balance; }
+.halo-minimal .minimal-detail { padding-block: .5rem 2rem; line-height: 1.65; }
+.workbench-page .panel-header { gap: var(--halo-content-gap); }
+.workbench-page .panel-header h1 { font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.2; }
+.workbench-page #run-button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  inline-size: 42px;
+  min-inline-size: 42px;
+  block-size: 42px;
+  min-block-size: 42px;
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+/* Style controls while keeping their native input and keyboard semantics. */
+:root { --halo-scroll-thumb: color-mix(in srgb, var(--rust) 55%, var(--line)); }
+html, body :where(*) { scrollbar-width: thin; scrollbar-color: var(--halo-scroll-thumb) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--halo-scroll-thumb); border-radius: 999px; }
+::-webkit-scrollbar-button { display: none; }
+.halo-minimal :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"])) {
+  font: inherit;
+  accent-color: var(--rust);
+}
+.halo-minimal select,
+.halo-minimal input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"]),
+.halo-minimal textarea:not(#goal) {
+  min-block-size: 42px;
+  border-radius: var(--halo-control-radius);
+  color: var(--ink);
+  background-color: var(--paper-input, var(--paper-soft));
+}
+.halo-minimal select { appearance: none; cursor: pointer; }
+.halo-minimal input[type="number"] { appearance: textfield; }
+.halo-minimal input[type="number"]::-webkit-inner-spin-button,
+.halo-minimal input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.halo-minimal select:is(:hover, :open, :focus-visible) { background-color: var(--paper-band); }
+.halo-minimal select:focus-visible,
+.workbench-page .model-picker-dialog button:focus-visible { outline: 1px solid var(--line); outline-offset: 1px; }
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@supports (appearance: base-select) {
+  .halo-minimal select, .halo-minimal select::picker(select) { appearance: base-select; }
+  .halo-minimal select::picker-icon { display: none; }
+  .halo-minimal select::picker(select) {
+    padding: .3rem;
+    margin-block: .25rem;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--halo-control-radius);
+    color: var(--ink);
+    background: var(--paper-input, var(--paper-soft));
+    box-shadow: 0 8px 26px #0002;
+  }
+  .halo-minimal select option { padding: .55rem .7rem; border-radius: 7px; }
+  .halo-minimal select option:is(:hover, :checked, :focus-visible) { background: var(--paper-band); }
+  .halo-minimal select option::checkmark { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.halo-motion-enabled .halo-scroll-reveal {

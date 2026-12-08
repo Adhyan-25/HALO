@@ -50,12 +50,13 @@ jobs:
         run: |
           $releases = gh release list --limit 100 --json tagName,isDraft,isPrerelease | ConvertFrom-Json
           $latest = $releases | Where-Object { $_.tagName -match '^desktop-v\d+\.\d+\.\d+$' -and -not $_.isDraft -and -not $_.isPrerelease } | Sort-Object { [version]($_.tagName -replace '^desktop-v', '') } -Descending | Select-Object -First 1
+          $version = [version](python -c "from app_version import VERSION; print(VERSION)")
           if ($latest) {
             $base = [version]($latest.tagName -replace '^desktop-v', '')
-          } else {
-            $base = [version](python -c "from app_version import VERSION; print(VERSION)")
+            if ($version -le $base) {
+              $version = [version]"$($base.Major).$($base.Minor).$($base.Build + 1)"
+            }
           }
-          $version = "$($base.Major).$($base.Minor).$($base.Build + 1)"
           "HALO_DESKTOP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Building HALO Desktop $version"
       - name: Package HALO

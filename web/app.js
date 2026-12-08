@@ -290,7 +290,6 @@ let selectedSlots = loadSavedSlots();
 
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
-const modelSearch = document.querySelector("#model-search");
 const catalogueRefresh = document.querySelector("#catalogue-refresh");
 let pickerSlot = "primary";
 
@@ -556,6 +555,7 @@ function renderSlotControls() {
   document.querySelector(".provider-dot").dataset.status = connected ? "ready" : "partial";
   railMode.textContent = activeModeTag();
   if (modelPicker.open) renderModelResults();
+  renderModelLibrary();
   renderRoutingPool();
 }
 
@@ -563,75 +563,207 @@ function catalogueMetadata(model) {
   return !model.custom && resolvedModelName(model) === model.model ? model.catalogue : undefined;
 }
 
-function cataloguePriceLabel(model, status) {
-  const labels = {
-    free: "Verified free for text",
-    "zero-tokens": "Zero text token rates · other charges unknown",
-    paid: "Paid charges listed",
-    unknown: "Charges unknown"
+const library = document.querySelector("#models");
+const librarySearch = document.querySelector("#library-search");
+const libraryAccess = document.querySelector("#library-access");
+const libraryCompany = document.querySelector("#library-company");
+const libraryProvider = document.querySelector("#library-provider");
+const librarySort = document.querySelector("#library-sort");
+const libraryRefresh = document.querySelector("#library-refresh");
+const libraryMore = document.querySelector("#library-more");
+const libraryPageSize = 30;
+let libraryLimit = libraryPageSize;
+
+const libraryGroups = {
+  offline: "Offline",
+  free: "Free cloud",
+  paid: "Paid cloud",
+  unknown: "Pricing unverified"
+};
+const libraryPublishers = {
+  anthropic: "Anthropic", deepseek: "DeepSeek", google: "Google", meta: "Meta",
+  "meta-llama": "Meta", mistralai: "Mistral AI", nvidia: "NVIDIA", openai: "OpenAI",
+  openrouter: "OpenRouter", qwen: "Qwen", xai: "xAI", "x-ai": "xAI", "z-ai": "Z.ai"
+};
+// Show the same starter sizes as the desktop recommendations without adding them to routing.
+const starterOllamaModels = ["1.5b", "3b", "7b", "14b"].map(size => ({
+  id: "ollama:qwen2.5:" + size, provider: "ollama", model: "qwen2.5:" + size,
+  label: "Qwen 2.5 " + size.toUpperCase(), suggestedDownload: true
+}));
+
+function libraryRecord(model, status) {
+  const actualId = model.suggestedDownload ? model.model : resolvedModelName(model);
+  const metadata = catalogueMetadata(model);
+  const isLocal = model.provider === "ollama";
+  const publisher = actualId.includes("/") ? actualId.split("/", 1)[0] :
+    model.provider === "gemini" ? "google" :
+      isLocal ? (/^qwen[0-9.:]/i.test(actualId) ? "qwen" : "") : model.provider;
+  const company = Object.hasOwn(libraryPublishers, publisher) ? libraryPublishers[publisher] : publisher;
+  const verified = HaloCatalogue.priceState(metadata, status);
+  const bundled = !model.custom && actualId === model.model;
+  const rates = bundled && model.provider !== "openrouter" ? model.rates : null;
+  const freeTier = bundled && model.tag?.toLowerCase() === "free tier eligible";
+
+  let access = "unknown";
+  let pricing = libraryGroups.unknown;
+  if (isLocal) {
+    access = "offline";
+    pricing = model.suggestedDownload ? "Download required" : model.model === "auto"
+      ? "Ollama setup" : "Installed";
+  } else if (verified === "free" || model.id === AUTO_FREE_ID || freeTier) {
+    access = "free";
+    pricing = freeTier ? "Free tier eligible" : model.id === AUTO_FREE_ID ? "Free router" : "Verified free for text";
+  } else if (verified === "paid" || rates) {
+    access = "paid";
+    pricing = rates ? "Paid · bundled estimate" : "Paid";
+  } else if (verified === "zero-tokens") {
+    pricing = "Zero token rates · other charges unverified";
+  }
+
+  return {
+    model, actualId, company, access, pricing, rates,
+    metadata: status === "fresh" ? metadata : null
   };
-  return labels[HaloCatalogue.priceState(catalogueMetadata(model), status)];
 }
 
-function catalogueFacts(model, state) {
-  const entry = catalogueMetadata(model);
-  const actualId = resolvedModelName(model);
-  const overridden = model.model !== actualId && model.provider !== "ollama";
-  const source = entry ? "OpenRouter public catalogue" : model.custom || overridden ? "Manually configured" :
-    model.discovered ? "Saved OpenRouter model ID" :
-    model.provider === "ollama" && model.model !== "auto" ? "Ollama discovery" : "Bundled in HALO";
-  const availability = entry ? (state.status === "fresh" ? "Listed by OpenRouter; account access varies" :
-    "Unknown now; listed at last refresh") :
-    model.provider === "ollama" && isProviderUnlocked("ollama") ? "Ollama detected" : "Unknown";
-  const local = model.provider === "ollama";
-  const directRates = !local && !entry && !model.custom && !overridden ? model.rates : null;
-  const price = value => value == null ? "Unknown" : "$" + value.toLocaleString(undefined, {
-    maximumSignificantDigits: 8
+function setLibraryOptions(select, choices, emptyLabel) {
+  const labels = [...new Set(choices.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (select.options.length === labels.length + 1 &&
+      labels.every((label, i) => select.options[i + 1].value === label)) return;
+  const previous = select.value;
+  select.replaceChildren(new Option(emptyLabel, ""), ...labels.map(label => new Option(label, label)));
+  if (labels.includes(previous)) select.value = previous;
+}
+
+function renderLibraryCard(record) {
+  const { model, actualId, company, pricing, access, metadata, rates } = record;
+  const card = element("article", "model-library-card");
+  const title = element("h3", "", model.label);
+  title.tabIndex = -1;
+  card.append(
+    element("span", "model-library-price", pricing),
+    title,
+    element("p", "model-library-byline", [company, PROVIDERS[model.provider].name]
+      .filter(Boolean).join(" · ")),
+    element("code", "model-library-id", actualId)
+  );
+
+  if (access === "offline") {
+    const setup = element("details", "model-library-setup");
+    setup.append(element("summary", "", "Setup guide"));
+    const auto = model.model === "auto";
+    setup.append(element("p", "", auto
+      ? "Install and start Ollama, download a model, then reopen HALO Desktop. Local Ollama uses a model HALO detects on this computer."
+      : "Install and start Ollama. Run this command in a terminal, then reopen HALO Desktop and choose the model."));
+    if (!auto) {
+      const command = element("pre");
+      command.append(element("code", "", "ollama pull " + model.model));
+      setup.append(command);
+    }
+    const guide = element("a", "text-link", "Open the Ollama setup guide");
+    guide.href = "/guide#topic-local";
+    setup.append(guide);
+    card.append(setup);
+  } else {
+    const stats = [];
+    if (metadata?.contextTokens) stats.push(count(metadata.contextTokens) + " context tokens");
+    const input = metadata?.prices.prompt ?? rates?.in;
+    const output = metadata?.prices.completion ?? rates?.out;
+    if (input != null && output != null) {
+      stats.push(currency.format(input) + " input / " + currency.format(output) + " output per 1M tokens");
+    }
+    if (stats.length) card.append(element("p", "model-library-stats", stats.join(" · ")));
+  }
+  return card;
+}
+
+function renderModelLibrary({ focusNext = false } = {}) {
+  if (library.hidden) return;
+  const state = modelCatalogue.current();
+  const knownIds = new Set(MODELS.map(model => model.id));
+  const records = [...MODELS, ...starterOllamaModels.filter(model => !knownIds.has(model.id))]
+    .map(model => libraryRecord(model, state.status));
+  setLibraryOptions(libraryCompany, records.map(record => record.company), "All companies");
+  setLibraryOptions(libraryProvider, records.map(record => PROVIDERS[record.model.provider].name), "All providers");
+
+  const terms = librarySearch.value.toLowerCase().trim().split(/\s+/);
+  const matches = records.filter(record => {
+    const provider = PROVIDERS[record.model.provider].name;
+    const text = [record.model.label, record.actualId, record.company, provider].join(" ").toLowerCase();
+    return (libraryAccess.value === "all" || record.access === libraryAccess.value) &&
+      (!libraryCompany.value || record.company === libraryCompany.value) &&
+      (!libraryProvider.value || provider === libraryProvider.value) &&
+      terms.every(term => text.includes(term));
   });
-  const terms = values => values?.length ? values.join(", ") : "Unknown";
-  return [
-    ["Provider and ID", PROVIDERS[model.provider].name + " · " + actualId],
-    ["Metadata source", source],
-    ["Last refresh", entry ? new Date(state.fetchedAt).toLocaleString() +
-      (state.status === "fresh" ? "" : " (stale)") : "Unknown"],
-    ["Listed since", entry?.createdAt ? new Date(entry.createdAt).toLocaleDateString() : "Unknown"],
-    ["Availability", availability],
-    ["Pricing status", local ? "No cloud API charge" : entry ? cataloguePriceLabel(model, state.status) :
-      directRates ? "Bundled direct API estimate" : "Charges unknown"],
-    ["Input · USD / 1M tokens", price(entry?.prices.prompt ?? directRates?.in)],
-    ["Output · USD / 1M tokens", price(entry?.prices.completion ?? directRates?.out)],
-    ["Cache read · USD / 1M tokens", price(entry?.prices.input_cache_read)],
-    ["Cache write · USD / 1M tokens", price(entry?.prices.input_cache_write)],
-    ["1-hour cache write · USD / 1M tokens", price(entry?.prices.input_cache_write_1h)],
-    ["Reasoning · USD / 1M tokens", price(entry?.prices.internal_reasoning)],
-    ["Request · USD / request", price(entry?.prices.request)],
-    ["Context · tokens", count(entry?.contextTokens)],
-    ["Top provider context · tokens", count(entry?.topContextTokens)],
-    ["Top provider max output · tokens", count(entry?.maxOutputTokens)],
-    ["Input modalities", terms(entry?.input)],
-    ["Output modalities", terms(entry?.output)],
-    ["Supported parameters", terms(entry?.parameters)]
-  ];
+
+  const byName = (a, b) => a.model.label.localeCompare(b.model.label);
+  const groupOrder = Object.keys(libraryGroups);
+  const sort = librarySort.value;
+  matches.sort((a, b) => {
+    if (sort === "access") return groupOrder.indexOf(a.access) - groupOrder.indexOf(b.access) || byName(a, b);
+    if (sort === "company") return (a.company || "Unknown").localeCompare(b.company || "Unknown") || byName(a, b);
+    if (sort === "context") return (b.metadata?.contextTokens || 0) - (a.metadata?.contextTokens || 0) || byName(a, b);
+    return byName(a, b);
+  });
+
+  const results = document.querySelector("#library-results");
+  const visible = matches.slice(0, libraryLimit);
+  // Preserve open setup instructions when a background refresh updates prices.
+  const focusedControl = results.contains(document.activeElement) ? document.activeElement : null;
+  const focusedModel = focusedControl?.closest(".model-library-card")?.dataset.model;
+  const openGuides = new Set([...results.querySelectorAll(".model-library-card:has(details[open])")]
+    .map(card => card.dataset.model));
+  results.replaceChildren();
+  let previousGroup = "";
+  let grid;
+  let nextHeading;
+  let restoredFocus;
+  for (const [index, record] of visible.entries()) {
+    const group = sort === "access" ? record.access : "all";
+    if (group !== previousGroup) {
+      if (group !== "all") results.append(element("h2", "model-library-group", libraryGroups[group]));
+      grid = element("div", "model-library-grid");
+      results.append(grid);
+      previousGroup = group;
+    }
+    const card = renderLibraryCard(record);
+    card.dataset.model = record.model.id;
+    const guide = card.querySelector("details");
+    if (guide) guide.open = openGuides.has(record.model.id);
+    if (record.model.id === focusedModel) restoredFocus = card.querySelector(focusedControl.localName);
+    grid.append(card);
+    if (focusNext && index === libraryLimit - libraryPageSize) nextHeading = card.querySelector("h3");
+  }
+
+  const modelCount = matches.length === 1 ? "1 model" : matches.length + " models";
+  const summary = visible.length < matches.length ? "Showing " + visible.length + " of " + modelCount : modelCount;
+  const status = catalogueRefresh.disabled ? "Refreshing catalogue…" :
+    state.failed ? "Live catalogue unavailable. Showing available entries." : "";
+  document.querySelector("#library-status").textContent = [summary, status].filter(Boolean).join(" · ");
+  if (!matches.length) results.append(element("p", "model-library-empty", "No models match your search and filters."));
+  libraryMore.hidden = visible.length === matches.length;
+  if (nextHeading) nextHeading.focus();
+  else restoredFocus?.focus({ preventScroll: true });
 }
 
 function renderModelResults() {
   const list = document.querySelector("#model-results");
   const state = modelCatalogue.current();
   const models = HaloCatalogue.browseModels(MODELS, {
-    slot: pickerSlot, filter: "all", sort: "default", query: modelSearch.value,
+    slot: pickerSlot, filter: "all", sort: "default", query: "",
     status: state.status, unlocked: isProviderUnlocked,
     providerName: id => PROVIDERS[id].name, metadata: catalogueMetadata
   });
-  const refreshed = state.fetchedAt ? new Date(state.fetchedAt).toLocaleString() : "Bundled model list";
-  document.querySelector("#catalogue-status").textContent =
-    (state.status === "stale" ? "Catalogue may be out of date · " : "") + refreshed +
-    (catalogueRefresh.disabled ? " · Refreshing…" : state.failed ? " · Refresh unavailable" : "");
+  const status = document.querySelector("#catalogue-status");
+  status.textContent = catalogueRefresh.disabled ? "Refreshing…" : state.failed ? "Refresh unavailable" : "";
+  const focusedModel = list.contains(document.activeElement) ? document.activeElement.dataset.modelId : null;
   list.replaceChildren();
   for (const model of models) {
     const ready = isProviderUnlocked(model.provider);
     const selected = model.id === selectedSlots[pickerSlot];
     const button = element("button", "model-option");
     button.type = "button";
+    button.dataset.modelId = model.id;
     button.setAttribute("aria-pressed", String(selected));
     button.setAttribute("aria-label", model.label + (ready ? "" : ", connect provider to use"));
     button.append(element("span", "model-option-name", model.label));
@@ -642,19 +774,26 @@ function renderModelResults() {
     button.addEventListener("click", () => choosePickerModel(model));
     list.append(button);
   }
-  if (!models.length) list.append(emptyState("No models found", "Try a different search."));
+  if (focusedModel) {
+    const option = Array.from(list.children).find(button => button.dataset.modelId === focusedModel);
+    (option || catalogueRefresh).focus({ preventScroll: true });
+  }
+  if (!models.length) list.append(emptyState("No models available", "Refresh the catalogue to try again."));
   document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " model" : " models");
 }
 
 async function refreshCatalogue(force = false) {
   if (catalogueRefresh.disabled || (!force && modelCatalogue.current().status === "fresh")) return;
   catalogueRefresh.disabled = true;
-  renderModelResults();
+  libraryRefresh.disabled = true;
+  if (modelPicker.open) renderModelResults();
+  renderModelLibrary();
   const state = await modelCatalogue.refresh(force);
   HaloCatalogue.mergeModels(MODELS, state.models,
     [...Object.values(selectedSlots), ...Object.keys(routingPool),
       pendingUnlockTarget?.modelId]);
   catalogueRefresh.disabled = false;
+  libraryRefresh.disabled = false;
   renderSlotControls();
   if (!busy) syncForm();
 }
@@ -662,13 +801,14 @@ async function refreshCatalogue(force = false) {
 function toggleMenu(slot) {
   pickerSlot = slot;
   document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose a model" : "Choose a fallback model";
-  modelSearch.value = "";
   renderModelResults();
   const trigger = document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger");
   if (!modelPicker.open) modelPicker.showModal();
   trigger.setAttribute("aria-expanded", "true");
   positionModelPicker(trigger);
-  modelSearch.focus();
+  const list = document.querySelector("#model-results");
+  const initialOption = list.querySelector('[aria-pressed="true"]') || list.querySelector("button");
+  initialOption?.focus();
   void refreshCatalogue();
 }
 
@@ -1553,7 +1693,7 @@ async function persistRunToLocalServer(run) {
 }
 
 function showView(view) {
-  const currentView = ["history", "compare"].includes(view) ? view : "workbench";
+  const currentView = ["history", "compare", "models"].includes(view) ? view : "workbench";
   for (const panel of document.querySelectorAll(".view")) {
     panel.hidden = panel.id !== currentView;
   }
@@ -1562,12 +1702,17 @@ function showView(view) {
     else link.removeAttribute("aria-current");
   }
   if (currentView === "workbench") resizeInputs();
+  if (currentView === "models") {
+    renderModelLibrary();
+    void refreshCatalogue();
+  }
 }
 
 function navigate(view) {
   if (settingsDialog.open) settingsDialog.close();
   showView(view);
   if (location.hash !== `#${view}`) history.pushState(null, "", `#${view}`);
+  if (view === "models") document.querySelector("#model-library-title").focus();
 }
 
 function resizeInputs() {
@@ -1614,7 +1759,6 @@ function syncForm() {
     liveNote.textContent = "Connected providers receive your task prompt.";
   }
   document.querySelector("#benchmark-live").hidden = !taskCloudActive(primary, cloud, "adaptive");
-  runButton.firstElementChild.textContent = "Send";
   compareButton.lastElementChild.textContent = usesLiveModels ? "Compare connected models" : "Connect a model to compare";
   benchmarkButton.textContent = usesLiveModels ? "Compare connected models" : "Connect a model to compare";
 }
@@ -1715,7 +1859,6 @@ async function runExecution(compare) {
     runButton.dataset.state = "working";
     runButton.setAttribute("aria-busy", "true");
     runButton.setAttribute("aria-label", "HALO is working on your request");
-    document.querySelector("#run-button-label").textContent = "HALO is working";
   }
   renderCloudUsage();
   for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = true;
@@ -1779,7 +1922,6 @@ async function runExecution(compare) {
       delete runButton.dataset.state;
       runButton.removeAttribute("aria-busy");
       runButton.setAttribute("aria-label", "Send request");
-      document.querySelector("#run-button-label").textContent = "Send request";
     }
   }
 }
@@ -1793,12 +1935,29 @@ document.querySelector("#cloud-trigger").addEventListener("click", (e) => {
   e.stopPropagation();
   toggleMenu("cloud");
 });
-function resetModelResults() {
-  document.querySelector("#model-results").scrollTop = 0;
-  renderModelResults();
-}
-modelSearch.addEventListener("input", resetModelResults);
 catalogueRefresh.addEventListener("click", () => { void refreshCatalogue(true); });
+libraryRefresh.addEventListener("click", () => { void refreshCatalogue(true); });
+document.querySelector("#browse-models").addEventListener("click", () => {
+  modelPicker.close();
+  navigate("models");
+});
+document.querySelector('.halo-nav a[href="/workbench"]').addEventListener("click", event => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigate("workbench");
+});
+function updateLibraryFilters() {
+  libraryLimit = libraryPageSize;
+  renderModelLibrary();
+}
+librarySearch.addEventListener("input", updateLibraryFilters);
+for (const filter of [libraryAccess, libraryCompany, libraryProvider, librarySort]) {
+  filter.addEventListener("change", updateLibraryFilters);
+}
+libraryMore.addEventListener("click", () => {
+  libraryLimit += libraryPageSize;
+  renderModelLibrary({ focusNext: true });
+});
 document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
 window.addEventListener("resize", () => positionModelPicker(document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger")));
 document.querySelector("#open-benchmark").addEventListener("click", () => navigate("compare"));
