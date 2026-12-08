@@ -76,7 +76,7 @@
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
     const compact = width < 120;
-    const colors = dark || compact ? luminous : warm;
+    const colors = dark || compact || orbit.closest(".halo-loading") ? luminous : warm;
     const scale = width / 352;
     const particleScale = compact ? .56 : scale;
     const current = time * 1.18;

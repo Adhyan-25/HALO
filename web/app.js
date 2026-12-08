@@ -15,35 +15,6 @@ const POLICIES = {
   }
 };
 
-const PRESETS = {
-  checkout: {
-    goal: "Summarize the checkout failures, customer impact, and rollback.",
-    notes: [
-      "Checkout failures spiked at 09:12 UTC after a payment retry rollout.",
-      "Customer impact peaked at roughly 8% of checkout attempts.",
-      "The rollback completed at 09:26 UTC, and error rates returned to baseline by 09:34.",
-      "The payments team is investigating the root cause."
-    ].join("\n")
-  },
-  outage: {
-    goal: "Explain the EU edge timeout incident, affected endpoints, and mitigation.",
-    notes: [
-      "Upstream connection pool saturation caused 504 timeouts in fra1 between 14:05 and 14:22 UTC.",
-      "Read endpoints on /api/v2/catalog experienced a 23% error rate during peak load.",
-      "Raising pool limits and draining stale sockets restored p99 latency under 180 ms by 14:25 UTC.",
-      "Static asset delivery remained unaffected across all regions."
-    ].join("\n")
-  },
-  audit: {
-    goal: "Identify the exposed secrets risk, scope, and remediation steps.",
-    notes: [
-      "Build logs from workflow #418 printed an unmasked staging webhook secret on stdout.",
-      "Secret rotation invalidated the exposed token within 12 minutes of detection.",
-      "Production keys are isolated in a separate vault and showed zero unauthorized access.",
-      "CI masking rules were updated to redact header tokens before log archival."
-    ].join("\n")
-  }
-};
 
 const PROVIDERS = {
   sim: {
@@ -2418,7 +2389,7 @@ form.addEventListener("keydown", event => {
 });
 // Transient disclosures are menus; source notes and explanations are persistent
 // content and should not disappear while users interact elsewhere.
-const transientMenus = () => [...document.querySelectorAll('#cloud-usage, .example-picker, .model-about, .connection-help')];
+const transientMenus = () => [...document.querySelectorAll('#cloud-usage, .model-about, .connection-help')];
 document.addEventListener("pointerdown", event => {
   for (const menu of transientMenus()) {
     if (menu.open && !menu.contains(event.target)) menu.open = false;
@@ -2463,17 +2434,6 @@ for (const link of document.querySelectorAll("[data-view]")) {
   });
 }
 
-for (const btn of document.querySelectorAll("[data-preset]")) {
-  btn.addEventListener("click", () => {
-    const preset = PRESETS[btn.dataset.preset];
-    if (!preset) return;
-    form.elements.goal.value = preset.goal;
-    form.elements.notes.value = preset.notes;
-    syncForm();
-    document.querySelector(".example-picker").open = false;
-    form.elements.goal.focus();
-  });
-}
 
 for (const btn of document.querySelectorAll("[data-budget]")) {
   btn.addEventListener("click", () => {

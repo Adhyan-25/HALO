@@ -60,17 +60,17 @@
 .hero-halo-name { font: 600 24px/1 Georgia, serif; letter-spacing: .28em; padding-left: .28em; color: #75531a; text-shadow: 0 0 20px #e7b95266; }
  :where(h1, h2, h3) { transition: text-shadow .22s ease-out; }
  :where(h1, h2, h3):hover { text-shadow: 0 5px 18px #a67d3520; }
-.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #382b18 0, #191713 38%, #0d0e10 78%); color: #ffe7b0; pointer-events: auto; }
+.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse 46% 34% at 50% 43%, #8c5c252c 0%, transparent 76%), radial-gradient(ellipse at 50% 46%, #31271a 0%, #1a1813 46%, #0c0e0d 100%); color: #fff0b2; pointer-events: auto; }
 .halo-loading { display: none; }
 .show-halo-loading .halo-loading { display: grid; }
-.halo-loading::before { content: ""; position: absolute; width: min(105vw, 1000px); aspect-ratio: 1; top: 42%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #fff5c8 0%, #f5cf70aa 3%, #b587352c 15%, transparent 55%); animation: halo-birth-light 2.2s ease-out both; pointer-events: none; }
-.halo-loading::after { content: ""; position: absolute; inset: clamp(18px, 4vw, 52px); border: 1px solid #d8b36b24; pointer-events: none; }
+.halo-loading::before { content: ""; position: absolute; width: min(105vw, 1000px); aspect-ratio: 1; top: 42%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(ellipse, #fff0b277 0%, #ffd47155 4%, #edaf452b 16%, #d9912b12 38%, transparent 70%); animation: halo-birth-light 2.2s ease-out both; pointer-events: none; }
+.halo-loading::after { content: ""; position: absolute; inset: clamp(18px, 4vw, 52px); border: 1px solid #d9912b32; pointer-events: none; }
 .halo-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility .6s; }
 .halo-loading-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(90vw, 860px); max-height: 90dvh; text-align: center; padding: 16px; }
 .halo-loading-mark { width: min(64vw, 48vh, 390px); height: min(32vw, 24vh, 195px); margin: 0 auto -2%; animation: halo-arrive 1.8s cubic-bezier(.16,.75,.22,1) both, halo-breathe 4s ease-in-out 1.8s infinite; }
-.halo-loading-mark::before, .hero-halo-mark::before { content: ""; position: absolute; z-index: -1; inset: -100% -60%; border-radius: 50%; background: radial-gradient(ellipse 48% 48% at 50% 50%, #edbf5f38 0%, #dbaa3214 38%, #b58b2505 65%, transparent 100%); animation: halo-radiance 4s ease-in-out infinite; pointer-events: none; }
-.halo-loading-name { display: block; font: 500 clamp(54px, 12vw, 128px)/1 Georgia, serif; letter-spacing: .26em; margin-left: .26em; color: #fff1ce; text-shadow: 0 0 32px #edc15c80; animation: halo-type-in 1s .55s both; }
-.halo-loading-subtitle { display: block; max-width: 600px; font: 500 clamp(10px, 1.4vw, 15px)/1.6 "Segoe UI",sans-serif; text-transform: uppercase; letter-spacing: .18em; color: #e5d1a4; margin: clamp(14px, 3vh, 26px) auto 0; animation: halo-type-in .9s 1s both; }
+.halo-loading-mark::before, .hero-halo-mark::before { content: ""; position: absolute; z-index: -1; inset: -100% -60%; border-radius: 50%; background: radial-gradient(ellipse 48% 48% at 50% 50%, #ffd47130 0%, #edaf4518 38%, #d9912b08 65%, transparent 100%); animation: halo-radiance 4s ease-in-out infinite; pointer-events: none; }
+.halo-loading-name { display: block; font: 500 clamp(54px, 12vw, 128px)/1 Georgia, serif; letter-spacing: .26em; margin-left: .26em; color: #fff0b2; text-shadow: 0 0 28px #ffd47166; animation: halo-type-in 1s .55s both; }
+.halo-loading-subtitle { display: block; max-width: 600px; font: 500 clamp(10px, 1.4vw, 15px)/1.6 "Segoe UI",sans-serif; text-transform: uppercase; letter-spacing: .18em; color: #e6c77e; margin: clamp(14px, 3vh, 26px) auto 0; animation: halo-type-in .9s 1s both; }
 /* Small, staggered lights fall from each halo, then dissolve. */
 .halo-emissions { position: absolute; inset: 0; pointer-events: none; }
 .halo-emissions i, .halo-atmosphere i { position: absolute; display: block; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff3b0; box-shadow: 0 0 2px #e8cc6b, 0 0 5px #dac25c77; pointer-events: none; opacity: 0; }
@@ -78,7 +78,11 @@
 .halo-atmosphere { position: fixed; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; contain: strict; }
 .halo-atmosphere i { top: -12px; background: #a47724; box-shadow: 0 0 4px #edbc52, 0 0 10px #e2ad3766; animation: halo-fall var(--d) var(--delay) linear infinite; }
 .halo-atmosphere-loading { position: absolute; z-index: 1; }
-.halo-atmosphere-loading i { background: #ffe4a0; box-shadow: 0 0 5px #ffda75, 0 0 14px #e6a843; }
+.halo-atmosphere-loading i { background: #edaf45; box-shadow: 0 0 5px #edaf4566, 0 0 14px #d9912b30; }
+.halo-atmosphere-loading i:nth-child(4n + 1) { background: #d9912b; }
+.halo-atmosphere-loading i:nth-child(4n + 2) { background: #edaf45; }
+.halo-atmosphere-loading i:nth-child(4n + 3) { background: #ffd471; }
+.halo-atmosphere-loading i:nth-child(4n) { background: #fff0b2; }
 @keyframes halo-breathe { 0%, 100% { filter: drop-shadow(0 0 3px #ffc95088) drop-shadow(0 0 10px #dda32d55); } 50% { filter: drop-shadow(0 0 6px #ffd773cc) drop-shadow(0 0 20px #e8b63c99); } }
 @keyframes halo-birth-light { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2); } 22% { opacity: .95; } 100% { opacity: .3; transform: translate(-50%, -50%) scale(1); } }
 @keyframes halo-arrive { 0% { opacity: 0; filter: brightness(4) blur(16px); transform: translateY(-22vh) scale(.35) rotate(-12deg); } 35% { opacity: 1; filter: brightness(2.5) blur(5px); } 100% { opacity: 1; filter: brightness(1) blur(0); transform: translateY(0) scale(1) rotate(0); } }
