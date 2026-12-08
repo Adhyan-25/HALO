@@ -55,6 +55,12 @@ class UpdateRouteTests(unittest.TestCase):
         self.server.updater = None
         self.assertEqual(self.request('POST', '/api/updates/install')[0], 404)
 
+    def test_workflow_routes_are_paused_during_updates(self):
+        self.manager.snapshot.return_value = {'state': 'downloading'}
+        for route in ['/api/relay', '/api/run', '/api/compare']:
+            with self.subTest(route=route):
+                self.assertEqual(self.request('POST', route)[0], 409)
+
 
 if __name__ == '__main__':
     unittest.main()

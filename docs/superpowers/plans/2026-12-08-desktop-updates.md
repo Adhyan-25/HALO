@@ -8,10 +8,10 @@
 
 **Tech stack:** Python standard library, existing pywebview/PyInstaller, vanilla JS/CSS, GitHub Actions and releases.
 
-- [ ] Add meaningful regression tests for version selection, bad assets, corrupted/interrupted downloads, replacement retries/rollback, and HTTP origin protection.
-- [ ] Implement update manager and the helper entry point; maintain the existing single-instance and profile behavior.
-- [ ] Add Updates UI and tests for up-to-date, available, checking, downloading, and offline states; guard active tasks.
-- [ ] Add version metadata; automate tagged release publication with EXE, checksum, and notices; update public documentation and links.
+- [x] Add meaningful regression tests for version selection, bad assets, corrupted/interrupted downloads, replacement retries/rollback, and HTTP origin protection.
+- [x] Implement update manager and the helper entry point; maintain the existing single-instance and profile behavior.
+- [x] Add Updates UI and tests for up-to-date, available, checking, downloading, and offline states; guard active tasks.
+- [x] Add version metadata; automate tagged release publication with EXE, checksum, and notices; update public documentation and links.
 - [ ] Run Python/JS tests, syntax checks, executable build, and packaged startup/manual check. Exercise helper replacement on temporary copies.
 - [ ] Commit/review/push the release source, publish desktop-v0.3.0, verify anonymous assets, replace Desktop HALO.exe, remove Desktop Relay.exe and obsolete HALO executables, and verify the installed app reports Up to date.
 

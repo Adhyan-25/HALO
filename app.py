@@ -24,6 +24,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css"),
           "/guide": ("guide.html", "text/html"), "/guide/": ("guide.html", "text/html"),
           "/guide.html": ("guide.html", "text/html"), "/guide.css": ("guide.css", "text/css"),
+          "/guide.js": ("guide.js", "text/javascript"),
           "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
           "/desktop-updates.js": ("desktop-updates.js", "text/javascript"),
           "/link-previews.js": ("link-previews.js", "text/javascript"),
@@ -32,6 +33,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
           "/halo-brand.css": ("halo-brand.css", "text/css"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
+ASSETS["/halo-loading-performance.css"] = ("halo-loading-performance.css", "text/css")
 
 
 def database():
@@ -155,6 +157,9 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
         if self.path == "/api/relay":
+            updater = getattr(self.server, "updater", None)
+            if updater and updater.snapshot()["state"] in ("downloading", "installing"):
+                return self.respond(409, {"error": "HALO is updating. Start a new task after it restarts."})
             try:
                 body = self._read_json(200000)
                 if not isinstance(body, dict):
@@ -185,6 +190,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": str(exc)})
         if self.path not in ("/api/run", "/api/compare"):
             return self.respond(404, {"error": "Unknown route."})
+        updater = getattr(self.server, "updater", None)
+        if updater and updater.snapshot()["state"] in ("downloading", "installing"):
+            return self.respond(409, {"error": "HALO is updating. Start a new task after it restarts."})
         try:
             values = inputs(self._read_json())
         except (ValueError, UnicodeError) as exc:

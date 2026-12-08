@@ -18,7 +18,8 @@ URL = 'https://github.com/Adhyan-25/halo-adaptive-runtime/releases/download/desk
 
 def release(version='0.4.0'):
     return {'tag_name': 'desktop-v' + version, 'draft': False, 'prerelease': False,
-            'assets': [{'name': 'HALO.exe', 'browser_download_url': URL,
+            'html_url': 'https://github.com/Adhyan-25/halo-adaptive-runtime/releases/tag/desktop-v' + version,
+            'assets': [{'name': 'HALO.exe', 'browser_download_url': URL.replace('0.4.0', version),
                         'size': len(DATA), 'digest': 'sha256:' + DIGEST}]}
 
 
@@ -28,6 +29,12 @@ class Response(io.BytesIO):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_repository_rename_keeps_trusted_release_working(self):
+        payload = release()
+        payload['html_url'] = payload['html_url'].replace('/halo-adaptive-runtime/', '/HALO/')
+        payload['assets'][0]['browser_download_url'] = payload['assets'][0]['browser_download_url'].replace('/halo-adaptive-runtime/', '/HALO/')
+        self.assertTrue(updates.release_info(payload, '0.3.0')['available'])
+
     def test_selects_new_version_numerically(self):
         self.assertTrue(updates.release_info(release('0.10.0'), '0.3.0')['available'])
         self.assertFalse(updates.release_info(release('0.3.0'), '0.3.0')['available'])
@@ -159,6 +166,34 @@ class UpdateTests(unittest.TestCase):
                     updates.apply_update(config)
             self.assertEqual(target.read_bytes(), b'old HALO')
             self.assertTrue((folder / 'Updates' / 'last-error.txt').exists())
+
+    def test_helper_failure_does_not_close_running_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            target = folder / 'HALO.exe'
+            target.write_bytes(b'old HALO')
+            close = unittest.mock.Mock()
+            manager = updates.UpdateManager('0.3.0', target, folder / 'Updates', close)
+            info = updates.release_info(release(), '0.3.0')
+            process = unittest.mock.Mock()
+            process.poll.return_value = 1
+            with patch.object(updates, 'urlopen', return_value=Response(DATA)), patch.object(updates.logging, 'exception'):
+                with patch.object(updates.subprocess, 'Popen', return_value=process):
+                    manager._install(info)
+            close.assert_not_called()
+            self.assertEqual(target.read_bytes(), b'old HALO')
+            self.assertEqual(manager.snapshot()['state'], 'available')
+            self.assertTrue(list((folder / 'Updates').glob('*/cancelled')))
+
+    def test_install_warning_survives_successful_startup_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / 'last-error.txt').write_text('Previous update failed.')
+            manager = updates.UpdateManager('0.4.0', None, folder, lambda: None)
+            with patch.object(updates, 'urlopen', return_value=Response(json.dumps(release()).encode())):
+                manager._check()
+            self.assertEqual(manager.snapshot()['state'], 'up_to_date')
+            self.assertEqual(manager.snapshot()['install_warning'], 'Previous update failed.')
 
 
 if __name__ == '__main__':

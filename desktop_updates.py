@@ -17,8 +17,8 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
 
-REPOSITORY = "Adhyan-25/halo-adaptive-runtime"
-LATEST_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+REPOSITORY_ID = 1487439056
+LATEST_URL = f"https://api.github.com/repositories/{REPOSITORY_ID}/releases/latest"
 MAX_DOWNLOAD = 128 * 1024 * 1024
 
 
@@ -34,12 +34,20 @@ def release_info(payload, current_version):
         raise ValueError("A stable published release is required.")
     tag = payload.get("tag_name", "")
     latest = version_tuple(tag)
+    page = urlparse(payload.get("html_url", ""))
+    suffix = f"/releases/tag/{tag}"
+    if (not tag.startswith("desktop-v") or page.scheme != "https" or page.netloc != "github.com"
+            or not page.path.endswith(suffix) or page.query or page.fragment):
+        raise ValueError("Unsupported GitHub release page.")
+    repository_path = page.path[:-len(suffix)]
+    if not re.fullmatch(r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository_path):
+        raise ValueError("Unsupported GitHub repository path.")
     asset = next((item for item in payload.get("assets", []) if item.get("name") == "HALO.exe"), {})
     url = asset.get("browser_download_url", "")
     parsed = urlparse(url)
     if (parsed.scheme != "https" or parsed.netloc != "github.com"
-            or not parsed.path.startswith(f"/{REPOSITORY}/releases/download/desktop-v")
-            or not parsed.path.endswith("/HALO.exe") or parsed.query or parsed.fragment):
+            or parsed.path != f"{repository_path}/releases/download/{tag}/HALO.exe"
+            or parsed.query or parsed.fragment):
         raise ValueError("The release does not contain a trusted HALO executable.")
     digest = asset.get("digest") or ""
     if not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", digest):
@@ -117,7 +125,7 @@ def install_staged(staged, target, backup, digest, attempts=90):
         temporary.unlink(missing_ok=True)
 
 
-def wait_for_process(pid):
+def wait_for_process(pid, cancelled=None):
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = [ctypes.c_uint, ctypes.c_int, ctypes.c_uint]
     kernel.OpenProcess.restype = ctypes.c_void_p
@@ -126,10 +134,30 @@ def wait_for_process(pid):
     handle = kernel.OpenProcess(0x00100000, False, pid)
     if handle:
         try:
-            if kernel.WaitForSingleObject(handle, 120000) != 0:
-                raise TimeoutError("HALO did not close in time to update.")
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                if cancelled and cancelled.exists():
+                    return False
+                result = kernel.WaitForSingleObject(handle, 500)
+                if result == 0:
+                    return True
+                if result != 258:
+                    raise OSError("Could not wait for HALO to close.")
+            raise TimeoutError("HALO did not close in time to update.")
         finally:
             kernel.CloseHandle(handle)
+    return True
+
+
+def wait_for_helper(process, directory, timeout=40):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("The update helper could not start.")
+        if (directory / "helper-ready").exists():
+            return
+        time.sleep(.1)
+    raise TimeoutError("The update helper did not become ready.")
 
 
 def apply_update(config_path):
@@ -143,7 +171,12 @@ def apply_update(config_path):
     try:
         if target.suffix.lower() != ".exe" or target == staged or not target.is_file():
             raise ValueError("The update destination is invalid.")
-        wait_for_process(int(config["pid"]))
+        if file_digest(staged) != config["sha256"]:
+            raise ValueError("The update helper could not verify its executable.")
+        (config_path.parent / "helper-ready").write_text("ready", encoding="utf-8")
+        cancelled = config_path.parent / "cancelled"
+        if not wait_for_process(int(config["pid"]), cancelled) or cancelled.exists():
+            return
         install_staged(staged, target, backup, config["sha256"])
         replaced = True
         subprocess.Popen([str(target)], cwd=str(target.parent))
@@ -164,10 +197,10 @@ class UpdateManager:
         self.lock = threading.RLock()
         self.release = None
         self.state = {"state": "idle", "current_version": version, "latest_version": None,
-                      "progress": 0, "supported": bool(target), "error": None, "checked_at": None}
+                      "progress": 0, "supported": bool(target), "error": None, "install_warning": None, "checked_at": None}
         error_path = self.cache / "last-error.txt"
         if error_path.exists():
-            self.state.update(state="error", error=error_path.read_text(encoding="utf-8")[:500])
+            self.state.update(install_warning=error_path.read_text(encoding="utf-8")[:500])
             error_path.unlink()
 
     def snapshot(self):
@@ -214,6 +247,7 @@ class UpdateManager:
             return self.snapshot()
 
     def _install(self, release):
+        directory = None
         try:
             # Verify write access while the app is still open and recoverable.
             with tempfile.TemporaryFile(dir=self.target.parent):
@@ -223,11 +257,14 @@ class UpdateManager:
             download_release(release, staged, lambda percent: self.set_state(progress=percent))
             config = directory / "update.json"
             config.write_text(json.dumps({"target": str(self.target), "sha256": release["sha256"], "pid": os.getpid()}), encoding="utf-8")
-            subprocess.Popen([str(staged), "--apply-update", str(config)], cwd=str(directory),
-                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            helper = subprocess.Popen([str(staged), "--apply-update", str(config)], cwd=str(directory),
+                                      creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            wait_for_helper(helper, directory)
             self.set_state(state="installing", progress=100)
             self.close_window()
         except Exception:
+            if directory and directory.exists():
+                (directory / "cancelled").touch()
             logging.exception("Could not prepare the HALO update")
             self.set_state(state="available", progress=0,
                            error="Update couldn't be downloaded or installed. HALO is still open; please try again. Check that its folder is writable.")

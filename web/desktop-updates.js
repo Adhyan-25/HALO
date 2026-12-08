@@ -16,7 +16,7 @@
     };
     return {
       title: titles[state] || titles.idle,
-      detail: status.error || (state === "up_to_date" ? "You're using the latest version of HALO."
+      detail: status.install_warning || status.error || (state === "up_to_date" ? "You're using the latest version of HALO."
         : state === "available" ? "Install the latest version when you're ready. HALO will restart."
         : state === "downloading" ? "Downloading and verifying the new version. Keep HALO open."
         : "HALO checks when it opens. You choose when to install."),
@@ -81,12 +81,15 @@
         if (!response.ok) throw new Error(status.error || "Couldn't check for updates.");
         render(status);
       } catch (error) {
-        lockWorkflows(false);
         detail.textContent = error.message + " You can keep using HALO and try again.";
         document.querySelector("#update-status").textContent = "Update check unavailable";
         check.disabled = false;
         install.hidden = true;
         clearTimeout(timer);
+        if (updating) {
+          detail.textContent = "Waiting for the update status. New tasks stay paused until HALO reconnects.";
+          timer = setTimeout(() => request(), 1500);
+        }
       } finally {
         requesting = false;
       }
