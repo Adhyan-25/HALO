@@ -574,8 +574,8 @@ function setRail(statusText, modeTag) {
 const workflowSteps = document.querySelector("#workflow-steps");
 const composerPanel = document.querySelector("#workbench .composer-panel");
 const workflowLabels = {
-  plan: "Plan the task", solve: "Draft the answer", assess: "Check the answer",
-  synthesize: "Combine the results", extract: "Find relevant sources", compose: "Write the brief"
+  plan: "Plan", solve: "Draft", assess: "Check",
+  synthesize: "Combine results", extract: "Find sources", compose: "Write brief"
 };
 
 function isAtWorkbenchTail(tail) {
@@ -596,7 +596,7 @@ function renderWorkflowSteps(steps, status = "running") {
   const rows = [{ title: "Prepare request", status: steps.length || status !== "running" ? "ok" : "running" }];
   for (const step of steps) {
     const label = workflowLabels[step.stage] || humanize(step.stage);
-    const detail = step.task_id && step.task_title && step.task_id !== "direct" ? step.task_title : "";
+    const detail = step.task_title && !["answer", "final"].includes(step.task_id) ? step.task_title : "";
     rows.push({ title: detail ? `${label} · ${detail}` : label, status: step.status });
   }
   rows.forEach((row, index) => {
@@ -606,6 +606,7 @@ function renderWorkflowSteps(steps, status = "running") {
     item.firstChild.setAttribute("aria-hidden", "true");
     item.firstChild.textContent = row.status === "ok" ? "✓" : row.status === "running" ? "" : "–";
     item.children[1].textContent = row.title;
+    item.lastChild.classList.toggle("sr-only", row.status === "ok");
     item.lastChild.textContent = { running: "Working", ok: "Done", skipped: "Skipped", rejected: "Needs retry", failed: "Failed" }[row.status] || "";
   });
   while (workflowSteps.children.length > rows.length) workflowSteps.lastChild.remove();
@@ -2180,14 +2181,15 @@ function syncForm() {
   document.querySelector(".range-labels > span:last-child").textContent = count(Number(slider.max));
   document.querySelector("#budget-slider-output").textContent = count(budgetVal);
   const noteLines = form.elements.notes.value.split(/\r?\n/).filter((l) => l.trim()).length;
-  document.querySelector("#notes-meta").textContent = `${noteLines} ${noteLines === 1 ? "line" : "lines"}`;
-  if (!noteLines) document.querySelector("#notes-meta").textContent = "Add notes";
+  const notesMeta = document.querySelector("#notes-meta");
+  notesMeta.hidden = noteLines === 0;
+  notesMeta.textContent = noteLines || "";
   renderCloudUsage();
 
   const liveNote = document.querySelector("#live-note");
   liveNote.hidden = !usesLiveCloud;
   if (usesLiveCloud) {
-    liveNote.textContent = "Your task, optional context and stage outputs go to enabled providers. Planning, checks and retries count toward usage.";
+    liveNote.textContent = "Connected providers receive your prompt and any sources you add.";
   }
   document.querySelector("#benchmark-live").hidden = !taskCloudActive(primary, cloud, "adaptive");
   runButton.firstElementChild.textContent = "Send";

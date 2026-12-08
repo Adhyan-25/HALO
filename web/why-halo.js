@@ -1,47 +1,5 @@
 (() => {
-  const root = document.documentElement;
-  const progress = document.querySelector(".scroll-progress");
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const revealItems = [...document.querySelectorAll(".reveal")];
-
-  if ("IntersectionObserver" in window && !reducedMotion.matches) {
-    const observer = new IntersectionObserver(entries => {
-      for (const { target, isIntersecting } of entries) target.classList.toggle("visible", isIntersecting);
-    }, { threshold: 0.06, rootMargin: "0px 0px -6% 0px" });
-    revealItems.forEach((item, index) => {
-      item.classList.add("reveal-ready");
-      const siblings = [...item.parentElement.children].filter(child => child.classList.contains("reveal"));
-      item.style.setProperty("--reveal-delay", `${Math.min(Math.max(siblings.indexOf(item), 0), 4) * 55}ms`);
-      observer.observe(item);
-    });
-  }
-
-  const particlesHost = document.createElement("div");
-  particlesHost.className = "why-particles";
-  particlesHost.setAttribute("aria-hidden", "true");
-  for (let index = 0; index < 18; index += 1) {
-    const particle = document.createElement("i");
-    particle.style.setProperty("--px", `${(index * 47 + 9) % 100}%`);
-    particle.style.setProperty("--ps", `${index % 4 === 0 ? 3 : 2}px`);
-    particle.style.setProperty("--pd", `${7 + (index % 6) * 1.7}s`);
-    particle.style.setProperty("--pdelay", `${-((index * 1.73) % 13)}s`);
-    particle.style.setProperty("--drift", `${((index * 19) % 36) - 18}px`);
-    particlesHost.append(particle);
-  }
-  document.querySelector(".why-hero")?.append(particlesHost);
-
-  let scrollFrame = 0;
-  function updateProgress() {
-    scrollFrame = 0;
-    if (!progress) return;
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    progress.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
-  }
-  window.addEventListener("scroll", () => {
-    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateProgress);
-  }, { passive: true });
-  window.addEventListener("resize", updateProgress);
-  updateProgress();
+  "use strict";
 
   const fields = Object.fromEntries([
     "budget", "requests", "input-tokens", "output-tokens", "workload", "hardware", "preference", "in-rate", "out-rate"
@@ -91,10 +49,9 @@
     });
     shares.forEach((share, index) => { share.textContent = `${Math.round(normalized[index] * 100)}%`; });
     out("sim-capacity").textContent = `${number.format(capacity)} of ${number.format(monthlyRequests)} requests fit the scenario budget · ${number.format(neededTokens)} estimated task tokens / month`;
-    const rateNote = `Using your example rates (${money.format(value("in-rate"))} input / ${money.format(value("out-rate"))} output per million tokens), the scenario projects ${money.format(projectedSpend)} in paid inference.`;
-    const budgetNote = projectedSpend > budget ? ` That is ${money.format(projectedSpend - budget)} above the entered monthly budget; the capacity estimate shows how many could fit.` : ` The projected paid share is within the entered monthly budget.`;
-    const tradeoff = hardware === "none" ? "No local model is included. A local option may lower API use, but needs compatible hardware and can be slower." : workload === "deep" ? "Long reasoning may use more compute and output tokens; a modest local model may not match a stronger cloud model's quality." : "Local and free routes can reduce estimated paid volume, but availability, capability, speed and quality are not guaranteed.";
-    out("sim-tradeoff").textContent = `${rateNote}${budgetNote} ${tradeoff}`;
+    out("sim-tradeoff").textContent = projectedSpend > budget
+      ? `${money.format(projectedSpend - budget)} over budget.`
+      : "Within budget.";
     out("sim-budget").setAttribute("aria-describedby", "sim-tradeoff");
   }
 
@@ -102,13 +59,4 @@
   Object.values(fields).forEach(field => field?.addEventListener("change", updateScenario));
   updateScenario();
 
-  document.querySelectorAll('a[href^="#"]').forEach(link => {
-    link.addEventListener("click", event => {
-      const target = document.querySelector(link.getAttribute("href"));
-      if (!target) return;
-      event.preventDefault();
-      target.scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth", block: "start" });
-      history.replaceState(null, "", link.getAttribute("href"));
-    });
-  });
 })();

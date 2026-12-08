@@ -62,6 +62,8 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/theme.js": ("theme.js", "text/javascript"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
 ASSETS["/halo-loading-performance.css"] = ("halo-loading-performance.css", "text/css")
+ASSETS["/minimal.css"] = ("minimal.css", "text/css")
+ASSETS["/halo-orbit.js"] = ("halo-orbit.js", "text/javascript")
 
 
 def database():

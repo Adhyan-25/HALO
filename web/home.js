@@ -1,51 +1,6 @@
 "use strict";
 
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const progress = document.querySelector(".scroll-progress");
-const steps = Array.from(document.querySelectorAll(".journey-step"));
-const stageLinks = Array.from(document.querySelectorAll(".route-index a"));
-if ("IntersectionObserver" in window) {
-  const reveal = new IntersectionObserver(entries => {
-    for (const { isIntersecting, target } of entries) {
-      target.classList.toggle("visible", isIntersecting);
-    }
-  }, { threshold: 0.08, rootMargin: "0px 0px -5% 0px" });
-
-  for (const item of document.querySelectorAll(".reveal")) {
-    item.classList.add("reveal-ready");
-    const siblings = item.parentElement.querySelectorAll(":scope > .reveal");
-    item.style.setProperty("--reveal-delay", `${Math.min(Array.from(siblings).indexOf(item), 4) * 65}ms`);
-    reveal.observe(item);
-  }
-}
-
-let scrollFrame = 0;
-function updateScroll() {
-  scrollFrame = 0;
-  const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
-  const amount = scrollRange > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollRange)) : 0;
-  progress.style.transform = `scaleX(${amount})`;
-  let current = 0;
-  steps.forEach((step, index) => {
-    if (step.getBoundingClientRect().top < window.innerHeight * 0.55) current = index;
-  });
-  steps.forEach((step, index) => {
-    const active = index === current;
-    step.classList.toggle("active", active);
-    const link = stageLinks[index];
-    link.parentElement.classList.toggle("active", active);
-    if (active) link.setAttribute("aria-current", "step");
-    else link.removeAttribute("aria-current");
-  });
-}
-
-function scheduleScroll() {
-  if (!scrollFrame) scrollFrame = window.requestAnimationFrame(updateScroll);
-}
-window.addEventListener("scroll", scheduleScroll, { passive: true });
-window.addEventListener("resize", scheduleScroll);
-updateScroll();
-
 const consolePanel = document.querySelector("#console");
 const policy = document.querySelector("#sample-policy");
 const policyTrigger = document.querySelector("#sample-policy-trigger");

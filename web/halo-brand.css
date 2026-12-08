@@ -14,6 +14,31 @@
 ::view-transition-group(halo-brand) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2,.7,.2,1); }
 @keyframes halo-page-out { to { opacity: .82; } }
 @keyframes halo-page-in { from { opacity: .82; } to { opacity: 1; } }
+
+.gold-orbit {
+  position: relative;
+  width: min(100%, 22rem);
+  height: clamp(74px, 17vw, 104px);
+  pointer-events: none;
+}
+.gold-orbit img,
+.gold-orbit canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+.gold-orbit img {
+  height: 100%;
+  object-fit: contain;
+}
+.gold-orbit canvas {
+  height: calc(100% + 220px);
+  visibility: hidden;
+}
+.gold-orbit.is-drawn canvas { visibility: visible; }
+.gold-orbit.is-drawn img { visibility: hidden; }
+.minimal-hero > :is(h1, .minimal-actions) { position: relative; }
+
 .brand-mark { width: 68px !important; height: 34px !important; margin-bottom: -4px; flex: 0 0 auto; }
 .brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
 /* Keep the stacked name visible in the mobile workbench header too. */

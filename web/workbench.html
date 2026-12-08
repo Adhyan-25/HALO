@@ -6,7 +6,6 @@
   <meta name="theme-color" content="#f0e8d6">
   <meta name="description" content="Run general tasks across local and connected cloud models. Compare routing, usage and cost, with source context when you need it.">
   <script>try{document.documentElement.dataset.theme=localStorage.getItem("halo-theme")==="dark"?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
-  <script>if (performance.getEntriesByType("navigation")[0]?.type === "reload") document.documentElement.classList.add("show-halo-loading");</script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
   <link rel="stylesheet" href="/style.css">
@@ -35,26 +34,23 @@
   <meta name="twitter:description" content="Run tasks across local and cloud models in the HALO Workbench.">
   <meta name="twitter:image" content="https://relay-adaptive-runtime.vercel.app/halo-share.png">
   <link rel="stylesheet" href="./halo-brand.css">
-  <link rel="stylesheet" href="./halo-loading-performance.css">
   <link rel="stylesheet" href="./dark-theme.css">
-  <script defer src="./halo-loader.js"></script>
   <script defer src="./theme.js"></script>
+  <link rel="stylesheet" href="/minimal.css">
 </head>
-<body>
-<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark"><i style="--x:25%;--s:3px;--d:2.5s;--delay:.1s;--drift:-8px"></i><i style="--x:45%;--s:2px;--d:2.1s;--delay:.4s;--drift:7px"></i><i style="--x:64%;--s:3px;--d:2.8s;--delay:.8s;--drift:-4px"></i><i style="--x:78%;--s:2px;--d:2.3s;--delay:.3s;--drift:9px"></i></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
+<body class="halo-minimal workbench-page">
   <a class="skip-link" href="#main">Skip to workbench</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="HALO home"><span class="brand-mark" aria-hidden="true">↳</span><span>HALO</span></a>
+  <header class="site-header minimal-header">
+    <div class="minimal-nav">
+      <a class="minimal-brand" href="/" aria-label="HALO home"><img src="/halo-wordmark.svg" width="42" height="30" alt=""><span>HALO</span></a>
       <nav class="nav" aria-label="Workspace">
         <a href="#workbench" aria-current="page">Workbench</a>
         <a href="#history">History</a>
-        <a href="/why-halo">Why HALO?</a>
+        <a href="/why-halo">Why HALO</a>
         <a href="/account">Account</a>
         <a href="/admin">Admin</a>
       </nav>
-      <a class="repo-star" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><span aria-hidden="true">☆</span><span>Star repo</span></a>
-      <button id="settings-open" class="quiet-button" type="button" aria-haspopup="dialog"><span aria-hidden="true">⚙</span> Settings</button>
+      <button id="settings-open" class="quiet-button" type="button" aria-haspopup="dialog">Settings</button>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button>
       <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" hidden>Updates</button>
     </div>
@@ -64,24 +60,20 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
       <div class="welcome">
-
         <h1>How can HALO help?</h1>
-        <p>Ask a question or give HALO a task. Context is optional.</p>
       </div>
       <article class="trace-panel" aria-labelledby="trace-title" aria-busy="false" hidden>
-        <header class="answer-heading">
+        <header class="sr-only">
           <h2 id="trace-title" tabindex="-1">Your answer</h2>
           <span id="trace-state" class="badge">Awaiting run</span>
         </header>
         <div id="conversation-prompt" class="conversation-prompt"></div>
         <aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline">
-          <div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div>
+          <div class="crt-rail-top"><span>Workflow</span><span id="rail-mode">Simulator</span></div>
           <ol id="workflow-steps" class="workflow-steps" aria-label="Workflow steps"></ol>
-          <p id="rail-status" role="status" aria-live="polite">Ready for your request.</p>
+          <p id="rail-status" class="sr-only" role="status"></p>
         </aside>
-        <div id="trace" class="trace-body" aria-live="off">
-          <div class="empty trace-empty"><h3>Preparing your answer</h3><p>Choosing a route and checking the evidence.</p></div>
-        </div>
+        <div id="trace" class="trace-body" aria-live="off"></div>
       </article>
       <article class="composer-panel" aria-label="New question">
         <form id="task-form">
@@ -92,13 +84,13 @@
             </label>
             <div class="composer-rail">
               <details class="source-notes" id="source-notes">
-                <summary aria-label="Add or edit source notes"><span class="notes-icon" aria-hidden="true">＋</span><span class="notes-action-label">Sources</span><span class="mono-meta" id="notes-meta">Add notes</span></summary>
+                <summary aria-label="Add or edit source notes"><span class="notes-icon" aria-hidden="true">+</span><span>Sources</span><span class="mono-meta" id="notes-meta" hidden></span></summary>
                 <div class="source-notes-popover">
                   <label class="field notes-field" for="notes">
                     <span class="sr-only">Source notes</span>
-                    <textarea name="notes" id="notes" rows="2" maxlength="12000" placeholder="Add optional context, references, or source notes…" aria-describedby="notes-help"></textarea>
+                    <textarea name="notes" id="notes" rows="2" maxlength="12000" placeholder="Paste notes or references…" aria-describedby="notes-help"></textarea>
                   </label>
-                  <p class="field-note" id="notes-help">Optional context for general tasks. Required only for a cited brief.</p>
+                  <p class="field-note" id="notes-help">Required for cited briefs.</p>
                 </div>
               </details>
               <span class="composer-rail-spacer"></span>
@@ -124,39 +116,30 @@
 
       <div class="under-composer">
         <details class="example-picker">
-          <summary>Try an example</summary>
+          <summary>Examples</summary>
           <div class="preset-group">
             <button type="button" class="chip-button" data-preset="checkout">Checkout incident</button>
             <button type="button" class="chip-button" data-preset="outage">API outage</button>
             <button type="button" class="chip-button" data-preset="audit">Security review</button>
           </div>
         </details>
-        <details class="composer-help">
-          <summary>How HALO works</summary>
-          <div>
-            <p>Ask a question without notes, or add optional context with the plus control. General tasks answer directly or split complex requests into up to five dependent steps.</p>
-            <p>In Settings, enable the models automatic routing may use. HALO starts with the lowest estimated API cost, checks each result, and repairs or escalates only the stage that needs it. Planning, model assessments and retries count toward the allowance.</p>
-            <p>Simulators demonstrate routing and do not answer real questions. General answers carry a model assessment, not factual verification. Choose Cited brief in Settings when you need exact quotations checked against source notes.</p>
-            <p>After a run, open <strong>How this ran</strong> for routing reasons, prompts, usage, and validation results. Settings also has policy comparisons and provider connections.</p>
-          </div>
-        </details>
       </div>
     </section>
 
     <section id="compare" class="view panel list-panel" aria-labelledby="benchmark-title" hidden>
-      <header class="panel-header"><div><h1 id="benchmark-title">Compare routing policies</h1><p class="panel-sub">The same request and per-policy budget. Adaptive uses the enabled pool; pinned policies use your selected and fallback models.</p></div><button id="benchmark-button" class="button button-secondary" type="button">Run comparison</button></header>
+      <header class="panel-header"><div><h1 id="benchmark-title">Compare routing policies</h1></div><button id="benchmark-button" class="button button-secondary" type="button">Run comparison</button></header>
       <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>Comparisons make live requests using your selected models. Each policy has its own token allowance.</p>
       <div id="compare-content"><div class="empty"><h2>Which route works best?</h2><p>Enter a task in the Workbench, then explicitly run the three policies. Each uses its own allowance and may incur API charges.</p><a class="text-link" href="#workbench" data-view="workbench">Back to request</a></div></div>
     </section>
 
     <section id="history" class="view panel list-panel" aria-labelledby="history-title" hidden>
-      <header class="panel-header"><div><h1 id="history-title">Your history</h1><p class="panel-sub">Previous tasks, briefs and their routing explanations.</p></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button">Clear</button></div></header>
+      <header class="panel-header"><div><h1 id="history-title">Your history</h1></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button">Clear</button></div></header>
       <div id="history-content"></div>
     </section>
   </main>
 
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
-    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how HALO runs your request.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
+    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
       <section class="settings-section desktop-updates" id="desktop-updates" aria-labelledby="updates-title" hidden>
         <div class="updates-summary"><h3 id="updates-title">App updates</h3><span id="installed-version" class="badge"></span></div>
@@ -169,7 +152,7 @@
         <h3 id="allowance-title">Usage &amp; limits</h3>
         <label class="storage-toggle"><input type="checkbox" id="strict-zero-cost"> Strict Zero Cost</label>
         <p class="field-note">Allow local models, simulators and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
-        <p class="field-note">The cloud indicator shows how much of the current request's allowance remains. Local inference doesn't draw from it.</p>
+
         <details class="allowance-settings" id="budget-control">
           <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong></summary>
           <div class="allowance-fields">
@@ -222,7 +205,7 @@
   </dialog>
 
   <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
-    <header class="dialog-head"><div><h2 id="model-picker-title">Choose a model</h2><p>Connected models are ready to use. Select a locked model to link its key.</p></div><form method="dialog"><button class="close-button" aria-label="Close model picker">×</button></form></header>
+    <header class="dialog-head"><div><h2 id="model-picker-title">Models</h2></div><form method="dialog"><button class="close-button" aria-label="Close model picker">×</button></form></header>
     <div class="model-search-row">
       <label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off">
       <label class="sr-only" for="model-filter">Filter models</label><select id="model-filter">
@@ -251,7 +234,7 @@
   </dialog>
 
   <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
-    <header class="dialog-head"><div><h2 id="providers-title">Connect a provider</h2><p>Bring your own API key to use real models.</p></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
+    <header class="dialog-head"><div><h2 id="providers-title">Providers</h2></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
     <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">OpenRouter keys stay in this tab session. Keys and selected source excerpts pass through HALO to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
   </dialog>
 </body>

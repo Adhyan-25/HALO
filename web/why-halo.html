@@ -26,149 +26,35 @@
   <link rel="stylesheet" href="/why-halo.css">
   <script defer src="/theme.js"></script>
   <script defer src="/why-halo.js"></script>
+  <link rel="stylesheet" href="/minimal.css">
 </head>
-<body class="why-halo-page">
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand home-brand" href="/" aria-label="HALO home"><span class="brand-mark" aria-hidden="true">↳</span><span>HALO</span></a>
-      <nav aria-label="Main navigation">
-        <a href="/">Overview</a><a href="#how-it-works">How it works</a><a href="#compare">Compare</a><a href="/guide">Setup guide</a>
-      </nav>
-      <div class="header-actions"><a class="star-link" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer">☆ <span>Star repo</span></a><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button><a class="workbench-link" href="/workbench">Workbench <span aria-hidden="true">↗</span></a></div>
-    </div>
-    <div class="scroll-progress" aria-hidden="true"></div>
+<body class="halo-minimal why-halo-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header minimal-header">
+    <div class="minimal-nav"><a class="minimal-brand" href="/" aria-label="HALO home"><img src="/halo-wordmark.svg" width="42" height="30" alt=""><span>HALO</span></a><nav aria-label="Main navigation"><a href="/workbench">Workbench</a><a href="/why-halo" aria-current="page">Why HALO</a><a href="/guide">Guide</a><a href="/account">Account</a></nav><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button></div>
   </header>
-
-  <main id="main">
-    <section class="why-hero" aria-labelledby="why-title">
-      <div class="why-hero-grid" aria-hidden="true"></div>
-      <div class="wrap why-hero-inner">
-        <div class="why-hero-copy">
-          <p class="label why-eyebrow"><span class="signal"></span> Hybrid adaptive local-first orchestration</p>
-          <h1 id="why-title">Maximum intelligence.<br><em>Minimum cost.</em></h1>
-          <p class="why-deck">The right model. The right effort. The right cost.</p>
-          <p class="why-description">HALO helps you discover, compare, allocate and optimize your AI resources—adapting to your workload, hardware, privacy preferences and budget.</p>
-          <p class="why-principle">The most powerful model isn’t always the right model.</p>
-          <div class="hero-actions"><a class="button button-primary" href="/workbench">Explore HALO <span aria-hidden="true">↗</span></a><a class="button button-secondary" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a></div>
-          <p class="label hero-note">A personal AI resource workbench · Actively in development</p>
-        </div>
-        <div class="why-orbit" aria-hidden="true">
-          <div class="orbit-halo"><span></span><i></i><i></i><i></i><b></b></div>
-          <span class="orbit-label orbit-local">LOCAL / YOUR HARDWARE</span><span class="orbit-label orbit-cloud">CLOUD / YOUR CHOICE</span><span class="orbit-label orbit-budget">BUDGET / YOUR RULES</span>
-          <div class="orbit-core"><span class="orbit-glyph">H</span><span>RESOURCE<br>ALLOCATION</span></div>
-        </div>
+  <main id="main" class="minimal-main">
+    <h1 class="minimal-title">Why HALO?</h1>
+    <section class="minimal-list" aria-label="Explore HALO">
+    <details class="minimal-disclosure" id="capabilities">
+      <summary>Capabilities</summary>
+      <div class="minimal-detail">
+<ul class="minimal-points">
+  <li>Local Ollama models and connected cloud providers</li>
+  <li>Adaptive routing and bounded retries</li>
+  <li>Cited briefs and run traces</li>
+  <li>Per-task budgets and Strict Zero Cost</li>
+</ul>
       </div>
-      <a class="scroll-cue" href="#problem"><span>01 — THE FRICTION</span><i aria-hidden="true">↓</i></a>
-    </section>
-
-    <section class="why-section why-problem" id="problem" aria-labelledby="problem-title">
-      <div class="wrap">
-        <div class="section-head reveal"><div><p class="label section-label">01 / The problem</p><h2 id="problem-title">AI is powerful.<br><em>Choosing how to use it shouldn’t be.</em></h2></div><p>More models can mean more choice—but also more tabs, pricing pages and guesswork. HALO starts from the resources you already have and makes the trade-offs easier to see.</p></div>
-        <div class="problem-layout">
-          <p class="problem-lede reveal">The hard part isn’t finding an AI.<br>It’s knowing <em>which one is worth this task.</em></p>
-          <ul class="friction-list" aria-label="Problems HALO is designed to address">
-            <li class="reveal"><span>01</span>Too many models and providers to compare by hand.</li><li class="reveal"><span>02</span>Usage caps and plans that shift with provider and account.</li>
-            <li class="reveal"><span>03</span>Premium inference or high reasoning effort for a simple job.</li><li class="reveal"><span>04</span>Free cloud access and local hardware left unused.</li>
-            <li class="reveal"><span>05</span>Benchmarks that miss your workload, latency and constraints.</li><li class="reveal"><span>06</span>Unclear token use, cost estimates and fallback behavior.</li>
-          </ul>
-        </div>
-        <p class="fairness-note reveal"><span aria-hidden="true">↳</span> Providers solve different problems well. HALO helps you make a more informed choice across them.</p>
-      </div>
-    </section>
-
-    <section class="why-section why-pillars" id="pillars" aria-labelledby="pillars-title">
-      <div class="wrap">
-        <div class="section-head reveal"><div><p class="label section-label">02 / What guides the work</p><h2 id="pillars-title">Six ways to make<br><em>your AI go further.</em></h2></div><p>One product philosophy, grounded in choices users can inspect and control.</p></div>
-        <div class="pillar-list">
-          <article class="pillar reveal"><span class="pillar-icon" aria-hidden="true">$</span><span class="pillar-no">01</span><h3>Affordability</h3><p>Use task allowances, local inference and supported free routes to understand what each run may consume.</p></article>
-          <article class="pillar reveal"><span class="pillar-icon" aria-hidden="true">⌁</span><span class="pillar-no">02</span><h3>Adaptive intelligence</h3><p>Match the workflow stage to an eligible model, then try a bounded fallback when checks fail.</p></article>
-          <article class="pillar reveal"><span class="pillar-icon" aria-hidden="true">⌂</span><span class="pillar-no">03</span><h3>Local first</h3><p>Your Ollama models can take part in the workflow on HALO Desktop, on your computer.</p></article>
-          <article class="pillar reveal"><span class="pillar-icon" aria-hidden="true">↗</span><span class="pillar-no">04</span><h3>Measurable efficiency</h3><p>Read completion, validation, token reports, latency and retries side by side.</p></article>
-          <article class="pillar reveal"><span class="pillar-icon" aria-hidden="true">◎</span><span class="pillar-no">05</span><h3>User control</h3><p>Choose providers, routing policies and per-task allowances. Keep local-only available.</p></article>
-          <article class="pillar reveal"><span class="pillar-icon" aria-hidden="true">≡</span><span class="pillar-no">06</span><h3>Transparency</h3><p>Inspect model choices, usage reports, validation checks and the reason a route changed.</p></article>
-        </div>
-      </div>
-    </section>
-
-    <section class="why-section why-capabilities" id="capabilities" aria-labelledby="capability-title">
-      <div class="wrap">
-        <div class="section-head reveal"><div><p class="label section-label">03 / What HALO can do</p><h2 id="capability-title">One workbench.<br><em>A growing set of decisions.</em></h2></div><p>Current capabilities are separated from research and roadmap ideas. The labels describe HALO’s status, not whether another product can do the same thing.</p></div>
-        <div class="capability-ledger">
-          <div class="ledger-top"><span class="label">TODAY / WORKING PRODUCT</span><span>Verified in current code and project notes</span></div>
-          <article class="cap-row reveal"><span class="cap-index">01</span><div><h3>General tasks and cited briefs</h3><p>Choose an optional plan of up to five steps for a general task, or use the source-grounded brief workflow to extract required evidence and check every source ID and quote against the original notes. General tasks do not run external tools or claim to take actions.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">02</span><div><h3>Cost-aware routing with bounded retries</h3><p>The general-task pool filters eligible models, ranks known prices, checks allowance before a call, and can learn from recent stage outcomes. Retries and quality assessments are bounded; model calls do the task, while explicit rules choose candidates.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">03</span><div><h3>Local inference and connected cloud models</h3><p>Use installed Ollama models in Desktop or connect OpenAI, Anthropic, Gemini, Groq and OpenRouter. The hosted Workbench cannot reach models on your computer.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">04</span><div><h3>Strict Zero Cost for supported OpenRouter routes</h3><p>HALO blocks unverified or paid cloud candidates and does not escalate to a paid route. Local models and the offline simulator remain available. Free availability still depends on the provider.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">05</span><div><h3>Task-level usage and cost admission</h3><p>Set a per-run cloud token allowance and optional estimated-spend limit. Where rates are known, the general-task workflow estimates admission before each call. HALO records reported usage when supplied; actual provider billing can differ.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">06</span><div><h3>Validation suited to the workflow</h3><p>The cited brief deterministically checks schema, source IDs, required evidence and exact quotes. General tasks also use structured stage checks and a model assessment, which is not a deterministic proof of answer quality.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">07</span><div><h3>Model discovery and policy comparison</h3><p>Browse refreshed OpenRouter text-model metadata; compare adaptive and pinned policies. Repeated live workload evaluation is still needed before any general performance claim.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">08</span><div><h3>Explainable routes and outcome-aware ranking</h3><p>See selected models, failed checks, fallback reasons and reported usage in the run trace. Recent stage outcomes can influence later candidates; this is a narrow, rule-based adaptation.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">09</span><div><h3>Local-only execution and privacy choice</h3><p>Choose local-only in Desktop or use a connected cloud model. Cloud runs send your task and selected context to the provider; Desktop and hosted request paths are documented separately.</p></div><span class="status-pill available">Available today</span></article>
-          <article class="cap-row reveal"><span class="cap-index">10</span><div><h3>Model metadata with provenance and age</h3><p>OpenRouter catalogue entries show their public source, refresh time, listing age, published limits and price units. Direct-provider pricing and complete benchmark coverage are not normalized yet.</p></div><span class="status-pill available">Available today</span></article>
-        </div>
-        <details class="roadmap-ledger reveal"><summary><span class="label">NEXT / RESEARCH &amp; ROADMAP</span><span>Open planned ideas <b aria-hidden="true">＋</b></span></summary>
-          <div class="roadmap-grid">
-            <article><span class="status-pill planned">Planned</span><h3>Subscription and budget planning</h3><p>Compare plan value and API alternatives using current, verified terms and a person’s real workload.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Hardware-aware model advice</h3><p>Recommend compatible models and quantization from available CPU, memory and graphics resources.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Effort and cost economics</h3><p>Measure model and reasoning-effort trade-offs on reproducible workload suites before recommending them.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Reasoning-effort selection</h3><p>Compare supported effort settings using verified quality, token, latency and price observations.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Usage forecasts and portfolio budgets</h3><p>Estimate future consumption and quota pressure using enough reliable personal history to make the estimate useful.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Subscription value comparisons</h3><p>Compare current plan inclusions and disclosed restrictions against API and local usage for each workload.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Workload-specific performance studies</h3><p>Build repeatable live evaluations for quality, validation, cost, latency, retries and local resource consumption.</p></article>
-            <article><span class="status-pill planned">Planned</span><h3>Secure settings sync</h3><p>Offer optional, secure cross-device settings and provider connections. Account sync of provider keys is currently disabled.</p></article>
-            <article><span class="status-pill experimental">Experimental</span><h3>Broader workload optimization</h3><p>Move beyond the current cited-brief workflow toward validated, workload-specific routing and reproducible comparisons.</p></article>
-          </div>
-        </details>
-      </div>
-    </section>
-
-    <section class="why-section why-flow" id="how-it-works" aria-labelledby="flow-title">
-      <div class="wrap">
-        <div class="section-head reveal"><div><p class="label section-label">04 / The route</p><h2 id="flow-title">Every call has<br><em>a reason to be there.</em></h2></div><p>This simplified picture shows the design direction. The current app implements the cited-brief path; the wider allocator is a product vision, not a general optimizer already shipped.</p></div>
-        <div class="flow-board reveal" role="img" aria-label="Conceptual HALO flow: user constraints go through task analysis and the intelligence engine, which selects an eligible local, free-cloud or paid-cloud route for a bounded workflow, checks the result, and explains usage and routing. Observed outcomes can guide a later run.">
-          <div class="flow-input"><p class="label">YOUR CONSTRAINTS</p><div><span>Task</span><span>Budget</span><span>Hardware</span><span>Privacy</span></div></div>
-          <div class="flow-stage"><span class="flow-number">01</span><strong>Task analysis</strong><small>workflow · context · complexity</small></div>
-          <div class="flow-engine"><div class="engine-orbit"><span>H</span></div><p class="label">HALO INTELLIGENCE ENGINE</p><strong>Filter first.<br>Rank what remains.</strong><small>Capabilities · allowance · provider state<br>observed outcomes · local availability</small></div>
-          <div class="flow-branches" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="flow-options"><div><b>LOCAL</b><span>Ollama · desktop</span></div><div><b>FREE CLOUD</b><span>verified route · eligible</span></div><div><b>PAID CLOUD</b><span>connected · allowance permits</span></div></div>
-          <div class="flow-stage flow-execute"><span class="flow-number">02</span><strong>Run a bounded stage</strong><small>compact handoff · trace retained</small></div>
-          <div class="flow-stage flow-check"><span class="flow-number">03</span><strong>Check the result</strong><small>schema · source IDs · exact quotes</small></div>
-          <div class="flow-outcome"><p class="label">WHAT YOU CAN INSPECT</p><div><span>Result</span><span>Usage</span><span>Routing reason</span><span>Validation</span></div><small>Observed outcomes may inform a later route.</small></div>
-          <svg class="flow-lines" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true"><path d="M500 56V91M500 156V187M500 266V292M500 348V372"/><path d="M500 191C455 191 390 191 300 191M500 191H700M500 191C545 191 610 191 700 191"/><path d="M300 227C300 260 420 270 500 292M500 227V292M700 227C700 260 580 270 500 292"/></svg>
-        </div>
-        <p class="flow-caption"><span class="label">CONCEPTUAL ARCHITECTURE</span> The current router uses explicit rules and recorded outcomes; it does not call an LLM to decide which model to use.</p>
-      </div>
-    </section>
-
-    <section class="why-section why-compare" id="compare" aria-labelledby="compare-title">
-      <div class="wrap">
-        <div class="section-head reveal"><div><p class="label section-label">05 / A fair comparison</p><h2 id="compare-title">Different tools.<br><em>Different philosophies.</em></h2></div><p>HALO is not a replacement for a gateway, agent or model API. It explores a personal resource-optimization layer around real models and providers.</p></div>
-        <div class="comparison-intro reveal"><div><span class="label">OMNIROUTE</span><p>A self-hosted gateway and dashboard for provider connections, routing strategies, fallback, usage and costs.</p></div><div><span class="label">HERMES AGENT</span><p>An agent focused on tool use, memory, reusable skills and task execution across interfaces.</p></div><div><span class="label">OPENROUTER</span><p>A unified cloud model API with provider selection, routing controls, pricing and usage information.</p></div><div class="halo-comparison"><span class="label">HALO</span><p>A local-first workbench for understanding how to allocate AI resources to a supported task.</p></div></div>
-        <div class="comparison-table-wrap reveal" role="region" aria-label="Scrollable product focus comparison" tabindex="0"><table class="comparison-table"><thead><tr><th scope="col">Capability / focus</th><th scope="col"><a href="https://github.com/diegosouzapw/OmniRoute" target="_blank" rel="noopener noreferrer">OmniRoute ↗</a></th><th scope="col"><a href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener noreferrer">Hermes Agent ↗</a></th><th scope="col"><a href="https://openrouter.ai/docs" target="_blank" rel="noopener noreferrer">OpenRouter ↗</a></th><th scope="col">HALO</th></tr></thead><tbody>
-          <tr><th scope="row">Primary product focus</th><td>Gateway &amp; routing</td><td>Autonomous agent</td><td>Cloud model API</td><td>Personal resource workbench</td></tr>
-          <tr><th scope="row">Provider aggregation</th><td><span class="compare-tag core">Core focus</span></td><td><span class="compare-tag support">Supported</span></td><td><span class="compare-tag core">Core focus</span></td><td><span class="compare-tag support">Supported</span></td></tr>
-          <tr><th scope="row">Model / provider routing</th><td><span class="compare-tag core">Core focus</span></td><td><span class="compare-tag support">Supported</span></td><td><span class="compare-tag core">Core focus</span></td><td><span class="compare-tag narrow">Supported workflow</span></td></tr>
-          <tr><th scope="row">Local model execution</th><td><span class="compare-tag support">Integrations</span></td><td><span class="compare-tag support">Supported</span></td><td><span class="compare-tag focus">Cloud API</span></td><td><span class="compare-tag support">Desktop + Ollama</span></td></tr>
-          <tr><th scope="row">Task-level usage allowance</th><td><span class="compare-tag support">Budget controls</span></td><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag support">Usage controls</span></td><td><span class="compare-tag narrow">Available</span></td></tr>
-          <tr><th scope="row">Personal budget optimization</th><td><span class="compare-tag support">Gateway budget tools</span></td><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag support">Account usage tools</span></td><td><span class="compare-tag planned-tag">Planned beyond per-run limits</span></td></tr>
-          <tr><th scope="row">Subscription purchasing guidance</th><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag focus">Provider access</span></td><td><span class="compare-tag focus">Not core focus</span></td><td><span class="compare-tag planned-tag">Planned</span></td></tr>
-          <tr><th scope="row">Reasoning-effort economics</th><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag support">Model controls</span></td><td><span class="compare-tag support">Model parameters</span></td><td><span class="compare-tag planned-tag">Planned</span></td></tr>
-          <tr><th scope="row">Hardware compatibility recommendations</th><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag support">Local model integrations</span></td><td><span class="compare-tag focus">Cloud API</span></td><td><span class="compare-tag planned-tag">Planned</span></td></tr>
-          <tr><th scope="row">Offline route simulation</th><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag narrow">Demo simulation</span></td></tr>
-          <tr><th scope="row">Workload-specific performance evaluation</th><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag support">Provider metrics</span></td><td><span class="compare-tag narrow">Policy compare; live studies ongoing</span></td></tr>
-          <tr><th scope="row">Deterministic workflow validation</th><td><span class="compare-tag unknown">Not independently verified</span></td><td><span class="compare-tag support">Agent checks &amp; tools</span></td><td><span class="compare-tag focus">API surface</span></td><td><span class="compare-tag narrow">Brief citation / schema checks</span></td></tr>
-          <tr><th scope="row">Autonomous agent execution</th><td><span class="compare-tag support">Gateway integrations</span></td><td><span class="compare-tag core">Core focus</span></td><td><span class="compare-tag focus">API infrastructure</span></td><td><span class="compare-tag focus">Not the product focus</span></td></tr>
-          </tbody></table></div>
-        <div class="source-footnotes reveal"><p class="label">OFFICIAL SOURCES · VERIFIED 08 DEC 2026</p><p><a href="https://github.com/diegosouzapw/OmniRoute" target="_blank" rel="noopener noreferrer">OmniRoute repository ↗</a> · <a href="https://github.com/diegosouzapw/OmniRoute/wiki" target="_blank" rel="noopener noreferrer">OmniRoute documentation ↗</a> · <a href="https://hermes-agent.nousresearch.com/docs" target="_blank" rel="noopener noreferrer">Hermes Agent docs ↗</a> · <a href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener noreferrer">Hermes repository ↗</a> · <a href="https://openrouter.ai/docs/guides/routing/provider-selection" target="_blank" rel="noopener noreferrer">OpenRouter routing docs ↗</a> · <a href="https://openrouter.ai/docs" target="_blank" rel="noopener noreferrer">OpenRouter API docs ↗</a></p><p>Labels describe verified product positioning, not a score. “Not independently verified” means this page does not assert support or absence.</p></div>
-      </div>
-    </section>
-
-    <section class="why-section why-demo" id="budget-demo" aria-labelledby="demo-title">
+    </details>
+    <details class="minimal-disclosure">
+      <summary>Budget calculator</summary>
+      <div class="minimal-detail">
+<section class="why-section why-demo" id="budget-demo" aria-labelledby="calculator-heading">
       <div class="wrap demo-layout">
-        <div class="demo-copy reveal"><p class="label section-label">06 / A no-key illustration</p><h2 id="demo-title">See how your AI budget <em>could work smarter.</em></h2><p>Try a what-if scenario. It runs in this page only—no account, API key or inference request. HALO’s future budget planner will need measured workload data and verified current pricing before making real recommendations.</p><p class="demo-caveat">The estimates below use your editable example rates and simple allocation assumptions. They are not provider quotes, guaranteed savings or HALO routing output.</p><div class="demo-assumption"><span class="label">MODEL ASSUMPTION</span><p>Local and eligible free-cloud requests are treated as $0 inference spend here. Free access can be limited, unavailable or paid on some routes.</p></div></div>
-        <div class="budget-simulator reveal" id="budget-simulator" role="group" aria-labelledby="demo-title">
-          <div class="sim-head"><div><span class="label">SCENARIO BUILDER</span><h3>Your monthly workload</h3></div><span class="sim-stamp">ILLUSTRATION</span></div>
+
+        <div class="budget-simulator" id="budget-simulator" role="group" aria-labelledby="calculator-heading">
+          <div class="sim-head"><div><h2 id="calculator-heading">Monthly workload</h2></div></div>
           <div class="sim-fields">
             <label>Monthly budget <span class="sim-input-prefix">$<input id="sim-budget" type="number" min="0" max="100000" step="1" value="20" inputmode="decimal"></span></label>
             <label>Requests per day <span class="sim-input-prefix"><input id="sim-requests" type="number" min="1" max="100000" step="1" value="30" inputmode="numeric"><small>req</small></span></label>
@@ -181,33 +67,13 @@
             <label>Example paid rate / 1M output tokens <span class="sim-input-prefix">$<input id="sim-out-rate" type="number" min="0" max="10000" step="0.01" value="4.00" inputmode="decimal"></span></label>
           </div>
           <div class="sim-results" aria-live="polite"><div class="sim-budget-read"><span>Illustrative monthly spend</span><strong id="sim-spend">$0.00</strong></div><div class="sim-bar" role="img" aria-label="Illustrative allocation by execution type"><span id="sim-local-bar"></span><span id="sim-free-bar"></span><span id="sim-paid-bar"></span><span id="sim-premium-bar"></span></div><div class="sim-legend"><span><i class="legend-local"></i>Local <b id="sim-local-share">0%</b></span><span><i class="legend-free"></i>Free cloud <b id="sim-free-share">0%</b></span><span><i class="legend-paid"></i>Economical paid <b id="sim-paid-share">0%</b></span><span><i class="legend-premium"></i>Premium <b id="sim-premium-share">0%</b></span></div><p id="sim-capacity" class="sim-capacity">—</p><p id="sim-tradeoff" class="sim-tradeoff"></p></div>
-          <p class="sim-footnote">Illustrative allocation is a scenario, not a prediction. Premium inference assumes twice the entered example rates. Real prices, free-tier access, model quality, latency, hardware speed, and eligibility vary. This demo does not contact a provider.</p>
+          <p class="sim-footnote">Illustrative only. Uses the rates you enter and assumes premium calls cost twice as much.</p>
         </div>
       </div>
     </section>
-
-    <section class="why-section why-engineering" id="engineering" aria-labelledby="engineering-title">
-      <div class="wrap">
-        <div class="section-head reveal"><div><p class="label section-label">07 / Under the surface</p><h2 id="engineering-title">Intelligence is a resource.<br><em>Allocate it wisely.</em></h2></div><p>Routing itself is rules-based: filter eligible models, use known prices and recent outcomes to rank candidates, then check the run allowance. HALO does not need an LLM call just to choose a route; planning and quality assessment for a task can still use model calls.</p></div>
-        <div class="engineering-layout"><div class="engine-principles reveal"><div><span>01</span><p>Filter candidates against hard constraints first: policy, provider connection, local availability and remaining token allowance.</p></div><div><span>02</span><p>Run the cited-brief stages with compact handoffs and explicit output limits.</p></div><div><span>03</span><p>Check structured output, source IDs, required evidence and exact quote fidelity deterministically.</p></div><div><span>04</span><p>Allow a bounded retry or permitted fallback; record outcomes for inspection and limited adaptation.</p></div></div><div class="utility-panel reveal"><p class="label">A FUTURE OPTIMIZATION LENS</p><div class="utility-formula">Utility <span>=</span> weighted quality<br><i>−</i> weighted cost<br><i>−</i> weighted latency<br><i>−</i> weighted failure risk</div><p>That utility function is a conceptual target, not HALO’s current implemented scoring equation. The current router uses explicit rules and observed pass/fail outcomes; it does not claim machine learning, contextual bandits or global optimization.</p><div class="hard-constraint">HARD CONSTRAINTS <span>→</span> ELIGIBLE CANDIDATES <span>→</span> ROUTE</div></div></div>
       </div>
+    </details>
     </section>
-
-    <section class="why-section why-evidence" id="evidence" aria-labelledby="evidence-title">
-        <div class="wrap evidence-layout"><div class="reveal"><p class="label section-label">08 / Evidence before claims</p><h2 id="evidence-title">A fixture is a start.<br><em>Not proof of savings.</em></h2><p>HALO records the measures needed to evaluate a route: task completion, validation, reported tokens, estimated cost when rates are known, latency and retries. Local runs can also show elapsed time.</p></div><div class="evidence-slip reveal"><div class="slip-top"><span>RECORDED DEMO</span><span>SIMULATED</span></div><p>One fixture deliberately makes the local composer omit a citation so the retry path can be observed.</p><dl><div><dt>Adaptive</dt><dd>187 estimated cloud tokens</dd></div><div><dt>Strong only</dt><dd>341 estimated cloud tokens</dd></div><div><dt>Live evaluation</dt><dd>Ongoing</dd></div></dl><p class="slip-note">These are simulated fixture values, not live provider results, a benchmark, or evidence of guaranteed savings. Compare successful outputs alongside usage.</p></div></div>
-      <div class="wrap methodology reveal"><span class="label">REPRODUCIBILITY</span><p>Read the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/blob/main/README.md#what-the-demo-showed" target="_blank" rel="noopener noreferrer">README fixture and limitations ↗</a>, inspect the trace in Workbench, or browse the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/tree/main/tests" target="_blank" rel="noopener noreferrer">workflow tests ↗</a>. Repeated live evaluations across local and cloud models are still needed.</p></div>
-    </section>
-
-    <section class="why-section why-audience" id="for-whom" aria-labelledby="audience-title">
-      <div class="wrap"><div class="section-head reveal"><div><p class="label section-label">09 / Who it serves</p><h2 id="audience-title">For people who want<br><em>more from their AI.</em></h2></div><p>HALO is for curious users who want choice and visibility, even when their hardware, privacy needs or budget are modest.</p></div>
-        <div class="audience-rail"><article class="audience-item reveal"><span>01 / STUDENTS</span><h3>Stretch a limited budget.</h3><p>Try Demo, supported free routes and local models while keeping the allowance visible.</p></article><article class="audience-item reveal"><span>02 / BUILDERS</span><h3>Know what a run used.</h3><p>Compare configurations and inspect why an eligible fallback was tried.</p></article><article class="audience-item reveal"><span>03 / RESEARCHERS</span><h3>Keep experiments legible.</h3><p>Use policy comparisons and traces as a starting point for repeatable evaluation.</p></article><article class="audience-item reveal"><span>04 / AI ENTHUSIASTS</span><h3>Compare beyond a leaderboard.</h3><p>See capabilities, listed metadata, validation and latency in the context of a task.</p></article><article class="audience-item reveal"><span>05 / LOCAL-FIRST USERS</span><h3>Put your hardware in play.</h3><p>Run Ollama through HALO Desktop or choose a cloud provider when local is not the fit.</p></article><article class="audience-item reveal"><span>06 / SMALL TEAMS</span><h3>Start with shared visibility.</h3><p>Understand per-run consumption today; team budgets and shared policy are future work.</p></article></div>
-      </div>
-    </section>
-
-    <section class="why-vision" id="vision" aria-labelledby="vision-title"><div class="wrap vision-inner reveal"><p class="label section-label">10 / Why HALO exists</p><h2 id="vision-title">Not more AI.<br><em>Better use of AI.</em></h2><div><p>The future of artificial intelligence shouldn’t be defined only by who can afford the most powerful model. It should also be shaped by how thoughtfully available intelligence is used.</p><p>HALO aims to bring local computing, eligible free cloud routes, paid inference and clear resource choices into one transparent experience—so people can understand what a task may cost, what performance they got and what alternative might fit.</p><p class="vision-belief">Your AI. Your resources. Your rules.</p><span class="status-pill experimental">Active development · capabilities are evolving</span></div></div></section>
-
-    <section class="why-final" aria-labelledby="final-title"><div class="wrap final-inner reveal"><div><p class="label section-label">11 / Make the next choice clearer</p><h2 id="final-title">Make every token count.</h2><p>Discover supported models, inspect a route and see what HALO can do today.</p></div><div class="final-links"><a class="button button-primary" href="/workbench">Try HALO Workbench <span aria-hidden="true">↗</span></a><a href="/workbench">Explore models <span aria-hidden="true">↗</span></a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest/download/HALO.exe" target="_blank" rel="noopener noreferrer">Download HALO <span aria-hidden="true">↗</span></a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer">View GitHub <span aria-hidden="true">↗</span></a></div></div></section>
   </main>
-  <footer class="wrap footer why-footer"><a class="brand" href="/" aria-label="HALO home"><span class="brand-mark" aria-hidden="true">↳</span><span>HALO</span></a><nav aria-label="Footer"><a href="/">Home</a><a href="/guide">Setup guide</a><a href="/workbench">Workbench</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer">☆ Star repo</a><a href="#main">Back to top ↑</a></nav></footer>
 </body>
 </html>
