@@ -6,7 +6,7 @@
 .brand:hover { opacity: .8; transform: translateY(-1px); }
 .brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
 .desktop-glyph { width: 66px !important; height: 54px !important; }
-.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; background: #101012; color: #ffe7b0; pointer-events: none; animation: halo-failsafe 0s 8s forwards; }
+.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; background: #101012; color: #ffe7b0; pointer-events: none; }
 .halo-loading.is-ready { opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; }
 .halo-loading-inner { text-align: center; }
 .halo-loading-mark { position: relative; width: 150px; height: 116px; margin: auto; background: url("./halo-logo.svg") center/contain no-repeat; animation: halo-illuminate 1s ease both; filter: drop-shadow(0 0 12px #e7c87666); }
@@ -15,5 +15,4 @@
 .halo-loading-subtitle { display: block; font: 11px/1.5 "Segoe UI",sans-serif; letter-spacing: .12em; color: #c9b788; margin-top: 9px; }
 @keyframes halo-illuminate { from { opacity: .25; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes halo-dust { 10% { opacity: .7; } 100% { opacity: 0; transform: translate3d(var(--drift),38px,0); } }
-@keyframes halo-failsafe { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .halo-loading-mark, .halo-loading-mark i { animation: none; } .halo-loading.is-ready { transition: none; } }
