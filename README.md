@@ -16,7 +16,7 @@ python app.py
 
 Open [Relay on localhost](http://127.0.0.1:8765/) if the browser does not open. On Windows, you can also double-click **Start Relay.cmd**. Use `--no-browser` to start the server without opening a tab, or `--port 8766` if port 8765 is already in use.
 
-The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference.
+The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference. The home page explains the input and output, routing policies, token accounting, setup choices, current features, and roadmap. The compact task and notes fields grow as you type.
 
 1. Open the Workbench, leave the demo model selected, and expand **Try an example** or enter your own task and notes.
 2. Click **Run task** to read your brief. Expand **How this ran** for models, prompts, routing reasons, validation results, and usage.
@@ -51,7 +51,8 @@ The counts describe this simulated fixture. Live benchmarks are still needed to 
 
 Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in a browser. The landing page and Workbench share the retro theme.
 
-- Click the model name to search all models or filter the list. Expand **About this model** for descriptions and catalog rates. Locked entries open the provider dialog with a link to create your API key.\n- Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. The compact **Cloud budget** control expands to a slider and exact token limit. Preferences are saved in this browser.
+- Click the model name to search all models or filter the list. Expand **About this model** for descriptions and catalog rates. Locked entries open the provider dialog with a link to create your API key.
+- Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. The compact **Cloud budget** control expands to a slider and exact token limit. Preferences are saved in this browser.
 - Groq, Gemini, OpenRouter, Anthropic Claude and OpenAI are supported. Free-tier eligibility depends on the provider, account and selected model. A key is required for real cloud inference. Simulators work immediately without credentials.
 - **Save & unlock** saves a key without calling the provider. **Test & unlock** makes a small live request and may be billed.
 - Keys use tab session storage by default. Persistent browser storage is an explicit opt-in. Keys and selected excerpts pass through Relay's stateless server function to the provider. Keys are excluded from saved run traces.
@@ -61,13 +62,13 @@ Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in 
 
 ### Run locally
 
-Start with Python as described above. Local Ollama is available in the model picker after discovery. Use an installed model suitable for JSON output. If GPU loading fails, launch with \`python app.py --cpu\`.
+Start with Python as described above. Local Ollama is available in the model picker after discovery. Use an installed model suitable for JSON output. If GPU loading fails, launch with `python app.py --cpu`.
 
-Local Python also accepts \`ANTHROPIC_API_KEY\`, \`OPENAI_API_KEY\`, \`GEMINI_API_KEY\`, \`GROQ_API_KEY\` and \`OPENROUTER_API_KEY\` in its environment. Hosted Web Studio requires each visitor's own key. A desktop AI subscription and the provider's API billing are separate.
+Local Python also accepts `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY` in its environment. Hosted Web Studio requires each visitor's own key. A desktop AI subscription and the provider's API billing are separate.
 
 ### Deploy to Vercel
 
-\`vercel.json\` serves the \`web/\` directory and the \`api/relay.mjs\` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use the local Python version for that.
+`vercel.json` serves the `web/` directory and the `api/relay.mjs` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use the local Python version for that.
 
 ## What's implemented
 

@@ -342,7 +342,7 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .composer-panel { background: #faf4e5; border: 1px solid #c2b69b; border-radius: 17px; box-shadow: 0 4px 16px #41311808; }
 #task-form { padding: 18px 22px; }
 .composer-top, .composer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
-.composer-top { margin-bottom: 20px; }
+.composer-top { margin-bottom: 14px; }
 .model-trigger { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; border: 1px solid transparent; padding: 8px 9px; border-radius: 8px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 650; text-align: left; }
 .model-trigger:hover { background: #e9dec46b; }
 .model-trigger > span[id$="-label"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -355,11 +355,11 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .field-heading-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .field :is(input, textarea, select) { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--paper-input); color: var(--ink); }
 .field textarea { resize: vertical; line-height: 1.65; }
-#goal { border: 0; border-radius: 0; background: transparent; padding: 0 1px; font-size: 17px; min-height: 58px; }
-#notes { background: #eee5d14a; border: 1px solid #d5cab2bb; padding: 12px; font-size: 14px; min-height: 114px; max-height: 500px; }
+#goal { border: 0; border-radius: 0; background: transparent; padding: 0 1px; font-size: 16px; min-height: 28px; max-height: 120px; resize: none; }
+#notes { background: #eee5d14a; border: 1px solid #d5cab2bb; padding: 8px 10px; font-size: 14px; min-height: 62px; max-height: 220px; resize: none; }
 textarea::placeholder { color: #766b58; opacity: 1; }
 .mono-meta { font-family: var(--sans); font-size: 11px; }
-.notes-field { margin-bottom: 20px; }
+.notes-field { margin-bottom: 14px; }
 .composer-bottom { border-top: 1px solid #d5cab27a; padding-top: 15px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 17px; min-height: 42px; font-size: 13px; font-weight: 600; }
 .button-primary { background: var(--rust); color: #fff8e8; border-color: var(--rust); }
@@ -499,8 +499,8 @@ dialog :focus-visible { outline-offset: 2px; }
   .welcome { margin-block: 17px 26px; }
   .welcome h1 { font-size: 33px; }
   #task-form { padding: 16px; }
-  .composer-top { margin-bottom: 16px; }
-  #goal { font-size: 16px; min-height: 65px; }
+  .composer-top { margin-bottom: 12px; }
+  #goal { font-size: 16px; min-height: 28px; }
   #notes { font-size: 16px; }
   .budget-control > summary { gap: 3px 6px; font-size: 11px; padding-left: 0; }
   .budget-control summary > span:first-child { flex-basis: 100%; }

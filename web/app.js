@@ -1507,6 +1507,7 @@ function showView(view) {
     if (link.hash === `#${currentView}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  if (currentView === "workbench") resizeInputs();
 }
 
 function navigate(view) {
@@ -1515,7 +1516,21 @@ function navigate(view) {
   if (location.hash !== `#${view}`) history.pushState(null, "", `#${view}`);
 }
 
+function resizeInputs() {
+  for (const [id, minHeight, maxHeight] of [["goal", 28, 120], ["notes", 62, 220]]) {
+    const input = document.getElementById(id);
+    if (!input.getClientRects().length) continue;
+    const scrollTop = input.scrollTop;
+    input.style.height = "auto";
+    const height = input.scrollHeight + 2;
+    input.style.height = Math.min(maxHeight, Math.max(minHeight, height)) + "px";
+    input.style.overflowY = height > maxHeight ? "auto" : "hidden";
+    if (height > maxHeight) input.scrollTop = scrollTop;
+  }
+}
+
 function syncForm() {
+  resizeInputs();
   const primary = getModelById(selectedSlots.primary);
   const cloud = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
@@ -1647,6 +1662,7 @@ document.querySelector("#budget-slider").addEventListener("input", event => {
   syncForm();
 });
 document.querySelector("#policy").addEventListener("change", syncForm);
+window.addEventListener("resize", resizeInputs);
 for (const link of document.querySelectorAll("[data-view]")) {
   link.addEventListener("click", event => {
     event.preventDefault();
