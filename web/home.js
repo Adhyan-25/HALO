@@ -29,14 +29,14 @@ function placeHomeBrand(inHeader) {
 if ("IntersectionObserver" in window) {
   const reveal = new IntersectionObserver(entries => {
     for (const { isIntersecting, target } of entries) {
-      if (!isIntersecting) continue;
-      target.classList.add("visible");
-      reveal.unobserve(target);
+      target.classList.toggle("visible", isIntersecting);
     }
-  }, { threshold: 0.12 });
+  }, { threshold: 0.08, rootMargin: "0px 0px -5% 0px" });
 
   for (const item of document.querySelectorAll(".reveal")) {
     item.classList.add("reveal-ready");
+    const siblings = item.parentElement.querySelectorAll(":scope > .reveal");
+    item.style.setProperty("--reveal-delay", `${Math.min(Array.from(siblings).indexOf(item), 4) * 65}ms`);
     reveal.observe(item);
   }
 }

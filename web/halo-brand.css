@@ -22,6 +22,9 @@
 .hero-halo { display: flex; width: max-content; flex-direction: column; align-items: center; margin: 0 0 20px; }
 .hero-halo-mark { display: block; width: 132px; height: 58px; margin-bottom: -5px; }
 .hero-halo-name { font: 600 24px/1 Georgia, serif; letter-spacing: .28em; padding-left: .28em; color: #75531a; text-shadow: 0 0 20px #e7b95266; }
+ :where(h1, h2, h3) { transition: transform .22s ease-out, text-shadow .22s ease-out; transform-origin: left center; }
+ :where(h1, h2, h3):hover { transform: scale(1.018); text-shadow: 0 5px 18px #a67d3520; }
+ :where(button, .button, .workbench-link, .star-link, .repo-star):hover { transform: scale(1.035); }
 .halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #382b18 0, #191713 38%, #0d0e10 78%); color: #ffe7b0; pointer-events: auto; }
 .halo-loading::before { content: ""; position: absolute; width: min(105vw, 1000px); aspect-ratio: 1; top: 42%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #fff5c8 0%, #f5cf70aa 3%, #b587352c 15%, transparent 55%); animation: halo-birth-light 2.2s ease-out both; pointer-events: none; }
 .halo-loading::after { content: ""; position: absolute; inset: clamp(18px, 4vw, 52px); border: 1px solid #d8b36b24; pointer-events: none; }
@@ -52,6 +55,8 @@
   .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark, .halo-loading-mark::before, .hero-halo-mark::before { animation: none; }
   .halo-loading::before, .halo-loading-name, .halo-loading-subtitle { animation: none; }
   .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark { background-image: url("./halo-favicon.svg") !important; }
+  :where(h1, h2, h3), :where(button, .button, .workbench-link, .star-link, .repo-star) { transition: none; }
+  :where(h1, h2, h3):hover, :where(button, .button, .workbench-link, .star-link, .repo-star):hover { transform: none; }
   .halo-atmosphere, .halo-emissions, .halo-loading-mark > i { display: none; }
   .halo-loading.is-ready { transition: none; }
 }

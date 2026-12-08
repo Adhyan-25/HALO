@@ -1,6 +1,10 @@
 (function () {
   "use strict";
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const loader = document.querySelector("#halo-loading");
+  const navigationType = performance.getEntriesByType("navigation")[0]?.type;
+  const showLoader = navigationType === "reload";
+  if (loader && !showLoader) loader.remove();
   function addParticles(parent, count, className) {
     const field = document.createElement("span");
     field.className = className;
@@ -16,7 +20,7 @@
   }
   if (!reducedMotion.matches) {
     addParticles(document.body, 38, "halo-atmosphere");
-    const loading = document.querySelector("#halo-loading");
+    const loading = showLoader ? loader : null;
     if (loading) addParticles(loading, 60, "halo-atmosphere halo-atmosphere-loading");
     for (const mark of document.querySelectorAll(".brand-mark, .welcome-mark, .desktop-glyph, .halo-loading-mark, .hero-halo-mark")) {
       // Every spark begins at the ring and falls into the surrounding UI.
@@ -24,8 +28,7 @@
       addParticles(mark, mark.matches(".halo-loading-mark, .hero-halo-mark") ? 28 : mark.matches(".brand-mark") ? 18 : 12, "halo-emissions");
     }
   }
-  const loader = document.querySelector("#halo-loading");
-  if (!loader) return;
+  if (!loader || !showLoader) return;
   const startedAt = performance.now();
   const minimumVisibleMs = reducedMotion.matches ? 3200 : 4000;
   let readyRequested = false;
