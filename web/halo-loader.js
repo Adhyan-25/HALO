@@ -7,19 +7,20 @@
     field.setAttribute("aria-hidden", "true");
     for (let index = 0; index < count; index++) {
       const spark = document.createElement("i");
-      spark.style.cssText = `--x:${(index * 37 + 11) % 100}%;--s:${index % 3 + 2}px;--d:${5 + index % 6}s;--delay:-${index * 1.37}s;--drift:${(index % 2 ? 1 : -1) * (12 + index % 5 * 9)}px`;
+      const emitted = className === "halo-emissions";
+      spark.style.cssText = `--x:${emitted ? 18 + (index * 37 % 64) : (index * 37 + 11) % 100}%;--y:${18 + index * 17 % 42}%;--s:${.6 + index % 4 * .4}px;--fall:${65 + index % 5 * 17}px;--d:${emitted ? 2.8 + index % 4 * .6 : 6 + index % 6}s;--delay:-${index * 1.37}s;--drift:${(index % 2 ? 1 : -1) * (12 + index % 5 * 9)}px`;
       field.append(spark);
     }
     parent.append(field);
   }
   if (!reducedMotion.matches) {
-    addParticles(document.body, 26, "halo-atmosphere");
+    addParticles(document.body, 38, "halo-atmosphere");
     const loading = document.querySelector("#halo-loading");
-    if (loading) addParticles(loading, 32, "halo-atmosphere halo-atmosphere-loading");
+    if (loading) addParticles(loading, 60, "halo-atmosphere halo-atmosphere-loading");
     for (const mark of document.querySelectorAll(".brand-mark, .welcome-mark, .desktop-glyph, .halo-loading-mark, .hero-halo-mark")) {
       // Every spark begins at the ring and falls into the surrounding UI.
       mark.replaceChildren();
-      addParticles(mark, 9, "halo-emissions");
+      addParticles(mark, mark.matches(".halo-loading-mark, .hero-halo-mark") ? 28 : 12, "halo-emissions");
     }
   }
   const loader = document.querySelector("#halo-loading");
