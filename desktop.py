@@ -1,4 +1,4 @@
-"""Native Windows entry point, also used by the packaged Relay.exe."""
+"""Native Windows entry point, also used by the packaged HALO.exe."""
 import ctypes
 from ctypes import wintypes
 import logging
@@ -41,7 +41,7 @@ def acquire_instance():
         user = ctypes.windll.user32
         user.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
         user.FindWindowW.restype = ctypes.c_void_p
-        window = user.FindWindowW(None, "Relay")
+        window = user.FindWindowW(None, "HALO")
         if window:
             user.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
             user.SetForegroundWindow.argtypes = [ctypes.c_void_p]
@@ -56,7 +56,7 @@ def prepare_help():
     help_directory = APP_DIRECTORY / "Help"
     try:
         help_directory.mkdir(parents=True, exist_ok=True)
-        for name in ("guide.css", "home.css"):
+        for name in ("guide.css", "home.css", "halo-brand.css", "halo-loader.js", "halo-logo.svg", "halo-favicon.svg"):
             shutil.copyfile(Path(__file__).resolve().parent / "web" / name, help_directory / name)
         guide = (Path(__file__).resolve().parent / "web" / "guide.html").read_text(encoding="utf-8")
         # The persistent copy remains readable after the one-file bundle exits.
@@ -71,7 +71,7 @@ def prepare_help():
 
 
 def offer_help(message, help_url):
-    if ctypes.windll.user32.MessageBoxW(None, message + "\n\nOpen the setup guide?", "Relay", 0x24) == 6:
+    if ctypes.windll.user32.MessageBoxW(None, message + "\n\nOpen the setup guide?", "HALO", 0x24) == 6:
         webbrowser.open(help_url)
 
 
@@ -113,12 +113,12 @@ def main():
         server = create_server(DESKTOP_PORT)
         server.desktop = True
         server_thread = threading.Thread(
-            target=server.serve_forever, name="Relay HTTP", daemon=True
+            target=server.serve_forever, name="HALO HTTP", daemon=True
         )
         server_thread.start()
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         webview.create_window(
-            "Relay",
+            "HALO",
             f"http://127.0.0.1:{DESKTOP_PORT}/workbench",
             background_color="#f0e8d6",
             text_select=True,
@@ -133,15 +133,15 @@ def main():
         logging.exception("Desktop startup failed")
         if getattr(exc, "winerror", None) == 10048:
             offer_help(
-                "Relay cannot start because port 18765 is already in use. "
+                "HALO cannot start because port 18765 is already in use. "
                 "Close the app using that port and try again.", help_url
             )
         else:
-            offer_help("Relay could not start. Details are in " + str(APP_DIRECTORY / "desktop.log"), help_url)
+            offer_help("HALO could not start. Details are in " + str(APP_DIRECTORY / "desktop.log"), help_url)
     except Exception:
         logging.exception("Desktop startup failed")
         message = (
-            "Relay could not open its window. Check that Microsoft Edge WebView2 "
+            "HALO could not open its window. Check that Microsoft Edge WebView2 "
             "is installed. The guide includes graphical and command-line setup "
             "and troubleshooting. Details are in " + str(APP_DIRECTORY / "desktop.log")
         )

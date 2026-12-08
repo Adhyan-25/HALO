@@ -4,24 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eee5d1">
-  <meta name="description" content="Relay routes each step to a model that fits, checks the evidence, and escalates when needed.">
-  <title>Relay — Model routing, in plain sight</title>
-  <link rel="icon" href="data:,">
+  <meta name="description" content="HALO routes each step to a model that fits, checks the evidence, and escalates when needed.">
+  <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
+  <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
   <link rel="stylesheet" href="/home.css">
   <script defer src="/home.js"></script>
+<meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
+  <meta property="og:description" content="Route tasks across local and cloud models with evidence checks and transparent usage.">
+  <link rel="stylesheet" href="./halo-brand.css">
+  <script defer src="./halo-loader.js"></script>
 </head>
 <body>
+<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark"><i style="--x:25%;--s:3px;--d:2.5s;--delay:.1s;--drift:-8px"></i><i style="--x:45%;--s:2px;--d:2.1s;--delay:.4s;--drift:7px"></i><i style="--x:64%;--s:3px;--d:2.8s;--delay:.8s;--drift:-4px"></i><i style="--x:78%;--s:2px;--d:2.3s;--delay:.3s;--drift:9px"></i></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↳</span>Relay</a>
+      <a class="brand" href="/" aria-label="Reload HALO"><span class="brand-mark" aria-hidden="true">↳</span>HALO</a>
       <nav aria-label="Main navigation">
         <a href="#overview">What it does</a>
         <a href="#how">How it works</a>
         <a href="#start">Get started</a>
         <a href="/guide">Setup guide</a>
       </nav>
-      <div class="header-actions"><a class="star-link" href="https://github.com/Adhyan-25/relay-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star Relay on GitHub">☆ <span>Star repo</span></a><a class="workbench-link" href="/workbench">Workbench <span aria-hidden="true">↗</span></a></div>
+      <div class="header-actions"><a class="star-link" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub">☆ <span>Star repo</span></a><a class="workbench-link" href="/workbench">Workbench <span aria-hidden="true">↗</span></a></div>
     </div>
     <div class="scroll-progress" aria-hidden="true"></div>
   </header>
@@ -30,10 +35,10 @@
       <div class="hero-copy">
         <p class="label hero-label"><span class="signal" aria-hidden="true"></span> Local &amp; cloud model routing</p>
         <h1 id="hero-title">Give each task<br>the <em>right model.</em></h1>
-        <p class="intro">Turn your notes into a cited brief. Relay routes each step across your chosen models, checks the evidence, and can retry with a fallback when a check fails.</p>
+        <p class="intro">Turn your notes into a cited brief. HALO routes each step across your chosen models, checks the evidence, and can retry with a fallback when a check fails.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="/workbench">Open Workbench <span aria-hidden="true">↗</span></a>
-          <a class="button button-secondary" href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.2/Relay.exe" target="_blank" rel="noopener noreferrer">Download for Windows <span aria-hidden="true">↓</span></a>
+          <a class="button button-secondary" href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/download/desktop-v0.2.0/HALO.exe" target="_blank" rel="noopener noreferrer">Download for Windows <span aria-hidden="true">↓</span></a>
         </div>
         <p class="label hero-note">Demo mode works without an API key.</p>
       </div>
@@ -41,7 +46,7 @@
         <div class="console-face">
           <div class="console-top">
             <span class="screw" aria-hidden="true"></span>
-            <span class="console-name">Relay<span>Routing console</span></span>
+            <span class="console-name">HALO<span>Routing console</span></span>
             <span class="console-vents" aria-hidden="true"></span>
             <span class="screw" aria-hidden="true"></span>
           </div>
@@ -81,10 +86,10 @@
 
     <section class="wrap overview section-space" id="overview" aria-labelledby="overview-title">
       <div class="section-intro reveal">
-        <p class="label section-label">Meet Relay</p>
+        <p class="label section-label">Meet HALO</p>
         <h2 id="overview-title">A brief you can<br>trace back.</h2>
         <div class="intro-copy">
-          <p>Relay is a workbench for routing a task across AI models. Its first workflow takes your source notes, selects relevant excerpts, and returns a short brief with citations.</p>
+          <p>HALO is a workbench for routing a task across AI models. Its first workflow takes your source notes, selects relevant excerpts, and returns a short brief with citations.</p>
           <p>The goal is to use smaller or local models where they succeed and spend cloud tokens where they help. You can inspect the model choices and compare the results yourself.</p>
         </div>
       </div>
@@ -102,7 +107,7 @@
         </article>
         <div class="sheet-arrow" aria-hidden="true">↳</div>
         <article class="example-sheet output-sheet">
-          <p class="label sheet-label">Relay returns</p>
+          <p class="label sheet-label">HALO returns</p>
           <h3>A cited brief and a run record</h3>
           <ul class="note-lines">
             <li>Checkout failed after the rollout. <span class="citation">[S1]</span></li>
@@ -120,9 +125,9 @@
 
     <section class="wrap journey" id="how" aria-labelledby="route-title">
       <div class="journey-heading">
-        <p class="label section-label">How Relay works</p>
-        <h2 id="route-title">Follow the<br>handoff.</h2>
-        <p>A workflow is a sequence of smaller steps. Relay hands selected evidence from one model stage to the next, then checks the output against your notes.</p>
+        <p class="label section-label">How HALO works</p>
+        <h2 id="route-title">Follow the handoff.</h2>
+        <p>A workflow is a sequence of smaller steps. HALO hands selected evidence from one model stage to the next, then checks the output against your notes.</p>
         <ol class="route-index" aria-label="Workflow stages">
           <li class="active"><a href="#prepare">01 <span>Load the notes</span></a></li>
           <li><a href="#select">02 <span>Select the evidence</span></a></li>
@@ -133,7 +138,7 @@
         <article class="journey-step reveal" id="prepare">
           <div class="step-kicker"><span>01 / INPUT</span><span aria-hidden="true">↳</span></div>
           <h3>Load the notes.</h3>
-          <p>Start with a goal and your source notes. Relay splits them into excerpts and ranks them against the task.</p>
+          <p>Start with a goal and your source notes. HALO splits them into excerpts and ranks them against the task.</p>
           <pre class="paper-sample"><span>INCIDENT NOTES</span>
 [S1] Checkout failed after rollout.
 [S2] Customer impact peaked at 8%.
@@ -148,7 +153,7 @@
         <article class="journey-step reveal" id="verify">
           <div class="step-kicker"><span>03 / VALIDATION</span><span aria-hidden="true">✓</span></div>
           <h3>Check the citations.</h3>
-          <p>Relay verifies exact quotes, source IDs, and required coverage. When a check fails, adaptive routing can retry on your fallback model with the failure included.</p>
+          <p>HALO verifies exact quotes, source IDs, and required coverage. When a check fails, adaptive routing can retry on your fallback model with the failure included.</p>
           <div class="paper-sample"><div class="sample-error">× Missing citation <b>[S3]</b></div><div class="sample-pass">✓ Citations verified <b>COMPLETE</b></div></div>
         </article>
       </div>
@@ -159,14 +164,14 @@
         <div class="section-intro reveal">
           <p class="label section-label">You choose the route</p>
           <h2 id="choices-title">Two model slots.<br>Three ways to run.</h2>
-          <div class="intro-copy"><p>Pick your main model in the Workbench. Choose a fallback and routing policy in Settings. Either slot can use a connected cloud model; local Ollama is available when you run Relay on your computer.</p></div>
+          <div class="intro-copy"><p>Pick your main model in the Workbench. Choose a fallback and routing policy in Settings. Either slot can use a connected cloud model; local Ollama is available when you run HALO on your computer.</p></div>
         </div>
         <div class="policy-grid">
           <article class="policy-card reveal">
             <p class="label policy-kind">Default policy</p>
             <h3>Adaptive</h3>
             <div class="policy-path" aria-label="Selected model, evidence check, fallback if needed"><span>Model</span><span aria-hidden="true">→</span><span>Check</span><span aria-hidden="true">→</span><span>Fallback?</span></div>
-            <p>Try the selected model and check its output. Use the fallback when a check fails. Recent outcomes for that model pair can change which one Relay tries first.</p>
+            <p>Try the selected model and check its output. Use the fallback when a check fails. Recent outcomes for that model pair can change which one HALO tries first.</p>
           </article>
           <article class="policy-card reveal">
             <h3>Selected model only</h3>
@@ -209,8 +214,8 @@
       <div class="budget-copy reveal">
         <p class="label section-label">A budget for the whole task</p>
         <h2 id="budget-title">Keep track of<br>every cloud call.</h2>
-        <p>A token is a small unit of text a model reads or generates. Relay counts cloud input and output tokens across model stages and retries, including cloud models used in the first slot.</p>
-        <p>Before each cloud call, it estimates the input allowance plus the maximum output. If that request would not fit the task budget, Relay skips it and explains why.</p>
+        <p>A token is a small unit of text a model reads or generates. HALO counts cloud input and output tokens across model stages and retries, including cloud models used in the first slot.</p>
+        <p>Before each cloud call, it estimates the input allowance plus the maximum output. If that request would not fit the task budget, HALO skips it and explains why.</p>
         <p>Provider-reported usage updates the run record. When usage is unknown, it stays marked unknown and further cloud calls in that run stop.</p>
       </div>
       <div class="budget-example reveal">
@@ -228,15 +233,15 @@
 
     <section class="wrap desktop-section section-space" id="download-for-windows" aria-labelledby="desktop-title">
       <div class="desktop-poster reveal">
-        <div class="desktop-heading"><p class="label">Relay Desktop / Windows x64</p><span class="desktop-glyph" aria-hidden="true">↳</span><h2 id="desktop-title">Your models.<br>Your machine.<br><em>Your workbench.</em></h2><p>Open one app. Start in Demo, connect a cloud model, or bring a model running on your own computer.</p></div>
+        <div class="desktop-heading"><p class="label">HALO Desktop / Windows x64</p><span class="desktop-glyph" aria-hidden="true">↳</span><h2 id="desktop-title">Your models.<br>Your machine.<br><em>Your workbench.</em></h2><p>Open one app. Start in Demo, connect a cloud model, or bring a model running on your own computer.</p></div>
         <div class="desktop-capabilities">
           <article><span class="label">01 / Route</span><h3>Local first. A fallback when needed.</h3><p>Use Ollama on your machine, connect cloud providers, and let Adaptive retry when an evidence check fails.</p></article>
           <article><span class="label">02 / Inspect</span><h3>See every model's part.</h3><p>Read the prompts, source excerpts, citation checks, and reasons behind each routing decision.</p></article>
           <article><span class="label">03 / Measure</span><h3>Give cloud usage a limit.</h3><p>Watch the task's cloud-token usage, set its allowance, and compare three policies on the same notes.</p></article>
           <article><span class="label">04 / Keep</span><h3>Pick up where you left off.</h3><p>History and preferences stay on this computer. Demo works offline after download, with no API key.</p></article>
         </div>
-        <div class="desktop-download"><div><a class="button button-primary" href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.2/Relay.exe" target="_blank" rel="noopener noreferrer">Download Relay.exe <span aria-hidden="true">↓</span></a><a class="text-link" href="/guide">Full setup guide · GUI &amp; command line ↗</a></div><p>Python, the interface, and an offline guide are packed in. WebView2 is required; Ollama, model files, and cloud keys are set up separately. The guide walks through each.</p></div>
-        <p class="desktop-release-note">Windows 10 / 11 x64 · v0.1.2 portable preview · unsigned. This private GitHub release requires repository access. <a href="https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.2" target="_blank" rel="noopener noreferrer">Release notes ↗</a></p>
+        <div class="desktop-download"><div><a class="button button-primary" href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/download/desktop-v0.2.0/HALO.exe" target="_blank" rel="noopener noreferrer">Download HALO.exe <span aria-hidden="true">↓</span></a><a class="text-link" href="/guide">Full setup guide · GUI &amp; command line ↗</a></div><p>Python, the interface, and an offline guide are packed in. WebView2 is required; Ollama, model files, and cloud keys are set up separately. The guide walks through each.</p></div>
+        <p class="desktop-release-note">Windows 10 / 11 x64 · v0.2.0 portable preview · unsigned. This private GitHub release requires repository access. <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/tag/desktop-v0.2.0" target="_blank" rel="noopener noreferrer">Release notes ↗</a></p>
       </div>
     </section>
 
@@ -259,14 +264,14 @@
             <span class="setup-symbol" aria-hidden="true">↗</span>
             <h3>Cloud models</h3>
             <p class="setup-requirement">Your provider API key</p>
-            <p>Click a model name to search the catalog. A locked model opens the key setup. Relay supports Claude, OpenAI, Gemini, Groq, and OpenRouter. Free-tier access depends on the provider and your account.</p>
+            <p>Click a model name to search the catalog. A locked model opens the key setup. HALO supports Claude, OpenAI, Gemini, Groq, and OpenRouter. Free-tier access depends on the provider and your account.</p>
             <a class="text-link" href="/workbench">Choose a model ↗</a>
           </article>
           <article class="setup-card reveal">
             <span class="setup-symbol" aria-hidden="true">◇</span>
-            <h3>Relay Desktop</h3>
+            <h3>HALO Desktop</h3>
             <p class="setup-requirement">Windows 10 / 11 · x64</p>
-            <p>Download Relay.exe and open it. Your Workbench runs in its own window, with Python included. Demo works immediately. Connect a cloud key, or install Ollama separately to use a model on your computer.</p>
+            <p>Download HALO.exe and open it. Your Workbench runs in its own window, with Python included. Demo works immediately. Connect a cloud key, or install Ollama separately to use a model on your computer.</p>
             <a class="text-link" href="/guide">Install &amp; connect your models ↗</a>
             <p class="private-repo-note">Preview release · unsigned · requires Microsoft WebView2. The private download currently requires repository access.</p>
           </article>
@@ -293,8 +298,8 @@
           <details class="reveal"><summary>What should I put in Task and Source notes?</summary><p>Task describes the brief you want, such as “Summarize the incident, customer impact, and rollback.” Source notes contain the facts the brief should use. The current workflow creates an extractive brief with citations.</p></details>
           <details class="reveal"><summary>Does a citation check mean the answer is true?</summary><p>The checks confirm that quotes match your notes, source IDs are valid, and required excerpts are covered. They cannot establish whether the original notes are accurate or whether the brief captures every important detail. You can inspect the source excerpts with the answer.</p></details>
           <details class="reveal"><summary>Can I try it without paying for an API?</summary><p>Demo works immediately with simulated responses and estimated token counts. Real cloud inference needs a provider API key. Some providers have free tiers with account and usage limits. A chat subscription and API access are separate.</p></details>
-          <details class="reveal"><summary>Where do my notes and API key go?</summary><p>Hosted cloud requests send selected source excerpts and your key through Relay's server function to the chosen provider. Keys use tab session storage by default. Persistent storage is an explicit option. Keys are excluded from saved traces. Hosted run history stays in your browser. The local app can also save run records in SQLite.</p></details>
-          <details class="reveal"><summary>Can the hosted app use the model on my laptop?</summary><p>Open Relay Desktop on the same computer as Ollama to use your installed model. The desktop app includes Relay's runtime and saves your history on this computer. The hosted version provides the browser Workbench and cloud-provider connections.</p></details>
+          <details class="reveal"><summary>Where do my notes and API key go?</summary><p>Hosted cloud requests send selected source excerpts and your key through HALO's server function to the chosen provider. Keys use tab session storage by default. Persistent storage is an explicit option. Keys are excluded from saved traces. Hosted run history stays in your browser. The local app can also save run records in SQLite.</p></details>
+          <details class="reveal"><summary>Can the hosted app use the model on my laptop?</summary><p>Open HALO Desktop on the same computer as Ollama to use your installed model. The desktop app includes HALO's runtime and saves your history on this computer. The hosted version provides the browser Workbench and cloud-provider connections.</p></details>
           <details class="reveal"><summary>Why did my run stop or use the fallback first?</summary><p>A run can stop if a required citation is missing, the budget cannot admit another call, or the provider returns an error. Recent outcomes for the same model pair can also make Adaptive try the fallback first. Open “How this ran” to read the reason and inspect the failed check. Use Settings to choose a different policy or model.</p></details>
           <details class="reveal"><summary>Where are the advanced controls?</summary><p>Click the model button to search and filter the catalog. The cloud indicator shows the task allowance left. Open Settings → Usage &amp; limits for the exact allowance. Settings contains the fallback model, routing policy, provider connections, and policy comparison. The answer's “How this ran” section keeps prompts, checks, and usage within reach.</p></details>
         </div>
@@ -304,10 +309,10 @@
     <section class="closing">
       <div class="wrap closing-inner reveal">
         <div><h2>See the route for yourself.</h2><p>Start with an example. Follow the evidence through.</p></div>
-        <a class="button button-primary" href="/workbench">Try Relay <span aria-hidden="true">↗</span></a>
+        <a class="button button-primary" href="/workbench">Try HALO <span aria-hidden="true">↗</span></a>
       </div>
     </section>
   </main>
-  <footer class="wrap footer"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↳</span>Relay</a><nav aria-label="Footer"><a href="/guide">Setup guide</a><a href="https://github.com/Adhyan-25/relay-adaptive-runtime" target="_blank" rel="noopener noreferrer">☆ Star repo</a><a href="/workbench">Workbench</a><a href="#main">Back to top ↑</a></nav></footer>
+  <footer class="wrap footer"><a class="brand" href="/" aria-label="Reload HALO"><span class="brand-mark" aria-hidden="true">↳</span>HALO</a><nav aria-label="Footer"><a href="/guide">Setup guide</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer">☆ Star repo</a><a href="/workbench">Workbench</a><a href="#main">Back to top ↑</a></nav></footer>
 </body>
 </html>

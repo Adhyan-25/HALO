@@ -18,16 +18,16 @@ DIST = ROOT / "dist"
 def make_icon():
     image = Image.new("RGBA", (256, 256), "#f0e8d6")
     draw = ImageDraw.Draw(image)
-    draw.ellipse((16, 16, 240, 240), fill="#a5351c")
-    draw.line([(96, 64), (96, 154), (166, 154)], fill="#fff4d6", width=16)
-    draw.line([(139, 127), (166, 154), (139, 181)], fill="#fff4d6", width=16)
+    draw.ellipse((16, 16, 240, 240), fill="#101012")
+    draw.ellipse((36, 68, 220, 138), outline="#f5d78e", width=12)
+    draw.ellipse((119, 160, 128, 169), fill="#c9a45c")
     path = BUILD / "relay.ico"
     image.save(path, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     return path
 
 
 def write_notices():
-    parts = ["Relay Desktop — third-party notices\n"]
+    parts = ["HALO Desktop — third-party notices\n"]
     python_license = Path(sys.base_prefix) / "LICENSE.txt"
     if python_license.exists():
         parts.extend(["\nPython runtime\n", python_license.read_text(encoding="utf-8")])
@@ -56,7 +56,7 @@ def main():
         [
             sys.executable, "-m", "PyInstaller",
             "--noconfirm", "--clean", "--onefile", "--windowed",
-            "--name", "Relay", "--icon", str(icon),
+            "--name", "HALO", "--icon", str(icon),
             "--workpath", str(BUILD / "pyinstaller"),
             "--specpath", str(BUILD),
             "--distpath", str(DIST),
@@ -71,12 +71,12 @@ def main():
         cwd=ROOT,
         check=True,
     )
-    binary = DIST / "Relay.exe"
+    binary = DIST / "HALO.exe"
     digest = hashlib.sha256()
     with binary.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    (DIST / "SHA256SUMS.txt").write_text(digest.hexdigest() + "  Relay.exe\n", encoding="utf-8")
+    (DIST / "SHA256SUMS.txt").write_text(digest.hexdigest() + "  HALO.exe\n", encoding="utf-8")
     print(f"Built {binary} ({binary.stat().st_size / (1024 * 1024):.1f} MiB)")
 
 

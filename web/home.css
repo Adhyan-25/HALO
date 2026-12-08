@@ -59,8 +59,8 @@ button, select { font: inherit; }
 .scroll-progress { position: absolute; inset: auto 0 -1px; height: 3px; background: var(--rust); transform: scaleX(0); transform-origin: left; pointer-events: none; }
 
 .hero {
-  min-height: min(690px, calc(100svh - 73px));
-  padding-block: clamp(52px,8vw,114px) 77px;
+  min-height: 0;
+  padding-block: clamp(28px,5svh,56px);
   display: grid;
   grid-template-columns: minmax(0,1fr) minmax(0,1.06fr);
   align-items: center;
@@ -774,4 +774,80 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
     font-size: 10px;
     gap: 14px;
   }
+}
+
+/* Comfortable density for browser windows with limited vertical space.
+   Content keeps its natural height: expanded details never get clipped. */
+@media (min-width: 761px) {
+  html { scroll-padding-top: 82px; }
+  .wrap { width: min(1240px, calc(100% - 64px)); }
+  .header-inner { min-height: 64px; }
+  .section-space, .journey, .bench-layout { padding-block: clamp(30px, 5svh, 64px); }
+  h2 { font-size: clamp(38px, 4.4vw, 62px); line-height: 1.02; }
+  .hero { gap: clamp(28px, 4vw, 64px); }
+  .hero h1 { font-size: clamp(48px, 5.5vw, 82px); }
+  .hero-label { margin-bottom: 16px; }
+  .hero .intro { margin-block: 18px; font-size: clamp(16px, 1.3vw, 18px); }
+  .hero-note { margin-top: 14px; }
+  .console figcaption { margin-top: 12px; }
+  .screen { min-height: 235px; padding: 18px; }
+  .section-label { margin-bottom: 12px; }
+  .section-intro { margin-bottom: 24px; column-gap: 40px; }
+  .input-output { gap: 28px; }
+  .example-sheet, .policy-card, .budget-example, .status-card { padding: 22px; }
+  .example-sheet h3 { margin-bottom: 16px; font-size: 28px; }
+  .note-lines li { padding-block: 7px; }
+  .sheet-footnote { margin-top: 16px; }
+  .use-case-line { margin-top: 24px; padding-top: 16px; }
+  .policy-card:first-child { padding-top: 19px; }
+  .policy-card h3 { font-size: 25px; margin-bottom: 12px; }
+  .policy-card:not(:first-child) h3 { margin-top: 20px; }
+  .policy-card > p:last-child { margin-top: 12px; line-height: 1.65; }
+  .bench-layout, .budget-explainer, .questions-layout { gap: 40px; }
+  .budget-copy h2 { margin-bottom: 18px; }
+  .budget-facts { margin-block: 20px 16px; }
+  .budget-facts > div { padding-block: 9px; }
+  .desktop-heading { padding: 24px; }
+  .desktop-glyph { width: 40px; height: 40px; font-size: 29px; margin: 12px 0 16px; }
+  .desktop-heading h2 { font-size: clamp(36px, 3.7vw, 48px); margin-bottom: 14px; }
+  .desktop-heading > p:last-child, .desktop-capabilities p { line-height: 1.65; }
+  .desktop-capabilities { padding: 4px 24px; gap: 0 24px; }
+  .desktop-capabilities article { padding-block: 18px; }
+  .desktop-capabilities h3 { margin-block: 10px; font-size: 23px; }
+  .desktop-download { padding: 20px 24px; gap: 24px; }
+  .desktop-download > div { gap: 12px; }
+  .desktop-release-note { padding-block: 10px; }
+  .setup-card { padding-top: 18px; }
+  .setup-symbol { margin-bottom: 14px; width: 32px; height: 32px; font-size: 22px; }
+  .setup-card h3 { font-size: 28px; }
+  .setup-card > p:not(.setup-requirement) { line-height: 1.65; }
+  .status-card h3 { margin-bottom: 14px; }
+  .status-card li { margin-block: 8px; line-height: 1.6; }
+  .faq-list summary { padding-block: 15px; }
+  .closing-inner { padding-block: 40px; }
+}
+@media (min-width: 900px) {
+  .journey { grid-template-columns: 1fr; gap: 20px; }
+  .journey-heading { position: static; display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 32px; align-items: end; }
+  .journey-heading > .label { grid-column: 1 / -1; }
+  .journey-heading > p:not(.label) { max-width: none; margin: 0; }
+  .route-index { grid-column: 1 / -1; display: flex; max-width: none; margin-top: 18px; }
+  .route-index li { flex: 1; }
+  .route-index a { padding-block: 9px; }
+  .journey-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .journey-step { padding: 18px; }
+  .journey-step h3 { font-size: 28px; }
+  .journey-step p { margin-bottom: 14px; font-size: 14px; line-height: 1.65; }
+  .paper-sample { padding: 10px; font-size: 10px; line-height: 1.5; }
+}
+@media (min-width: 761px) and (max-height: 700px) {
+  .section-space, .journey, .bench-layout { padding-block: 28px; }
+  .hero { padding-block: 25px; }
+  .hero h1 { font-size: clamp(46px, 5vw, 70px); }
+  h2 { font-size: clamp(36px, 4vw, 54px); }
+  .section-intro { margin-bottom: 20px; }
+}
+@media (max-width: 760px) {
+  .section-space, .journey, .bench-layout { padding-block: 36px; }
+  .section-intro { gap: 18px; margin-bottom: 24px; }
 }

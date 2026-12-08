@@ -1,41 +1,45 @@
-# Relay
+# HALO — Hybrid Adaptive Local-first Orchestration
 
-**Relay is a local workbench for finding out when a smaller model is enough.** It breaks a workflow into steps, picks a model for each step, checks the output, and escalates when a check fails. The first workflow turns source notes into a short, cited brief.
+![HALO logo](web/halo-logo.svg)
 
-The question Relay is built to answer: **Can adaptive routing reduce cloud usage while still completing the same task?** The workbench lets you run identical inputs through three policies and see the result, cloud tokens, local inference time, and the reason for each routing decision.
+**HALO is a local-first workbench for finding out when a smaller model is enough.** It breaks a workflow into steps, picks a model for each step, checks the output, and escalates when a check fails. The first workflow turns source notes into a short, cited brief.
+
+HALO is the new name for Relay. The GitHub repository and Vercel project are renamed; the existing website URL, local data folders, API routes and storage keys remain in place for compatibility.
+
+The question HALO is built to answer: **Can adaptive routing reduce cloud usage while still completing the same task?** The workbench lets you run identical inputs through three policies and see the result, cloud tokens, local inference time, and the reason for each routing decision.
 
 ## Download for Windows
 
-**[Download Relay.exe](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.2/Relay.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.2)
+**[Download HALO.exe](https://github.com/Adhyan-25/halo-adaptive-runtime/releases/download/desktop-v0.2.0/HALO.exe)** · [Setup guide: GUI and command line](https://relay-adaptive-runtime.vercel.app/guide) · [Release notes and checksums](https://github.com/Adhyan-25/halo-adaptive-runtime/releases/tag/desktop-v0.2.0)
 
-Download the executable, keep it in a folder of your choice, and double-click it. Relay opens the Workbench in its own desktop window. Python, the server, and the interface are bundled: no Git, terminal commands, Python installation, or package installation is needed to run the app. Closing the window shuts down its server. Opening it again restores saved history and preferences. You can create a Windows shortcut to the executable.
+Download the executable, keep it in a folder of your choice, and double-click it. HALO opens the Workbench in its own desktop window. Python, the server, and the interface are bundled: no Git, terminal commands, Python installation, or package installation is needed to run the app. Closing the window shuts down its server. Opening it again restores saved history and preferences. You can create a Windows shortcut to the executable.
 
 This portable preview targets Windows 10/11 x64. It uses [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), normally present on current Windows installations. The complete setup guide is bundled with the executable and available from Settings. If the window cannot start, Relay offers to open a persistent offline copy in your browser, including WebView2 installation and troubleshooting. The executable is unsigned; publisher signing, an installer, and automatic updates are still planned. Downloads and GitHub star links currently require access to this private repository.
 
 Demo mode works without credentials or model downloads. For real inference, connect a cloud API key in Settings, or install [Ollama](https://ollama.com/) and download a model separately. Relay discovers an installed Ollama model when it starts. Model weights are not bundled with Relay.
 
-Prefer a browser? Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench).
+Prefer a browser? Open [HALO Web Studio (legacy Relay URL)](https://relay-adaptive-runtime.vercel.app/workbench).
 
 ## Try your first task
 
 The home page has a retro routing console, a Windows download button, and a desktop feature sheet. Choose **Adaptive** or **Local only** and press **Dispatch** to see a simulated retry. Open the **Workbench** tab to run tasks, view history, and compare policies. The Workbench is also available directly at `/workbench`; the full guide is at `/guide`. Motion follows your device's reduced-motion preference.
 
-1. Open the Workbench, leave the demo model selected, and expand **Try an example** or enter your own task. Click **Source notes** to add or edit the supporting facts; collapsing it keeps your notes. Relay assigns source IDs automatically.
+1. Open the Workbench, leave the demo model selected, and expand **Try an example** or enter your own task. Click **Source notes** to add or edit the supporting facts; collapsing it keeps your notes. HALO assigns source IDs automatically.
 2. Click **Run task** to read your brief. Expand **How this ran** for models, prompts, routing reasons, validation results, and usage.
 3. Open **Settings → Compare policies** to run the same goal, notes, and per-policy budget through adaptive, selected-model-only, and fallback-model-only routing.
 4. Open **History** to revisit saved runs and their traces.
 
 ## How the workflow works
 
-| Step | What Relay does |
+| Step | What HALO does |
 | --- | --- |
 | Prepare | Splits and ranks source notes against the goal. At most five candidate excerpts enter the first model prompt. |
-| Extract | Selects up to three cited excerpts. Relay checks that required source IDs appear and their quotes match the original text exactly. |
+| Extract | Selects up to three cited excerpts. HALO checks that required source IDs appear and their quotes match the original text exactly. |
 | Compose | Passes only the selected excerpts to the next stage. A single excerpt can be formatted directly without a second model call. |
 | Validate and retry | Rejects malformed JSON, unknown or duplicate source IDs, altered quotes, and missing required evidence. An adaptive retry includes the failed check and relevant excerpts. |
 | Record | Saves prompts, routing reasons, validation outcomes, token usage where reported, and elapsed time in a local SQLite database. |
 
-Adaptive starts with the local model by default and allows at most one attempt on each tier per stage. Recent results for the same stage and input complexity can make Relay try cloud first when local has repeatedly failed. Local-only and cloud-only provide comparison baselines. The current router uses explicit rules and recorded outcomes.
+Adaptive starts with the local model by default and allows at most one attempt on each tier per stage. Recent results for the same stage and input complexity can make HALO try cloud first when local has repeatedly failed. Local-only and cloud-only provide comparison baselines. The current router uses explicit rules and recorded outcomes.
 
 ### What the demo showed
 
@@ -51,7 +55,7 @@ The counts describe this simulated fixture. Live benchmarks are still needed to 
 
 ## Hosted Web Studio
 
-Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in a browser. The landing page and Workbench share the retro theme.
+Open [HALO Web Studio (legacy Relay URL)](https://relay-adaptive-runtime.vercel.app/workbench) in a browser. The landing page and Workbench share the retro theme.
 
 - Click the model name to search all models or filter the list. Expand **About this model** for descriptions and catalog rates. Locked entries open the provider dialog with a link to create your API key.
 - Open **Settings** to choose a fallback model, change the routing policy, manage provider keys, and compare policies. Under **Usage & limits**, expand **Custom allowance** for the slider and exact limit. Preferences are saved in this browser.
@@ -68,7 +72,7 @@ Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in 
 Requires Python 3.10 or newer. The browser server uses Python's standard library; no packages are needed for Demo mode.
 
 ```sh
-git clone https://github.com/Adhyan-25/relay-adaptive-runtime.git
+git clone https://github.com/Adhyan-25/halo-adaptive-runtime.git
 cd relay-adaptive-runtime
 python app.py
 ```
@@ -89,13 +93,13 @@ python -m venv .desktop-venv
 .\.desktop-venv\Scripts\python.exe tools/build_desktop.py
 ```
 
-The output is `dist/Relay.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, offline guide, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow checks cloud-usage accounting and Windows port exclusivity before building artifacts manually or for `desktop-v*` tags. Release assets are published separately after verification.
+The output is `dist/HALO.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, offline guide, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow checks cloud-usage accounting and Windows port exclusivity before building artifacts manually or for `desktop-v*` tags. Release assets are published separately after verification.
 
 The first desktop package was launched from a folder outside the repository. Its native window completed a Demo workflow, and saved history was checked after restarting. This was checked on the development computer; a clean Windows installation still needs release validation.
 
 ### Deploy to Vercel
 
-`vercel.json` serves the `web/` directory and the `api/relay.mjs` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use Relay Desktop for that.
+`vercel.json` serves the `web/` directory and the `api/relay.mjs` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use the desktop app for that.
 
 ## What's implemented
 

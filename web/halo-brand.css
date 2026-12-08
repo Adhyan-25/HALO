@@ -1,0 +1,19 @@
+/* HALO identity shared across home, workbench, and guide. */
+:root { --rust: #86651f; --rust-dark: #684b13; }
+.brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow { background: transparent !important; border: 0 !important; border-radius: 0 !important; color: transparent !important; font-size: 0 !important; background-image: url("./halo-logo.svg") !important; background-repeat: no-repeat !important; background-position: center !important; background-size: contain !important; }
+.brand-mark { width: 42px !important; height: 34px !important; flex: 0 0 auto; }
+.brand { letter-spacing: .025em !important; transition: opacity .2s, transform .2s; }
+.brand:hover { opacity: .8; transform: translateY(-1px); }
+.brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
+.desktop-glyph { width: 66px !important; height: 54px !important; }
+.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; background: #101012; color: #ffe7b0; pointer-events: none; animation: halo-failsafe 0s 8s forwards; }
+.halo-loading.is-ready { opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; }
+.halo-loading-inner { text-align: center; }
+.halo-loading-mark { position: relative; width: 150px; height: 116px; margin: auto; background: url("./halo-logo.svg") center/contain no-repeat; animation: halo-illuminate 1s ease both; filter: drop-shadow(0 0 12px #e7c87666); }
+.halo-loading-mark i { position: absolute; top: 45%; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #ffe7b0; opacity: 0; animation: halo-dust var(--d) var(--delay) ease-in infinite; }
+.halo-loading-name { display: block; font: 600 27px/1.2 Georgia, serif; letter-spacing: .3em; margin-left: .3em; }
+.halo-loading-subtitle { display: block; font: 11px/1.5 "Segoe UI",sans-serif; letter-spacing: .12em; color: #c9b788; margin-top: 9px; }
+@keyframes halo-illuminate { from { opacity: .25; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes halo-dust { 10% { opacity: .7; } 100% { opacity: 0; transform: translate3d(var(--drift),38px,0); } }
+@keyframes halo-failsafe { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .halo-loading-mark, .halo-loading-mark i { animation: none; } .halo-loading.is-ready { transition: none; } }

@@ -32,7 +32,7 @@ jobs:
         with:
           name: Relay-Windows-x64
           path: |
-            dist/Relay.exe
+            dist/HALO.exe
             dist/SHA256SUMS.txt
             dist/Third-Party-Notices.txt
           if-no-files-found: error

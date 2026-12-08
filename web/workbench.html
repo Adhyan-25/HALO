@@ -4,25 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f0e8d6">
-  <meta name="description" content="Create a cited brief with Relay. Choose a model, set a cloud token budget, and explore the details when you need them.">
-  <title>Relay · Workbench</title>
-  <link rel="icon" href="data:,">
+  <meta name="description" content="Create a cited brief with HALO. Choose a model, set a cloud token budget, and explore the details when you need them.">
+  <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
+  <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/link-previews.css">
   <script defer src="/link-previews.js"></script>
   <script defer src="/cloud-usage.js"></script>
   <script defer src="/app.js"></script>
+<meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
+  <meta property="og:description" content="Route tasks across local and cloud models with evidence checks and transparent usage.">
+  <link rel="stylesheet" href="./halo-brand.css">
+  <script defer src="./halo-loader.js"></script>
 </head>
 <body>
+<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark"><i style="--x:25%;--s:3px;--d:2.5s;--delay:.1s;--drift:-8px"></i><i style="--x:45%;--s:2px;--d:2.1s;--delay:.4s;--drift:7px"></i><i style="--x:64%;--s:3px;--d:2.8s;--delay:.8s;--drift:-4px"></i><i style="--x:78%;--s:2px;--d:2.3s;--delay:.3s;--drift:9px"></i></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
   <a class="skip-link" href="#main">Skip to workbench</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Relay home"><span class="brand-mark" aria-hidden="true">↳</span><span>Relay</span></a>
+      <a class="brand" href="/" aria-label="Reload HALO"><span class="brand-mark" aria-hidden="true">↳</span><span>HALO</span></a>
       <nav class="nav" aria-label="Workspace">
         <a href="#workbench" aria-current="page">Workbench</a>
         <a href="#history">History</a>
       </nav>
-      <a class="repo-star" href="https://github.com/Adhyan-25/relay-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star Relay on GitHub"><span aria-hidden="true">☆</span><span>Star repo</span></a>
+      <a class="repo-star" href="https://github.com/Adhyan-25/halo-adaptive-runtime" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><span aria-hidden="true">☆</span><span>Star repo</span></a>
       <button id="settings-open" class="quiet-button" type="button" aria-haspopup="dialog"><span aria-hidden="true">⚙</span> Settings</button>
     </div>
   </header>
@@ -39,7 +44,7 @@
         <form id="task-form">
           <div class="composer-top">
             <button type="button" class="model-trigger" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
-              <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">Relay Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span><span aria-hidden="true">⌄</span>
+              <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span><span aria-hidden="true">⌄</span>
             </button>
             <div class="composer-status">
               <span class="mode-indicator" id="mode-indicator">Demo</span>
@@ -49,7 +54,7 @@
                   <strong>Remaining for this task</strong>
                   <p id="usage-detail" role="status">No cloud calls yet.</p>
                   <div class="usage-track" aria-hidden="true"><span id="usage-fill"></span></div>
-                  <p class="field-note">Resets for each task. Includes retries. This is your Relay allowance; provider account limits are separate.</p>
+                  <p class="field-note">Resets for each task. Includes retries. This is your HALO allowance; provider account limits are separate.</p>
                   <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
                 </div>
               </details>
@@ -86,9 +91,9 @@
           </div>
         </details>
         <details class="composer-help">
-          <summary>How Relay works</summary>
+          <summary>How HALO works</summary>
           <div>
-            <p>Relay selects relevant source excerpts, creates a brief, then checks exact quotes, source IDs, and required coverage.</p>
+            <p>HALO selects relevant source excerpts, creates a brief, then checks exact quotes, source IDs, and required coverage.</p>
             <p>Adaptive routing tries your selected model first. If a check fails, it can use the fallback model in Settings. Recent outcomes for the same model pair also inform that choice.</p>
             <p>Demo models simulate the process, including a missing citation that triggers a retry. Choose a connected model for real inference. A citation check verifies the quoted text against your notes. It cannot establish whether the notes are true.</p>
             <p>After a run, open <strong>How this ran</strong> for routing reasons, prompts, usage, and validation results. Settings also has policy comparisons and provider connections.</p>
@@ -120,7 +125,7 @@
   </main>
 
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
-    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how Relay runs your task.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
+    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how HALO runs your task.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage &amp; limits</h3>
@@ -141,7 +146,7 @@
         <label class="field" for="policy"><span class="field-title">When to switch models</span><select name="policy" id="policy" form="task-form" aria-label="When to switch models"><option value="adaptive">Adaptive · Retry when needed</option><option value="local">Selected model only</option><option value="strong">Fallback model only</option></select></label>
         <p id="policy-note" class="field-note"></p>
         <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
-        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Relay Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span><span aria-hidden="true">⌄</span></button>
+        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">HALO Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span><span aria-hidden="true">⌄</span></button>
         <p class="field-note">For live adaptive runs, choose real models in both slots. Every cloud model counts toward the task budget.</p>
       </section>
       <section class="settings-section" aria-labelledby="connections-title">
@@ -156,7 +161,7 @@
       <section class="settings-section">
         <h3>Help &amp; project</h3>
         <p class="field-note">Get set up with graphical or command-line instructions, connect a model, and troubleshoot the desktop app.</p>
-        <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/relay-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
+        <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
       <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The live pipeline records preparation, model calls, evidence checks, and fallback attempts.</p><aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline"><div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div><div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div><p id="rail-status">Ready for your task.</p></aside></details>
     </div>
@@ -171,7 +176,7 @@
 
   <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
     <header class="dialog-head"><div><h2 id="providers-title">Connect a provider</h2><p>Bring your own API key to use real models.</p></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
-    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">Your key is kept in tab session storage by default. Keys and selected source excerpts pass through Relay to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
+    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">Your key is kept in tab session storage by default. Keys and selected source excerpts pass through HALO to the chosen provider for requests you trigger. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
   </dialog>
 </body>
 </html>

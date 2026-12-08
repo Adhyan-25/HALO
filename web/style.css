@@ -380,6 +380,12 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .model-trigger { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; border: 1px solid transparent; padding: 8px 9px; border-radius: 8px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 650; text-align: left; }
 .model-trigger:hover { background: #e9dec46b; }
 .model-trigger > span[id$="-label"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-trigger > span:last-child { flex: 0 0 auto; display: inline-grid; place-items: center; width: 16px; height: 16px; line-height: 1; transition: transform .2s ease; }
+.model-trigger[aria-expanded="true"] > span:last-child { transform: rotate(180deg); }
+.model-trigger > span[id$="-label"] { min-width: 0; }
+.usage-control > summary > span:last-child, .allowance-settings > summary > span:last-child, .source-notes > summary > span:last-child { flex: 0 0 auto; display: inline-grid; place-items: center; width: 16px; height: 16px; line-height: 1; transition: transform .2s ease; }
+.usage-control[open] > summary > span:last-child, .allowance-settings[open] > summary > span:last-child { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .model-trigger > span:last-child, .usage-control > summary > span:last-child, .allowance-settings > summary > span:last-child { transition: none; } }
 .trigger-dot, .provider-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pass); flex-shrink: 0; }
 .trigger-dot[data-kind="cloud"] { background: var(--rust); }
 .trigger-tag { font-size: 10px; font-weight: 400; color: var(--muted); border-left: 1px solid var(--line-soft); padding-left: 8px; }

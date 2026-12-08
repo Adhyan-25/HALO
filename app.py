@@ -26,7 +26,11 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/guide.html": ("guide.html", "text/html"), "/guide.css": ("guide.css", "text/css"),
           "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
           "/link-previews.js": ("link-previews.js", "text/javascript"),
-          "/link-previews.css": ("link-previews.css", "text/css")}
+          "/link-previews.css": ("link-previews.css", "text/css"),
+          "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
+          "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
+          "/halo-brand.css": ("halo-brand.css", "text/css"),
+          "/halo-loader.js": ("halo-loader.js", "text/javascript")}
 
 
 def database():

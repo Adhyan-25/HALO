@@ -48,7 +48,7 @@ const PRESETS = {
 const PROVIDERS = {
   sim: {
     id: "sim",
-    name: "Relay Simulator",
+    name: "HALO Simulator",
     short: "Built-in",
     tierHint: "Deterministic offline & web demo",
     requiresKey: false,
@@ -60,7 +60,7 @@ const PROVIDERS = {
     id: "ollama",
     name: "Local Ollama",
     short: "Localhost",
-    tierHint: "Local inference through Relay Desktop and Ollama",
+    tierHint: "Local inference through HALO Desktop and Ollama",
     requiresKey: false,
     localOnly: true,
     docsUrl: "https://github.com/Adhyan-25/relay-adaptive-runtime#download-for-windows",
@@ -128,7 +128,7 @@ const MODELS = [
   {
     id: "sim:local",
     group: "Built-in · Ready now (no key)",
-    label: "Relay Local Sim",
+    label: "HALO Local Sim",
     provider: "sim",
     model: "demo-local/simulated",
     sub: "Simulates a compact local model (drops [S3] on >=3 notes to demo retry)",
@@ -140,7 +140,7 @@ const MODELS = [
   {
     id: "sim:cloud",
     group: "Built-in · Ready now (no key)",
-    label: "Relay Cloud Sim",
+    label: "HALO Cloud Sim",
     provider: "sim",
     model: "demo-cloud/simulated",
     sub: "Simulates a strong cloud model with verified verbatim quotes",
@@ -581,7 +581,7 @@ function renderModelResults() {
     });
     const about = element("details", "model-about");
     about.append(element("summary", "", "About this model"), element("p", "", model.sub));
-    about.append(element("p", "", "Model ID: " + model.model + ". " + (model.provider === "sim" ? "Deterministic simulated responses." : model.isCloud ? "Calls the provider through Relay. Account limits and billing apply." : "Uses Ollama on your computer.")));
+    about.append(element("p", "", "Model ID: " + model.model + ". " + (model.provider === "sim" ? "Deterministic simulated responses." : model.isCloud ? "Calls the provider through HALO. Account limits and billing apply." : "Uses Ollama on your computer.")));
     if (model.rates) about.append(element("p", "", "Catalog estimate per million tokens: $" + model.rates.in + " input / $" + model.rates.out + " output. Actual provider billing can differ."));
     row.append(button, about);
     list.append(row);
@@ -596,7 +596,8 @@ function toggleMenu(slot) {
   modelSearch.value = "";
   modelFilter.value = "all";
   renderModelResults();
-  modelPicker.showModal();
+  if (!modelPicker.open) modelPicker.showModal();
+  document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger").setAttribute("aria-expanded", "true");
   modelSearch.focus();
 }
 
@@ -636,7 +637,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
         : "Locked";
   head.append(titleWrap, badge(unlocked ? "ok" : "rejected", statusLabel));
   panel.append(head);
-  if (!p.localOnly) panel.append(element("p", "field-note", "Your key and selected source excerpts pass through this Relay server to the provider. Session storage is the default. The connection check uses a small live request that may be billed."));
+  if (!p.localOnly) panel.append(element("p", "field-note", "Your key and selected source excerpts pass through this HALO server to the provider. Session storage is the default. The connection check uses a small live request that may be billed."));
 
   if (p.docsUrl) {
     const link = element("a", "provider-link", p.freeTier ? "Get API key / check free-tier access ↗" : "Get API key ↗");
@@ -649,7 +650,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   if (p.id === "ollama") {
     const info = element("p", "field-note", unlocked
       ? `Connected to local Ollama model: ${runtimeInfo.local_model}`
-      : "Open Relay Desktop with Ollama running to use a model on your computer.");
+      : "Open HALO Desktop with Ollama running to use a model on your computer.");
     info.style.marginTop = "12px";
     panel.append(info);
     return;
@@ -1563,7 +1564,7 @@ function syncForm() {
   const liveNote = document.querySelector("#live-note");
   liveNote.hidden = !usesLiveCloud;
   if (usesLiveCloud) {
-    liveNote.textContent = "Live requests send selected notes through Relay to your model provider. API usage may be billed.";
+    liveNote.textContent = "Live requests send selected notes through HALO to your model provider. API usage may be billed.";
   }
   document.querySelector("#benchmark-live").hidden = !RelayCloudUsage.cloudActive(primary, cloud, "adaptive");
   runButton.firstElementChild.textContent = usesLiveModels ? "Run live task" : "Run task";
@@ -1715,23 +1716,44 @@ form.addEventListener("keydown", event => {
     if (!busy) form.requestSubmit();
   }
 });
+// Transient disclosures are menus; source notes and explanations are persistent
+// content and should not disappear while users interact elsewhere.
+const transientMenus = () => [...document.querySelectorAll('#cloud-usage, .example-picker, .model-about, .connection-help')];
 document.addEventListener("pointerdown", event => {
-  const usage = document.querySelector("#cloud-usage");
-  if (!usage.contains(event.target)) usage.open = false;
-});
-document.addEventListener("keydown", event => {
-  const usage = document.querySelector("#cloud-usage");
-  if (event.key === "Escape" && usage.open) {
-    usage.open = false;
-    usage.querySelector("summary").focus();
+  for (const menu of transientMenus()) {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
   }
 });
+document.addEventListener("toggle", event => {
+  const menu = event.target;
+  if (!(menu instanceof HTMLDetailsElement) || !menu.open || !transientMenus().includes(menu)) return;
+  for (const other of transientMenus()) {
+    if (other !== menu && !other.contains(menu) && !menu.contains(other)) other.open = false;
+  }
+}, true);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const menu = transientMenus().filter(item => item.open).pop();
+  if (menu) {
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}, true);
 for (const dialog of [settingsDialog, modelPicker, document.querySelector("#providers")]) {
+  const trigger = dialog === modelPicker ? () => document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger") : null;
+  dialog.addEventListener("close", () => {
+    trigger?.()?.setAttribute("aria-expanded", "false");
+  });
   dialog.addEventListener("click", event => {
     const bounds = dialog.getBoundingClientRect();
     if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
   });
 }
+modelPicker.addEventListener("cancel", () => {
+  document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger").setAttribute("aria-expanded", "false");
+});
 window.addEventListener("resize", resizeInputs);
 document.querySelector("#source-notes").addEventListener("toggle", resizeInputs);
 for (const link of document.querySelectorAll("[data-view]")) {
@@ -1828,7 +1850,7 @@ async function bootstrap() {
   }
 
   document.querySelector("#runtime-pill").textContent = runtimeInfo.runtime === "local"
-    ? (runtimeInfo.desktop ? "Relay Desktop" : "Local server")
+    ? (runtimeInfo.desktop ? "HALO Desktop" : "Local server")
     : "Web Studio";
 
   renderSlotControls();
@@ -1863,4 +1885,4 @@ restorePreferences();
 form.addEventListener("change", savePreferences);
 document.querySelector("#policy").addEventListener("change", savePreferences);
 document.querySelector("#budget-slider").addEventListener("change", savePreferences);
-bootstrap();
+bootstrap().finally(() => { window.haloReady = true; window.dispatchEvent(new Event("halo:ready")); });
