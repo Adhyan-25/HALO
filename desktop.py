@@ -126,7 +126,7 @@ def main():
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         window = webview.create_window(
             "HALO",
-            f"http://127.0.0.1:{DESKTOP_PORT}/workbench",
+            f"http://127.0.0.1:{DESKTOP_PORT}/",
             background_color="#f0e8d6",
             text_select=True,
             **window_geometry(),
