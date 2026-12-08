@@ -52,11 +52,4 @@
   } else if (document.readyState === "complete") ready();
   else window.addEventListener("load", ready, { once: true });
   failsafeTimer = window.setTimeout(finish, 12000);
-  for (const brand of document.querySelectorAll(".brand")) {
-    brand.addEventListener("click", event => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      window.location.reload();
-    });
-  }
 })();
