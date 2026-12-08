@@ -72,6 +72,10 @@ updateScroll();
 
 const consolePanel = document.querySelector("#console");
 const policy = document.querySelector("#sample-policy");
+const policyTrigger = document.querySelector("#sample-policy-trigger");
+const policyLabel = document.querySelector("#sample-policy-label");
+const policyMenu = document.querySelector("#sample-policy-menu");
+const policyOptions = Array.from(policyMenu.querySelectorAll('[role="option"]'));
 const dispatch = document.querySelector("#dispatch");
 const output = document.querySelector(".screen-output");
 const stages = new Map(Array.from(consolePanel.querySelectorAll("[data-stage]"), row => [row.dataset.stage, row]));
@@ -116,6 +120,7 @@ async function showSample() {
   dispatching = true;
   dispatch.setAttribute("aria-disabled", "true");
   policy.disabled = true;
+  policyTrigger.disabled = true;
   const localOnly = policy.value === "local";
   const path = localOnly ? ["local", "check", "failed"] : ["local", "check", "cloud", "complete"];
   consolePanel.dataset.phase = "ready";
@@ -132,9 +137,47 @@ async function showSample() {
     if (step.message) output.textContent = step.message;
   }
   policy.disabled = false;
+  policyTrigger.disabled = false;
   dispatch.removeAttribute("aria-disabled");
   dispatching = false;
 }
+
+function closePolicyMenu(returnFocus = false) {
+  policyMenu.hidden = true;
+  policyTrigger.setAttribute("aria-expanded", "false");
+  if (returnFocus) policyTrigger.focus();
+}
+
+function openPolicyMenu() {
+  if (policyTrigger.disabled) return;
+  policyMenu.hidden = false;
+  policyTrigger.setAttribute("aria-expanded", "true");
+  policyOptions.find(option => option.dataset.policy === policy.value)?.focus();
+}
+
+policyTrigger.addEventListener("click", () => policyMenu.hidden ? openPolicyMenu() : closePolicyMenu());
+policyTrigger.addEventListener("keydown", event => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); openPolicyMenu(); }
+});
+policyOptions.forEach((option, index) => {
+  option.addEventListener("click", () => {
+    policy.value = option.dataset.policy;
+    policyLabel.textContent = option.textContent;
+    policyOptions.forEach(item => item.setAttribute("aria-selected", String(item === option)));
+    closePolicyMenu(true);
+  });
+  option.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); closePolicyMenu(true); }
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      policyOptions[(index + direction + policyOptions.length) % policyOptions.length].focus();
+    } else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); option.click(); }
+  });
+});
+document.addEventListener("pointerdown", event => {
+  if (!event.target.closest(".policy-picker")) closePolicyMenu();
+});
 
 dispatch.addEventListener("click", showSample);
 document.querySelector(".dispatch-control").hidden = false;
