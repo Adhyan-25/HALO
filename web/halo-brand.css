@@ -23,7 +23,7 @@
 .halo-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility .6s; }
 .halo-loading-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(90vw, 860px); max-height: 90dvh; text-align: center; padding: 16px; }
 .halo-loading-mark { width: min(64vw, 48vh, 390px); height: min(32vw, 24vh, 195px); margin: 0 auto -2%; animation: halo-arrive 1.8s cubic-bezier(.16,.75,.22,1) both, halo-breathe 4s ease-in-out 1.8s infinite; }
-.halo-loading-mark::before, .hero-halo-mark::before { content: ""; position: absolute; z-index: -1; inset: -40% -50% -10%; background: radial-gradient(ellipse at 50% 38%, #edbf5f45, #dbaa3212 40%, transparent 68%); animation: halo-radiance 4s ease-in-out infinite; pointer-events: none; }
+.halo-loading-mark::before, .hero-halo-mark::before { content: ""; position: absolute; z-index: -1; inset: -100% -60%; border-radius: 50%; background: radial-gradient(ellipse 48% 48% at 50% 50%, #edbf5f38 0%, #dbaa3214 38%, #b58b2505 65%, transparent 100%); animation: halo-radiance 4s ease-in-out infinite; pointer-events: none; }
 .halo-loading-name { display: block; font: 500 clamp(54px, 12vw, 128px)/1 Georgia, serif; letter-spacing: .26em; margin-left: .26em; color: #fff1ce; text-shadow: 0 0 32px #edc15c80; animation: halo-type-in 1s .55s both; }
 .halo-loading-subtitle { display: block; max-width: 600px; font: 500 clamp(10px, 1.4vw, 15px)/1.6 "Segoe UI",sans-serif; text-transform: uppercase; letter-spacing: .18em; color: #e5d1a4; margin: clamp(14px, 3vh, 26px) auto 0; animation: halo-type-in .9s 1s both; }
 /* Small, staggered lights fall from each halo, then dissolve. */
