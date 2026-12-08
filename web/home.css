@@ -253,6 +253,40 @@ tbody tr:first-child { background: #f8e5ab; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal-ready { opacity: 1; transform: none; }
 }
+
+@media (hover: hover) {
+  .example-sheet,
+  .journey-step,
+  .policy-card,
+  .budget-example,
+  .desktop-poster,
+  .setup-card,
+  .status-card {
+    position: relative;
+    transform-origin: center;
+    transition: transform .22s ease-out, box-shadow .22s ease-out;
+  }
+  .example-sheet:hover,
+  .journey-step:hover,
+  .policy-card:hover,
+  .budget-example:hover,
+  .desktop-poster:hover,
+  .setup-card:hover,
+  .status-card:hover {
+    z-index: 1;
+    transform: translateY(-5px) scale(1.01);
+    box-shadow: 0 15px 30px #4830182b, 0 2px 5px #48301818;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (hover: hover) {
+  .example-sheet:hover,
+  .journey-step:hover,
+  .policy-card:hover,
+  .budget-example:hover,
+  .desktop-poster:hover,
+  .setup-card:hover,
+  .status-card:hover { transform: none; }
+}
 /* Project overview and examples */
 .section-space {
   padding-block: clamp(64px, 8vw, 110px);
