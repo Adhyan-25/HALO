@@ -131,7 +131,7 @@ button, select { font: inherit; }
 .dispatch-control select, .dispatch-control button { min-height: 36px; border: 1px solid #56442d; border-radius: 4px; font: 700 11px var(--mono); }
 .dispatch-control select { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .policy-picker { position: relative; }
-.policy-trigger { min-width: 116px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 5px 9px; color: #342a1d; background: linear-gradient(#fff3d3,#e8d3a5); box-shadow: inset 0 1px #fff8e5, 0 2px #b4a17c; cursor: pointer; }
+.policy-trigger { min-width: 116px; display: flex; align-items: center; justify-content: flex-start; gap: 18px; padding: 5px 9px; color: #342a1d; background: linear-gradient(#fff3d3,#e8d3a5); box-shadow: inset 0 1px #fff8e5, 0 2px #b4a17c; cursor: pointer; }
 .policy-trigger:hover, .policy-trigger[aria-expanded="true"] { background: #f8e7bc; border-color: #9a762e; }
 .policy-trigger:focus-visible, .policy-menu button:focus-visible { outline: 2px solid #9a5a24; outline-offset: 2px; }
 .policy-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 100%; padding: 4px; border: 1px solid #78633e; background: #f5e7c8; box-shadow: 3px 4px 0 #49351f55, inset 0 0 0 1px #fff8e8; }

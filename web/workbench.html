@@ -45,12 +45,12 @@
         <form id="task-form">
           <div class="composer-top">
             <button type="button" class="model-trigger" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
-              <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span><span aria-hidden="true">⌄</span>
+              <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span>
             </button>
             <div class="composer-status">
 
               <details class="usage-control" id="cloud-usage" hidden>
-                <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong><span aria-hidden="true">⌄</span></summary>
+                <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong></summary>
                 <div class="usage-popover">
                   <strong>Remaining for this request</strong>
                   <p id="usage-detail" role="status">No cloud calls yet.</p>
@@ -66,7 +66,7 @@
             <textarea name="goal" id="goal" rows="1" required maxlength="500" placeholder="What would you like to know?"></textarea>
           </label>
           <details class="source-notes" id="source-notes">
-            <summary><span class="notes-icon" aria-hidden="true">＋</span><span>Source notes</span><span class="mono-meta" id="notes-meta">Add notes</span><span class="notes-chevron" aria-hidden="true">⌄</span></summary>
+            <summary><span class="notes-icon" aria-hidden="true">＋</span><span>Source notes</span><span class="mono-meta" id="notes-meta">Add notes</span></summary>
             <label class="field notes-field" for="notes">
               <span class="sr-only">Source notes</span>
               <textarea name="notes" id="notes" rows="2" required maxlength="12000" placeholder="Paste your source notes…" aria-describedby="notes-help"></textarea>
@@ -132,7 +132,7 @@
         <h3 id="allowance-title">Usage &amp; limits</h3>
         <p class="field-note">The cloud indicator shows how much of the current request's allowance remains. Local inference doesn't draw from it.</p>
         <details class="allowance-settings" id="budget-control">
-          <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong><span aria-hidden="true">⌄</span></summary>
+          <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong></summary>
           <div class="allowance-fields">
             <label class="field-heading-row" for="budget-slider"><strong>Tokens per request</strong><output id="budget-slider-output" for="budget-slider">5,000</output></label>
             <input id="budget-slider" form="task-form" type="range" min="0" max="20000" step="500" value="5000" aria-label="Cloud token allowance slider">
@@ -147,7 +147,7 @@
         <label class="field" for="policy"><span class="field-title">When to switch models</span><select name="policy" id="policy" form="task-form" aria-label="When to switch models"><option value="adaptive">Adaptive · Retry when needed</option><option value="local">Selected model only</option><option value="strong">Fallback model only</option></select></label>
         <p id="policy-note" class="field-note"></p>
         <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
-        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">HALO Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span><span aria-hidden="true">⌄</span></button>
+        <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">HALO Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span></button>
         <p class="field-note">For live adaptive runs, choose real models in both slots. Every cloud model counts toward the request budget.</p>
       </section>
       <section class="settings-section" aria-labelledby="connections-title">
