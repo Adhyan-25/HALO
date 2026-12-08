@@ -1,18 +1,44 @@
 /* HALO identity shared across home, workbench, and guide. */
-:root { --rust: #86651f; --rust-dark: #684b13; }
-.brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow { background: transparent !important; border: 0 !important; border-radius: 0 !important; color: transparent !important; font-size: 0 !important; background-image: url("./halo-logo.svg") !important; background-repeat: no-repeat !important; background-position: center !important; background-size: contain !important; }
-.brand-mark { width: 42px !important; height: 34px !important; flex: 0 0 auto; }
-.brand { letter-spacing: .025em !important; transition: opacity .2s, transform .2s; }
-.brand:hover { opacity: .8; transform: translateY(-1px); }
+:root { --rust: #86651f; --rust-dark: #684b13; --halo-gold: #efc66b; }
+.brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark {
+  position: relative; isolation: isolate; overflow: visible;
+  background: url("./halo-logo.svg") center top/contain no-repeat !important;
+  border: 0 !important; border-radius: 0 !important; color: transparent !important; font-size: 0 !important;
+  animation: halo-breathe 4s ease-in-out infinite;
+}
+.brand { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 0 !important; letter-spacing: .12em !important; font-size: 22px; line-height: 1; padding-block: 5px; transition: transform .2s; }
+.brand-mark { width: 58px !important; height: 32px !important; flex: 0 0 auto; }
+.brand:hover { transform: translateY(-1px); }
 .brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
-.desktop-glyph { width: 66px !important; height: 54px !important; }
-.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; background: #101012; color: #ffe7b0; pointer-events: none; }
-.halo-loading.is-ready { opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; }
-.halo-loading-inner { text-align: center; }
-.halo-loading-mark { position: relative; width: 150px; height: 116px; margin: auto; background: url("./halo-logo.svg") center/contain no-repeat; animation: halo-illuminate 1s ease both; filter: drop-shadow(0 0 12px #e7c87666); }
-.halo-loading-mark i { position: absolute; top: 45%; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #ffe7b0; opacity: 0; animation: halo-dust var(--d) var(--delay) ease-in infinite; }
-.halo-loading-name { display: block; font: 600 27px/1.2 Georgia, serif; letter-spacing: .3em; margin-left: .3em; }
-.halo-loading-subtitle { display: block; font: 11px/1.5 "Segoe UI",sans-serif; letter-spacing: .12em; color: #c9b788; margin-top: 9px; }
-@keyframes halo-illuminate { from { opacity: .25; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
-@keyframes halo-dust { 10% { opacity: .7; } 100% { opacity: 0; transform: translate3d(var(--drift),38px,0); } }
-@media (prefers-reduced-motion: reduce) { .halo-loading-mark, .halo-loading-mark i { animation: none; } .halo-loading.is-ready { transition: none; } }
+/* Keep the stacked name visible in the mobile workbench header too. */
+.header-inner > .brand > span:last-child { display: block; }
+.desktop-glyph { width: 80px !important; height: 60px !important; }
+.welcome-mark { width: 72px !important; height: 48px !important; }
+.hero-halo { display: flex; width: max-content; flex-direction: column; align-items: center; margin: 0 0 20px; }
+.hero-halo-mark { display: block; width: 110px; height: 62px; }
+.hero-halo-name { font: 600 24px/1 Georgia, serif; letter-spacing: .28em; padding-left: .28em; color: #75531a; text-shadow: 0 0 20px #e7b95266; }
+.halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #302416 0, #171512 35%, #101012 70%); color: #ffe7b0; pointer-events: auto; }
+.halo-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility .6s; }
+.halo-loading-inner { position: relative; z-index: 2; text-align: center; padding: 24px; }
+.halo-loading-mark { width: 220px; height: 144px; margin: auto; }
+.halo-loading-mark::before, .hero-halo-mark::before { content: ""; position: absolute; z-index: -1; inset: -40% -50% -10%; background: radial-gradient(ellipse at 50% 38%, #edbf5f45, #dbaa3212 40%, transparent 68%); animation: halo-radiance 4s ease-in-out infinite; pointer-events: none; }
+.halo-loading-name { display: block; font: 600 32px/1.2 Georgia, serif; letter-spacing: .3em; margin-left: .3em; text-shadow: 0 0 25px #edc15c80; }
+.halo-loading-subtitle { display: block; max-width: 360px; font: 12px/1.7 "Segoe UI",sans-serif; letter-spacing: .1em; color: #e5d1a4; margin: 12px auto 0; }
+/* Small, staggered lights fall from each halo, then dissolve. */
+.halo-emissions { position: absolute; inset: 0; pointer-events: none; }
+.halo-emissions i, .halo-atmosphere i { position: absolute; display: block; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #f4ce77; box-shadow: 0 0 4px #e8b740, 0 0 9px #d9952e99; pointer-events: none; opacity: 0; }
+.halo-emissions i { top: 30%; animation: halo-emit var(--d) var(--delay) linear infinite; }
+.halo-atmosphere { position: fixed; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; contain: strict; }
+.halo-atmosphere i { top: -12px; background: #a47724; box-shadow: 0 0 4px #edbc52, 0 0 10px #e2ad3766; animation: halo-fall var(--d) var(--delay) linear infinite; }
+.halo-atmosphere-loading { position: absolute; z-index: 1; }
+.halo-atmosphere-loading i { background: #ffe4a0; box-shadow: 0 0 5px #ffda75, 0 0 14px #e6a843; }
+@keyframes halo-breathe { 0%, 100% { filter: drop-shadow(0 0 3px #ffc95088) drop-shadow(0 0 10px #dda32d55); } 50% { filter: drop-shadow(0 0 6px #ffd773cc) drop-shadow(0 0 20px #e8b63c99); } }
+@keyframes halo-radiance { 0%, 100% { opacity: .5; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.12); } }
+@keyframes halo-emit { 0% { opacity: 0; transform: translate3d(0,0,0); } 12% { opacity: .95; } 65% { opacity: .65; } 100% { opacity: 0; transform: translate3d(var(--drift),130px,0); } }
+@keyframes halo-fall { 0% { opacity: 0; transform: translate3d(0,0,0); } 10% { opacity: .65; } 80% { opacity: .45; } 100% { opacity: 0; transform: translate3d(var(--drift),calc(100vh + 24px),0); } }
+@media (max-width: 760px) { .halo-atmosphere i:nth-child(even) { display: none; } .hero-halo { margin-bottom: 15px; } .hero-halo-mark { width: 88px; height: 50px; } .hero-halo-name { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark, .halo-loading-mark::before, .hero-halo-mark::before { animation: none; }
+  .halo-atmosphere, .halo-emissions, .halo-loading-mark > i { display: none; }
+  .halo-loading.is-ready { transition: none; }
+}

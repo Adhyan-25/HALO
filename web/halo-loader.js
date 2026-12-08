@@ -1,9 +1,31 @@
 (function () {
   "use strict";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function addParticles(parent, count, className) {
+    const field = document.createElement("span");
+    field.className = className;
+    field.setAttribute("aria-hidden", "true");
+    for (let index = 0; index < count; index++) {
+      const spark = document.createElement("i");
+      spark.style.cssText = `--x:${(index * 37 + 11) % 100}%;--s:${index % 3 + 2}px;--d:${5 + index % 6}s;--delay:-${index * 1.37}s;--drift:${(index % 2 ? 1 : -1) * (12 + index % 5 * 9)}px`;
+      field.append(spark);
+    }
+    parent.append(field);
+  }
+  if (!reducedMotion.matches) {
+    addParticles(document.body, 26, "halo-atmosphere");
+    const loading = document.querySelector("#halo-loading");
+    if (loading) addParticles(loading, 32, "halo-atmosphere halo-atmosphere-loading");
+    for (const mark of document.querySelectorAll(".brand-mark, .welcome-mark, .desktop-glyph, .halo-loading-mark, .hero-halo-mark")) {
+      // Every spark begins at the ring and falls into the surrounding UI.
+      mark.replaceChildren();
+      addParticles(mark, 9, "halo-emissions");
+    }
+  }
   const loader = document.querySelector("#halo-loading");
   if (!loader) return;
   const startedAt = performance.now();
-  const minimumVisibleMs = 3000;
+  const minimumVisibleMs = 3200;
   let readyRequested = false;
   let finished = false;
   let revealTimer;
@@ -14,6 +36,8 @@
     window.clearTimeout(revealTimer);
     window.clearTimeout(failsafeTimer);
     loader.classList.add("is-ready");
+    // Remove the hidden particle field after the fade to stop its animations.
+    window.setTimeout(() => loader.remove(), 650);
   }
   function ready() {
     if (readyRequested || finished) return;
