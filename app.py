@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import logging
 import os
 import sqlite3
 import threading
@@ -78,6 +79,9 @@ def inputs(body):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        logging.getLogger("relay.http").debug(format, *args)
+
     def respond(self, code, payload, mime="application/json"):
         data = payload if isinstance(payload, bytes) else json.dumps(payload, allow_nan=False).encode()
         self.send_response(code)
@@ -106,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/relay":
             self.respond(200, {
                 "runtime": "local",
+                "desktop": bool(getattr(self.server, "desktop", False)),
                 "server_providers": server_providers(),
                 "local_model": settings()["local_model"],
             })
@@ -178,11 +183,19 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception:
-            import traceback
-            traceback.print_exc()
-            self.respond(500, {"error": "The runtime could not finish. See the Relay terminal for details."})
+            logging.exception("The runtime could not finish")
+            self.respond(500, {"error": "The runtime could not finish. Check the Relay log for details."})
         finally:
             RUN_LOCK.release()
+
+
+def create_server(port=8765):
+    """Initialize persistent data and bind Relay to this computer."""
+    discover_local_model()
+    DATA.mkdir(parents=True, exist_ok=True)
+    with database() as db:
+        db.execute("CREATE TABLE IF NOT EXISTS runs(seq INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
 def main():
@@ -193,11 +206,7 @@ def main():
     args = parser.parse_args()
     if args.cpu:
         os.environ["RELAY_OLLAMA_CPU"] = "1"
-    discover_local_model()
-    DATA.mkdir(parents=True, exist_ok=True)
-    with database() as db:
-        db.execute("CREATE TABLE IF NOT EXISTS runs(seq INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with create_server(args.port) as server:
         url = f"http://127.0.0.1:{server.server_port}"
         print(f"Relay is running at {url}. Press Ctrl+C to stop.", flush=True)
         if not args.no_browser:

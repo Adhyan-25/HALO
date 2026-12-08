@@ -60,10 +60,10 @@ const PROVIDERS = {
     id: "ollama",
     name: "Local Ollama",
     short: "Localhost",
-    tierHint: "Free local inference via python app.py",
+    tierHint: "Local inference through Relay Desktop and Ollama",
     requiresKey: false,
     localOnly: true,
-    docsUrl: "https://github.com/Adhyan-25/relay-adaptive-runtime#use-live-models",
+    docsUrl: "https://github.com/Adhyan-25/relay-adaptive-runtime#download-for-windows",
     keyPlaceholder: "",
     defaultModel: "auto"
   },
@@ -155,7 +155,7 @@ const MODELS = [
     label: "Local Ollama",
     provider: "ollama",
     model: "auto",
-    sub: "Uses your local Ollama model when launched via python app.py",
+    sub: "Uses the Ollama model discovered on your computer",
     tag: "Local machine",
     isCloud: false,
     rates: null,
@@ -648,7 +648,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   if (p.id === "ollama") {
     const info = element("p", "field-note", unlocked
       ? `Connected to local Ollama model: ${runtimeInfo.local_model}`
-      : "Ollama runs on your own machine. Clone the repository and start python app.py to unlock local GPU/CPU models.");
+      : "Open Relay Desktop with Ollama running to use a model on your computer.");
     info.style.marginTop = "12px";
     panel.append(info);
     return;
@@ -1753,7 +1753,7 @@ async function bootstrap() {
   }
 
   document.querySelector("#runtime-pill").textContent = runtimeInfo.runtime === "local"
-    ? "Local Python"
+    ? (runtimeInfo.desktop ? "Relay Desktop" : "Local server")
     : "Web Studio";
 
   renderSlotControls();

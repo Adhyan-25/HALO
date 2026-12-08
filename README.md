@@ -4,17 +4,19 @@
 
 The question Relay is built to answer: **Can adaptive routing reduce cloud usage while still completing the same task?** The workbench lets you run identical inputs through three policies and see the result, cloud tokens, local inference time, and the reason for each routing decision.
 
-## Try it in two minutes
+## Download for Windows
 
-Requires Python 3.10 or newer. No packages, model downloads, or API credentials are needed for Demo mode.
+**[Download Relay.exe](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/download/desktop-v0.1.0/Relay.exe)** · [Release notes and checksums](https://github.com/Adhyan-25/relay-adaptive-runtime/releases/tag/desktop-v0.1.0)
 
-```sh
-git clone https://github.com/Adhyan-25/relay-adaptive-runtime.git
-cd relay-adaptive-runtime
-python app.py
-```
+Download the executable, keep it in a folder of your choice, and double-click it. Relay opens the Workbench in its own desktop window. Python, the server, and the interface are bundled: no Git, terminal commands, Python installation, or package installation is needed to run the app. Closing the window shuts down its server. Opening it again restores saved history and preferences. You can create a Windows shortcut to the executable.
 
-Open [Relay on localhost](http://127.0.0.1:8765/) if the browser does not open. On Windows, you can also double-click **Start Relay.cmd**. Use `--no-browser` to start the server without opening a tab, or `--port 8766` if port 8765 is already in use.
+This portable preview targets Windows 10/11 x64. It uses [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), normally present on current Windows installations. If it is missing, Relay offers to open Microsoft's download page. The executable is unsigned; publisher signing, an installer, and automatic updates are still planned. Downloads currently require access to this private repository.
+
+Demo mode works without credentials or model downloads. For real inference, connect a cloud API key in Settings, or install [Ollama](https://ollama.com/) and download a model separately. Relay discovers an installed Ollama model when it starts. Model weights are not bundled with Relay.
+
+Prefer a browser? Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench).
+
+## Try your first task
 
 The home page has a retro routing console. Choose **Adaptive** or **Local only** and press **Dispatch** to see how each policy handles a missing citation in a simulated run. Open the **Workbench** tab to run tasks, view history, and compare policies. The workbench is also available directly at `/workbench`. Motion follows your device's reduced-motion preference. The home page explains the input and output, routing policies, token accounting, setup choices, current features, and roadmap. The compact task and notes fields grow as you type.
 
@@ -60,19 +62,43 @@ Open [Relay Web Studio](https://relay-adaptive-runtime.vercel.app/workbench) in 
 - The browser stores recent runs and routing outcomes. Outcomes are matched to the selected model pair. Mixed simulated/live runs fail rather than certify a live result from a simulator.
 - Cost estimates use the catalog's approximate rates when known and matched to the chosen model. Missing rates and account billing details remain unpriced. The token allowance is an application estimate, not a provider billing cap.
 
-### Run locally
+### Run from source (for development)
 
-Start with Python as described above. Local Ollama is available in the model picker after discovery. Use an installed model suitable for JSON output. If GPU loading fails, launch with `python app.py --cpu`.
+Requires Python 3.10 or newer. The browser server uses Python's standard library; no packages are needed for Demo mode.
+
+```sh
+git clone https://github.com/Adhyan-25/relay-adaptive-runtime.git
+cd relay-adaptive-runtime
+python app.py
+```
+
+Open [Relay on localhost](http://127.0.0.1:8765/) if the browser does not open. On Windows, you can also double-click **Start Relay.cmd**. Use `--no-browser` to skip opening a tab, or `--port 8766` if port 8765 is occupied.
+
+Local Ollama is available in the model picker after discovery. Use an installed model suitable for JSON output. If GPU loading fails, launch the source server with `python app.py --cpu`. For the desktop app, set `RELAY_OLLAMA_CPU=1` in its environment before launching.
 
 Local Python also accepts `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY` in its environment. Hosted Web Studio requires each visitor's own key. A desktop AI subscription and the provider's API billing are separate.
 
+### Build the Windows executable
+
+On Windows x64, create an isolated build environment with 64-bit Python 3.10 or newer:
+
+```powershell
+python -m venv .desktop-venv
+.\.desktop-venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
+.\.desktop-venv\Scripts\python.exe tools/build_desktop.py
+```
+
+The output is `dist/Relay.exe`, `dist/SHA256SUMS.txt`, and `dist/Third-Party-Notices.txt`. The build includes the runtime, assets, and dependency notices in one executable. It uses pywebview with Windows WebView2 and PyInstaller. The **Build Windows desktop app** GitHub Actions workflow builds downloadable artifacts manually or for `desktop-v*` tags. Release assets are published separately after verification.
+
+The first desktop package was launched from a folder outside the repository. Its native window completed a Demo workflow, and saved history was checked after restarting. This was checked on the development computer; a clean Windows installation still needs release validation.
+
 ### Deploy to Vercel
 
-`vercel.json` serves the `web/` directory and the `api/relay.mjs` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use the local Python version for that.
+`vercel.json` serves the `web/` directory and the `api/relay.mjs` Node function. The function forwards a single model-stage request to a fixed official provider endpoint. The browser handles the workflow, validation, admission budget and run history. The hosted app cannot reach Ollama on a visitor's machine. Use Relay Desktop for that.
 
 ## What's implemented
 
-- A standalone browser workbench that runs through local Python or a Vercel-hosted Web Studio.
+- A portable Windows desktop app with a bundled Python runtime and native window, alongside the source server and Vercel-hosted Web Studio.
 - A cited brief workflow, compact model handoffs, deterministic validation, bounded retries, and outcome-informed routing.
 - Demo, Ollama, OpenAI, Claude, Gemini, Groq and OpenRouter adapters. Live provider errors appear in the trace and HTTP 429 responses apply a cooldown.
 - Per-run token allowances, optional estimated cloud spend, and a side-by-side policy comparison.
@@ -88,14 +114,19 @@ The current workflow produces an extractive brief from input notes. Its checks e
 | 2 | Add automated regression coverage and a repeatable benchmark | Cover validation, escalation, and budget edges. Compare repeated live runs on a fixed task set and report completion, latency, cloud usage, and local resource cost together. |
 | 3 | Improve routing and context selection | Keep history per model and task type. Measure how much context can be removed while preserving source fidelity, and account for speed, cost, and observed success when choosing a model. |
 | 4 | Expand workflows and scheduling | Introduce a second well-scoped workflow, explicit dependencies, and provider quota tracking once the first workflow has reliable live benchmarks. |
+| 5 | Desktop distribution | Validate on clean Windows machines, sign releases, add an installer and update delivery, and package other platforms. |
 
 ## Project map and local data
 
 | File | Responsibility |
 | --- | --- |
 | [app.py](app.py) | Local HTTP server, run and comparison endpoints, SQLite history, and cost estimates. |
+| [desktop.py](desktop.py) | Windows app window, persistent WebView profile, single-instance handling, and bundled server lifecycle. |
+| [tools/build_desktop.py](tools/build_desktop.py) | Windows executable, app icon, third-party notices, and checksum generation. |
 | [runtime.py](runtime.py) | Workflow stages, prompt assembly, evidence checks, routing, and token budget. |
-| [providers.py](providers.py) | Demo responses, Ollama discovery and inference, and OpenAI API calls. |
+| [providers.py](providers.py) | Demo responses, Ollama discovery and inference, and cloud provider adapters. |
 | [web/](web/) | Workbench, run history, provider status, and benchmark views. |
 
-Local Python run records, prompts, and selected excerpts are stored in `~/.relay-workbench/runs.sqlite3`. Set `RELAY_DATA_DIR` to put the database elsewhere. API keys stay in the server environment.
+Desktop and source-server run records, prompts, and selected excerpts are stored in `~/.relay-workbench/runs.sqlite3`. Set `RELAY_DATA_DIR` to put the database elsewhere. The Workbench keeps its most recent 50 runs and preferences in its browser profile; the desktop profile is `%LOCALAPPDATA%\Relay\WebView`. Desktop startup errors are logged to `%LOCALAPPDATA%\Relay\desktop.log`. The server binds only to `127.0.0.1`; the desktop app uses port 18765.
+
+Cloud keys entered in Settings use session storage by default; remembering them is an explicit option in the provider dialog. Environment keys stay in the local server. Local cloud requests go from the bundled server directly to the chosen provider. Run traces exclude API keys. Moving or replacing the executable preserves data because the data folders are separate. Deleting the executable does not delete your history.
