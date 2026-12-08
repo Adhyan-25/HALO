@@ -13,7 +13,7 @@
   <script defer src="/cloud-usage.js"></script>
   <script defer src="/app.js"></script>
 <meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
-  <meta property="og:description" content="Route tasks across local and cloud models with evidence checks and transparent usage.">
+  <meta property="og:description" content="Route requests across local and cloud models with evidence checks and transparent usage.">
   <link rel="stylesheet" href="./halo-brand.css">
   <script defer src="./halo-loader.js"></script>
 </head>
@@ -22,7 +22,7 @@
   <a class="skip-link" href="#main">Skip to workbench</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="Reload HALO"><span class="brand-mark" aria-hidden="true">↳</span><span>HALO</span></a>
+      <a class="brand" href="/" aria-label="Reload HALO"><span>HALO</span></a>
       <nav class="nav" aria-label="Workspace">
         <a href="#workbench" aria-current="page">Workbench</a>
         <a href="#history">History</a>
@@ -36,33 +36,33 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
       <div class="welcome">
-        <span class="welcome-mark" aria-hidden="true">↳</span>
-        <h1>What are we working on?</h1>
-        <p>A clear brief, grounded in your notes.</p>
+
+        <h1>How can HALO help?</h1>
+        <p>Choose a model to get started.</p>
       </div>
-      <article class="composer-panel" aria-label="New task">
+      <article class="composer-panel" aria-label="New question">
         <form id="task-form">
           <div class="composer-top">
             <button type="button" class="model-trigger" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
               <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">HALO Local Sim</span><span id="primary-tag" class="trigger-tag">Simulator</span><span aria-hidden="true">⌄</span>
             </button>
             <div class="composer-status">
-              <span class="mode-indicator" id="mode-indicator">Demo</span>
+
               <details class="usage-control" id="cloud-usage" hidden>
                 <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong><span aria-hidden="true">⌄</span></summary>
                 <div class="usage-popover">
-                  <strong>Remaining for this task</strong>
+                  <strong>Remaining for this request</strong>
                   <p id="usage-detail" role="status">No cloud calls yet.</p>
                   <div class="usage-track" aria-hidden="true"><span id="usage-fill"></span></div>
-                  <p class="field-note">Resets for each task. Includes retries. This is your HALO allowance; provider account limits are separate.</p>
+                  <p class="field-note">Resets for each request. Includes retries. This is your HALO allowance; provider account limits are separate.</p>
                   <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
                 </div>
               </details>
             </div>
           </div>
           <label class="field goal-field" for="goal">
-            <span class="field-title">Task</span>
-            <textarea name="goal" id="goal" rows="1" required maxlength="500" placeholder="What should this brief cover?"></textarea>
+            <span class="field-title">Your question</span>
+            <textarea name="goal" id="goal" rows="1" required maxlength="500" placeholder="What would you like to know?"></textarea>
           </label>
           <details class="source-notes" id="source-notes">
             <summary><span class="notes-icon" aria-hidden="true">＋</span><span>Source notes</span><span class="mono-meta" id="notes-meta">Add notes</span><span class="notes-chevron" aria-hidden="true">⌄</span></summary>
@@ -75,7 +75,7 @@
 
           <div class="composer-bottom">
             <span class="keyboard-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
-            <button type="submit" id="run-button" class="button button-primary"><span>Run task</span><span aria-hidden="true">↑</span></button>
+            <button type="submit" id="run-button" class="button button-primary"><span>Send</span><span aria-hidden="true">↑</span></button>
           </div>
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
@@ -95,7 +95,7 @@
           <div>
             <p>HALO selects relevant source excerpts, creates a brief, then checks exact quotes, source IDs, and required coverage.</p>
             <p>Adaptive routing tries your selected model first. If a check fails, it can use the fallback model in Settings. Recent outcomes for the same model pair also inform that choice.</p>
-            <p>Demo models simulate the process, including a missing citation that triggers a retry. Choose a connected model for real inference. A citation check verifies the quoted text against your notes. It cannot establish whether the notes are true.</p>
+            <p>Simulator models simulate the process, including a missing citation that triggers a retry. Choose a connected model for real inference. A citation check verifies the quoted text against your notes. It cannot establish whether the notes are true.</p>
             <p>After a run, open <strong>How this ran</strong> for routing reasons, prompts, usage, and validation results. Settings also has policy comparisons and provider connections.</p>
           </div>
         </details>
@@ -113,9 +113,9 @@
     </section>
 
     <section id="compare" class="view panel list-panel" aria-labelledby="benchmark-title" hidden>
-      <header class="panel-header"><div><h1 id="benchmark-title">Compare routing policies</h1><p class="panel-sub">The same task, models, and per-policy budget.</p></div><button id="benchmark-button" class="button button-secondary" type="button">Run comparison</button></header>
+      <header class="panel-header"><div><h1 id="benchmark-title">Compare routing policies</h1><p class="panel-sub">The same request, models, and per-policy budget.</p></div><button id="benchmark-button" class="button button-secondary" type="button">Run comparison</button></header>
       <p class="field-note live-note benchmark-live" id="benchmark-live" hidden>Comparisons make live requests using your selected models. Each policy has its own token allowance.</p>
-      <div id="compare-content"><div class="empty"><h2>Which route works best?</h2><p>Add a task and source notes in the Workbench, then run all three policies to compare results.</p><a class="text-link" href="#workbench" data-view="workbench">Back to task</a></div></div>
+      <div id="compare-content"><div class="empty"><h2>Which route works best?</h2><p>Add a request and source notes in the Workbench, then run all three policies to compare results.</p><a class="text-link" href="#workbench" data-view="workbench">Back to request</a></div></div>
     </section>
 
     <section id="history" class="view panel list-panel" aria-labelledby="history-title" hidden>
@@ -125,19 +125,19 @@
   </main>
 
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
-    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how HALO runs your task.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
+    <header class="dialog-head"><div><h2 id="settings-title">Settings</h2><p>Fine-tune how HALO runs your request.</p></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage &amp; limits</h3>
-        <p class="field-note">The cloud indicator shows how much of the current task's allowance remains. Local inference doesn't draw from it.</p>
+        <p class="field-note">The cloud indicator shows how much of the current request's allowance remains. Local inference doesn't draw from it.</p>
         <details class="allowance-settings" id="budget-control">
           <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong><span aria-hidden="true">⌄</span></summary>
           <div class="allowance-fields">
-            <label class="field-heading-row" for="budget-slider"><strong>Tokens per task</strong><output id="budget-slider-output" for="budget-slider">5,000</output></label>
+            <label class="field-heading-row" for="budget-slider"><strong>Tokens per request</strong><output id="budget-slider-output" for="budget-slider">5,000</output></label>
             <input id="budget-slider" form="task-form" type="range" min="0" max="20000" step="500" value="5000" aria-label="Cloud token allowance slider">
             <div class="range-labels"><span>0</span><span>20,000</span></div>
             <label class="exact-budget" for="budget">Exact limit <input id="budget" name="budget" form="task-form" type="number" min="0" max="100000" step="1" value="5000" required inputmode="numeric"></label>
-            <p class="field-note">Each task and comparison policy gets its own allowance. Admission is estimated; actual provider usage can differ. This is separate from provider account quotas and billing.</p>
+            <p class="field-note">Each request and comparison policy gets its own allowance. Admission is estimated; actual provider usage can differ. This is separate from provider account quotas and billing.</p>
           </div>
         </details>
       </section>
@@ -147,7 +147,7 @@
         <p id="policy-note" class="field-note"></p>
         <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
         <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">HALO Cloud Sim</span><span class="trigger-tag" id="cloud-tag">Simulator</span><span aria-hidden="true">⌄</span></button>
-        <p class="field-note">For live adaptive runs, choose real models in both slots. Every cloud model counts toward the task budget.</p>
+        <p class="field-note">For live adaptive runs, choose real models in both slots. Every cloud model counts toward the request budget.</p>
       </section>
       <section class="settings-section" aria-labelledby="connections-title">
         <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Link or remove provider API keys.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
@@ -155,7 +155,7 @@
       </section>
       <section class="settings-section">
         <h3>Explore and compare</h3>
-        <p class="field-note">Compare Adaptive, selected-model-only, and fallback-model-only policies on your current task. Live comparisons can incur charges.</p>
+        <p class="field-note">Compare Adaptive, selected-model-only, and fallback-model-only policies on your current request. Live comparisons can incur charges.</p>
         <div class="settings-actions"><button type="button" id="compare-button" class="button button-secondary"><span>Compare policies</span></button><button type="button" id="open-benchmark" class="text-button">View comparison →</button></div>
       </section>
       <section class="settings-section">
@@ -163,13 +163,13 @@
         <p class="field-note">Get set up with graphical or command-line instructions, connect a model, and troubleshoot the desktop app.</p>
         <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
-      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The live pipeline records preparation, model calls, evidence checks, and fallback attempts.</p><aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline"><div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div><div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div><p id="rail-status">Ready for your task.</p></aside></details>
+      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The live pipeline records preparation, model calls, evidence checks, and fallback attempts.</p><aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline"><div class="crt-rail-top"><span>ROUTE PIPELINE</span><span id="rail-mode">SIMULATOR</span></div><div class="crt-nodes"><div class="crt-node" data-rail="prepare"><b>Prepare</b></div><span>→</span><div class="crt-node" data-rail="primary"><b>Model</b></div><span>→</span><div class="crt-node" data-rail="verify"><b>Check</b></div><span>→</span><div class="crt-node" data-rail="cloud"><b>Fallback</b></div></div><p id="rail-status">Ready for your request.</p></aside></details>
     </div>
   </dialog>
 
   <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
     <header class="dialog-head"><div><h2 id="model-picker-title">Choose a model</h2><p>Connected models are ready to use. Select a locked model to link its key.</p></div><form method="dialog"><button class="close-button" aria-label="Close model picker">×</button></form></header>
-    <div class="model-search-row"><label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off"><label class="sr-only" for="model-filter">Filter models</label><select id="model-filter"><option value="all">All models</option><option value="connected">Ready to use</option><option value="cloud">Cloud</option><option value="local">Local &amp; demo</option></select></div>
+    <div class="model-search-row"><label class="sr-only" for="model-search">Search models</label><input id="model-search" type="search" placeholder="Search models or providers…" autocomplete="off"><label class="sr-only" for="model-filter">Filter models</label><select id="model-filter"><option value="all">All models</option><option value="connected">Ready to use</option><option value="cloud">Cloud</option><option value="local">Local &amp; simulators</option></select></div>
     <div id="model-results" class="model-results" aria-label="Models"></div>
     <p class="model-count" id="model-count" role="status"></p>
   </dialog>

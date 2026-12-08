@@ -527,7 +527,7 @@ function renderSlotControls() {
     }
     document.querySelector("#" + slot + "-label").textContent = entry.label;
     const tag = document.querySelector("#" + slot + "-tag");
-    tag.textContent = entry.provider === "sim" ? "Demo" : PROVIDERS[entry.provider].short.split(" · ")[0];
+    tag.textContent = entry.provider === "sim" ? "Simulator" : PROVIDERS[entry.provider].short.split(" · ")[0];
     tag.hidden = slot === "primary" && entry.provider === "sim";
     document.querySelector("#" + slot + "-trigger .trigger-dot").dataset.kind = entry.isCloud ? "cloud" : "local";
   }
@@ -1357,7 +1357,7 @@ function renderTrace(run) {
 
   const resultBox = element("section", "result-ticket");
   const resultHead = element("div", "result-head");
-  resultHead.append(element("span", "answer-caption", run.result ? "Checked against your notes" : "This task needs another try"));
+  resultHead.append(element("span", "answer-caption", run.result ? "Checked against your notes" : "Please try again"));
   if (run.result) {
     const copyBtn = element("button", "chip-button", "Copy");
     copyBtn.type = "button";
@@ -1551,11 +1551,10 @@ function syncForm() {
   const slider = document.querySelector("#budget-slider");
   if (budgetVal > Number(slider.max)) slider.max = "100000";
   slider.value = Number.isFinite(budgetVal) ? Math.max(0, budgetVal) : 0;
-  slider.setAttribute("aria-valuetext", count(budgetVal) + " cloud tokens per task");
+  slider.setAttribute("aria-valuetext", count(budgetVal) + " cloud tokens per request");
   slider.style.setProperty("--range-fill", (Number(slider.value) / Number(slider.max)) * 100 + "%");
   document.querySelector(".range-labels > span:last-child").textContent = count(Number(slider.max));
   document.querySelector("#budget-slider-output").textContent = count(budgetVal);
-  document.querySelector("#mode-indicator").textContent = usesLiveModels ? "Live" : "Demo";
   const noteLines = form.elements.notes.value.split(/\r?\n/).filter((l) => l.trim()).length;
   document.querySelector("#notes-meta").textContent = `${noteLines} ${noteLines === 1 ? "line" : "lines"}`;
   if (!noteLines) document.querySelector("#notes-meta").textContent = "Add notes";
@@ -1567,7 +1566,7 @@ function syncForm() {
     liveNote.textContent = "Live requests send selected notes through HALO to your model provider. API usage may be billed.";
   }
   document.querySelector("#benchmark-live").hidden = !RelayCloudUsage.cloudActive(primary, cloud, "adaptive");
-  runButton.firstElementChild.textContent = usesLiveModels ? "Run live task" : "Run task";
+  runButton.firstElementChild.textContent = "Send";
   compareButton.lastElementChild.textContent = usesLiveModels ? "Compare live policies" : "Compare 3 policies";
   benchmarkButton.textContent = usesLiveModels ? "Run live comparison" : "Run comparison";
 }
@@ -1590,11 +1589,11 @@ function renderCloudUsage() {
   const usage = RelayCloudUsage.describe(tokens, budget);
   document.querySelector("#usage-percent").textContent = usage.label;
   document.querySelector("#usage-fill").style.width = usage.fill + "%";
-  const scope = busy && run ? "Current task" : "Last task";
+  const scope = busy && run ? "Current request" : "Last request";
   control.dataset.level = !Number.isFinite(tokens) ? "unknown" : usage.fill <= 10 ? "empty" : usage.fill <= 25 ? "low" : "ready";
   document.querySelector("#usage-detail").textContent = run
     ? (Number.isFinite(tokens) ? `${scope}: ${count(Math.max(0, budget - tokens))} of ${count(budget)} tokens left. ${tokens > budget ? "Reported usage exceeded the allowance." : ""}` : `${scope}: the provider did not report complete usage. Remaining allowance is unknown.`)
-    : `Your next task starts with the full ${count(budget)}-token allowance.`;
+    : `Your next request starts with the full ${count(budget)}-token allowance.`;
 }
 
 function openAllowanceSettings() {
