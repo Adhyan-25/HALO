@@ -7,10 +7,10 @@
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const fullTurn = 2 * Math.PI;
   const theme = document.documentElement;
-  const warm = ["#9e601e", "#bb791f", "#e2a537", "#b47c24"];
-  const luminous = ["#d9912b", "#edaf45", "#ffd471", "#fff0b2"];
+  const warm = ["#b77a19", "#dfa52e", "#ffd05b", "#fff0b2"];
+  const luminous = ["#d99521", "#f4bc3b", "#ffe184", "#fff8dc"];
   const densityScale = Math.min(1, orbit.clientWidth / 352);
-  const dustCount = Math.max(300, Math.round(1800 * densityScale));
+  const dustCount = Math.max(300, Math.round(4200 * densityScale));
   const sparkCount = Math.max(36, Math.round(216 * densityScale));
   const dust = Array.from({ length: dustCount }, (_, index) => ({
     angle: index * 2.399963,
@@ -57,9 +57,9 @@
     sprite.width = sprite.height = 48;
     const paint = sprite.getContext("2d");
     const glow = paint.createRadialGradient(24, 24, 0, 24, 24, 24);
-    glow.addColorStop(0, dark ? "#ffedaa" : "#eeb249");
-    glow.addColorStop(.16, dark ? "#ffc859ab" : "#d8953f8c");
-    glow.addColorStop(.43, dark ? "#d9831e44" : "#bb732331");
+    glow.addColorStop(0, dark ? "#fff2bb" : "#ffd56b");
+    glow.addColorStop(.16, dark ? "#ffd263bd" : "#e5a52e9c");
+    glow.addColorStop(.43, dark ? "#e99a284f" : "#c8822438");
     glow.addColorStop(1, "#c8811c00");
     paint.fillStyle = glow;
     paint.fillRect(0, 0, 48, 48);

@@ -942,3 +942,64 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
   .section-space, .journey, .bench-layout { padding-block: 36px; }
   .section-intro { gap: 18px; margin-bottom: 24px; }
 }
+
+/* Give each landing-page section a viewport of space and keep the layout sparse. */
+body.home-page > .site-header,
+body.home-page > footer { display: none; }
+body.home-page > main { min-height: 100svh; }
+body.home-page > main > section:not(.home-hero-compact) {
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  padding-block: clamp(44px, 8svh, 76px);
+}
+body.home-page .home-hero-compact {
+  width: min(100% - 48px, 1200px);
+  min-height: 100svh;
+  padding-block: clamp(36px, 7svh, 80px);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  text-align: center;
+}
+body.home-page .home-hero-compact .hero-copy {
+  width: min(100%, 1100px);
+  justify-items: center;
+}
+body.home-page .home-hero-compact .gold-orbit {
+  width: min(100%, 28rem);
+  height: clamp(96px, 13vw, 132px);
+  margin: 0 auto 12px;
+}
+body.home-page .home-hero-compact h1 { font-size: clamp(58px, 9.5vw, 112px); }
+body.home-page .home-hero-compact .hero-actions {
+  justify-content: center;
+  gap: clamp(18px, 3vw, 34px);
+  margin-top: clamp(28px, 4vh, 44px);
+}
+@media (min-width: 761px) {
+  body.home-page .example-sheet,
+  body.home-page .budget-example { min-height: 44svh; }
+  body.home-page .journey-step,
+  body.home-page .policy-card,
+  body.home-page .setup-card,
+  body.home-page .status-card { min-height: 38svh; }
+  body.home-page .example-sheet,
+  body.home-page .journey-step,
+  body.home-page .policy-card,
+  body.home-page .setup-card,
+  body.home-page .status-card { display: flex; flex-direction: column; }
+  body.home-page .sheet-footnote,
+  body.home-page .paper-sample,
+  body.home-page .policy-path,
+  body.home-page .setup-card .text-link { margin-top: auto; }
+  body.home-page .desktop-poster { min-height: 68svh; }
+  body.home-page .desktop-capabilities article { display: flex; flex-direction: column; justify-content: center; }
+}
+@media (max-width: 760px) {
+  body.home-page .home-hero-compact { width: calc(100% - 32px); min-height: 100svh; }
+  body.home-page .home-hero-compact h1 { font-size: clamp(48px, 10vw, 76px); }
+  body.home-page .home-hero-compact .hero-actions { gap: 18px; }
+  body.home-page > main > section:not(.home-hero-compact) { min-height: 100svh; padding-block: 48px; }
+}
