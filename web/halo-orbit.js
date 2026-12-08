@@ -18,8 +18,8 @@
     color: index % warm.length,
     filament: index % 3 - 1,
   }));
-  const sparks = Array.from({ length: 108 }, (_, index) => ({
-    offset: index / 108,
+  const sparks = Array.from({ length: 216 }, (_, index) => ({
+    offset: index / 216,
     angle: Math.random() * fullTurn,
     duration: 1.45 + Math.random() * 1.65,
     reach: 62 + Math.random() * 216,
