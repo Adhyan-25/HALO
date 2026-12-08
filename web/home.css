@@ -483,6 +483,10 @@ tbody tr:first-child { background: #f8e5ab; }
   font: 11px/1.8 var(--mono);
 }
 
+/* Static interface text stays unselected; commands and editable content copy normally. */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+
 /* Desktop download: a paper product sheet with the capabilities in view. */
 .desktop-poster { display: grid; grid-template-columns: 1fr 1.3fr; border: 1px solid var(--ink); background: #f7eed9; box-shadow: 7px 8px 0 #b8a78a; }
 .desktop-heading { padding: clamp(24px,4vw,48px); background: #e8dcc2; border-right: 1px solid var(--ink); }
