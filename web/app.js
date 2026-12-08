@@ -572,12 +572,27 @@ function setRail(statusText, modeTag) {
 }
 
 const workflowSteps = document.querySelector("#workflow-steps");
+const composerPanel = document.querySelector("#workbench .composer-panel");
 const workflowLabels = {
   plan: "Plan the task", solve: "Draft the answer", assess: "Check the answer",
   synthesize: "Combine the results", extract: "Find relevant sources", compose: "Write the brief"
 };
 
+function isAtWorkbenchTail(tail) {
+  if (!tail.getClientRects().length) return false;
+  return tail.getBoundingClientRect().bottom <= composerPanel.getBoundingClientRect().top + 48;
+}
+
+function keepWorkbenchTailVisible(tail) {
+  if (!tail.getClientRects().length) return;
+  const dockTop = Math.min(window.innerHeight, composerPanel.getBoundingClientRect().top);
+  const distance = tail.getBoundingClientRect().bottom + 12 - dockTop;
+  if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
+}
+
 function renderWorkflowSteps(steps, status = "running") {
+  const rail = workflowSteps.closest("aside");
+  const followTail = busy && isAtWorkbenchTail(rail);
   const rows = [{ title: "Prepare request", status: steps.length || status !== "running" ? "ok" : "running" }];
   for (const step of steps) {
     const label = workflowLabels[step.stage] || humanize(step.stage);
@@ -594,6 +609,7 @@ function renderWorkflowSteps(steps, status = "running") {
     item.lastChild.textContent = { running: "Working", ok: "Done", skipped: "Skipped", rejected: "Needs retry", failed: "Failed" }[row.status] || "";
   });
   while (workflowSteps.children.length > rows.length) workflowSteps.lastChild.remove();
+  if (followTail) keepWorkbenchTailVisible(rail);
 }
 
 function showSimulatorStep(step) {
@@ -1828,29 +1844,24 @@ function renderAssistantMarkdown(target, text) {
   }
 }
 
-function streamAssistantText(target, text) {
+function streamAssistantText(target, text, followOnFirstFrame) {
   const token = ++assistantAnimationToken;
   const chunks = String(text).match(/\S+|\s+/g) || [String(text)];
   const batchSize = Math.max(1, Math.ceil(chunks.length / 64));
   let index = 0;
   let visible = "";
   target.classList.add("is-streaming");
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    renderAssistantMarkdown(target, text);
-    target.classList.remove("is-streaming");
-    return;
-  }
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const reveal = () => {
     if (token !== assistantAnimationToken || !target.isConnected) return;
-    const next = Math.min(chunks.length, index + batchSize);
+    const followTail = index === 0 ? followOnFirstFrame : isAtWorkbenchTail(target);
+    const next = reducedMotion ? chunks.length : Math.min(chunks.length, index + batchSize);
     visible += chunks.slice(index, next).join("");
-    renderAssistantMarkdown(target, visible);
     index = next;
+    renderAssistantMarkdown(target, visible);
+    if (index === chunks.length) target.classList.remove("is-streaming");
+    if (followTail) keepWorkbenchTailVisible(target);
     if (index < chunks.length) setTimeout(reveal, 24);
-    else {
-      renderAssistantMarkdown(target, text);
-      target.classList.remove("is-streaming");
-    }
   };
   requestAnimationFrame(reveal);
 }
@@ -1984,7 +1995,7 @@ function renderTrace(run) {
   if (run.result) {
     const answer = element("div", "assistant-content");
     resultBox.append(answer);
-    if (busy && activePrompt) streamAssistantText(answer, run.result);
+    if (busy && activePrompt) streamAssistantText(answer, run.result, isAtWorkbenchTail(workflowSteps.closest("aside")));
     else renderAssistantMarkdown(answer, run.result);
   } else {
     resultBox.append(element("p", "step-error", run.error || "No verified brief was produced."));
@@ -2295,6 +2306,7 @@ async function runExecution(compare) {
     );
   } else {
     renderTrace(null);
+    keepWorkbenchTailVisible(workflowSteps.closest("aside"));
   }
 
   try {
