@@ -7,6 +7,13 @@
   animation: halo-breathe 4s ease-in-out infinite, halo-sway 7s ease-in-out infinite;
 }
 .brand { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 0 !important; letter-spacing: .12em !important; font-size: 22px; line-height: 1; padding-block: 5px; transition: transform .2s; }
+.home-brand, .site-header .header-inner > .brand { view-transition-name: halo-brand; }
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: halo-page-out .14s ease-in both; }
+::view-transition-new(root) { animation: halo-page-in .22s ease-out both; }
+::view-transition-group(halo-brand) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2,.7,.2,1); }
+@keyframes halo-page-out { to { opacity: .82; } }
+@keyframes halo-page-in { from { opacity: .82; } to { opacity: 1; } }
 .brand-mark { width: 68px !important; height: 34px !important; margin-bottom: -4px; flex: 0 0 auto; }
 .brand:hover { transform: translateY(-1px); }
 .brand:focus-visible { outline: 3px solid #a47b25; outline-offset: 4px; }
@@ -26,6 +33,8 @@
  :where(h1, h2, h3):hover { transform: scale(1.018); text-shadow: 0 5px 18px #a67d3520; }
  :where(button, .button, .workbench-link, .star-link, .repo-star):hover { transform: scale(1.035); }
 .halo-loading { position: fixed; z-index: 9999; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #382b18 0, #191713 38%, #0d0e10 78%); color: #ffe7b0; pointer-events: auto; }
+.halo-loading { display: none; }
+.show-halo-loading .halo-loading { display: grid; }
 .halo-loading::before { content: ""; position: absolute; width: min(105vw, 1000px); aspect-ratio: 1; top: 42%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #fff5c8 0%, #f5cf70aa 3%, #b587352c 15%, transparent 55%); animation: halo-birth-light 2.2s ease-out both; pointer-events: none; }
 .halo-loading::after { content: ""; position: absolute; inset: clamp(18px, 4vw, 52px); border: 1px solid #d8b36b24; pointer-events: none; }
 .halo-loading.is-ready { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility .6s; }
@@ -52,6 +61,7 @@
 @keyframes halo-fall { 0% { opacity: 0; transform: translate3d(0,0,0); } 10% { opacity: .65; } 80% { opacity: .45; } 100% { opacity: 0; transform: translate3d(var(--drift),calc(100vh + 24px),0); } }
 @media (max-width: 760px) { .halo-atmosphere i:nth-child(even) { display: none; } .hero-halo { margin-bottom: 15px; } .hero-halo-mark { width: 106px; height: 47px; } .hero-halo-name { font-size: 20px; } }
 @media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
   .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark, .halo-loading-mark::before, .hero-halo-mark::before { animation: none; }
   .halo-loading::before, .halo-loading-name, .halo-loading-subtitle { animation: none; }
   .brand-mark, .welcome-mark, .desktop-glyph, .stamp-arrow, .hero-halo-mark, .halo-loading-mark { background-image: url("./halo-favicon.svg") !important; }
