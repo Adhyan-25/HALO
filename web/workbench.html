@@ -74,6 +74,25 @@
       <button id="settings-open" class="workspace-nav-icon" type="button" data-tooltip="Settings" aria-label="Settings" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="m19.4 13.5 1.2.9-1.2 2.1-1.5-.5a7.7 7.7 0 0 1-1.5.9l-.3 1.6h-2.4l-.4-1.6a7.7 7.7 0 0 1-1.6-.6l-1.3.8-1.7-1.7.8-1.3a7.7 7.7 0 0 1-.6-1.6l-1.6-.4v-2.4l1.6-.3a7.7 7.7 0 0 1 .9-1.5l-.5-1.5 2.1-1.2.9 1.2a7.7 7.7 0 0 1 1.7 0l.9-1.2 2.1 1.2-.5 1.5a7.7 7.7 0 0 1 .9 1.5l1.6.3v2.4z"/></svg>
       </button>
+      <details id="workspace-profile" class="workspace-profile">
+        <summary class="workspace-nav-icon" data-tooltip="Profile" aria-label="Profile">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>
+        </summary>
+        <div class="profile-overview">
+          <div class="profile-identity">
+            <strong id="profile-name">Guest</strong>
+            <span id="profile-email" class="field-note" hidden></span>
+          </div>
+          <a id="profile-account" class="profile-action" href="/account">Sign in</a>
+          <section id="cloud-usage" aria-labelledby="usage-title">
+            <div class="profile-usage-heading"><strong id="usage-title">Cloud allowance</strong><span id="usage-percent" hidden></span></div>
+            <p id="usage-detail" class="field-note">Connect a cloud model to track usage here.</p>
+            <div class="usage-track" id="profile-usage-track" aria-hidden="true" hidden><span id="usage-fill"></span></div>
+            <p class="field-note" id="usage-note" hidden>Resets for each request, including retries. Provider quotas are separate.</p>
+            <button class="profile-action" id="usage-settings" type="button">Manage allowance</button>
+          </section>
+        </div>
+      </details>
     </aside>
     <div class="workspace-content">
     <div id="notice" class="notice" role="status" hidden></div>
@@ -108,17 +127,7 @@
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
                 <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">Choose a model</span><span id="primary-tag" class="trigger-tag" hidden></span>
               </button>
-              <details class="usage-control composer-usage" id="cloud-usage" hidden>
-                <summary aria-label="Cloud allowance remaining"><span class="allowance-dot" aria-hidden="true"></span><strong id="usage-percent">100% left</strong></summary>
-                <div class="usage-popover">
-                  <strong>Remaining for this request</strong>
-                  <p id="usage-detail" role="status">No cloud calls yet.</p>
-                  <div class="usage-track" aria-hidden="true"><span id="usage-fill"></span></div>
-                  <p class="field-note">Resets for each request. Includes retries. This is your HALO allowance; provider account limits are separate.</p>
-                  <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
-                </div>
-              </details>
-              <button type="submit" id="run-button" class="button button-primary composer-send" aria-label="Send request" title="Send · Enter"><span class="send-glyph" aria-hidden="true">↑</span><span class="send-spinner" aria-hidden="true"></span></button>
+              <button type="submit" id="run-button" class="composer-send" aria-label="Send request" title="Send · Enter"><svg class="send-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5"/></svg><span class="send-spinner" aria-hidden="true"></span></button>
             </div>
           </div>
           <p class="field-note live-note" id="live-note" hidden></p>

@@ -59,34 +59,28 @@
 #workbench .composer-model:focus-visible { outline: none; background: var(--paper-band); }
 .workbench .composer-model > span[id$="-label"] { min-width: 0; }
 .workbench .composer-model .trigger-tag { display: none; }
-.workbench .composer-usage { position: relative; flex: 0 0 auto; }
-.workbench .composer-usage > summary {
-  min-height: 38px;
-  padding: 7px 10px;
-  border-color: var(--line-soft);
-  border-radius: 20px;
-  background: transparent;
-  color: var(--muted);
-}
-.workbench .composer-usage > summary:hover,
-.workbench .composer-usage[open] > summary { background: var(--paper-band); }
-.workbench .composer-usage > summary strong { color: var(--ink); font-size: 11px; }
-.workbench .composer-usage .usage-popover { top: auto; right: 0; bottom: calc(100% + 11px); }
 .workbench .composer-send {
   display: grid;
-  flex: 0 0 40px;
+  flex: 0 0 36px;
   place-items: center;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: var(--amber);
   color: #2b281d;
   box-shadow: none;
-  font-size: 20px;
+  cursor: pointer;
+}
+.composer-send .send-glyph {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .workbench .composer-send:hover { background: color-mix(in srgb, var(--amber) 86%, var(--ink)); }
 .workbench .composer-send:active { transform: scale(.96); }
@@ -98,7 +92,6 @@
   .composer-rail { gap: 5px; flex-wrap: wrap; }
   .composer-rail-spacer { flex: 1 1 4px; }
   #workbench .composer-model { max-width: min(240px, 42vw); padding-inline: 7px; }
-  .workbench .composer-usage > summary { gap: 5px; padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .prompt-composer { transition: none; }

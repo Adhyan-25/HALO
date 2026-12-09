@@ -1866,9 +1866,12 @@ function renderCloudUsage() {
   const primary = getModelById(selectedSlots.primary);
   const fallback = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
-  control.hidden = !taskCloudActive(primary, fallback, policy);
-  if (control.hidden) {
-    control.open = false;
+  const cloudActive = taskCloudActive(primary, fallback, policy);
+  for (const id of ["usage-percent", "profile-usage-track", "usage-note"]) {
+    document.getElementById(id).hidden = !cloudActive;
+  }
+  if (!cloudActive) {
+    document.querySelector("#usage-detail").textContent = "Connect a cloud model to track usage here.";
     return;
   }
   const candidate = busy ? usageProgress : selectedRun;
@@ -1892,7 +1895,7 @@ function renderCloudUsage() {
 }
 
 function openAllowanceSettings() {
-  document.querySelector("#cloud-usage").open = false;
+  document.querySelector("#workspace-profile").open = false;
   if (!settingsDialog.open) settingsDialog.showModal();
   document.querySelector("#budget-control").open = true;
   form.elements.budget.focus();
@@ -2071,6 +2074,31 @@ document.querySelector("#budget-slider").addEventListener("input", event => {
 });
 document.querySelector("#policy").addEventListener("change", syncForm);
 document.querySelector("#usage-settings").addEventListener("click", openAllowanceSettings);
+const workspaceProfile = document.querySelector("#workspace-profile");
+workspaceProfile.addEventListener("toggle", async () => {
+  if (!workspaceProfile.open || runtimeInfo.runtime === "local") return;
+  try {
+    const response = await fetch("/api/account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "session" }),
+      cache: "no-store"
+    });
+    if (!response.ok) return;
+    const session = await response.json();
+    const account = session.state === "signed-in" ? session.account : null;
+    document.querySelector("#profile-name").textContent = account ? account.display_name || "HALO account" : "Guest";
+    const email = document.querySelector("#profile-email");
+    email.textContent = account?.email || "";
+    email.hidden = !email.textContent;
+    document.querySelector("#profile-account").textContent = account ? "Manage account" : "Sign in";
+  } catch { /* Account management remains available on the Account page. */ }
+});
+const workbenchHeader = document.querySelector(".halo-header");
+new ResizeObserver(() => {
+  document.querySelector(".workspace-main").style.setProperty("--workspace-header-height",
+    `${workbenchHeader.getBoundingClientRect().height}px`);
+}).observe(workbenchHeader);
 form.elements.budget.addEventListener("input", syncForm);
 form.elements.budget.addEventListener("invalid", openAllowanceSettings);
 form.elements.budget.addEventListener("change", savePreferences);
@@ -2081,7 +2109,7 @@ form.elements.goal.addEventListener("keydown", event => {
 });
 // Transient disclosures are menus; routing explanations stay open while users
 // interact elsewhere.
-const transientMenus = () => [...document.querySelectorAll('#cloud-usage, .model-about, .connection-help')];
+const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help')];
 document.addEventListener("pointerdown", event => {
   for (const menu of transientMenus()) {
     if (menu.open && !menu.contains(event.target)) menu.open = false;

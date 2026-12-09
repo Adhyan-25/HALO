@@ -206,24 +206,68 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
 }
 .workspace-main {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
+  grid-template-columns: 60px minmax(0, 1fr);
   align-items: start;
-  gap: clamp(1.1rem, 3vw, 2.5rem);
+  width: 100%;
+  padding-block: 0;
 }
-.workspace-content { min-width: 0; }
+.workspace-content {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(.65rem, 3vw, 2.5rem) 3rem;
+}
 .workspace-sidebar {
   position: sticky;
-  top: 82px;
+  top: var(--workspace-header-height, 64px);
+  z-index: 8;
+  height: calc(100dvh - var(--workspace-header-height, 64px));
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: .45rem;
-  padding: .45rem;
-  border: 1px solid var(--line-soft);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--paper-soft) 82%, transparent);
-  backdrop-filter: blur(14px);
+  padding: .6rem .35rem max(.6rem, env(safe-area-inset-bottom));
+  border-inline-end: 1px solid var(--line-soft);
+  background: var(--paper-soft);
 }
+.workspace-profile { position: relative; margin-top: auto; }
+.workspace-profile summary { list-style: none; }
+.workspace-profile summary::-webkit-details-marker { display: none; }
+.workspace-profile[open] summary::after { opacity: 0; }
+.workspace-profile[open] summary { background: var(--paper-band); }
+.profile-overview {
+  position: absolute;
+  inset-inline-start: calc(100% + .6rem);
+  inset-block-end: 0;
+  width: min(19rem, calc(100vw - 65px));
+  max-height: calc(100dvh - var(--workspace-header-height, 64px) - 1.5rem);
+  overflow: auto;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-soft);
+  box-shadow: 0 10px 30px #0003;
+  color: var(--ink);
+  font-size: .85rem;
+}
+.profile-identity { display: grid; gap: .2rem; overflow-wrap: anywhere; }
+.profile-usage-heading { display: flex; justify-content: space-between; gap: .5rem; }
+.profile-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: .4rem;
+  padding: .25rem .5rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 7px;
+  background: var(--paper-band);
+  color: var(--ink);
+  font: inherit;
+}
+.profile-action:hover { border-color: var(--rust); }
+.profile-overview #cloud-usage { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line-soft); }
+.profile-overview .field-note { margin: .35rem 0; }
+.profile-overview #usage-percent { color: var(--rust); white-space: nowrap; }
+.profile-overview [data-level="low"] .usage-track > span,
+.profile-overview [data-level="empty"] .usage-track > span { background: var(--rust); }
 .workspace-nav-icon {
   position: relative;
   display: grid;
@@ -275,8 +319,8 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   opacity: 1;
 }
 @media (max-width: 760px) {
-  .workspace-main { grid-template-columns: 46px minmax(0, 1fr); gap: .75rem; }
-  .workspace-sidebar { top: 74px; padding: .25rem; border-radius: 14px; }
+  .workspace-main { grid-template-columns: 48px minmax(0, 1fr); padding-block: 0; }
+  .workspace-sidebar { padding-inline: .25rem; }
   .workspace-nav-icon { width: 38px; height: 38px; }
   .halo-nav { grid-template-columns: 1fr auto; gap: .25rem .75rem; padding-block: .35rem; }
   .halo-nav nav { grid-row: 2; grid-column: 1 / -1; }
@@ -316,19 +360,6 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
 .halo-minimal .minimal-detail { padding-block: .5rem 2rem; line-height: 1.65; }
 .workbench-page .panel-header { gap: var(--halo-content-gap); }
 .workbench-page .panel-header h1 { font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.2; }
-.workbench-page #run-button {
-  display: grid;
-  place-items: center;
-  flex: 0 0 42px;
-  inline-size: 42px;
-  min-inline-size: 42px;
-  block-size: 42px;
-  min-block-size: 42px;
-  padding: 0;
-  gap: 0;
-  border-radius: 50%;
-  line-height: 1;
-}
 
 /* Style controls while keeping their native input and keyboard semantics. */
 :root { --halo-scroll-thumb: color-mix(in srgb, var(--rust) 55%, var(--line)); }
