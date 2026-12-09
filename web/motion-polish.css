@@ -198,8 +198,7 @@ body > .halo-header.site-header {
 .halo-nav-actions .updates-nav:hover {
   background: color-mix(in srgb, var(--paper) 72%, var(--rust));
 }
-.halo-nav-actions .repo-star > span:first-child { font-size: 1rem; line-height: 1; }
-.download-icon { display: block; flex: none; }
+.nav-star-icon, .download-icon { display: block; flex: none; }
 .halo-nav-actions .updates-nav[data-state="available"] { color: var(--paper); background: var(--rust); border-color: var(--rust); }
 .halo-nav-actions .updates-nav[data-state="up_to_date"] { color: var(--pass); }
 .halo-nav-actions .theme-toggle {
@@ -414,7 +413,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   .halo-nav-actions { grid-row: 1; grid-column: 2; }
   .halo-nav-actions .repo-star,
   .halo-nav-actions .nav-download,
-  .halo-nav-actions .updates-nav { min-height: 34px; padding: .35rem .5rem; font-size: .68rem; }
+  .halo-nav-actions .updates-nav { min-height: 38px; padding: .35rem .5rem; font-size: .68rem; }
 }
 .model-option .model-option-action {
   width: auto;
