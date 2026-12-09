@@ -47,3 +47,19 @@ test("stops at turn cap and never exposes the source before an approved read", a
   assert.equal(result.state,"turn-limit");
   assert.equal(result.trace.length,2);
 });
+
+test("offline document example returns only matching source text and a trace", async () => {
+  const { runPastedDocumentTrial } = require("../web/harness-controller");
+  const run = await runPastedDocumentTrial({ query: "attendance", document: "Classes meet on Monday.\nAttendance is 75%.\nEnrollment closes Friday." });
+  assert.equal(run.state, "completed");
+  assert.equal(run.answer, "Attendance is 75%.");
+  assert.deepEqual(run.trace.map(entry => entry.type), ["search", "read"]);
+  assert.deepEqual(run.citations, ["section-2"]);
+});
+
+test("offline document example rejects invalid input and does not hallucinate on a miss", async () => {
+  const { runPastedDocumentTrial } = require("../web/harness-controller");
+  assert.equal((await runPastedDocumentTrial({ query: "attendance", document: "Finance reports quarterly." })).state, "no-match");
+  assert.equal((await runPastedDocumentTrial({ query: "", document: "Attendance is 75%." })).state, "invalid-input");
+  assert.equal((await runPastedDocumentTrial({ query: "x", document: "a".repeat(24001) })).state, "invalid-input");
+});

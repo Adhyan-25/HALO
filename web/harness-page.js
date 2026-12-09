@@ -68,6 +68,24 @@
       : "The fixture stopped: " + sample.state + ".";
   });
 
+  const trialForm = document.querySelector("#harness-document-trial");
+  const trialStatus = document.querySelector("#harness-document-status");
+  const trialEvidence = document.querySelector("#harness-document-evidence");
+  trialForm.querySelector("button").disabled = false;
+  trialForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const run = await HaloDocumentHarness.runPastedDocumentTrial({
+      query: document.querySelector("#harness-document-query").value,
+      document: document.querySelector("#harness-document-text").value,
+    });
+    trialEvidence.textContent = run.state === "completed" ? run.answer : "";
+    trialEvidence.hidden = run.state !== "completed";
+    trialStatus.textContent = run.state === "completed"
+      ? `Search → Read → Quote (${run.citations[0].replace("section-", "passage ")})`
+      : run.state === "no-match" ? "No matching passage. Try a word that appears in the sample."
+      : "Enter a keyword and up to 24 nonempty lines (4,500 characters per line).";
+  });
+
   const loadProjects = document.querySelector("#harness-projects-check");
   const projectStatus = document.querySelector("#harness-project-status");
   const projectBrowser = document.querySelector("#harness-project-browser");

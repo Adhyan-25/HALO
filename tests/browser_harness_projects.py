@@ -52,6 +52,12 @@ def verify(browser, base, width, theme):
     page.get_by_role("button", name="Run offline example").click()
     expect(page.locator("#harness-controller-result")).to_contain_text(
         "Search → Read attendance → Answer")
+    page.get_by_text("Try your own text offline", exact=True).click()
+    page.get_by_label("Sample text").fill("Classes meet on Monday.\nAttendance is 75%.")
+    page.get_by_label("Keyword or phrase").fill("attendance")
+    page.get_by_role("button", name="Run offline lookup").click()
+    expect(page.locator("#harness-document-evidence")).to_have_text("Attendance is 75%.")
+    expect(page.locator("#harness-document-status")).to_have_text("Search → Read → Quote (passage 2)")
     assert not file_requests
     expect(page.locator("#harness-contract")).to_have_text("Not tested")
     page.get_by_role("button", name="Load approved folders").click()

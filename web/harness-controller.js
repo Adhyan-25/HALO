@@ -73,7 +73,27 @@
     return terminal("turn-limit", trace);
   }
 
-  const api = { runDocumentHarness, parseAction };
+  async function runPastedDocumentTrial({ query, document } = {}) {
+    if (!text(query, 180) || !/[\p{L}\p{N}]/u.test(query) || !text(document, 24000)) {
+      return terminal("invalid-input", []);
+    }
+    const sources = document.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+      .map((line, index) => ({ id: `section-${index + 1}`, text: line }));
+    // The scripted controller quotes its first hit. It does not infer an answer.
+    const run = await runDocumentHarness({ question: query, sources, maxTurns: 3,
+      controller: ({ observations }) => {
+        if (!observations.length) return { type: "search", query };
+        if (!observations[0].hits.length) throw new Error("No matching passage");
+        if (observations.length === 1) return { type: "read", id: observations[0].hits[0] };
+        const excerpt = observations[1];
+        return { type: "answer", text: excerpt.text, citations: [excerpt.id] };
+      },
+    });
+    return run.state === "controller-error" && run.trace.length === 1 && run.trace[0].count === 0
+      ? terminal("no-match", run.trace) : run;
+  }
+
+  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.HaloDocumentHarness = api;
 })();
