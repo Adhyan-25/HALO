@@ -103,11 +103,12 @@
     root.append(form);
   }
 
-  function signIn(message) {
-    view("Sign in", message);
+  function signIn(message, focus = true) {
+    view("Sign in", message, focus);
     authForm("Sign in", [emailField(), passwordField(false)], async values => profile(await request("sign-in", values)));
-    links(button("Create an account", signUp), button("Verify email", () => verifyEmail()),
-      button("Forgot password?", () => resetRequest()));
+    const create = button("Create an account", signUp);
+    create.classList.add("account-create");
+    links(create, button("Forgot password?", () => resetRequest()), button("Verify email", () => verifyEmail()));
   }
 
   function signUp() {
@@ -151,10 +152,17 @@
     links(button("Request a new code", resetRequest), button("Back to sign in", () => signIn()));
   }
 
-  function profile(result, message = "") {
+  function profile(result, message = "", focus = true) {
     email = result.account.email;
-    view("Account settings", message);
-    content.append(element("p", email));
+    view("Account settings", message, focus);
+    const identity = element("p", email);
+    identity.className = "account-identity";
+    content.append(identity);
+    if (result.provider_key_sync) {
+      const vault = element("p", "To keep a provider key after you sign out, choose Save to HALO account when connecting it in Workbench.");
+      vault.className = "account-vault-note";
+      content.append(vault);
+    }
     authForm("Save profile", [["display_name", "Display name", {
       value: result.account.display_name, required: false, maxLength: 80, autocomplete: "nickname",
     }]], async values => profile(await request("save-profile", values), "Profile saved."), { protectedAction: true });
@@ -183,22 +191,22 @@
   async function load() {
     const availability = await request();
     if (availability.state === "external") {
-      view("Manage your account online", "HALO account access opens in your system browser.");
+      view("Manage your account online", "HALO account access opens in your system browser.", false);
       links(button("Open account in browser", () => void perform(async () => {
         status.textContent = (await request("open")).message;
       })));
     } else if (availability.state === "available") {
       const result = await request("session");
-      if (result.state === "signed-in") profile(result);
-      else signIn();
+      if (result.state === "signed-in") profile(result, "", false);
+      else signIn("Use your verified email to sign in.", false);
     } else {
-      view("Accounts unavailable", "HALO account access is not configured here. You can continue as a guest.");
+      view("Accounts unavailable", "HALO account access is not configured here. You can continue as a guest.", false);
     }
   }
 
   function start() {
     void perform(load, error => {
-      view("Accounts unavailable", error.status ? error.message : "Could not reach HALO accounts. You can continue as a guest.");
+      view("Accounts unavailable", error.status ? error.message : "Could not reach HALO accounts. You can continue as a guest.", false);
       links(button("Try again", start));
       return true;
     });
