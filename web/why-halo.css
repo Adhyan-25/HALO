@@ -143,3 +143,8 @@
 .why-route-list strong, .why-route-list span { display: block; }
 .why-route-list span { margin-top: .4rem; color: var(--muted); }
 .why-notes { margin-top: 1.2rem; }
+
+#budget-simulator [hidden] { display: none !important; }
+#budget-simulator .sim-budget-read { display: grid; gap: .3rem; align-items: start; margin-block: .65rem; }
+#budget-simulator .sim-budget-read dt { font-weight: 650; color: var(--ink); }
+#budget-simulator .sim-budget-read dd { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }

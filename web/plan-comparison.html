@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Compare selected AI subscriptions, API credits, published token rates, and free API access separately.">
+  <title>AI Plans &amp; API Costs — HALO</title>
+  <link rel="icon" href="/halo-favicon.svg" type="image/svg+xml">
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/dark-theme.css">
+  <link rel="stylesheet" href="/minimal.css">
+  <link rel="stylesheet" href="/motion-polish.css">
+  <link rel="stylesheet" href="/plan-comparison.css">
+  <script defer src="/theme.js"></script>
+</head>
+<body class="halo-minimal">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header halo-header">
+    <div class="halo-nav plan-nav">
+      <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
+      <nav aria-label="Main navigation">
+        <a href="/workbench">Workbench</a><a href="/why-halo">Why HALO</a><a href="/guide">Guide</a>
+      </nav>
+      <div class="halo-nav-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true">&#9790;</span>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="minimal-main plan-main">
+    <p class="label">Cost reference · <time datetime="2026-12-09">Dec 9, 2026</time></p>
+    <h1 class="minimal-title">AI plans &amp; API costs</h1>
+    <p class="plan-lede">A chat subscription, a credit balance, and a token rate are three different things. This snapshot keeps them separate so you can tell which one applies to a HALO cloud request.</p>
+    <p class="plan-note">Selected U.S. USD examples, before tax and outside introductory offers. Not live quotes or a ranking. Rates, eligibility, and usage limits can change; verify the linked sources before committing.</p>
+    <nav class="plan-jumps" aria-label="On this page">
+      <a href="#subscriptions">Chat subscriptions</a>
+      <a href="#credits">API credits</a>
+      <a href="#api-pricing">API rates &amp; context</a>
+      <a href="#api-free">Free API access</a>
+    </nav>
+
+    <section id="subscriptions" aria-labelledby="subscriptions-title">
+      <h2 id="subscriptions-title">01 · Chat subscriptions</h2>
+      <p class="plan-note">These monthly prices are for the consumer apps, not for HALO or developer API calls.</p>
+      <div class="plan-grid">
+        <article class="plan-card">
+          <h3>ChatGPT Plus</h3><p class="plan-price">$20 <small>/ month</small></p>
+          <p>Higher in-app access than Free. Model and feature limits vary; the subscription doesn’t include API use.</p>
+          <a href="https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus">OpenAI plan and limits</a>
+        </article>
+        <article class="plan-card">
+          <h3>Claude Pro</h3><p class="plan-price">$20 <small>/ month</small></p>
+          <p>More in-app usage than Free. Limits depend on conversation length, attachments, and model. Pro does not include Claude API use.</p>
+          <a href="https://support.claude.com/en/articles/8325606-what-is-the-pro-plan">Claude plan and limits</a>
+        </article>
+        <article class="plan-card">
+          <h3>Google AI Pro</h3><p class="plan-price">$19.99 <small>/ month</small></p>
+          <p>Higher Gemini app access than non-subscribers. App limits vary by model and feature; don’t use them as Gemini API quotas.</p>
+          <a href="https://one.google.com/about/google-ai-plans/?gl=US">Google plans and feature limits</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="credits" aria-labelledby="credits-title">
+      <h2 id="credits-title">02 · Credits and eligibility</h2>
+      <div class="plan-grid">
+        <article class="plan-card">
+          <h3>OpenAI API credits</h3>
+          <p>Eligible Pro and Business plans can claim credits by linking an eligible API organization. ChatGPT Plus, Go, and Free don’t qualify. Credit balances don’t raise API limits.</p>
+          <a href="https://developers.openai.com/api/docs/guides/chatgpt-api-credits">Credit amounts and activation</a>
+        </article>
+        <article class="plan-card">
+          <h3>Claude API credits</h3>
+          <p>Eligible Claude Max, Ultra, and Team plans include a monthly developer API credit after setup. Claude Free and Pro aren’t eligible. In-app usage credits are separate.</p>
+          <a href="https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers">Credit amounts and activation</a>
+        </article>
+        <article class="plan-card">
+          <h3>Google Cloud credits</h3>
+          <p>Google lists Cloud credits through the Google Developer Program for eligible plans. Don’t subtract these from a Gemini Developer API estimate without checking the billing project and credit terms.</p>
+          <a href="https://one.google.com/about/google-ai-plans/?gl=US">Google Cloud credit benefit</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="api-pricing" aria-labelledby="api-pricing-title">
+      <h2 id="api-pricing-title">03 · Developer API rates &amp; context</h2>
+      <p class="plan-note">U.S. USD per million uncached input and output tokens, listed separately. These are first-party standard text rates, not monthly fees. Caching, tools, other modalities, priority speeds, and third-party gateways can change costs.</p>
+      <div class="plan-grid">
+        <article class="plan-card">
+          <h3>GPT-6.2 Sol</h3><p class="plan-model"><code>gpt-6.2-sol</code></p>
+          <dl class="plan-facts">
+            <div><dt>Text input</dt><dd>$2.00 / 1M</dd></div>
+            <div><dt>Text output</dt><dd>$10.00 / 1M</dd></div>
+            <div><dt>Context window</dt><dd>1,050,000 tokens</dd></div>
+            <div><dt>Max input / output</dt><dd>922,000 / 128,000</dd></div>
+          </dl>
+          <p>Short-context Standard rates. Requests with more than 272,000 input tokens have higher rates on the entire request.</p>
+          <p class="plan-links"><a href="https://developers.openai.com/api/docs/pricing">OpenAI rates</a> <a href="https://developers.openai.com/api/docs/models/gpt-6.2-sol">Token limits</a></p>
+        </article>
+        <article class="plan-card">
+          <h3>Claude Sonnet 5.5</h3><p class="plan-model"><code>claude-sonnet-5-5</code></p>
+          <dl class="plan-facts">
+            <div><dt>Text input</dt><dd>$2.00 / 1M</dd></div>
+            <div><dt>Text output</dt><dd>$10.00 / 1M</dd></div>
+            <div><dt>Context window</dt><dd>1M tokens</dd></div>
+            <div><dt>Max output</dt><dd>128K tokens</dd></div>
+          </dl>
+          <p>First-party Claude API. Standard rates apply across the published context window. Third-party platform prices can differ.</p>
+          <p class="plan-links"><a href="https://platform.claude.com/docs/en/about-claude/pricing">Claude rates</a> <a href="https://platform.claude.com/docs/en/models/overview">Token limits</a></p>
+        </article>
+        <article class="plan-card">
+          <h3>Gemini 3.5 Flash-Lite</h3><p class="plan-model"><code>gemini-3.5-flash-lite</code></p>
+          <dl class="plan-facts">
+            <div><dt>Text input</dt><dd>$0.30 / 1M</dd></div>
+            <div><dt>Text output</dt><dd>$2.50 / 1M</dd></div>
+            <div><dt>Max input / output</dt><dd>1,048,576 / 65,536</dd></div>
+          </dl>
+          <p>Gemini Developer API paid tier. Output includes thinking tokens. Grounding and caching can add charges.</p>
+          <p class="plan-links"><a href="https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite">Google rates</a> <a href="https://aistudio.google.com/docs/models/gemini-3.5-flash-lite">Token limits</a></p>
+        </article>
+      </div>
+      <p class="plan-note">A model’s context limits don’t tell you how many requests you can send. Request and token rates depend on the provider and your account or project usage tier.</p>
+    </section>
+
+    <section id="api-free" aria-labelledby="api-free-title">
+      <h2 id="api-free-title">04 · Free API access and quotas</h2>
+      <div class="plan-grid">
+        <article class="plan-card">
+          <h3>OpenAI API</h3>
+          <p>No general free tier verified for GPT-6.2 Sol. Eligible credits or promotions are separate from a free tier.</p>
+          <a href="https://developers.openai.com/api/docs/guides/rate-limits">API rate limits</a>
+        </article>
+        <article class="plan-card">
+          <h3>Claude API</h3>
+          <p>No general free tier verified for Claude Sonnet 5.5. A free Claude chat account is not an API plan.</p>
+          <a href="https://platform.claude.com/docs/en/api/rate-limits">API rate limits</a>
+        </article>
+        <article class="plan-card">
+          <h3>Gemini Developer API</h3>
+          <p>Google lists a free tier for Gemini 3.5 Flash-Lite. Limits, access, and features depend on eligibility and project tier. Check the project’s live quota in AI Studio; free does not mean unlimited.</p>
+          <p class="plan-links"><a href="https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite">Free and paid tiers</a> <a href="https://ai.google.dev/gemini-api/docs/rate-limits">API rate limits</a></p>
+        </article>
+      </div>
+    </section>
+    <p class="plan-footer"><a href="/workbench">Return to Workbench</a></p>
+  </main>
+</body>
+</html>

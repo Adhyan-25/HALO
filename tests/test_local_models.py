@@ -42,9 +42,32 @@ class SuggestTests(unittest.TestCase):
         self.assertEqual(result["recommended"], "qwen2.5:3b")
         self.assertTrue(all(o["fits"] for o in result["options"]))
 
-    def test_low_memory_and_unknown_memory_still_recommend(self):
-        self.assertEqual(local_models.suggest({"ram_gb": 2, "gpu": None}, [])["recommended"], "qwen2.5:1.5b")
-        self.assertEqual(local_models.suggest({"ram_gb": None, "gpu": None}, [])["recommended"], "qwen2.5:3b")
+    def test_unknown_or_low_memory_does_not_promise_a_fit(self):
+        self.assertIsNone(local_models.suggest({"ram_gb": 2, "gpu": None}, [])["recommended"])
+        unknown = local_models.suggest({"ram_gb": None, "gpu": None}, [])
+        self.assertIsNone(unknown["recommended"])
+        self.assertTrue(all(option["fit_status"] == "unknown" for option in unknown["options"]))
+
+    def test_shared_gpu_is_not_added_to_system_ram(self):
+        result = local_models.suggest(
+            {"ram_gb": 4, "gpu": {"vram_gb": 16, "memory_type": "shared"}}, []
+        )
+        self.assertIsNone(result["recommended"])
+        self.assertTrue(all(option["runs_on"] != "gpu" for option in result["options"]))
+        self.assertIn("not counted", result["assumptions"]["memory_notes"][0])
+
+    def test_larger_context_increases_required_memory_and_can_change_fit(self):
+        hw = {"ram_gb": None, "gpu": {"vram_gb": 4}}
+        small = local_models.suggest(hw, [], context_tokens=2048)
+        large = local_models.suggest(hw, [], context_tokens=16384)
+        self.assertEqual(small["recommended"], "qwen2.5:3b")
+        self.assertEqual(large["recommended"], "qwen2.5:1.5b")
+        self.assertGreater(large["options"][0]["estimated_gpu_gib"], small["options"][0]["estimated_gpu_gib"])
+
+    def test_rejects_non_integer_or_unbounded_context(self):
+        for bad in (True, 0, 1400.5, 32000, "4096"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                local_models.suggest({}, [], context_tokens=bad)
 
     def test_marks_installed_models(self):
         options = local_models.suggest({"ram_gb": 32, "gpu": None}, ["qwen2.5:3b"])["options"]

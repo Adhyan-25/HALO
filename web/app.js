@@ -243,6 +243,8 @@ const providerKeyStore = HaloProviderKeyStore.createProviderKeyStore({
 const legacyKeyProviders = providerKeyStore.legacyProviders();
 
 const form = document.querySelector("#task-form");
+const routingPrefs = HaloRoutingPreferences.create(safeStorage("localStorage"));
+HaloRoutingPreferences.mount(document.querySelector("#routing-preferences"), routingPrefs);
 const trace = document.querySelector("#trace");
 const traceState = document.querySelector("#trace-state");
 const notice = document.querySelector("#notice");
@@ -281,6 +283,9 @@ let routingPool = readTaskStorage(POOL_KEY, {});
 let catalogueStorage;
 try { catalogueStorage = localStorage; } catch { /* the bundled list works without storage */ }
 const modelCatalogue = HaloCatalogue.createCatalogue({ storage: catalogueStorage });
+const modelHistory = HaloModelHistory.create({ storage: catalogueStorage });
+modelHistory.observe(modelCatalogue.current());
+const renderModelHistory = HaloModelHistory.mount(document.querySelector("#model-history"), modelHistory);
 restoreCustomTaskModels();
 const savedModelSlots = readTaskStorage(SLOT_STORAGE_KEY, {});
 HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
@@ -846,6 +851,8 @@ async function refreshCatalogue(force = false) {
   if (modelPicker.open) renderModelResults();
   renderModelLibrary();
   const state = await modelCatalogue.refresh(force);
+  modelHistory.observe(state);
+  renderModelHistory();
   HaloCatalogue.mergeModels(MODELS, state.models,
     [...Object.values(selectedSlots), ...Object.keys(routingPool),
       pendingUnlockTarget?.modelId]);
@@ -1716,7 +1723,29 @@ function traceButton(run) {
   return button;
 }
 
+function renderUsageHistory() {
+  const container = document.querySelector("#usage-history");
+  if (!container) return;
+  const usage = RelayCloudUsage.summarizeHistory(runs);
+  const heading = element("h2", "", "Cloud usage in saved runs");
+  const note = element("p", "field-note", "This is HALO’s saved-run history, not a provider quota or billing statement. Provider-wide quota is not reported by these runs.");
+  if (!usage.runCount) {
+    container.replaceChildren(heading, note, element("p", "field-note", "No live runs counted yet."));
+    return;
+  }
+  const tokens = count(usage.knownTokens) + (usage.unknownTokenRuns ? " known tokens; " + count(usage.unknownTokenRuns) + " runs have incomplete usage" : " cloud tokens");
+  const calls = count(usage.cloudCalls) + " cloud calls" + (usage.unknownCallRuns ? " (incomplete)" : "");
+  const spend = cost(usage.estimatedUSD) + " estimated spend" + (usage.unknownCostRuns ? " from priced runs only" : "");
+  const days = usage.days.slice(0, 7).map(day => [
+    day.day, count(day.runCount), count(day.knownTokens) + (day.unknownTokenRuns ? " known (partial)" : ""),
+    count(day.cloudCalls) + (day.unknownCallRuns ? " (partial)" : ""),
+  ]);
+  container.replaceChildren(heading, element("p", "", tokens + " · " + calls + " · " + spend), note);
+  if (days.length) container.append(dataTable(["Day (UTC)", "Runs", "Cloud tokens", "Cloud calls"], days));
+}
+
 function renderHistory() {
+  renderUsageHistory();
   const container = document.querySelector("#history-content");
   document.querySelector("#history-count").textContent = `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
   if (!runs.length) {
@@ -1923,8 +1952,11 @@ async function runExecution(compare) {
   const poolSnapshot = taskModels("adaptive");
   const pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
+  const prefs = routingPrefs.get();
   const executeTask = values => HaloTasks.execute({
-    ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot, history: runs,
+    ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot,
+    routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
+    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),prefs,price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
     call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost),
@@ -2018,7 +2050,45 @@ async function runExecution(compare) {
   }
 }
 
+function openPreflight() {
+  const dialog=document.querySelector("#preflight");
+  const content=document.querySelector("#preflight-content");
+  const add=(value,style="field-note")=>element("p",style,value);
+  content.replaceChildren();
+  try {
+    const policy=form.elements.policy.value;
+    const costField=document.querySelector("#cost-limit");
+    const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
+      strategy:document.querySelector("#task-strategy").value,budget:form.elements.budget.valueAsNumber,
+      costLimit:costField.value===""?null:costField.valueAsNumber,
+      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,models:taskModels(policy),
+      eligibleModel:strictZeroCostControl.checked?allowsStrictModel:undefined,
+      routeBlock:(entry,attempts)=>HaloRoutingPreferences.routeBlock(entry,routingPrefs.get(),attempts)});
+    const callRange=estimate.baseCallsMin===estimate.baseCallsMax?count(estimate.baseCallsMin):[estimate.baseCallsMin,estimate.baseCallsMax].map(count).join("–");
+    const dollarLimit=estimate.costLimit===null?"no dollar allowance":cost(estimate.costLimit)+" estimated dollar allowance";
+    const stage=estimate.planned?"Planning":"Drafting";
+    content.append(add(policyName(policy)+" · "+stage+" first · "+count(estimate.budget)+" cloud tokens · "+dollarLimit),
+      add(callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),
+      add("First call only: the actual route, tokenization, prices, follow-up stages and retry costs can differ. No request is sent by this check."));
+    if(!estimate.routes.length) content.append(add("Choose a model or enable a connected model in Settings → Routing pool."));
+    else if(!estimate.routes.some(route=>!route.blocked)) content.append(add("No model can start under the current settings."));
+    for(const route of estimate.routes) {
+      const row=element("section","settings-section");
+      const showEstimate=value=>value>0&&value<.00001?"<$0.00001":cost(value);
+      const price=route.costLow===null?"API price unknown":route.costHigh===0?"$0 estimated API cost":showEstimate(route.costLow)+"–"+showEstimate(route.costHigh)+" estimated API cost";
+      const fit=route.contextBlocked?"Context check failed":route.contextLimit===null?"Context limit unknown":"Fits configured "+count(route.contextLimit)+"-token context";
+      row.append(element("h3","",route.label),
+        add(count(route.inputLow)+"–"+count(route.inputHigh)+" estimated input tokens · 0–"+count(route.outputMax)+" output tokens"),
+        add(price+" · "+fit+(route.isCloud?" · "+count(route.reservedTokens)+" cloud tokens reserved for admission":" · Local inference")),
+        add(route.blocked?"Blocked: "+route.blocked:"Eligible for the first stage."));
+      content.append(row);
+    }
+  } catch(error) { content.append(add(error.message)); }
+  dialog.showModal();
+}
+
 /* Wire UI interactions */
+document.querySelector("#preflight-open").addEventListener("click",openPreflight);
 document.querySelector("#primary-trigger").addEventListener("click", (e) => {
   e.stopPropagation();
   toggleMenu("primary");

@@ -1,0 +1,404 @@
+{
+  "schema_version": 1,
+  "fixture_version": "synthetic-briefs-v1.0.0",
+  "evidence": "offline_synthetic_mock",
+  "briefs": [
+    {
+      "id": "maintenance-window",
+      "brief": "When is the synthetic API maintenance window, and which alias is excluded?",
+      "sources": {
+        "maintenance-window-1": "API maintenance runs Tuesday 02:00\u201303:00 UTC.",
+        "maintenance-window-2": "The status-read alias is explicitly excluded.",
+        "maintenance-window-3": "Next Tuesday is an unrelated release rehearsal."
+      },
+      "expected_citations": [
+        "maintenance-window-1",
+        "maintenance-window-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 178,
+            "input_tokens": 195,
+            "output_tokens": 43,
+            "citations": [
+              "maintenance-window-1",
+              "maintenance-window-2"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 735,
+            "input_tokens": 360,
+            "output_tokens": 62,
+            "citations": [
+              "maintenance-window-1",
+              "maintenance-window-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rotation",
+      "brief": "What is the mock rotation period and who validates the new key?",
+      "sources": {
+        "rotation-1": "Rotate the demo integration key every 30 days.",
+        "rotation-2": "The integration steward validates replacement after rotation.",
+        "rotation-3": "General incident coordination is handled by the operations group."
+      },
+      "expected_citations": [
+        "rotation-1",
+        "rotation-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 191,
+            "input_tokens": 199,
+            "output_tokens": 44,
+            "citations": [
+              "rotation-1",
+              "rotation-2"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 788,
+            "input_tokens": 369,
+            "output_tokens": 66,
+            "citations": [
+              "rotation-1",
+              "rotation-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "storage-retention",
+      "brief": "For how long are simulated export logs retained, and which exports are shorter lived?",
+      "sources": {
+        "storage-retention-1": "Successful export logs: 90 days.",
+        "storage-retention-2": "Failure debugging bundles: seven days.",
+        "storage-retention-3": "Input manifests are retained 180 days."
+      },
+      "expected_citations": [
+        "storage-retention-1",
+        "storage-retention-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 204,
+            "input_tokens": 203,
+            "output_tokens": 45,
+            "citations": [
+              "storage-retention-1"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 841,
+            "input_tokens": 378,
+            "output_tokens": 70,
+            "citations": [
+              "storage-retention-1",
+              "storage-retention-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "event-venue",
+      "brief": "What is the mock workshop room and what time do doors open?",
+      "sources": {
+        "event-venue-1": "The workshop moved to room B-12.",
+        "event-venue-2": "Doors open at 08:45 local time.",
+        "event-venue-3": "A different panel is scheduled in B-19."
+      },
+      "expected_citations": [
+        "event-venue-1",
+        "event-venue-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 217,
+            "input_tokens": 207,
+            "output_tokens": 46,
+            "citations": [
+              "outside-fixture"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 894,
+            "input_tokens": 387,
+            "output_tokens": 74,
+            "citations": [
+              "event-venue-1",
+              "event-venue-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "delivery-threshold",
+      "brief": "When is free delivery offered in this synthetic catalog?",
+      "sources": {
+        "delivery-threshold-1": "Delivery is free for eligible baskets of at least 50 points.",
+        "delivery-threshold-2": "Oversized items are never eligible.",
+        "delivery-threshold-3": "Membership applies only to reward points."
+      },
+      "expected_citations": [
+        "delivery-threshold-1",
+        "delivery-threshold-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 230,
+            "input_tokens": 211,
+            "output_tokens": 47,
+            "citations": [
+              "delivery-threshold-1",
+              "delivery-threshold-2"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 947,
+            "input_tokens": 396,
+            "output_tokens": 78,
+            "citations": [
+              "delivery-threshold-1",
+              "delivery-threshold-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "handoff-coverage",
+      "brief": "Who handles the simulated weekend handoff?",
+      "sources": {
+        "handoff-coverage-1": "The red team owns Saturday handoff.",
+        "handoff-coverage-2": "The blue team owns Sunday handoff.",
+        "handoff-coverage-3": "Weekday handoff is managed by the desk."
+      },
+      "expected_citations": [
+        "handoff-coverage-1",
+        "handoff-coverage-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "unavailable",
+            "latency_ms": 243,
+            "input_tokens": 215,
+            "output_tokens": 0
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "timeout",
+            "latency_ms": 1000,
+            "input_tokens": 405,
+            "output_tokens": 0
+          },
+          {
+            "outcome": "answer",
+            "latency_ms": 1089,
+            "input_tokens": 405,
+            "output_tokens": 82,
+            "citations": [
+              "handoff-coverage-1",
+              "handoff-coverage-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "change-approval",
+      "brief": "Which fictional groups approve the east-region service change?",
+      "sources": {
+        "change-approval-1": "Capacity group approves east-region capacity changes.",
+        "change-approval-2": "Service reliability group approves the release window.",
+        "change-approval-3": "West region uses a separate approval board."
+      },
+      "expected_citations": [
+        "change-approval-1",
+        "change-approval-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 256,
+            "input_tokens": 219,
+            "output_tokens": 49,
+            "citations": [
+              "change-approval-1",
+              "change-approval-2"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "timeout",
+            "latency_ms": 1053,
+            "input_tokens": 414,
+            "output_tokens": 0
+          },
+          {
+            "outcome": "answer",
+            "latency_ms": 1142,
+            "input_tokens": 414,
+            "output_tokens": 86,
+            "citations": [
+              "change-approval-1",
+              "change-approval-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "report-timezone",
+      "brief": "What timezone should the mock weekly report use?",
+      "sources": {
+        "report-timezone-1": "All weekly usage reports use UTC.",
+        "report-timezone-2": "Customer dashboards display local timezone.",
+        "report-timezone-3": "Draft reports are available one day earlier."
+      },
+      "expected_citations": [
+        "report-timezone-1"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "answer",
+            "latency_ms": 269,
+            "input_tokens": 223,
+            "output_tokens": 50,
+            "citations": [
+              "report-timezone-1"
+            ]
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 1106,
+            "input_tokens": 423,
+            "output_tokens": 90,
+            "citations": [
+              "report-timezone-1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "queue-priority",
+      "brief": "What is priority for the mock queue, and what exception applies?",
+      "sources": {
+        "queue-priority-1": "Urgent triage tickets run before standard tasks.",
+        "queue-priority-2": "A running standard task is not preempted.",
+        "queue-priority-3": "Standard tasks are FIFO."
+      },
+      "expected_citations": [
+        "queue-priority-1",
+        "queue-priority-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "timeout",
+            "latency_ms": 282,
+            "input_tokens": 227,
+            "output_tokens": 0
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "answer",
+            "latency_ms": 1159,
+            "input_tokens": 432,
+            "output_tokens": 94,
+            "citations": [
+              "queue-priority-1",
+              "queue-priority-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rollback-window",
+      "brief": "When is the mock schema rollback allowed?",
+      "sources": {
+        "rollback-window-1": "Rollback is allowed until first successful write.",
+        "rollback-window-2": "After that, roll forward with the next migration.",
+        "rollback-window-3": "The procedure lists a separate backup window."
+      },
+      "expected_citations": [
+        "rollback-window-1",
+        "rollback-window-2"
+      ],
+      "mock_attempts": {
+        "local": [
+          {
+            "outcome": "refusal",
+            "latency_ms": 295,
+            "input_tokens": 231,
+            "output_tokens": 0
+          }
+        ],
+        "cloud": [
+          {
+            "outcome": "unavailable",
+            "latency_ms": 1212,
+            "input_tokens": 441,
+            "output_tokens": 0
+          },
+          {
+            "outcome": "timeout",
+            "latency_ms": 1301,
+            "input_tokens": 441,
+            "output_tokens": 0
+          },
+          {
+            "outcome": "answer",
+            "latency_ms": 1390,
+            "input_tokens": 441,
+            "output_tokens": 98,
+            "citations": [
+              "rollback-window-1",
+              "rollback-window-2"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
