@@ -141,3 +141,9 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 - Routing preferences enforce local-only privacy and a per-run cloud-attempt cap, including billed retries. The current Workbench takes text only. Version-aware learning is not an active provider feature until adapters supply verified immutable versions; historical unversioned runs no longer influence routing implicitly.
 - Saved-run history displays deduplicated aggregate cloud usage without treating it as provider-wide quota. Task templates insert user-editable drafts and never automatically submit.
 - Cross-device vault access, community install onboarding, a separate interactive failure/quota simulator and live email delivery require separate verification/work. This batch does not change hosted account access or SMTP.
+
+### Follow-up: versioned local learning and what-if replay
+
+- Opt-in learning can collect comparable Ollama outcomes only when the installed model's exact name and full digest match immediately before and after an attempt. It does not record prompts, use cloud model aliases as versions, or run extra inference. The digest check brackets the call; Ollama does not attest to a digest atomically in its chat response.
+- `python tools/routing_what_if.py --requests 100 --cloud-quota 30 --retries 1` evaluates hypothetical quotas, deterministic failure intervals and permitted retries. It is separate from the live Workbench and makes no network calls.
+- The [community model decision note](HALO_COMMUNITY_MODELS.md) and [Windows vault authorization design](windows-saved-connection-decision.md) document the Explore items. They do not enable automatic installation, native account authorization, or key export.

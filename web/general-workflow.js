@@ -137,7 +137,7 @@
           const prompt=stagePrompt(goal,stage,task,context,feedback || (lastError === noEligibleMessage ? "" : lastError));
           const {limit,reserve,rates,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage);
           const step={stage,task_id:task.id,task_title:task.title,slot:entry.id===primaryId?"primary":"cloud",
-            model_id:entry.id,model:entry.model,provider:entry.provider,tier:entry.isCloud?"cloud":"local",
+            model_id:entry.id,model:entry.model,requested_model:entry.model,provider:entry.provider,tier:entry.isCloud?"cloud":"local",
             rates,status:"skipped",reason:(policy==="adaptive"?"Lowest estimated API cost among eligible models. ":"Pinned model policy. ")+
               (retry?"Repair attempt. ":"")+(historyReason||""),
             latency_ms:0,input_tokens:null,output_tokens:null,prompt,raw_text:null,error:null};
@@ -166,6 +166,14 @@
           try {
             const response=await call(entry,prompt,stage,{...context,goal},limit);
             step.model=response.model||entry.model;
+            // Only the local server's verified, exact identity is learnable.
+            if (!entry.isCloud && entry.provider === 'ollama' && response.auth_source === 'local'
+                && response.model === entry.model && response.model_version === entry.verifiedVersion
+                && /^sha256:[a-f0-9]{64}$/.test(response.model_version || '')
+                && Number.isFinite(response.verified_inference_ms) && response.verified_inference_ms >= 0) {
+              step.model_version=response.model_version;
+              step.verified_inference_ms=response.verified_inference_ms;
+            }
             step.input_tokens=tokenCount(response.input_tokens); step.output_tokens=tokenCount(response.output_tokens);
             step.raw_text=response.text||"";
             try { result=validate(JSON.parse(step.raw_text)); step.status="ok"; }

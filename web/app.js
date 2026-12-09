@@ -1338,7 +1338,7 @@ providerDialog.addEventListener("close", () => {
   document.querySelector("#provider-panel").replaceChildren();
 });
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false) {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1352,7 +1352,9 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
       max_output_tokens: maxOutput, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
-      api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined })
+      api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
+      expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
+        ? entry.verifiedVersion || undefined : undefined })
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data || data.error) {
@@ -1949,17 +1951,18 @@ async function runExecution(compare) {
     navigate("workbench");
     return;
   }
-  const poolSnapshot = taskModels("adaptive");
-  const pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
+  let poolSnapshot = taskModels("adaptive");
+  let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
-  const executeTask = values => HaloTasks.execute({
+  const executeTask = async values => {
+    const result = await HaloTasks.execute({
     ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot,
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
-    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),prefs,price),
+    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost),
+    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost, prefs.learn && !compare),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;
@@ -1970,7 +1973,17 @@ async function runExecution(compare) {
       renderCloudUsage();
       renderWorkflowSteps(current.steps, current.status, current.plan, current.partial_results);
     }
-  });
+    });
+    if (prefs.learn && !compare) {
+      for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
+    }
+    for (const step of result.steps || []) {
+      delete step.model_version;
+      delete step.verified_inference_ms;
+      delete step.requested_model;
+    }
+    return result;
+  };
   showNotice();
   busy = true;
   usageProgress = null;
@@ -2001,6 +2014,20 @@ async function runExecution(compare) {
   }
 
   try {
+    if (prefs.learn && runtimeInfo.runtime === "local" && !compare) {
+      // Never apply historical evidence to a tag whose current digest is unknown.
+      let versions = {};
+      try {
+        const res = await fetch("/api/models", {signal:AbortSignal.timeout(2500)});
+        if (res.ok) versions = (await res.json()).local_model_versions || {};
+      } catch { /* Proceed without versioned learning. */ }
+      const withCurrentDigest = entry => {
+        const verifiedVersion = entry.provider === "ollama" ? HaloRoutingPreferences.ollamaVersion(versions[entry.model]) : null;
+        return {...entry, verifiedVersion, learningIdentity:verifiedVersion?"ollama:"+entry.model:null};
+      };
+      poolSnapshot = poolSnapshot.map(withCurrentDigest);
+      pinnedSnapshot = pinnedSnapshot.map(withCurrentDigest);
+    }
     if (compare) {
       comparison = [];
       for (const p of ["adaptive", "local", "strong"]) {

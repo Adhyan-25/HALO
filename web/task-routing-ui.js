@@ -37,7 +37,9 @@ function taskModels(policy=form.elements.policy.value) {
     const rate = (key,fallback) => cfg[key] === "" ? null : cfg[key] === undefined ? fallback : Number(cfg[key]);
     const input=rate("input",m.rates?.in ?? null), output=rate("output",m.rates?.out ?? null);
     const model=m.provider==="ollama" && m.model==="auto" ? runtimeInfo.local_model || "auto" : m.model;
-    return {...m,model,exactModel:true,connected:isModelReady(m),
+    const verifiedVersion = m.provider === 'ollama' && runtimeInfo.runtime === 'local'
+      ? HaloRoutingPreferences.ollamaVersion(runtimeInfo.local_model_versions?.[model]) : null;
+    return {...m,model,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
       rates:input!==null && output!==null ? {in:input,out:output} : null,
       freeConfirmed:cfg.free===true,contextTokens:Number(cfg.context)||null};
   });
@@ -152,6 +154,7 @@ function initTaskControls() {
       const r=await fetch("/api/models");if(!r.ok)throw new Error("Local model discovery failed.");
       const data=await r.json();runtimeInfo.local_model=data.local_model||"";
       runtimeInfo.local_models = data.local_models || [];
+      runtimeInfo.local_model_versions = data.local_model_versions || {};
       installLocalTaskModels(data.local_models);renderRoutingPool();renderSlotControls();syncForm();
       showNotice(data.local_models?.length?"Installed model list refreshed.":"No installed Ollama models found. Start Ollama and install a model.");
     }catch(err){showNotice(err.message);}

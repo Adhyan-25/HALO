@@ -86,3 +86,22 @@ test('the settings UI still applies local-only when the quota field is invalid',
   attempts.callbacks.change();
   assert.equal(store.get().cloudAttemptLimit,null);
 });
+test('only exact local verified versions are recorded and retries form one conservative sample', () => {
+  const version = 'sha256:' + 'a'.repeat(64);
+  const local = {provider:'ollama',tier:'local',model:'tiny:latest',requested_model:'tiny:latest',
+    stage:'solve',status:'ok',model_version:version,verified_inference_ms:40};
+  const cloud = {...local,provider:'gemini',tier:'cloud'};
+  const run = {mode:'live',workflow:'general',status:'completed',id:'run1',complexity:'direct',policy:'adaptive',
+    steps:[local, {...local,status:'rejected'}, cloud, {...local,status:'skipped'}]};
+  const prefs = {learn:true,effort:'default',modality:'text'};
+  const [sample] = H.observations(run,prefs);
+  assert.equal(H.observations(run,prefs).length,1);
+  assert.equal(sample.modelId,'ollama:tiny:latest');
+  assert.equal(sample.status,'rejected');
+  assert.equal(sample.latency,80);
+  assert.deepEqual(H.observations({...run,steps:[local,{...local,model_version:undefined}]},prefs),[]);
+  assert.deepEqual(H.observations({...run,steps:[local,{...local,model_version:'sha256:'+'b'.repeat(64)}]},prefs),[]);
+  assert.deepEqual(H.observations({...run,steps:[cloud]},prefs),[]);
+  assert.deepEqual(H.observations({...run,mode:'synthetic'},prefs),[]);
+  assert.deepEqual(H.observations(run,{learn:false}),[]);
+});
