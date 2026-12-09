@@ -1,11 +1,81 @@
-.account-main { max-width: 640px; padding-block: clamp(2rem, 7vw, 5rem); }
-.account-main h1 { margin: 0 0 .75rem; }
-.account-panel { margin-block: 1.5rem; padding: clamp(1rem, 4vw, 1.75rem); border: 1px solid var(--line, #9d8c6a); border-radius: 12px; }
-.account-panel h2 { margin: 0 0 .6rem; }
-.account-panel form { display: grid; gap: .75rem; margin-block: .75rem; }
-.account-panel label { display: grid; gap: .3rem; }
-.account-panel input { width: 100%; }
-.account-panel button { justify-self: start; }
-.account-panel .account-actions { display: flex; flex-wrap: wrap; gap: .5rem .9rem; margin-top: .9rem; }
+.account-page .account-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  align-items: start;
+  gap: clamp(2.25rem, 7vw, 6.5rem);
+  width: min(960px, calc(100% - 40px));
+  padding-block: clamp(3rem, 10vh, 7rem);
+}
+.account-intro { min-width: 0; }
+.account-orbit {
+  display: block;
+  width: 3.9rem;
+  height: 1.25rem;
+  margin-block: .5rem 1.65rem;
+  border: 2px solid var(--rust);
+  border-radius: 50%;
+  transform: rotate(-12deg);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--rust) 26%, transparent);
+}
+.account-kicker {
+  margin: 0 0 .75rem;
+  color: var(--rust);
+  font: 700 .7rem/1.25 var(--sans);
+  letter-spacing: .17em;
+}
+.account-intro h1 { margin: 0 0 1rem; font-size: clamp(2.85rem, 5.5vw, 4.65rem); }
+.account-intro > p:not(.account-kicker) {
+  max-width: 34ch; margin: 0; color: var(--muted); font-size: 1.02rem; line-height: 1.6;
+}
+.account-privacy {
+  display: grid; gap: .35rem; margin-top: 2rem; padding-top: 1rem;
+  border-top: 1px solid var(--line-soft); max-width: 34ch; color: var(--muted);
+  font-size: .875rem; line-height: 1.5;
+}
+.account-privacy strong { color: var(--ink); }
+.account-page .account-panel {
+  min-width: 0; margin: 0; padding: clamp(1.1rem, 4vw, 2rem);
+  border-radius: 16px; box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.account-panel h2 {
+  margin: 0 0 .45rem; color: var(--ink);
+  font: 400 clamp(1.65rem, 3vw, 2.15rem)/1.1 Georgia, serif;
+  letter-spacing: -.035em; scroll-margin-block-start: 7rem;
+}
+#account-status, .account-vault-note {
+  margin: 0 0 1rem; color: var(--muted); font-size: .9rem; line-height: 1.5;
+}
+#account-status:empty { margin-block: 0; }
+.account-panel form { display: grid; gap: .9rem; margin-block: 1rem 0; }
+.account-panel label { display: grid; gap: .4rem; min-width: 0; font-weight: 650; font-size: .875rem; }
+.account-panel input {
+  width: 100%; min-width: 0; min-height: 48px; padding: .65rem .75rem;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--line);
+  border-radius: 8px; font: 400 1rem/1.35 var(--sans);
+}
+.account-panel input:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+.account-panel form button[type=submit] { justify-content: center; width: 100%; min-height: 46px; margin-top: .15rem; }
+.account-panel .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .85rem; margin-top: .65rem; }
+.account-panel .account-actions button { min-height: 44px; padding-inline: 0; text-align: start; }
+.account-panel .account-actions .account-create {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  color: var(--ink); background: transparent; text-align: center;
+}
+.account-panel .account-create:hover { background: var(--paper-band); }
+.account-guest { border-top: 1px solid var(--line-soft); margin-top: .85rem; padding-top: .4rem; }
+.account-guest-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.account-identity { overflow-wrap: anywhere; margin: .8rem 0; }
 .account-panel details { margin-block: 1rem; }
-.account-guest-link { margin-top: 1rem; }
+.account-panel summary { min-height: 44px; padding-block: .7rem; cursor: pointer; }
+@media (max-width: 720px) {
+  .account-page .account-main { grid-template-columns: minmax(0, 1fr); gap: 1.35rem; width: min(480px, calc(100% - 32px)); padding-block: 1.6rem 2.6rem; }
+  .account-intro h1 { font-size: clamp(2.15rem, 9vw, 3.2rem); margin-bottom: .55rem; }
+  .account-intro > p:not(.account-kicker) { max-width: none; font-size: .93rem; }
+  .account-orbit, .account-privacy { display: none; }
+}
+.account-panel form .button-primary {
+  background: var(--ink); color: var(--paper); border-color: var(--ink);
+}
+.account-panel form .button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 85%, var(--rust)); color: var(--paper);
+}
