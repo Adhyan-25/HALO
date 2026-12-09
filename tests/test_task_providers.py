@@ -24,10 +24,6 @@ class TaskProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[3]["model"], "tiny:latest")
         self.assertEqual(result["output_tokens"], 12)
 
-    def test_direct_python_endpoint_routes_users_to_the_workbench(self):
-        with self.assertRaisesRegex(ValueError, "Workbench for general tasks"):
-            app.inputs({"workflow": "general", "goal": "Explain this"})
-
     def test_openrouter_alias_passes_through_without_changing_other_providers(self):
         model = "~team/model:free"
         response = {"choices": [{"message": {"content": '{"answer":"Mocked"}'}}]}

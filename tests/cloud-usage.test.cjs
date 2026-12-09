@@ -1,16 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cloudActive, describe } = require('../web/cloud-usage.js');
-
-const local = { provider: 'ollama', isCloud: false };
-const cloud = { provider: 'openai', isCloud: true };
-test('cloud usage follows the effective policy and selected provider models', () => {
-  assert.equal(cloudActive(local, cloud, 'adaptive'), true);
-  assert.equal(cloudActive(local, cloud, 'local'), false);
-  assert.equal(cloudActive(cloud, local, 'strong'), false);
-  assert.equal(cloudActive(cloud, local, 'local'), true);
-  assert.equal(cloudActive(local, cloud, 'strong'), true);
-});
+const { describe } = require('../web/cloud-usage.js');
 
 test('unknown usage is never displayed as zero', () => {
   for (const tokens of [null, undefined, NaN, -1]) {

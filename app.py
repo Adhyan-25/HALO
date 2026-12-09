@@ -59,7 +59,6 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/dark-theme.css": ("dark-theme.css", "text/css"),
           "/theme.js": ("theme.js", "text/javascript"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
-ASSETS["/halo-loading-performance.css"] = ("halo-loading-performance.css", "text/css")
 ASSETS["/minimal.css"] = ("minimal.css", "text/css")
 ASSETS["/halo-orbit.js"] = ("halo-orbit.js", "text/javascript")
 
@@ -72,12 +71,6 @@ def recent(limit=40):
     with database() as db:
         rows = db.execute("SELECT payload FROM runs ORDER BY seq DESC LIMIT ?", (limit,))
         return [json.loads(row[0]) for row in rows]
-
-
-def inputs(body):
-    if not isinstance(body, dict):
-        raise ValueError("Expected a JSON object.")
-    raise ValueError("Use the Workbench for general tasks; direct execution endpoints are retired.")
 
 
 def hosted_account_url():
@@ -155,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.respond(404, {"error": "Unknown route."})
 
-    def _read_json(self, limit=150000):
+    def _read_json(self, limit):
         length = int(self.headers.get("Content-Length", "0"))
         if self.headers.get_content_type() != "application/json" or not 0 < length <= limit:
             raise ValueError("Send a JSON request body.")
@@ -267,17 +260,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, {"ok": True})
             except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
-        if self.path not in ("/api/run", "/api/compare"):
-            return self.respond(404, {"error": "Unknown route."})
-        updater = getattr(self.server, "updater", None)
-        if updater and updater.snapshot()["state"] in ("downloading", "installing"):
-            return self.respond(409, {"error": "HALO is updating. Start a new task after it restarts."})
-        try:
-            inputs(self._read_json())
-        except (ValueError, UnicodeError) as exc:
-            return self.respond(400, {"error": str(exc)})
-        return self.respond(400, {"error": "Use the HALO Workbench for general task routing."})
-
+        return self.respond(404, {"error": "Unknown route."})
 
 
 class LocalHTTPServer(ThreadingHTTPServer):

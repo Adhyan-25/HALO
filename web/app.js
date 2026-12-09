@@ -234,7 +234,6 @@ const MODELS = [
 
 const HISTORY_STORAGE_KEY = "relay.workbench.runs.v2";
 const SLOT_STORAGE_KEY = "relay.workbench.slots.v1";
-const KEY_STORAGE_PREFIX = "relay.provider.key.";
 const MODEL_OVERRIDE_PREFIX = "relay.provider.model.";
 const PREFERENCES_STORAGE_KEY = "relay.workbench.preferences.v1";
 const safeStorage = name => { try { return window[name]; } catch { return null; } };
@@ -924,10 +923,6 @@ function choosePickerModel(model) {
   }
 }
 
-document.querySelector("#free-cloud")?.addEventListener("click", () => {
-  pickerSlot = "primary";
-  choosePickerModel(getModelById(AUTO_FREE_ID));
-});
 try { strictZeroCostControl.checked = localStorage.getItem("halo.strictZeroCost") === "true"; } catch {}
 strictZeroCostControl.addEventListener("change", () => {
   try { localStorage.setItem("halo.strictZeroCost", String(strictZeroCostControl.checked)); } catch {}
@@ -1828,11 +1823,9 @@ function resizeInputs() {
 
 function syncForm() {
   resizeInputs();
-  const primary = getModelById(selectedSlots.primary);
-  const cloud = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
   const usesLiveModels = taskModels().some(model => model.connected);
-  const usesLiveCloud = taskCloudActive(primary, cloud, policy);
+  const usesLiveCloud = taskCloudActive(policy);
   const budgetVal = form.elements.budget.valueAsNumber;
 
   document.querySelector("#task-strategy").disabled = false;
@@ -1856,17 +1849,15 @@ function syncForm() {
   if (usesLiveCloud) {
     liveNote.textContent = "Connected providers receive your task prompt.";
   }
-  document.querySelector("#benchmark-live").hidden = !taskCloudActive(primary, cloud, "adaptive");
+  document.querySelector("#benchmark-live").hidden = !taskCloudActive("adaptive");
   compareButton.lastElementChild.textContent = usesLiveModels ? "Compare connected models" : "Connect a model to compare";
   benchmarkButton.textContent = usesLiveModels ? "Compare connected models" : "Connect a model to compare";
 }
 
 function renderCloudUsage() {
   const control = document.querySelector("#cloud-usage");
-  const primary = getModelById(selectedSlots.primary);
-  const fallback = getModelById(selectedSlots.cloud);
   const policy = form.elements.policy.value;
-  const cloudActive = taskCloudActive(primary, fallback, policy);
+  const cloudActive = taskCloudActive(policy);
   for (const id of ["usage-percent", "profile-usage-track", "usage-note"]) {
     document.getElementById(id).hidden = !cloudActive;
   }

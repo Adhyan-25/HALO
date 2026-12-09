@@ -159,23 +159,21 @@ html[data-theme="dark"] .budget-example-labels,
 html[data-theme="dark"] .budget-example .ticket-note { color: #d8c7a4; }
 
 /* Workbench: paper controls become walnut panels; the CRT stays olive and gold. */
-html[data-theme="dark"] :is(.composer-panel, .usage-popover, .budget-popover, .list-panel, .trace-step, .result-ticket, dialog, .provider-detail, .desktop-updates) {
+html[data-theme="dark"] :is(.composer-panel, .budget-popover, .list-panel, .trace-step, .result-ticket, dialog, .provider-detail, .desktop-updates) {
   color: var(--ink);
   border-color: var(--line);
   background: #24231d;
   box-shadow: 0 16px 38px #0006;
 }
 html[data-theme="dark"] .composer-panel { background: linear-gradient(145deg, #24231d, #1e1d18 75%); }
-html[data-theme="dark"] :is(.composer-model, .fallback-trigger, .provider-tab, .close-button, .model-search-row :is(input, select)) {
+html[data-theme="dark"] :is(.composer-model, .fallback-trigger, .provider-tab, .close-button) {
   color: var(--ink);
   border-color: var(--line);
   background-color: #302d24;
 }
 html[data-theme="dark"] .composer-model:hover,
 html[data-theme="dark"] .provider-tab[aria-selected="true"],
-html[data-theme="dark"] .model-option:hover,
-html[data-theme="dark"] .model-row:has(.model-option[aria-pressed="true"]) { background: #302d24; }
-html[data-theme="dark"] .model-search-row select:is(:hover, :focus-visible),
+html[data-theme="dark"] .model-option:hover { background: #302d24; }
 html[data-theme="dark"] .model-trigger:focus-visible { background-color: #3a3426; }
 html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field input, #budget) {
   color: var(--ink);
@@ -185,19 +183,12 @@ html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field inp
 html[data-theme="dark"] :is(textarea, input, select)::placeholder { color: #9e947f; }
 html[data-theme="dark"] .trace-step { background: #201f1a; }
 html[data-theme="dark"] .trace-step summary:hover,
-html[data-theme="dark"] .usage-control > summary:hover,
-html[data-theme="dark"] .usage-control[open] > summary,
 html[data-theme="dark"] .budget-control > summary:hover,
 html[data-theme="dark"] .budget-control[open] > summary,
 html[data-theme="dark"] .chip-button:hover { background: #302d24; }
 html[data-theme="dark"] .notice { color: #f2dfc0; border-color: #77543f; background: #35271f; }
 html[data-theme="dark"] .allowance-settings,
-html[data-theme="dark"] .provider-tab,
-html[data-theme="dark"] .model-search-row :is(input, select) { border-color: var(--line); }
-html[data-theme="dark"] .model-picker-dialog option:checked {
-  color: var(--ink);
-  background-color: #443a26;
-}
+html[data-theme="dark"] .provider-tab { border-color: var(--line); }
 html[data-theme="dark"] .budget-slider::-webkit-slider-thumb,
 html[data-theme="dark"] #budget-slider::-webkit-slider-thumb,
 html[data-theme="dark"] #budget-slider::-moz-range-thumb { border-color: #28251d; }

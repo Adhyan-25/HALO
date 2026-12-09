@@ -17,7 +17,7 @@ const transitions = {
   },
   check: {
     delay: 520, phase: "check",
-    rows: [["local", "passed", "RETURNED"], ["check", "passed", "ASSESSED"]]
+    rows: [["local", "passed", "RETURNED"], ["check", "failed", "NEEDS RETRY"]]
   },
   cloud: {
     delay: 530, phase: "cloud",

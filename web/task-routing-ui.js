@@ -42,7 +42,7 @@ function taskModels(policy=form.elements.policy.value) {
       freeConfirmed:cfg.free===true,contextTokens:Number(cfg.context)||null};
   });
 }
-function taskCloudActive(primary,fallback,policy) {
+function taskCloudActive(policy) {
   return taskModels(policy).some(m=>m.connected && m.isCloud);
 }
 function renderRoutingPool() {

@@ -56,7 +56,7 @@ class OpenRouterTests(unittest.TestCase):
                 self.assertNotIn("models", body)
             get.assert_called_once_with("/models")
 
-    def test_desktop_handler_validates_without_inference_and_blocks_legacy_live(self):
+    def test_desktop_handler_validates_without_inference_and_rejects_addons(self):
         with tempfile.TemporaryDirectory() as storage, patch.object(app, "DATA", app.Path(storage)), patch.object(
             app, "discover_local_model"
         ), patch.object(app, "openrouter_key_status", return_value={"state": "validated"}) as validate, patch.object(
@@ -75,13 +75,9 @@ class OpenRouterTests(unittest.TestCase):
                 with post("/api/relay", {"action": "validate_openrouter_key", "api_key": "fixture"}) as response:
                     self.assertEqual(json.load(response), {"state": "validated"})
                 validate.assert_called_once_with("fixture")
-                for path, data in [
-                    ("/api/relay", {"provider": "openrouter", "model": "openrouter/free", "models": ["paid/model"]}),
-                    ("/api/run", {"mode": "live", "strict_zero_cost": True, "goal": "Test", "notes": "Source"}),
-                ]:
-                    with self.assertRaises(urllib.error.HTTPError) as error:
-                        post(path, data)
-                    self.assertEqual(error.exception.code, 400)
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    post("/api/relay", {"provider": "openrouter", "model": "openrouter/free", "models": ["paid/model"]})
+                self.assertEqual(error.exception.code, 400)
                 relay.assert_not_called()
             finally:
                 server.shutdown()

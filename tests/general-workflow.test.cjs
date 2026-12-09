@@ -9,10 +9,10 @@ const reply = (value, n=20) => ({text:JSON.stringify(value), input_tokens:n, out
 const answer = value => ({answer:value, handoff:value});
 const judge = { passed:true, explanation:"Meets the requested deliverable.", issues:[] };
 function options(extra={}) {
-  return {goal:"Explain why the sky is blue.", notes:"", policy:"adaptive", budget:100000, models,
+  return {goal:"Explain why the sky is blue.", policy:"adaptive", budget:100000, models,
     call:async(entry,prompt,stage) => reply(stage==="assess" ? judge : answer("Rayleigh scattering.")), ...extra};
 }
-test("a question without notes returns a general answer with separate assessment",async()=>{
+test("a question returns a general answer with separate assessment",async()=>{
   const r=await H.execute(options());
   assert.equal(r.status,"completed");
   assert.match(r.result,/Rayleigh/);
