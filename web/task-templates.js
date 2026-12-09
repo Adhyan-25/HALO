@@ -48,12 +48,14 @@
   function mount(host, goal) {
     if (!host || !goal || host.dataset.templatesReady) return false;
     const doc = host.ownerDocument;
-    const group = doc.createElement("details");
-    const summary = doc.createElement("summary");
+    const inline = Object.hasOwn(host.dataset, "templateInline");
+    const group = doc.createElement(inline ? "div" : "details");
+    const summary = doc.createElement(inline ? "p" : "summary");
     summary.textContent = "Task templates";
     const label = doc.createElement("label");
-    label.textContent = "Choose a template ";
+    label.textContent = inline ? "" : "Choose a template ";
     const picker = doc.createElement("select");
+    if (inline) picker.setAttribute("aria-label", "Choose a task template");
     label.append(picker);
     for (const template of templates) {
       const option = doc.createElement("option");
@@ -74,12 +76,18 @@
       }
       const start = goal.value.trim() ? goal.value.trimEnd().length + 2 : 0;
       goal.value = result.value;
+      if (inline) {
+        const tools = host.closest("#composer-tools");
+        if (tools) tools.open = false;
+        status.textContent = "";
+      }
       const placeholder = result.value.indexOf("[replace", start);
       goal.focus();
       const end = placeholder >= 0 ? result.value.indexOf("]", placeholder) + 1 : result.value.length;
       goal.setSelectionRange(placeholder >= 0 ? placeholder : end, end);
       goal.dispatchEvent(new doc.defaultView.Event("input", { bubbles: true }));
-      status.textContent = "Template inserted. Replace the placeholders and review before sending.";
+      const announcement = inline ? doc.querySelector("#composer-tool-status") : status;
+      if (announcement) announcement.textContent = "Template inserted. Replace the placeholders and review before sending.";
     });
     group.append(summary, label, button, status);
     host.append(group);
@@ -92,7 +100,22 @@
   else {
     globalThis.HaloTaskTemplates = api;
     if (typeof document !== "undefined") {
-      const initialize = () => mount(document.querySelector("[data-halo-task-templates]"), document.querySelector("#goal"));
+      const initialize = () => {
+        mount(document.querySelector("[data-halo-task-templates]"), document.querySelector("#goal"));
+        const tools = document.querySelector("#composer-tools");
+        if (!tools) return;
+        const summary = tools.querySelector("summary");
+        document.addEventListener("pointerdown", event => {
+          if (tools.open && !tools.contains(event.target) && !event.target.closest("dialog[open]")) tools.open = false;
+        });
+        tools.addEventListener("keydown", event => {
+          if (event.key === "Escape" && tools.open) {
+            event.preventDefault();
+            tools.open = false;
+            summary.focus();
+          }
+        });
+      };
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true });
       else initialize();
     }

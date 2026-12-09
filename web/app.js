@@ -385,6 +385,7 @@ function getStoredKey(provider) {
 
 function setStoredKey(provider, key) {
   providerKeyStore.set(provider, key);
+  if (provider === "openrouter") resetOpenRouterAllowance();
   if (!runtimeInfo.desktop) return;
   const endpoint = key ? "/api/provider-credentials" : "/api/provider-credentials/delete";
   const body = key ? { provider, api_key: key } : { provider };
@@ -573,12 +574,11 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
     const label = workflowLabels[step.stage] || humanize(step.stage);
     title = step.task_title && !["answer", "final"].includes(step.task_id) ? `${label} · ${step.task_title}` : label;
     const provider = PROVIDERS[step.provider]?.name || "Connected model";
-    const route = policy === "adaptive"
-      ? "From your enabled routing pool; this attempt fits the configured limits."
-      : "Using your selected model within the configured limits.";
-    const retry = steps.slice(0, -1).some(attempt => attempt.stage === step.stage && attempt.task_id === step.task_id
-      && ["failed", "rejected"].includes(attempt.status));
-    note = `${provider} · ${step.model}. ${retry ? "Trying again after a previous attempt did not pass. " : ""}${route}`;
+    const route = HaloTasks.describeRoute(step);
+    const choice = route.summary || (policy === "adaptive" ? "Eligible routing-pool candidate." : "Using your selected model.");
+    const uncertainty = step.route?.price === "unknown" ? "API pricing unavailable." :
+      step.route?.context === "unknown" ? "Context limit not configured." : "";
+    note = [`${provider} · ${step.model}.`, choice, uncertainty].filter(Boolean).join(" ");
   } else if (previous) {
     title = "Preparing next step";
     note = previous.status === "ok"
@@ -1379,9 +1379,10 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   return data;
 }
 
-function renderStep(step, previousStep) {
+function renderStep(step) {
   const item = element("li");
-  const handoff = previousStep && previousStep.slot === "primary" && step.slot === "cloud";
+  const route = HaloTasks.describeRoute(step);
+  const handoff = route.cloudFallback;
   const details = element("details", `trace-step${handoff ? " is-handoff" : ""}`);
   const summary = element("summary");
   const name = element("span");
@@ -1395,7 +1396,10 @@ function renderStep(step, previousStep) {
   summary.append(name, badges);
 
   const info = element("div", "step-info");
-  if (step.reason) info.append(element("p", "", step.reason));
+  if (route.summary) info.append(element("p", "", route.summary));
+  for (const detail of route.details) info.append(element("p", "", detail));
+  if (typeof step.reason === "string" && step.reason && (step.route || !step.reason.startsWith("Lowest estimated API cost")))
+    info.append(element("p", "", step.reason));
   if (step.error) info.append(element("p", "step-error", step.error));
   if (step.task_title) info.append(element("p", "", "Task: " + step.task_title));
   if (step.check_method) info.append(element("p", "", step.check_method + ": " + step.assessment.explanation));
@@ -1574,9 +1578,11 @@ function renderTrace(run) {
   crtTop.append(leftTags, badge(run.status));
   crtBox.append(crtTop);
   crtBox.append(element("p", "run-crt-goal", run.goal));
-  if (run.primary_label || run.cloud_label) {
-    crtBox.append(element("p", "run-route-line", `Primary: ${run.primary_label || "Local"}  →  Escalation: ${run.cloud_label || "Cloud"}`));
-  }
+  const configured = [
+    run.primary_label && `Selected: ${run.primary_label}`,
+    run.cloud_label && `Fallback setting: ${run.cloud_label}`
+  ].filter(Boolean);
+  if (configured.length) crtBox.append(element("p", "run-route-line", configured.join(" · ")));
 
   const meter = element("div", "budget-meter");
   const meterHead = element("div", "budget-meter-head");
@@ -1607,7 +1613,7 @@ function renderTrace(run) {
 
   const stepList = element("ol", "trace-list");
   const attempts = run.steps || [];
-  attempts.forEach((step, index) => stepList.append(renderStep(step, attempts[index - 1])));
+  attempts.forEach(step => stepList.append(renderStep(step)));
   if (stepList.children.length) explanationBody.append(stepList);
 
   const resultBox = element("section", "result-ticket");
@@ -1742,6 +1748,49 @@ usageHistoryExport.addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 });
 
+const allowanceCheckButton = document.querySelector("#openrouter-allowance-check");
+const allowanceCheckStatus = document.querySelector("#openrouter-allowance-status");
+function resetOpenRouterAllowance() {
+  if (allowanceCheckStatus) allowanceCheckStatus.textContent = "";
+}
+allowanceCheckButton.addEventListener("click", async () => {
+  const key = getStoredKey("openrouter");
+  if (!key) {
+    allowanceCheckStatus.textContent = "Connect an OpenRouter key for this session or in Windows before checking. Account-vault connections are not queried here.";
+    return;
+  }
+  allowanceCheckButton.disabled = true;
+  allowanceCheckStatus.textContent = "Checking OpenRouter key metadata…";
+  try {
+    const response = await fetch("/api/relay", {
+      method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+      body: JSON.stringify({ action: "check_openrouter_allowance", api_key: key }),
+    });
+    const data = response.ok ? await response.json() : null;
+    if (getStoredKey("openrouter") !== key || document.querySelector("#history").hidden) return;
+    if (data?.state !== "available") {
+      allowanceCheckStatus.textContent = data?.state === "rejected"
+        ? "OpenRouter did not accept this key for the check."
+        : "OpenRouter did not return key limits. Nothing was inferred or spent.";
+      return;
+    }
+    const formatUSD = value => Number.isFinite(value) ? `USD ${value.toFixed(2)}` : "not reported";
+    const budget = `Key spend limit: ${formatUSD(data.limit)}; remaining: ${formatUSD(data.limit_remaining)}.`;
+    const rhythm = ["daily", "weekly", "monthly"].includes(data.limit_reset) ? ` Reset: ${data.limit_reset}.` : "";
+    const daily = data.free_model_daily_requests;
+    const requestCount = value => Number.isSafeInteger(value) && value >= 0 ? count(value) : "not reported";
+    allowanceCheckStatus.textContent = budget + rhythm + (daily
+      ? ` Free-model daily requests: ${requestCount(daily.remaining)} remaining of ${requestCount(daily.limit)}.`
+      : " Free-model request limits not reported.");
+  } catch {
+    if (getStoredKey("openrouter") === key && !document.querySelector("#history").hidden) {
+      allowanceCheckStatus.textContent = "Could not check OpenRouter. No model was run.";
+    }
+  } finally {
+    allowanceCheckButton.disabled = false;
+  }
+});
+
 function renderHistory() {
   renderUsageHistory();
   const container = document.querySelector("#history-content");
@@ -1829,6 +1878,7 @@ function showView(view) {
 }
 
 function navigate(view) {
+  if (view !== "history") resetOpenRouterAllowance();
   if (settingsDialog.open) settingsDialog.close();
   showView(view);
   if (location.hash !== `#${view}`) history.pushState(null, "", `#${view}`);
@@ -2138,6 +2188,47 @@ libraryMore.addEventListener("click", () => {
   libraryLimit += libraryPageSize;
   renderModelLibrary({ focusNext: true });
 });
+// Use the real navigation nodes in both layouts, preserving IDs and handlers.
+function initializeWorkbenchDrawer() {
+  const drawer = document.querySelector("#workbench-menu");
+  const trigger = document.querySelector("#workbench-menu-open");
+  if (!drawer || !trigger || typeof drawer.showModal !== "function") return;
+  const narrow = window.matchMedia("(max-width: 760px)");
+  const moves = [
+    [document.querySelector(".workspace-sidebar"), drawer.querySelector("[data-workbench-menu-destinations]")],
+    [document.querySelector(".halo-nav > .nav"), drawer.querySelector("[data-workbench-menu-site]")],
+    ...Array.from(document.querySelectorAll(".halo-nav-actions :is(.repo-star, .nav-download, .updates-nav)"))
+      .map(node => [node, drawer.querySelector("[data-workbench-menu-actions]")]),
+  ].filter(([node, destination]) => node && destination).map(([node, destination]) => {
+    const original = document.createComment("workbench menu destination");
+    node.before(original);
+    return { node, destination, original };
+  });
+  const update = () => {
+    if (!narrow.matches && drawer.open) drawer.close();
+    for (const { node, destination, original } of moves) {
+      if (narrow.matches) destination.append(node);
+      else original.after(node);
+    }
+    document.body.toggleAttribute("data-workbench-drawer", narrow.matches);
+    trigger.hidden = !narrow.matches;
+    if (!busy) resizeInputs();
+  };
+  trigger.addEventListener("click", () => {
+    if (!drawer.open) drawer.showModal();
+  });
+  drawer.addEventListener("click", event => {
+    if (event.target === drawer) {
+      const bounds = drawer.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) drawer.close();
+      return;
+    }
+    if (event.target.closest("a[data-view], #settings-open, #usage-settings, #updates-open")) drawer.close();
+  }, true);
+  narrow.addEventListener("change", update);
+  update();
+}
+initializeWorkbenchDrawer();
 document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
 for (const link of document.querySelectorAll(".workspace-sidebar a[data-view]")) {
   link.addEventListener("click", event => {

@@ -41,6 +41,58 @@ async function openRouterKeyStatus(key) {
   return jsonResponse({ state: "unavailable" });
 }
 
+// OpenRouter's current-key metadata reports key limits, not account credits.
+const emptyOpenRouterAllowance = { state: "unavailable", limit: null, limit_remaining: null,
+  limit_reset: null, free_model_daily_requests: null };
+const allowanceNumber = value => typeof value === "number" && Number.isFinite(value) && value >= 0
+  && value <= Number.MAX_SAFE_INTEGER ? value : null;
+const allowanceCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+async function openRouterAllowance(request, body) {
+  const origin = request.headers.get("origin");
+  if ((origin && origin !== new URL(request.url).origin) || request.headers.get("sec-fetch-site") === "cross-site") {
+    return jsonResponse({ error: "Open this check from HALO." }, 403);
+  }
+  if (Object.keys(body).some(field => !["action", "api_key"].includes(field)) ||
+      typeof body.api_key !== "string" || !/^[!-~]{1,2048}$/.test(body.api_key)) {
+    return jsonResponse({ error: "Supply an explicit OpenRouter key for this check." }, 400);
+  }
+  try {
+    const response = await openRouterMetadata("/key", body.api_key);
+    if ([401, 403].includes(response.status)) {
+      return jsonResponse({ ...emptyOpenRouterAllowance, state: "rejected" });
+    }
+    if (!response.ok || !response.body) return jsonResponse(emptyOpenRouterAllowance);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let raw = "", bytes = 0;
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      bytes += part.value.byteLength;
+      if (bytes > 65_536) {
+        await reader.cancel();
+        return jsonResponse(emptyOpenRouterAllowance);
+      }
+      raw += decoder.decode(part.value, { stream: true });
+    }
+    const { data } = JSON.parse(raw + decoder.decode());
+    if (!data || typeof data !== "object" || Array.isArray(data)) return jsonResponse(emptyOpenRouterAllowance);
+    if (data.is_management_key || data.is_provisioning_key) {
+      return jsonResponse({ ...emptyOpenRouterAllowance, state: "rejected" });
+    }
+    const daily = data.free_model_daily_requests;
+    return jsonResponse({ state: "available", limit: allowanceNumber(data.limit),
+      limit_remaining: allowanceNumber(data.limit_remaining),
+      limit_reset: ["daily", "weekly", "monthly"].includes(data.limit_reset) ? data.limit_reset : null,
+      free_model_daily_requests: daily && typeof daily === "object" && !Array.isArray(daily)
+        ? { limit: allowanceCount(daily.limit), remaining: allowanceCount(daily.remaining), used: allowanceCount(daily.used) }
+        : null });
+  } catch {
+    return jsonResponse(emptyOpenRouterAllowance);
+  }
+}
+
 async function verifiedFreeModel(model) {
   if (model === "openrouter/free") return true;
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*\/[a-zA-Z0-9][a-zA-Z0-9._-]*:free$/.test(model)) return false;
@@ -250,6 +302,7 @@ export async function POST(request) {
     return jsonResponse({ error: "Expected a JSON object." }, 400);
   }
   if (body.action === "validate_openrouter_key") return openRouterKeyStatus(body.api_key);
+  if (body.action === "check_openrouter_allowance") return openRouterAllowance(request, body);
   const strict = Object.hasOwn(body, "strict_zero_cost") ? body.strict_zero_cost : false;
   if (typeof strict !== "boolean") return jsonResponse({ error: "Strict Zero Cost must be a boolean." }, 400);
 

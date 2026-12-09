@@ -159,3 +159,48 @@ test("local-only and cloud call limit are enforced by the same preflight and exe
   }));
   assert.equal(calls,1); assert.equal(capped.metrics.cloud_calls,1);
 });
+
+const localFixture={...models[0],id:"local",model:"local",provider:"ollama",isCloud:false};
+test("route summaries differentiate local-first, a selected route, and unknown cloud metadata",async()=>{
+  const local=await H.execute(options({models:[{...localFixture,contextTokens:10000},...models]}));
+  assert.match(H.describeRoute(local.steps[0]).summary,/Local-first/);
+  assert.match(H.describeRoute(local.steps[0]).details.join(" "),/Estimated context fits/);
+  const lone=await H.execute(options({models:[localFixture]}));
+  assert.match(H.describeRoute(lone.steps[0]).summary,/Eligible routing-pool candidate/);
+  const cloud=await H.execute(options({models:[{...models[0],rates:null}]}));
+  const reported=H.describeRoute(cloud.steps[0]);
+  assert.match(reported.summary,/Eligible routing-pool candidate/);
+  assert.match(reported.details.join(" "),/Context limit not configured.*pricing unavailable.*Cloud token reservation/i);
+  const pinned=await H.execute(options({policy:"strong",cloudId:"strong"}));
+  assert.match(H.describeRoute(pinned.steps[0]).summary,/selected fallback model/i);
+  const blocked=await H.execute(options({budget:0}));
+  assert.equal(blocked.steps[0].route.cloudTokens,null);
+  assert.match(blocked.steps[0].error,/token allowance/);
+  assert.match(H.describeRoute(blocked.steps[0]).summary,/Candidate skipped/);
+});
+
+test("cloud fallback requires an attempted local failure on that task and stage",async()=>{
+  const run=await H.execute(options({models:[localFixture,...models],call:async(m,p,s)=>{
+    if (m.id==="local" && s==="solve") throw new Error("Fixture refused");
+    return reply(s==="assess"?judge:answer("Completed"));
+  }}));
+  const solve=run.steps.filter(s=>s.stage==="solve");
+  assert.match(H.describeRoute(solve[1]).summary,/Retrying.*request failed/);
+  assert.match(H.describeRoute(solve[2]).summary,/Cloud fallback.*request failed/);
+  assert.equal(H.describeRoute(solve[2]).cloudFallback,true);
+  assert.equal(H.describeRoute(run.steps.find(s=>s.stage==="assess")).cloudFallback,false);
+  const bypass=await H.execute(options({models:[{...localFixture,contextTokens:1},...models]}));
+  assert.equal(H.describeRoute(bypass.steps.find(s=>s.tier==="cloud")).cloudFallback,false);
+});
+
+test("a valid assessment that flagged the prior result explains its repair",async()=>{
+  let owner,calls=0;
+  const run=await H.execute(options({models:[localFixture,...models],call:async(m,p,s)=>{
+    calls++;
+    if(s==="solve"){owner=m.id;return reply(answer(owner));}
+    return reply(owner==="local"?{passed:false,explanation:"Missing deliverable",issues:["Add it"]}:judge);
+  }}));
+  const cloud=run.steps.find(s=>s.tier==="cloud"&&s.stage==="solve");
+  assert.match(H.describeRoute(cloud).summary,/Cloud fallback.*assessment flagged issues/);
+  assert.equal(calls,6);
+});

@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from providers import (
-    ProviderError, discover_local_model, openrouter_free_route, openrouter_key_status,
+    ProviderError, discover_local_model, openrouter_free_route, openrouter_key_allowance, openrouter_key_status,
     relay_stage, server_providers, settings,
 )
 from credential_store import CredentialStore, CredentialStoreUnavailable
@@ -233,6 +233,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Expected a JSON object.")
                 if body.get("action") == "validate_openrouter_key":
                     return self.respond(200, openrouter_key_status(body.get("api_key")))
+                if body.get("action") == "check_openrouter_allowance":
+                    if set(body) != {"action", "api_key"}:
+                        raise ValueError("Allowance checks need an explicit OpenRouter API key only.")
+                    return self.respond(200, openrouter_key_allowance(body["api_key"]))
                 strict = body.get("strict_zero_cost", False)
                 if not isinstance(strict, bool):
                     raise ValueError("Strict Zero Cost must be a boolean.")
