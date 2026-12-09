@@ -152,7 +152,7 @@ body.home-page .home-halo-travel {
   transform-origin: top left;
   pointer-events: none;
 }
-body.home-page .home-halo-travel[data-docked="true"] { overflow: hidden; }
+body.home-page .home-halo-travel:is([data-docked="true"], [data-position="download"]) { overflow: hidden; }
 .show-halo-loading:has(#halo-loading) .home-halo-travel { visibility: hidden; }
 .show-halo-loading:has(#halo-loading) .home-halo-travel :is(canvas, img) { visibility: hidden; }
 @media (max-width: 760px) {

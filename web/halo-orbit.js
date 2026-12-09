@@ -105,7 +105,7 @@
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
     const compact = compactMark();
-    const useContrast = compact && !dark;
+    const useContrast = (compact || orbit.dataset.position === "download") && !dark;
     const sprites = useContrast ? contrastSprites : standardSprites;
     const unit = width / 352;
     const count = Math.min(compact ? 146 : grains.length, Math.round(width * (loader ? 2.1 : 3.5)));

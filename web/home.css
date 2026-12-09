@@ -563,7 +563,10 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
 .desktop-poster { display: grid; grid-template-columns: 1fr 1.3fr; border: 1px solid var(--ink); background: #f7eed9; box-shadow: 7px 8px 0 #b8a78a; }
 .desktop-heading { padding: clamp(24px,4vw,48px); background: #e8dcc2; border-right: 1px solid var(--ink); }
 .desktop-heading > .label { color: var(--rust); }
-.desktop-glyph { display: inline-grid; place-items: center; width: 62px; height: 62px; margin: 18px 0 28px; border-radius: 50%; background: var(--rust); color: #fff4d6; font: 44px var(--mono); }
+/* Empty target for the one shared home halo, not a separate mark. */
+.desktop-halo-anchor { display: block; width: min(11rem, 100%); height: 56px; margin: 18px 0 28px; }
+:root .desktop-poster.desktop-poster.halo-card { transform: none; translate: none; scale: none; }
+#download-for-windows { scroll-margin-top: calc(var(--home-header-height, 64px) + 12px); }
 .desktop-heading h2 { font: 700 clamp(36px,4vw,57px)/1.02 var(--display); letter-spacing: -.055em; margin: 0 0 22px; }
 .desktop-heading h2 em { color: var(--rust); font-weight: 400; }
 .desktop-heading > p:last-child { font-size: 14px; line-height: 1.8; color: var(--muted); max-width: 330px; }
@@ -580,7 +583,7 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
 .desktop-release-note { grid-column: 1/-1; margin: 0; padding: 14px 24px; font: 10px/1.8 var(--mono); background: #e8dcc2; border-top: 1px solid var(--line); color: var(--muted); }
 .desktop-release-note a { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 1020px) { .site-header nav { gap: 13px; } .header-inner { gap: 14px; } .header-actions { gap: 8px; } .star-link span { display: none; } }
-@media (max-width: 760px) { .desktop-poster { grid-template-columns: 1fr; box-shadow: 4px 5px 0 #b8a78a; } .desktop-heading { border-right: 0; border-bottom: 1px solid var(--ink); } .desktop-glyph { margin-block: 12px 24px; } .desktop-capabilities { padding-inline: 24px; gap: 0 22px; } .desktop-capabilities h3 { font-size: 23px; } .desktop-download { grid-template-columns: 1fr; gap: 10px; } .hero-actions .button { gap: 16px; font-size: 13px; } }
+@media (max-width: 760px) { .desktop-poster { grid-template-columns: 1fr; box-shadow: 4px 5px 0 #b8a78a; } .desktop-heading { border-right: 0; border-bottom: 1px solid var(--ink); } .desktop-halo-anchor { margin-block: 12px 24px; } .desktop-capabilities { padding-inline: 24px; gap: 0 22px; } .desktop-capabilities h3 { font-size: 23px; } .desktop-download { grid-template-columns: 1fr; gap: 10px; } .hero-actions .button { gap: 16px; font-size: 13px; } }
 @media (max-width: 420px) { .header-actions { gap: 7px; } .star-link { padding-inline: 8px; } .star-link span { display: none; } .desktop-capabilities { grid-template-columns: 1fr; } .desktop-capabilities article + article { border-top: 1px solid var(--line); } }
 
 /* Three supported ways to start */
@@ -702,45 +705,41 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
   gap: clamp(30px, 8vw, 110px);
   align-items: start;
 }
-.faq-list {
-  border-top: 1px solid var(--line);
-}
-.faq-list > details {
-  border-bottom: 1px solid var(--line);
-}
+.faq-list { display: grid; gap: .55rem; }
+.questions-band .faq-list > details { border: 1px solid var(--line-soft); }
 .faq-list summary {
-  position: relative;
-  padding: 22px 30px 22px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: .65rem;
+  min-height: 48px;
+  padding: .85rem 1rem;
   font-size: 15px;
   line-height: 1.5;
   font-weight: 600;
   list-style: none;
   cursor: pointer;
 }
-.faq-list summary::-webkit-details-marker {
-  display: none;
-}
+.faq-list summary::-webkit-details-marker { display: none; }
 .faq-list summary::after {
   content: "+";
-  position: absolute;
-  top: 21px;
-  right: 0;
   color: var(--rust);
-  font: 19px var(--mono);
+  font: 19px/1 var(--mono);
+  text-align: center;
 }
-.faq-list details[open] summary::after {
-  content: "−";
+.faq-list summary:focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: -3px;
+  border-radius: inherit;
 }
-.faq-list details[open] summary {
-  color: var(--rust);
-  padding-bottom: 12px;
-}
+.faq-list details[open] summary::after { content: "−"; }
+.faq-list details[open] summary { color: var(--rust); }
 .faq-list details > p {
   margin: 0;
-  padding: 0 25px 23px 0;
+  padding: 0 1rem .95rem;
   color: var(--muted);
   font-size: 14px;
-  line-height: 1.85;
+  line-height: 1.75;
 }
 .closing-inner > div {
   max-width: 750px;
@@ -878,7 +877,7 @@ input, textarea, pre, code, [contenteditable="true"] { -webkit-user-select: text
   .budget-facts { margin-block: 20px 16px; }
   .budget-facts > div { padding-block: 9px; }
   .desktop-heading { padding: 24px; }
-  .desktop-glyph { width: 40px; height: 40px; font-size: 29px; margin: 12px 0 16px; }
+  .desktop-halo-anchor { width: min(9rem, 100%); height: 44px; margin: 12px 0 16px; }
   .desktop-heading h2 { font-size: clamp(36px, 3.7vw, 48px); margin-bottom: 14px; }
   .desktop-heading > p:last-child, .desktop-capabilities p { line-height: 1.65; }
   .desktop-capabilities { padding: 4px 24px; gap: 0 24px; }

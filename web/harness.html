@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Understand the evidence HALO needs before using a model for structured responses.">
+  <title>Model compatibility · HALO</title>
+  <script src="/theme-init.js"></script>
+  <link rel="icon" href="/halo-favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/halo-brand.css">
+  <link rel="stylesheet" href="/dark-theme.css">
+  <link rel="stylesheet" href="/harness.css">
+  <script defer src="/theme.js"></script>
+  <script defer src="/general-workflow.js"></script>
+  <script defer src="/model-catalogue.js"></script>
+  <script defer src="/harness-capabilities.js"></script>
+  <script defer src="/halo-orbit.js"></script>
+  <script defer src="/harness-controller.js"></script>
+  <script defer src="/harness-page.js"></script>
+</head>
+<body class="harness-page">
+  <a class="skip-link" href="#main">Skip to compatibility</a>
+  <header class="harness-bar">
+    <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
+    <a href="/workbench">Back to Workbench</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button>
+  </header>
+  <main id="main" class="harness-shell">
+    <header class="harness-intro">
+      <p>HALO / Model harness</p>
+      <h1>Model compatibility</h1>
+      <div>See what HALO can verify before relying on structured text output. This page uses model names and catalogue evidence only. It does not access credentials, change your settings, or call a model.</div>
+    </header>
+    <section class="harness-panel" aria-labelledby="capability-title">
+      <h2 id="capability-title">Readiness evidence</h2>
+      <label for="harness-model-select">Configured model
+        <select id="harness-model-select"><option value="">Select a model</option></select>
+      </label>
+      <p id="harness-config-note" class="harness-detail">Open this page from Workbench → Models to see your configured model names.</p>
+      <dl class="harness-evidence">
+        <div><dt>Connection</dt><dd id="harness-connection">No model selected</dd>
+          <dd class="harness-detail">A named provider and model need to be configured in Workbench. Configuration alone does not verify a working route.</dd></div>
+        <div><dt>Provider declaration</dt><dd id="harness-declaration">Unknown</dd>
+          <dd class="harness-detail">A fresh, matching catalogue record can declare structured-output support. Generic JSON formatting does not establish schema support.</dd></div>
+        <div><dt>HALO contract</dt><dd id="harness-contract">Not tested</dd>
+          <dd class="harness-detail">A direct observation from the matching model must pass the existing HALO JSON contract: a nonempty <code>answer</code> and <code>handoff</code> within their length limits.</dd></div>
+      </dl>
+      <p class="harness-detail">These are independent checks. A contract pass covers response format only, not accuracy, reliability over time, or tool use.</p>
+    </section>
+    <section class="harness-panel" aria-labelledby="fixture-title">
+      <h2 id="fixture-title">Try the validator offline</h2>
+      <p>Check a built-in sample without sending a prompt. A sample result does not verify any model.</p>
+      <form id="harness-fixture">
+        <label for="harness-fixture-choice">Built-in sample
+          <select id="harness-fixture-choice">
+            <option value="valid">Valid answer and handoff</option>
+            <option value="missing-handoff">Missing handoff</option>
+            <option value="not-json">Plain text instead of JSON</option>
+          </select>
+        </label>
+        <button class="button button-primary" type="submit" disabled>Check sample</button>
+      </form>
+      <p class="harness-fixture-result" id="harness-fixture-result" role="status"></p>
+      <noscript><p>JavaScript is needed to check a built-in sample.</p></noscript>
+    </section>
+    <section class="harness-panel" aria-labelledby="controller-demo-title">
+      <h2 id="controller-demo-title">Try the controller loop</h2>
+      <p>Two built-in controller fixtures use the same read-only tools on a sample document. Neither is a live model test.</p>
+      <label for="harness-controller-style">Fixture
+        <select id="harness-controller-style"><option value="search-first">Search, then read</option><option value="direct-read">Read the named section</option></select>
+      </label>
+      <button class="button button-secondary" type="button" id="harness-controller-run">Run offline example</button>
+      <p id="harness-controller-result" role="status"></p>
+    </section>
+    <section class="harness-panel" aria-labelledby="projects-title">
+      <h2 id="projects-title">Local Projects</h2>
+      <p>Folders must be approved at local-server startup. Folder preview and Git HEAD are read-only, and files are not sent to any model. See the <a href="https://github.com/Adhyan-25/HALO/blob/main/docs/HALO_PROJECTS.md">Projects setup</a> for platform limits.</p>
+      <button class="button button-secondary" type="button" id="harness-projects-check">Load approved folders</button>
+      <p id="harness-project-status" role="status"></p>
+      <div id="harness-project-browser"></div>
+    </section>
+    <p class="harness-detail">Reference: <a href="https://openrouter.ai/docs/guides/features/structured-outputs">OpenRouter structured-output documentation</a>.</p>
+  </main>
+</body>
+</html>
