@@ -86,6 +86,34 @@
       : "Enter a keyword and up to 24 nonempty lines (4,500 characters per line).";
   });
 
+  const whatIf = document.querySelector("#harness-what-if");
+  const whatIfStatus = document.querySelector("#harness-what-if-status");
+  const whatIfResults = document.querySelector("#harness-what-if-results");
+  whatIf.querySelector("button").disabled = !globalThis.HaloWhatIf;
+  if (!globalThis.HaloWhatIf) whatIfStatus.textContent = "The simulator could not load.";
+  whatIf.addEventListener("input", () => {
+    whatIfResults.hidden = true;
+    whatIfStatus.textContent = "";
+  });
+  whatIf.addEventListener("submit", event => {
+    event.preventDefault();
+    const assumptions = Object.fromEntries([...whatIf.querySelectorAll("[data-assumption]")]
+      .map(input => [input.dataset.assumption, input.valueAsNumber]));
+    try {
+      const data = globalThis.HaloWhatIf.compare(assumptions);
+      for (const row of whatIfResults.querySelectorAll("[data-metric]")) {
+        const cells = row.querySelectorAll("td");
+        cells[0].textContent = data["local-first"][row.dataset.metric];
+        cells[1].textContent = data["cloud-only"][row.dataset.metric];
+      }
+      whatIfResults.hidden = false;
+      whatIfStatus.textContent = `Simulated ${assumptions.requests} tasks per policy. No requests were sent.`;
+    } catch {
+      whatIfResults.hidden = true;
+      whatIfStatus.textContent = "Enter whole numbers within the shown limits.";
+    }
+  });
+
   const loadProjects = document.querySelector("#harness-projects-check");
   const projectStatus = document.querySelector("#harness-project-status");
   const projectBrowser = document.querySelector("#harness-project-browser");

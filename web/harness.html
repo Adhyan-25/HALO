@@ -17,6 +17,7 @@
   <script defer src="/harness-capabilities.js"></script>
   <script defer src="/halo-orbit.js"></script>
   <script defer src="/harness-controller.js"></script>
+  <script defer src="/routing-what-if.js"></script>
   <script defer src="/harness-page.js"></script>
 </head>
 <body class="harness-page">
@@ -107,6 +108,48 @@
       <p class="harness-detail">Exact citation counts include failed briefs in the denominator. Mock cost excludes local compute and subscriptions. <a href="https://github.com/Adhyan-25/HALO/blob/main/tools/workflow_benchmark.py">View the fixtures and replay command</a>.</p>
     </section>
     <!-- END GENERATED BENCHMARK PANEL -->
+    <section class="harness-panel" aria-labelledby="what-if-title">
+      <h2 id="what-if-title">What if cloud calls are limited?</h2>
+      <p>This browser-only simulator compares local-first and cloud-only under assumptions you set. It does not run models or read your real usage.</p>
+      <form id="harness-what-if" class="harness-what-if" autocomplete="off">
+        <div class="harness-scenario">
+          <label>Sample tasks
+            <input data-assumption="requests" type="number" min="0" max="1000" step="1" value="12" required>
+          </label>
+          <label>Cloud call limit
+            <input data-assumption="cloud_quota" type="number" min="0" max="4000" step="1" value="8" required>
+          </label>
+        </div>
+        <details>
+          <summary>Failure and retry assumptions</summary>
+          <div class="harness-scenario">
+            <label>Local miss every N tasks
+              <input data-assumption="local_misses_every" type="number" min="0" max="1000" step="1" value="3" required>
+            </label>
+            <label>Cloud failure every N calls
+              <input data-assumption="cloud_fail_every" type="number" min="0" max="4000" step="1" value="4" required>
+            </label>
+            <label>Retries per cloud task
+              <input data-assumption="retries" type="number" min="0" max="3" step="1" value="1" required>
+            </label>
+          </div>
+          <p class="harness-detail">Zero disables a failure assumption. Retries count toward the cloud call limit.</p>
+        </details>
+        <button type="submit" class="button button-secondary" disabled>Compare policies offline</button>
+      </form>
+      <p id="harness-what-if-status" role="status"></p>
+      <table class="harness-benchmark" id="harness-what-if-results" hidden>
+        <caption>Hypothetical scenario results</caption>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Local-first</th><th scope="col">Cloud-only</th></tr></thead>
+        <tbody>
+          <tr data-metric="completed"><th scope="row">Completed tasks</th><td></td><td></td></tr>
+          <tr data-metric="cloud_attempts"><th scope="row">Cloud attempts</th><td></td><td></td></tr>
+          <tr data-metric="retry_attempts"><th scope="row">Cloud retries</th><td></td><td></td></tr>
+          <tr data-metric="stopped_by_quota"><th scope="row">Stopped at limit</th><td></td><td></td></tr>
+          <tr data-metric="failed"><th scope="row">Failed tasks</th><td></td><td></td></tr>
+        </tbody>
+      </table>
+    </section>
     <section class="harness-panel" aria-labelledby="projects-title">
       <h2 id="projects-title">Local Projects</h2>
       <p>Folders must be approved at local-server startup. Folder preview and Git HEAD are read-only, and files are not sent to any model. See the <a href="https://github.com/Adhyan-25/HALO/blob/main/docs/HALO_PROJECTS.md">Projects setup</a> for platform limits.</p>
