@@ -42,7 +42,10 @@
   }
   if (!loader || !showLoader) return;
   const startedAt = performance.now();
-  const minimumVisibleMs = reducedMotion.matches ? 3200 : 4000;
+  const phoneHome = document.body.classList.contains("home-page") && window.matchMedia("(max-width: 760px)").matches;
+  const minimumVisibleMs = phoneHome
+    ? (reducedMotion.matches ? 0 : 850)
+    : (reducedMotion.matches ? 3200 : 4000);
   let readyRequested = false;
   let finished = false;
   let revealTimer;
@@ -58,7 +61,7 @@
       loader.remove();
       document.dispatchEvent(new Event("halo:loader-hidden"));
       if (!reducedMotion.matches) addPageParticles();
-    }, 650);
+    }, phoneHome ? 230 : 650);
   }
   function ready() {
     if (readyRequested || finished) return;
@@ -71,5 +74,5 @@
     else window.addEventListener("halo:ready", ready, { once: true });
   } else if (document.readyState === "complete") ready();
   else window.addEventListener("load", ready, { once: true });
-  failsafeTimer = window.setTimeout(finish, 12000);
+  failsafeTimer = window.setTimeout(finish, phoneHome ? 2200 : 12000);
 })();

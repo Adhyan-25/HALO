@@ -1,0 +1,122 @@
+"""Optional browser regression: python tests/browser_workbench_progress.py.
+
+Requires Playwright for Python with Chromium installed, or HALO_TEST_CHROMIUM
+pointing to an existing Chromium binary. No provider credentials or network calls
+are used; the Workbench assets are served from a temporary loopback server.
+"""
+
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def verify(browser, base, provider, model, width, reduced_motion, fail=False):
+    page = browser.new_page(
+        viewport={"width": width, "height": 800},
+        has_touch=width <= 390,
+        reduced_motion="reduce" if reduced_motion else "no-preference",
+    )
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+    fixtures = """
+    ({id, provider}) => {
+      localStorage.setItem('halo.routing.pool.v1', JSON.stringify({[id]:{enabled:true}}));
+      window.pendingCalls = [];
+      const originalFetch = window.fetch;
+      const json = (data, status = 200) =>
+        new Response(JSON.stringify(data), {status, headers:{'Content-Type':'application/json'}});
+      window.fetch = (url, options) => {
+        if (url === '/api/relay' && options?.method === 'POST') {
+          return new Promise(resolve => pendingCalls.push({
+            request: JSON.parse(options.body),
+            finish: (data, status) => resolve(json(data, status))
+          }));
+        }
+        if (url === '/api/relay') return Promise.resolve(json({runtime:'hosted'}));
+        if (['/api/state', '/api/account', '/api/vault'].includes(url)) return Promise.resolve(json({}, 404));
+        return originalFetch(url, options);
+      };
+    }
+    """
+    fixture_config = json.dumps({"id": f"{provider}:{model}", "provider": provider})
+    page.add_init_script(f"({fixtures})({fixture_config});")
+    page.goto(f"{base}/workbench.html")
+    # First-party browser-state fixture only; no real credentials or provider calls.
+    page.evaluate(
+        "(provider) => { providerKeyStore.set(provider, 'fixture-key'); renderSlotControls(); syncForm(); }",
+        provider,
+    )
+    page.locator("#goal").fill("Hi")
+    page.locator("#run-button").click()
+    page.wait_for_function("pendingCalls.length === 1")
+    assert page.evaluate("pendingCalls[0].request.provider") == provider
+    assert page.evaluate("pendingCalls[0].request.api_key") == "fixture-key"
+    assert page.evaluate("pendingCalls[0].request.stage") == "solve"
+    assert page.get_by_text("Draft the answer", exact=True).is_visible()
+    assert page.get_by_text("Smart routing", exact=True).is_visible()
+    assert model in page.locator('[aria-current="step"] .workflow-step-note').inner_text()
+    assert page.locator(".workflow-step:visible").count() == 1
+    if reduced_motion:
+        assert page.locator(".workflow-step-icon").evaluate("el => getComputedStyle(el).animationName") == "none"
+
+    if fail:
+        page.evaluate("pendingCalls[0].finish({error:'Fixture provider unavailable.'}, 503)")
+        page.locator(".result-ticket .step-error").wait_for()
+        assert page.locator(".assistant-content").count() == 0
+        assert page.evaluate("pendingCalls.length") == 1
+    else:
+        page.evaluate(
+            """model => pendingCalls[0].finish({model,input_tokens:15,output_tokens:12,
+                text:JSON.stringify({answer:'Hi! How can I help?',handoff:'Greeting'})})""", model)
+        page.wait_for_function("pendingCalls.length === 2")
+        assert page.evaluate("pendingCalls[1].request.stage") == "assess"
+        assert page.get_by_text("Check the draft", exact=True).is_visible()
+        assert not page.get_by_text("Draft the answer", exact=True).is_visible()
+        assert page.locator(".workflow-step:visible").count() == 1
+        page.evaluate(
+            """model => pendingCalls[1].finish({model,input_tokens:16,output_tokens:10,
+                text:JSON.stringify({passed:true,explanation:'Greeting fits.',issues:[]})})""", model)
+        page.locator(".assistant-content").get_by_text("Hi! How can I help?").wait_for()
+        assert page.evaluate("pendingCalls.length") == 2
+
+    assert not page.locator("#crt-rail").is_visible()
+    details = page.locator(".run-explanation")
+    summary = details.locator(":scope > summary")
+    summary.wait_for()
+    assert details.get_attribute("open") is None
+    summary.focus()
+    summary.press("Enter")
+    assert details.get_attribute("open") is not None
+    assert details.get_by_text("Solve", exact=True).first.is_visible()
+    if not fail:
+        assert details.get_by_text("Assess", exact=True).is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.close()
+    print(f"PASS {provider} {width}px {'provider failure' if fail else 'Hi'}")
+
+
+if __name__ == "__main__":
+    assets = Path(__file__).resolve().parents[1] / "web"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))
+                verify(browser, base, "openrouter", "openrouter/free", 390, False)
+                verify(browser, base, "gemini", "gemini-2.5-flash-lite", 1280, False)
+                verify(browser, base, "gemini", "gemini-2.5-flash-lite", 320, True)
+                verify(browser, base, "openrouter", "openrouter/free", 390, True, fail=True)
+        finally:
+            server.shutdown()
+            thread.join()

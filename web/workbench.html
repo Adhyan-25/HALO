@@ -16,6 +16,7 @@
   <script defer src="/model-catalogue.js"></script>
   <script defer src="/model-history.js"></script>
   <script defer src="/local-fit.js"></script>
+  <script defer src="/local-model-inventory.js"></script>
   <script defer src="/task-routing-ui.js"></script>
   <script defer src="/provider-key-store.js"></script>
   <link rel="stylesheet" href="/task-routing.css">
@@ -253,6 +254,23 @@
         <button type="button" class="text-button" id="refresh-models">Refresh installed Ollama models</button>
         <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Link or remove provider API keys.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
         <span id="runtime-pill" class="runtime-pill">Web Studio</span>
+      </section>
+      <section class="settings-section community-inventory" id="community-inventory" aria-labelledby="community-inventory-title" hidden>
+        <h3 id="community-inventory-title">Community models on desktop</h3>
+        <p class="field-note">Review entries reported by your Ollama installation. This list does not download models, run them, or change routing.</p>
+        <button type="button" class="button button-secondary compact" id="community-inventory-load">Load inventory</button>
+        <p class="field-note" id="community-inventory-status" role="status"></p>
+        <div id="community-inventory-results" hidden>
+          <section aria-labelledby="community-labeled-title">
+            <h4 id="community-labeled-title" tabindex="-1">Uncensored (publisher-labeled)</h4>
+            <p class="field-note">Labels you recorded from model cards. HALO does not verify the publisher’s claim.</p>
+            <ul id="community-labeled-models"></ul>
+          </section>
+          <section aria-labelledby="community-other-title">
+            <h4 id="community-other-title" tabindex="-1">Other Ollama entries</h4>
+            <ul id="community-other-models"></ul>
+          </section>
+        </div>
       </section>
       <section class="settings-section">
         <h3>Explore and compare</h3>

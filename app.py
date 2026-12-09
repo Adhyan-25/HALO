@@ -39,6 +39,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/model-catalogue.js": ("model-catalogue.js", "text/javascript"),
           "/model-history.js": ("model-history.js", "text/javascript"),
           "/local-fit.js": ("local-fit.js", "text/javascript"),
+          "/local-model-inventory.js": ("local-model-inventory.js", "text/javascript"),
           "/catalogue.css": ("catalogue.css", "text/css"),
           "/motion-polish.css": ("motion-polish.css", "text/css"),
           "/scroll-reveal.js": ("scroll-reveal.js", "text/javascript"),
@@ -153,6 +154,10 @@ class Handler(BaseHTTPRequestHandler):
                 "local_models": settings()["local_models"],
                 "local_model_versions": settings()["local_model_versions"],
             })
+        elif self.path == "/api/local-model-inventory" and getattr(self.server, "desktop", False):
+            if self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):
+                return self.respond(403, {"error": "Open the inventory from HALO Desktop."})
+            self.respond(200, local_models.installed_inventory())
         elif self.path == "/api/local-models":
             self.respond(200, local_models.overview())
         elif self.path in ASSETS:
