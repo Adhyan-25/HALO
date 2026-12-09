@@ -76,7 +76,7 @@ button, select { font: inherit; }
 .hero-actions { display: flex; gap: clamp(14px,2.5vw,32px); align-items: center; flex-wrap: wrap; }
 .hero-note { color: var(--muted); margin-top: 20px; font-size: 10px; }
 
-.console { margin: 0; min-width: 0; animation: enter .8s .12s var(--ease) both; transition: filter .3s ease-out; }
+.console { margin: 0; min-width: 0; transition: filter .3s ease-out; }
 .console:hover { filter: drop-shadow(0 12px 16px #49351f20); }
 .console-face {
   padding: 15px;
