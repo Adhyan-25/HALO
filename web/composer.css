@@ -321,3 +321,25 @@
   #workbench-menu :is([data-workbench-menu-site] a, .workbench-menu-actions > *):hover { background: var(--paper-band); }
   #workbench-menu .workbench-menu-actions .updates-nav[data-state="available"] { color: var(--rust); font-weight: 700; }
 }
+
+/* With nothing configured, model selection is a direct setup action. */
+#workbench .composer-model[data-empty="true"] {
+  border-color: var(--line-soft);
+  background: var(--paper-soft);
+}
+#workbench .composer-model[data-empty="true"]::before {
+  content: "+";
+  font: 600 1rem/1 var(--sans);
+  color: var(--rust);
+}
+#model-picker[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+#model-picker .model-option-name { flex: 1 1 auto; }
+#model-picker .model-option-provider {
+  flex: 0 0 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: .74rem;
+}

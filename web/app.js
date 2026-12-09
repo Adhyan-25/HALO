@@ -293,8 +293,8 @@ let selectedSlots = { primary: null, cloud: null };
 
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
-const catalogueRefresh = document.querySelector("#catalogue-refresh");
 let pickerSlot = "primary";
+let modelLibrarySlot = "primary";
 
 function element(tag, className, value) {
   const node = document.createElement(tag);
@@ -610,19 +610,52 @@ function activeModeTag() {
   return selected.length ? selected.map(entry => PROVIDERS[entry.provider]?.name || entry.provider).join(" · ") : "HALO Router";
 }
 
-function renderSlotControls() {
+function configuredPickerModels(slot) {
+  return MODELS.filter(model => model.slots?.includes(slot) && isModelReady(model) && (
+    model.provider === "ollama" && model.model !== "auto"
+    || routingPool[model.id]?.enabled === true
+    || Object.values(selectedSlots).includes(model.id)
+  )).sort((a, b) => Number(b.id === selectedSlots[slot]) - Number(a.id === selectedSlots[slot])
+    || Number(b.provider === "ollama") - Number(a.provider === "ollama")
+    || a.label.localeCompare(b.label));
+}
+
+function openAddModels(slot) {
+  modelLibrarySlot = slot;
+  if (modelPicker.open) modelPicker.close();
+  navigate("models");
+}
+
+function renderConfiguredTriggers() {
   for (const slot of ["primary", "cloud"]) {
     let entry = getModelById(selectedSlots[slot]);
     if (!isModelReady(entry)) {
       selectedSlots[slot] = null;
       entry = null;
     }
-    document.querySelector("#" + slot + "-label").textContent = entry?.label || (slot === "primary" ? "Choose a model" : "Choose fallback");
+    const trigger = document.querySelector("#" + slot + "-trigger");
+    const hasChoices = configuredPickerModels(slot).length > 0;
+    const chooseLabel = slot === "primary" ? "Choose a model" : "Choose fallback";
+    const label = hasChoices ? entry?.label || chooseLabel : "Add models";
+    document.querySelector("#" + slot + "-label").textContent = label;
+    trigger.dataset.empty = String(!hasChoices);
+    trigger.setAttribute("aria-label", hasChoices && entry ? chooseLabel + ", current: " + entry.label : label);
+    if (hasChoices) trigger.setAttribute("aria-haspopup", "dialog");
+    else {
+      trigger.removeAttribute("aria-haspopup");
+      trigger.removeAttribute("aria-expanded");
+    }
     const tag = document.querySelector("#" + slot + "-tag");
     tag.textContent = entry ? (PROVIDERS[entry.provider]?.short.split(" · ")[0] || entry.provider) : "";
     tag.hidden = !entry || (slot === "primary" && entry.provider === "ollama");
-    document.querySelector("#" + slot + "-trigger .trigger-dot").dataset.kind = entry?.isCloud ? "cloud" : "local";
+    const dot = trigger.querySelector(".trigger-dot");
+    dot.hidden = !hasChoices;
+    dot.dataset.kind = entry?.isCloud ? "cloud" : "local";
   }
+}
+
+function renderSlotControls() {
+  renderConfiguredTriggers();
   const connected = Object.keys(PROVIDERS).filter(id => id !== "ollama" && isProviderUnlocked(id)).length;
   document.querySelector("#key-pill-label").textContent = connected ? "Manage keys (" + connected + ")" : "Manage keys";
   document.querySelector(".provider-dot").dataset.status = connected ? "ready" : "partial";
@@ -644,6 +677,12 @@ const libraryProvider = document.querySelector("#library-provider");
 const librarySort = document.querySelector("#library-sort");
 const libraryRefresh = document.querySelector("#library-refresh");
 const libraryMore = document.querySelector("#library-more");
+document.querySelector("#library-connect").addEventListener("click", () => openProviderDialog(activeDialogProvider));
+document.querySelector("#library-custom").addEventListener("click", () => {
+  document.querySelector("#settings-open").click();
+  document.querySelector("#custom-model").closest("details").open = true;
+  document.querySelector("#custom-provider").focus();
+});
 const libraryPageSize = 30;
 let libraryLimit = libraryPageSize;
 
@@ -714,8 +753,8 @@ function renderLibraryCard(record) {
   const title = element("h3", "", model.label);
   title.tabIndex = -1;
   card.append(
-    element("span", "model-library-price", pricing),
     title,
+    element("span", "model-library-price", pricing),
     element("p", "model-library-byline", [company, PROVIDERS[model.provider].name]
       .filter(Boolean).join(" · ")),
     element("code", "model-library-id", actualId)
@@ -746,6 +785,27 @@ function renderLibraryCard(record) {
       stats.push(currency.format(input) + " input / " + currency.format(output) + " output per 1M tokens");
     }
     if (stats.length) card.append(element("p", "model-library-stats", stats.join(" · ")));
+  }
+  const canSelect = !model.suggestedDownload && isModelReady(model);
+  if (canSelect || access !== "offline") {
+    const requestedSlot = typeof modelLibrarySlot === "undefined" ? "primary" : modelLibrarySlot;
+    const slot = model.slots.includes(requestedSlot) ? requestedSlot : model.slots[0];
+    const readyLabel = slot === "cloud" ? "Use as fallback" : "Use in Workbench";
+    const action = element("button", "button button-secondary compact model-library-action",
+      canSelect ? readyLabel : "Connect provider");
+    action.type = "button";
+    action.setAttribute("aria-label", `${canSelect ? readyLabel : "Connect provider"}: ${model.label}`);
+    action.addEventListener("click", () => {
+      if (isModelReady(model)) {
+        selectSlotModel(slot, model.id);
+        navigate("workbench");
+        document.querySelector("#goal").focus();
+      } else if (access !== "offline") {
+        pendingUnlockTarget = { slot, modelId: model.id };
+        openProviderDialog(model.provider, model.model);
+      }
+    });
+    card.append(action);
   }
   return card;
 }
@@ -810,7 +870,7 @@ function renderModelLibrary({ focusNext = false } = {}) {
 
   const modelCount = matches.length === 1 ? "1 model" : matches.length + " models";
   const summary = visible.length < matches.length ? "Showing " + visible.length + " of " + modelCount : modelCount;
-  const status = catalogueRefresh.disabled ? "Refreshing catalogue…" :
+  const status = libraryRefresh.disabled ? "Refreshing catalogue…" :
     state.failed ? "Live catalogue unavailable. Showing available entries." : "";
   document.querySelector("#library-status").textContent = [summary, status].filter(Boolean).join(" · ");
   if (!matches.length) results.append(element("p", "model-library-empty", "No models match your search and filters."));
@@ -821,44 +881,36 @@ function renderModelLibrary({ focusNext = false } = {}) {
 
 function renderModelResults() {
   const list = document.querySelector("#model-results");
-  const state = modelCatalogue.current();
-  const models = HaloCatalogue.browseModels(MODELS, {
-    slot: pickerSlot, filter: "all", sort: "default", query: "",
-    status: state.status, unlocked: isProviderUnlocked,
-    providerName: id => PROVIDERS[id].name, metadata: catalogueMetadata
-  });
-  const status = document.querySelector("#catalogue-status");
-  status.textContent = catalogueRefresh.disabled ? "Refreshing…" : state.failed ? "Refresh unavailable" : "";
+  const models = configuredPickerModels(pickerSlot);
+  if (!models.length && modelPicker.open) {
+    modelPicker.close();
+    return;
+  }
   const focusedModel = list.contains(document.activeElement) ? document.activeElement.dataset.modelId : null;
   list.replaceChildren();
   for (const model of models) {
-    const ready = isModelReady(model);
     const selected = model.id === selectedSlots[pickerSlot];
     const button = element("button", "model-option");
     button.type = "button";
     button.dataset.modelId = model.id;
     button.setAttribute("aria-pressed", String(selected));
-    const action = model.provider === "ollama" ? "Setup" : "Connect";
-    if (!ready) button.setAttribute("aria-label", `${model.label}, ${action.toLowerCase()}`);
     button.append(element("span", "model-option-name", model.label));
-    const mark = element("span", "model-option-mark", selected ? "✓" : ready ? "" : action);
+    button.append(element("span", "model-option-provider", model.provider === "ollama" ? "Local" : PROVIDERS[model.provider].name));
+    const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
-    if (!ready) mark.classList.add("model-option-action");
     button.append(mark);
     button.addEventListener("click", () => choosePickerModel(model));
     list.append(button);
   }
   if (focusedModel) {
     const option = Array.from(list.children).find(button => button.dataset.modelId === focusedModel);
-    (option || catalogueRefresh).focus({ preventScroll: true });
+    (option || document.querySelector("#browse-models")).focus({ preventScroll: true });
   }
-  if (!models.length) list.append(emptyState("No models available", "Refresh the catalogue to try again."));
-  document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " model" : " models");
+  document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " configured model" : " configured models");
 }
 
 async function refreshCatalogue(force = false) {
-  if (catalogueRefresh.disabled || (!force && modelCatalogue.current().status === "fresh")) return;
-  catalogueRefresh.disabled = true;
+  if (libraryRefresh.disabled || (!force && modelCatalogue.current().status === "fresh")) return;
   libraryRefresh.disabled = true;
   if (modelPicker.open) renderModelResults();
   renderModelLibrary();
@@ -868,15 +920,18 @@ async function refreshCatalogue(force = false) {
   HaloCatalogue.mergeModels(MODELS, state.models,
     [...Object.values(selectedSlots), ...Object.keys(routingPool),
       pendingUnlockTarget?.modelId]);
-  catalogueRefresh.disabled = false;
   libraryRefresh.disabled = false;
   renderSlotControls();
   if (!busy) syncForm();
 }
 
 function toggleMenu(slot) {
+  if (!configuredPickerModels(slot).length) {
+    openAddModels(slot);
+    return;
+  }
   pickerSlot = slot;
-  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose a model" : "Choose a fallback model";
+  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Your models" : "Your fallback models";
   renderModelResults();
   const trigger = document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger");
   if (!modelPicker.open) modelPicker.showModal();
@@ -885,7 +940,6 @@ function toggleMenu(slot) {
   const list = document.querySelector("#model-results");
   const initialOption = list.querySelector('[aria-pressed="true"]') || list.querySelector("button");
   initialOption?.focus();
-  void refreshCatalogue();
 }
 
 function positionModelPicker(trigger) {
@@ -2165,12 +2219,8 @@ document.querySelector("#cloud-trigger").addEventListener("click", (e) => {
   e.stopPropagation();
   toggleMenu("cloud");
 });
-catalogueRefresh.addEventListener("click", () => { void refreshCatalogue(true); });
 libraryRefresh.addEventListener("click", () => { void refreshCatalogue(true); });
-document.querySelector("#browse-models").addEventListener("click", () => {
-  modelPicker.close();
-  navigate("models");
-});
+document.querySelector("#browse-models").addEventListener("click", () => openAddModels(pickerSlot));
 document.querySelector('.halo-nav a[href="/workbench"]').addEventListener("click", event => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();

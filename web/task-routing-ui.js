@@ -65,7 +65,7 @@ function renderRoutingPool() {
     enabled.checked = ready && (cfg.enabled ?? Object.values(selectedSlots).includes(model.id));
     enabled.addEventListener("click",e=>e.stopPropagation());
     enabled.addEventListener("change",()=>{
-      routingPool[model.id]={...(routingPool[model.id]||{}),enabled:enabled.checked};storeTaskSettings();syncForm();
+      routingPool[model.id]={...(routingPool[model.id]||{}),enabled:enabled.checked};storeTaskSettings();renderConfiguredTriggers();syncForm();
     });
     label.addEventListener("click",e=>e.stopPropagation());
     label.append(enabled,element("span","",model.label));
@@ -145,7 +145,7 @@ function initTaskControls() {
       return;
     }
     const id=addTaskModel(provider,model);
-    routingPool[id]={...(routingPool[id]||{}),enabled:true};storeTaskSettings();renderRoutingPool();
+    routingPool[id]={...(routingPool[id]||{}),enabled:true};storeTaskSettings();renderSlotControls();syncForm();
     status.textContent="Added. Connect the provider and set prices or confirm your account's free tier.";
   });
   document.querySelector("#refresh-models").addEventListener("click",async()=>{
