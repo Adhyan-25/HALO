@@ -58,6 +58,10 @@ def verify(browser, base, width, theme):
     page.get_by_role("button", name="Run offline lookup").click()
     expect(page.locator("#harness-document-evidence")).to_have_text("Attendance is 75%.")
     expect(page.locator("#harness-document-status")).to_have_text("Search → Read → Quote (passage 2)")
+    benchmark = page.get_by_role("heading", name="Routing benchmark").locator("..")
+    expect(benchmark.get_by_text("Synthetic replay.", exact=True)).to_be_visible()
+    expect(benchmark.get_by_role("row", name="Cloud calls 4 13")).to_be_visible()
+    expect(benchmark.get_by_role("row", name="Exact citations 7/10 9/10")).to_be_visible()
     assert not file_requests
     expect(page.locator("#harness-contract")).to_have_text("Not tested")
     page.get_by_role("button", name="Load approved folders").click()

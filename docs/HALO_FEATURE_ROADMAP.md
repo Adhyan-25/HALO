@@ -1,6 +1,6 @@
 # HALO feature roadmap
 
-This is the list of things left to build or improve. Features already present on [`main` at `45bc42a`](https://github.com/Adhyan-25/HALO/tree/45bc42a87ea14fbd5e4812898b10aab4a887ad3f) are not listed as new work. Where a feature is partly built, the item below describes only the remaining gap. See the [README](../README.md) for current capabilities and the [implementation notes](IMPLEMENTATION_PROGRESS.md) for previous checks.
+This is the list of things left to build or improve. Fully implemented features already present on [`main` at `b63f048`](https://github.com/Adhyan-25/HALO/tree/b63f048633a9d1679e0dffaca8a68d11c2c8cf2b) are not listed as new work. Where a feature is partly built, the item below describes only the remaining gap. See the [README](../README.md) for current capabilities and the [implementation notes](IMPLEMENTATION_PROGRESS.md) for previous checks.
 
 ## Start here: integrate and verify
 
@@ -12,8 +12,8 @@ This is the list of things left to build or improve. Features already present on
 
 | # | Feature | What to add |
 | --- | --- | --- |
-| 01 | **Pre-run cost and context check** | Before a request is sent, show estimated cost and token ranges, context fit, possible retries, and why a route is blocked. Keep it estimate-only and check web/Windows parity. |
-| 02 | **Repeatable workflow benchmark** | Add one offline command with ten versioned synthetic briefs and expected citations. Compare local-first with bounded fallback against cloud-only using the same limits. Report completion, citation accuracy, latency, cloud calls, retries and estimated cost; distinguish failures and mock results from live evidence. |
+| 01 | **Pre-run cost and context check** | The Workbench already has an estimate-only preflight for text routes. Verify the Estimate interaction on a real Windows/WebView2 install and document which provider estimates are unknown. |
+| 02 | **Repeatable workflow benchmark** | The [offline replay](../tools/workflow_benchmark.py) already compares local-first and cloud-only on ten synthetic briefs. The Harness page shows the versioned replay. Live quality, latency, and billing evidence remain unmeasured; keep that future work separate from the synthetic report. |
 | 03 | **Reasoning-effort explorer** | Show which models support effort settings and compare quality, latency and usage at each setting using versioned evidence. Label missing or incompatible results instead of ranking them. |
 | 04 | **AI plan and API cost comparison** | Build a source-linked comparison that keeps consumer subscriptions, API pricing and credits, free tiers, and context/usage limits separate. Date-stamp changing limits. |
 
@@ -34,8 +34,16 @@ This is the list of things left to build or improve. Features already present on
 | # | Feature | What to consider |
 | --- | --- | --- |
 | 12 | **Community local-model onboarding** | HALO already discovers installed Ollama models, so do not build a second local runtime. Consider an opt-in picker or install flow for compatible community models, including variants publishers call “uncensored.” Show source, license, version, size and estimated memory. Keep them out of automatic routing until explicitly enabled and preserve local-only and fallback settings. |
-| 13 | **Offline what-if simulator** | If users need planning before choosing a model, build a separate reproducible simulator for quotas, failures and retries. Never put fake execution back into the real Workbench. |
+| 13 | **Offline what-if simulator** | The [offline CLI](../tools/routing_what_if.py) already simulates quotas, failures and retries. Validate demand for a browser UI that remains separate from real Workbench runs. |
 | 14 | **Access a saved account connection from Windows** | Only if cross-device use is needed: design an explicit device authorization flow. Keep the existing Windows credential store separate; never expose provider keys to the UI. |
+
+## Model harness and Projects
+
+| Area | Already shipped | Remaining |
+| --- | --- | --- |
+| Compatibility | Configured model names, catalogue declarations, recent exact-model answer-format evidence. | An explicit live capability probe with fixed benign input, clear provider and cost handling, and no silent fallback. Passing the answer format does not prove the model can use tools. |
+| Controller | Scripted, bounded search/read/answer examples, including an offline pasted-text trial. | Verify eligible model adapters on the same bounded tool contract before allowing live multi-model handoffs. |
+| Projects and Git | Read-only text preview for an explicitly approved POSIX root; Git branch and HEAD metadata only. | Native Windows folder picker and equivalent safe file handling; verify both from the packaged app. No cloud upload, Git writes, or shell execution are enabled. |
 
 ## Release checks, not new features
 

@@ -88,6 +88,25 @@
         <blockquote id="harness-document-evidence" hidden></blockquote>
       </details>
     </section>
+    <!-- BEGIN GENERATED BENCHMARK PANEL -->
+    <section class="harness-panel" aria-labelledby="benchmark-title">
+      <h2 id="benchmark-title">Routing benchmark</h2>
+      <p><strong>Synthetic replay.</strong> Both routes use the same 10 briefs and limits. No model ran. Times and costs are fixture estimates, not measured latency or provider prices.</p>
+      <table class="harness-benchmark">
+        <caption>synthetic-briefs-v1.0.0 · 10 paired briefs</caption>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Local-first</th><th scope="col">Cloud-only</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Completed briefs</th><td>8/10</td><td>9/10</td></tr>
+          <tr><th scope="row">Exact citations</th><td>7/10</td><td>9/10</td></tr>
+          <tr><th scope="row">Cloud calls</th><td>4</td><td>13</td></tr>
+          <tr><th scope="row">Retries</th><td>4</td><td>3</td></tr>
+          <tr><th scope="row">Fixture time per brief</th><td>663 ms</td><td>1326.7 ms</td></tr>
+          <tr><th scope="row">Mock cloud cost</th><td>$0.004338</td><td>$0.014742</td></tr>
+        </tbody>
+      </table>
+      <p class="harness-detail">Exact citation counts include failed briefs in the denominator. Mock cost excludes local compute and subscriptions. <a href="https://github.com/Adhyan-25/HALO/blob/main/tools/workflow_benchmark.py">View the fixtures and replay command</a>.</p>
+    </section>
+    <!-- END GENERATED BENCHMARK PANEL -->
     <section class="harness-panel" aria-labelledby="projects-title">
       <h2 id="projects-title">Local Projects</h2>
       <p>Folders must be approved at local-server startup. Folder preview and Git HEAD are read-only, and files are not sent to any model. See the <a href="https://github.com/Adhyan-25/HALO/blob/main/docs/HALO_PROJECTS.md">Projects setup</a> for platform limits.</p>
