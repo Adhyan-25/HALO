@@ -984,8 +984,13 @@ body.home-page .home-hero-compact .hero-actions {
   margin: 0 0 1.25rem;
   font: 700 clamp(1.85rem, 4vw, 3rem)/1.05 var(--display);
   letter-spacing: -.045em;
+  text-align: center;
 }
-#routing-demo .console { max-width: 640px; }
+#routing-demo .console {
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+#routing-demo figcaption { text-align: center; }
 #routing-demo .console-face {
   padding: clamp(.65rem, 2vw, 1rem);
   border-color: #544331;
