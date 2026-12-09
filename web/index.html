@@ -55,9 +55,11 @@
   <main id="main">
     <section class="wrap hero home-hero-compact" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <div class="minimal-orbit gold-orbit" aria-hidden="true">
-          <img src="/halo-wordmark.svg" alt="" width="280" height="104">
-          <canvas></canvas>
+        <div class="home-halo-anchor" aria-hidden="true">
+          <div class="minimal-orbit gold-orbit" id="home-travelling-halo">
+            <img src="/halo-wordmark.svg" alt="" width="280" height="104">
+            <canvas></canvas>
+          </div>
         </div>
         <h1 id="hero-title">Give each task<br>the <em>right model.</em></h1>
         <div class="hero-actions">
@@ -88,13 +90,13 @@
           </div>
           <div class="bezel">
             <div class="screen">
-              <div class="screen-top"><span><i aria-hidden="true"></i> Sample signal</span><span>DEMO</span></div>
+              <div class="screen-top"><span><i aria-hidden="true"></i> Sample signal</span><span>SIMULATION</span></div>
               <p class="screen-task"><span aria-hidden="true">&gt;_</span> Plan how to troubleshoot a slow checkout.</p>
               <ol class="screen-log">
-                <li data-stage="input"><span>01</span><span>Request received</span><b>READY</b></li>
-                <li data-stage="local"><span>02</span><span>Local model</span><b>STANDBY</b></li>
-                <li data-stage="check"><span>03</span><span>Model assessment</span><b>QUEUED</b></li>
-                <li data-stage="cloud"><span>04</span><span>Cloud retry</span><b>IF NEEDED</b></li>
+                <li data-stage="input"><span>01</span><span>Request received</span><b></b></li>
+                <li data-stage="local"><span>02</span><span>Local model</span><b></b></li>
+                <li data-stage="check"><span>03</span><span>Model assessment</span><b></b></li>
+                <li data-stage="cloud"><span>04</span><span>Cloud retry</span><b></b></li>
               </ol>
               <p class="screen-output" aria-live="polite" aria-atomic="true">Awaiting dispatch <span class="cursor" aria-hidden="true"></span></p>
             </div>
@@ -118,7 +120,7 @@
             </div>
           </div>
         </div>
-        <figcaption>Illustrated run. No API key needed.</figcaption>
+        <figcaption>Illustrative simulation. No models or API keys used.</figcaption>
         <noscript><p>Enable JavaScript to run the demo.</p></noscript>
       </figure>
     </section>

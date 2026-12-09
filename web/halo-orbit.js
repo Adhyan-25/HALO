@@ -166,7 +166,8 @@
   function update() {
     const splash = document.querySelector("#halo-loading");
     const splashActive = theme.classList.contains("show-halo-loading") && splash && !splash.classList.contains("is-ready");
-    const running = visible && !document.hidden && !motion.matches && (!splashActive || orbit.closest("#halo-loading"));
+    const running = visible && !document.hidden && !motion.matches && orbit.dataset.docked !== "true"
+      && (!splashActive || orbit.closest("#halo-loading"));
     if (running && !frame) frame = requestAnimationFrame(tick);
     if (!running) {
       cancelAnimationFrame(frame);
@@ -201,6 +202,7 @@
     attributes: true,
     attributeFilter: ["data-theme"],
   });
+  orbit.addEventListener("halo:dock-change", update);
   motion.addEventListener("change", update);
   document.addEventListener("visibilitychange", update);
   document.addEventListener("halo:loader-hidden", update);
