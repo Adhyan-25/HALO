@@ -72,6 +72,21 @@
       </label>
       <button class="button button-secondary" type="button" id="harness-controller-run">Run offline example</button>
       <p id="harness-controller-result" role="status"></p>
+      <details class="harness-custom">
+        <summary>Try your own text offline</summary>
+        <p class="harness-detail">The scripted controller looks up a keyword and quotes the best match. Your text stays on this page. No model or API key is used.</p>
+        <form id="harness-document-trial" autocomplete="off">
+          <label for="harness-document-text">Sample text (up to 24 nonempty lines)
+            <textarea id="harness-document-text" rows="4" maxlength="24000" spellcheck="false" required></textarea>
+          </label>
+          <label for="harness-document-query">Keyword or phrase
+            <input id="harness-document-query" type="text" maxlength="180" spellcheck="false" required>
+          </label>
+          <button type="submit" class="button button-secondary" disabled>Run offline lookup</button>
+        </form>
+        <p id="harness-document-status" role="status"></p>
+        <blockquote id="harness-document-evidence" hidden></blockquote>
+      </details>
     </section>
     <section class="harness-panel" aria-labelledby="projects-title">
       <h2 id="projects-title">Local Projects</h2>
