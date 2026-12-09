@@ -1,4 +1,18 @@
 (() => {
+  if (typeof ResizeObserver !== "function" || typeof IntersectionObserver !== "function") return;
+  // The small header mark and the large hero use the same particle geometry.
+  if (!document.body.classList.contains("home-page")) {
+    for (const brand of document.querySelectorAll("a.halo-nav-brand")) {
+      const orbit = document.createElement("span");
+      const canvas = document.createElement("canvas");
+      if (!canvas.getContext("2d")) continue; // Keep the CSS artwork where canvas is unavailable.
+      orbit.className = "gold-orbit nav-brand-orbit";
+      orbit.setAttribute("aria-hidden", "true");
+      orbit.append(canvas);
+      brand.prepend(orbit);
+      brand.classList.add("has-animated-halo");
+    }
+  }
   document.querySelectorAll(".gold-orbit").forEach((orbit) => {
   const canvas = orbit.querySelector("canvas");
   const ctx = canvas?.getContext("2d");
@@ -11,6 +25,8 @@
   const frontLight = "#ffe6a0";
   const amberLight = "#e5a441";
   const paleLight = "#fff8e8";
+  const compactLight = ["#814309", "#ab6118", "#d48329"];
+  const compactMark = () => orbit.classList.contains("nav-brand-orbit") || orbit.dataset.docked === "true";
 
   // Stable particle identities prevent flashes on resize or theme change.
   let seed = 13579;
@@ -76,7 +92,9 @@
     return sprite;
   }
   const colors = [amberLight, frontLight, paleLight];
-  const sprites = colors.map(color => moteSprite([[0,color], [.22,color], [.48,color + "bd"], [1,color + "00"]]));
+  const makeSprites = palette => palette.map(color => moteSprite([[0,color], [.22,color], [.48,color + "bd"], [1,color + "00"]]));
+  const standardSprites = makeSprites(colors);
+  const contrastSprites = makeSprites(compactLight);
   const bloom = moteSprite([[0,paleLight], [.14,frontLight + "ca"], [.4,amberLight + "4a"], [1,amberLight + "00"]]);
   function paint(sprite, x, y, radius, alpha) {
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
@@ -86,9 +104,12 @@
   function draw(time) {
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
+    const compact = compactMark();
+    const useContrast = compact && !dark;
+    const sprites = useContrast ? contrastSprites : standardSprites;
     const unit = width / 352;
-    const count = Math.min(grains.length, Math.round(width * (loader ? 2.1 : 3.5)));
-    const cascadeCount = Math.min(motes.length, Math.round(width * (loader ? .19 : .42)));
+    const count = Math.min(compact ? 146 : grains.length, Math.round(width * (loader ? 2.1 : 3.5)));
+    const cascadeCount = compact ? 0 : Math.min(motes.length, Math.round(width * (loader ? .19 : .42)));
     const stream = time * 1.68;
     const highlights = [stream, stream + 2.3, stream - 1.82];
 
@@ -97,7 +118,7 @@
     }
 
     // Soft, stretched concentrations lead the drifting points of light.
-    for (let h = 0; h < highlights.length; h++) {
+    for (let h = 0; !compact && h < highlights.length; h++) {
       for (let n = 0; n < 16; n++) {
         const angle = highlights[h] - n * .071;
         const [x, y, depth] = project(angle, time, Math.sin(n * .24) * .33);
@@ -110,16 +131,18 @@
     // more like a deep ribbon and less like a flat outline.
     for (const near of [false, true]) {
       for (let strand = -1; strand <= 1; strand++) {
-        for (let i = 0; i < 48; i++) {
-          const a = (near ? 0 : Math.PI) + i * Math.PI / 48;
-          const b = a + Math.PI / 48;
+        const segments = compact ? 24 : 48;
+        for (let i = 0; i < segments; i++) {
+          const a = (near ? 0 : Math.PI) + i * Math.PI / segments;
+          const b = a + Math.PI / segments;
           const lift = Math.sin(a * 2.4 - time * 2 + strand) * .31 + strand * .32;
           const [x, y, depth] = project(a, time, strand * .33, lift);
           const [ex, ey] = project(b, time, strand * .33, lift);
           const surge = waveStrength(a);
-          ctx.globalAlpha = (.09 + surge * .33) * (.4 + depth * .6);
-          ctx.strokeStyle = dark || loader ? frontLight : amberLight;
-          ctx.lineWidth = Math.max(.48, unit * (.56 + depth * .75));
+          ctx.globalAlpha = compact ? (.35 + surge * .46) * (.65 + depth * .35)
+            : (.09 + surge * .33) * (.4 + depth * .6);
+          ctx.strokeStyle = useContrast ? compactLight[0] : dark || loader ? frontLight : amberLight;
+          ctx.lineWidth = Math.max(compact ? .85 : .48, unit * (.56 + depth * .75));
           ctx.beginPath();
           ctx.moveTo(x, y);
           ctx.lineTo(ex, ey);
@@ -135,7 +158,8 @@
         const [x, y, depth, perspective] = project(angle, time,
           grain.lane * (.8 + surge * .48), grain.lift + ripple * .34);
         const size = Math.max(.62, grain.size * unit * perspective * (.77 + depth * .58 + surge * .39));
-        const alpha = (.18 + depth * .29 + surge * .31) * (.82 + ripple * .17);
+        const alpha = (compact ? .24 + depth * .32 + surge * .35 : .18 + depth * .29 + surge * .31)
+          * (.82 + ripple * .17);
         paint(sprites[grain.hue], x, y, size, alpha);
       }
     }
@@ -157,6 +181,10 @@
 
   function tick(now) {
     frame = 0;
+    if (compactMark() && lastFrame && now - lastFrame < 31) {
+      update();
+      return;
+    }
     if (lastFrame) elapsed += Math.min(.05, (now - lastFrame) / 1000);
     lastFrame = now;
     draw(elapsed);
@@ -166,20 +194,23 @@
   function update() {
     const splash = document.querySelector("#halo-loading");
     const splashActive = theme.classList.contains("show-halo-loading") && splash && !splash.classList.contains("is-ready");
-    const running = visible && !document.hidden && !motion.matches && orbit.dataset.docked !== "true"
+    const onScreen = visible || orbit.classList.contains("home-halo-travel");
+    const running = onScreen && !document.hidden && !motion.matches
       && (!splashActive || orbit.closest("#halo-loading"));
     if (running && !frame) frame = requestAnimationFrame(tick);
     if (!running) {
       cancelAnimationFrame(frame);
       frame = lastFrame = 0;
-      if (visible && !document.hidden && motion.matches) draw(2.5);
+      if (onScreen && !document.hidden && motion.matches) draw(2.5);
     }
   }
 
   function resize() {
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
-    orbitHeight = orbit.clientHeight;
+    const canvasWidth = canvas.clientWidth;
+    const compactScale = orbit.dataset.docked === "true" && canvasWidth ? Math.min(1, 48 / canvasWidth) : 1;
+    width = canvasWidth * compactScale;
+    height = canvas.clientHeight * compactScale;
+    orbitHeight = orbit.clientHeight * compactScale;
     const pixelRatio = Math.min(1.75, devicePixelRatio || 1);
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
@@ -202,7 +233,7 @@
     attributes: true,
     attributeFilter: ["data-theme"],
   });
-  orbit.addEventListener("halo:dock-change", update);
+  orbit.addEventListener("halo:dock-change", () => { resize(); update(); });
   motion.addEventListener("change", update);
   document.addEventListener("visibilitychange", update);
   document.addEventListener("halo:loader-hidden", update);

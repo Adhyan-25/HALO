@@ -49,7 +49,7 @@ def write_version_runtime_hook():
 
 
 def make_icon():
-    # Preserve the transparent background and open center of the HALO artwork.
+    # Keep the transparent tile corners and the ring’s open center.
     with Image.open(ROOT / "assets" / "halo-icon.png") as source:
         image = source.convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
     path = BUILD / "halo.ico"
