@@ -1,8 +1,12 @@
 # Community local-model onboarding (roadmap #12)
 
-**Decision: explore a read-only desktop inventory first; defer installation, execution and routing changes.** HALO already discovers installed Ollama models through `GET /api/tags` in [`local_models.py`](../local_models.py). Enrich that existing discovery only if maintainers approve; do not add a second runtime. The inventory would describe artifacts the user already acquired. It would not be a catalogue or a recommendation, and it would not change what the current workbench runs.
+**Desktop inventory implemented; downloads, execution and routing changes remain deferred.** Open HALO Desktop → Settings → Community models on desktop → Load inventory. It reads a bounded Ollama tag list over loopback only. Nothing loads until you choose it. The inventory does not change existing Workbench eligibility and is not a curated catalogue or recommendation.
 
-## Proposed record (no controls enabled in the mock)
+To record an uncensored label, review the publisher's model card yourself and use **Record publisher label** on the exact installed tag. HALO stores the label, HTTPS model-card URL and optional license name in local desktop browser storage. It never fetches the URL, verifies that claim, or infers anything from the model name. Labels are tied to the observed full digest; a changed or missing digest never inherits the label. The inventory does not accept labels for reported cloud-backed entries. Absence of a cloud hint does not verify local execution.
+
+The inventory presents unknown RAM/VRAM requirements explicitly. **Model size** is not a memory estimate. For this inventory, license/source come from operator-entered review notes; the inventory does not call Ollama model details or expose arbitrary provider metadata. Remove a label in the inventory; local storage keeps at most 32 labels.
+
+## Proposed requirements for future execution approval
 
 | Field | Evidence and display rule |
 | --- | --- |

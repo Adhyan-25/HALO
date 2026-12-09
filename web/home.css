@@ -952,12 +952,28 @@ body.home-page .home-hero-compact .hero-actions {
 @media (max-width: 760px) {
   body.home-page .home-hero-compact {
     width: calc(100% - 32px);
-    min-height: clamp(360px, 66svh, 560px);
+    min-height: clamp(300px, 54svh, 470px);
     padding-block: 24px;
   }
   body.home-page .home-hero-compact .gold-orbit { width: min(78vw, 18rem); height: 78px; }
   body.home-page .home-hero-compact h1 { font-size: clamp(44px, 9vw, 68px); }
-  body.home-page .home-hero-compact .hero-actions { gap: 14px; margin-top: 22px; }
+  body.home-page .home-hero-compact .hero-actions {
+    width: min(100%, 22rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 22px;
+  }
+  body.home-page .home-hero-compact .hero-actions .button {
+    min-height: 44px;
+    justify-content: center;
+    padding: 9px 8px;
+    gap: 7px;
+  }
+  body.home-page .home-hero-compact h1 {
+    font-size: clamp(38px, 10.5vw, 62px);
+  }
+  body.home-page #routing-demo { scroll-margin-top: 7rem; }
 }
 
 #routing-demo { scroll-margin-top: 6rem; }

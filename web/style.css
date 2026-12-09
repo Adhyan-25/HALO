@@ -665,3 +665,19 @@ html[data-theme="dark"] #trace-state[data-status="running"] { color: #ffe2a1; bo
   .workflow-step[data-state="running"] .workflow-step-icon { animation: none; }
   .crt-node[data-state="active"] b::after, .assistant-content.is-streaming::after, .assistant-working::before { animation: none; }
 }
+
+.community-inventory > .button { margin-top: 10px; min-height: 44px; }
+.community-inventory h4 { margin: 16px 0 8px; font-size: 14px; }
+.community-inventory ul { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.community-inventory li {
+  min-width: 0; border: 1px solid var(--line-soft); border-radius: 9px;
+  padding: 10px 12px; overflow-wrap: anywhere;
+}
+.community-inventory li > strong { display: block; font-size: 14px; }
+.community-inventory dl { display: grid; grid-template-columns: minmax(92px, auto) minmax(0, 1fr); gap: 3px 8px; margin: 6px 0; font-size: 12px; }
+.community-inventory dt { color: var(--muted); }
+.community-inventory dd { min-width: 0; margin: 0; }
+.community-inventory summary { min-height: 44px; align-content: center; cursor: pointer; font-size: 13px; }
+.community-inventory .field { display: grid; gap: 4px; margin-top: 6px; }
+.community-inventory input { min-width: 0; max-width: 100%; }
+.community-inventory .button { white-space: normal; }

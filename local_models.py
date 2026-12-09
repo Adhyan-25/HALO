@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -83,6 +84,60 @@ def ollama_status() -> dict:
     models = [{"model": str(m.get("name") or m.get("model")), "size_gb": round(int(m.get("size") or 0) / 1e9, 2)}
               for m in payload.get("models", []) if isinstance(m, dict)]
     return {"installed": True, "running": True, "models": models, "download_url": OLLAMA_DOWNLOAD_URL}
+
+
+
+_INVENTORY_BYTES = 1024 * 1024
+_INVENTORY_MODELS = 100
+_INVENTORY_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{0,179}")
+_INVENTORY_DIGEST = re.compile(r"(?:sha256:)?([a-fA-F0-9]{64})")
+
+
+def parse_inventory(payload: object) -> dict:
+    """Read bounded Ollama metadata without promoting tags to routing entries."""
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        raise ValueError("Missing Ollama model list")
+    entries = {}
+    for entry in models[:_INVENTORY_MODELS]:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name") or entry.get("model")
+        if not isinstance(name, str) or not _INVENTORY_TAG.fullmatch(name):
+            continue
+        digest = entry.get("digest")
+        match = _INVENTORY_DIGEST.fullmatch(digest) if isinstance(digest, str) else None
+        size = entry.get("size")
+        row = {"name": name, "digest": match[1].lower() if match else None,
+               "size_bytes": size if type(size) is int and 0 < size <= 10**15 else None,
+               "cloud_hint": bool(entry.get("remote_host") or entry.get("remote_model"))}
+        if name not in entries:
+            entries[name] = row
+        else:
+            previous = entries[name]
+            if previous["digest"] != row["digest"]:
+                previous["digest"] = None
+                previous["size_bytes"] = None
+            previous["cloud_hint"] |= row["cloud_hint"]
+    return {"models": list(entries.values()), "truncated": len(models) > _INVENTORY_MODELS}
+
+
+class _NoInventoryRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def installed_inventory() -> dict:
+    """Request metadata only. Never follow redirects or use a configured HTTP proxy."""
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoInventoryRedirect())
+        with opener.open(OLLAMA + "/api/tags", timeout=1.5) as response:
+            data = response.read(_INVENTORY_BYTES + 1)
+        if len(data) > _INVENTORY_BYTES:
+            raise ValueError("Ollama model list too large")
+        return {"state": "ready", **parse_inventory(json.loads(data))}
+    except (OSError, ValueError, RecursionError):
+        return {"state": "unavailable", "models": [], "truncated": False}
 
 
 def suggest(hw: dict, installed: list[str], *, context_tokens: int = 4096) -> dict:

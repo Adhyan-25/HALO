@@ -28,3 +28,22 @@
   .halo-loading-name,
   .halo-loading-subtitle { animation: none !important; }
 }
+
+/* The phone homepage keeps the branded reload, without a multi-second hold. */
+@media (max-width: 760px) {
+  body.home-page .halo-loading.is-ready { transition-duration: .2s; }
+  body.home-page .halo-loading-mark.gold-orbit { animation: halo-loading-arrive .65s ease-out both; }
+  body.home-page .halo-loading-name { animation: halo-type-in-lite .38s .12s both; }
+  body.home-page .halo-loading-subtitle { animation: halo-type-in-lite .35s .23s both; }
+  body.home-page .halo-loading::before { animation-duration: .75s; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  body.home-page .halo-loading,
+  body.home-page .halo-loading::before,
+  body.home-page .halo-loading-mark.gold-orbit,
+  body.home-page .halo-loading-name,
+  body.home-page .halo-loading-subtitle {
+    animation: none !important;
+    transition: none !important;
+  }
+}

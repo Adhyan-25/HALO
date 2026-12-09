@@ -194,3 +194,75 @@ test("relay forwards a saved key only for the authenticated owner and never retu
     Object.assign(process.env, old.env);
   }
 });
+
+test("Hi through OpenRouter and Gemini uses only the matching saved connection", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const { POST } = await import("../api/relay.mjs");
+  const mock = service();
+  const keys = { openrouter: "SYNTHETIC_OR_SECRET_1234", gemini: "SYNTHETIC_GEMINI_SECRET_9876" };
+  const models = { openrouter: "openrouter/free", gemini: "gemini-fixture" };
+  const answer = '{"answer":"Hi! How can I help?"}';
+  const calls = [];
+  const oldFetch = globalThis.fetch;
+  const oldEnv = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+
+  const vault = createVaultHandler({ env, fetcher: mock.fetcher });
+  for (const [provider, api_key] of Object.entries(keys)) {
+    const response = await vault(request("/api/vault", {
+      method: "POST", token: "alice-session", body: { action: "save", provider, api_key },
+    }));
+    assert.equal(response.status, 200);
+  }
+
+  try {
+    Object.assign(process.env, env);
+    globalThis.fetch = async (url, options = {}) => {
+      const parsed = new URL(url);
+      if (parsed.origin === env.SUPABASE_URL) return mock.fetcher(url, options);
+      const payload = JSON.parse(options.body);
+      assert.equal(options.method, "POST");
+      if (parsed.href === "https://openrouter.ai/api/v1/chat/completions") {
+        assert.equal(options.headers.authorization, "Bearer " + keys.openrouter);
+        assert.equal(options.headers["x-goog-api-key"], undefined);
+        assert.equal(payload.model, models.openrouter);
+        assert.equal(payload.messages.at(-1).content, "Hi");
+        calls.push("openrouter");
+        return Response.json({ model: "openrouter-fixture", choices: [{ message: { content: answer } }] });
+      }
+      if (parsed.href === "https://generativelanguage.googleapis.com/v1beta/models/gemini-fixture:generateContent") {
+        assert.equal(options.headers["x-goog-api-key"], keys.gemini);
+        assert.equal(options.headers.authorization, undefined);
+        assert.equal(payload.contents[0].parts[0].text, "Hi");
+        calls.push("gemini");
+        return Response.json({ modelVersion: "gemini-fixture",
+          candidates: [{ content: { parts: [{ text: answer }] } }],
+          usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 6, thoughtsTokenCount: 1 },
+        });
+      }
+      assert.fail("Unexpected synthetic provider endpoint");
+    };
+
+    for (const [provider, model] of Object.entries(models)) {
+      const body = { provider, model, prompt: "Hi", stage: "solve",
+        max_output_tokens: 32, use_saved_connection: true, strict_zero_cost: provider === "openrouter" };
+      const result = await POST(request("/api/relay", { method: "POST", token: "alice-session", body }));
+      assert.equal(result.status, 200);
+      const response = await result.json();
+      assert.equal(response.text, answer);
+      assert.equal(response.auth_source, "account");
+      assert.doesNotMatch(JSON.stringify(response), /SYNTHETIC_.*_SECRET/);
+      if (provider === "gemini") assert.equal(response.output_tokens, 7);
+
+      const denied = await POST(request("/api/relay", { method: "POST", token: "bob-session", body }));
+      assert.equal(denied.status, 401);
+      assert.equal((await denied.json()).code, "KEY_REQUIRED");
+    }
+    assert.deepEqual(calls, ["openrouter", "gemini"]);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
