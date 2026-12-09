@@ -40,6 +40,7 @@ function taskModels(policy=form.elements.policy.value) {
     const verifiedVersion = m.provider === 'ollama' && runtimeInfo.runtime === 'local'
       ? HaloRoutingPreferences.ollamaVersion(runtimeInfo.local_model_versions?.[model]) : null;
     return {...m,model,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
+      adapterEfforts:HaloRoutingPreferences.adapterEfforts(m.provider, model),
       rates:input!==null && output!==null ? {in:input,out:output} : null,
       freeConfirmed:cfg.free===true,contextTokens:Number(cfg.context)||null};
   });

@@ -147,3 +147,9 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 - Opt-in learning can collect comparable Ollama outcomes only when the installed model's exact name and full digest match immediately before and after an attempt. It does not record prompts, use cloud model aliases as versions, or run extra inference. The digest check brackets the call; Ollama does not attest to a digest atomically in its chat response.
 - `python tools/routing_what_if.py --requests 100 --cloud-quota 30 --retries 1` evaluates hypothetical quotas, deterministic failure intervals and permitted retries. It is separate from the live Workbench and makes no network calls.
 - The [community model decision note](HALO_COMMUNITY_MODELS.md) and [Windows vault authorization design](windows-saved-connection-decision.md) document the Explore items. They do not enable automatic installation, native account authorization, or key export.
+
+### Workbench reasoning effort
+
+- Settings exposes Low, Medium, and High for only the two exact GPT-OSS models on Groq’s [Chat Completions API](https://console.groq.com/docs/api-reference). An override excludes incompatible routes rather than silently downgrading it. Strict Zero Cost and Local Only retain their existing restrictions.
+- Default sends no browser override and preserves each transport’s previous behavior: the hosted relay sends Low for GPT-OSS; the local relay leaves it unset.
+- Web and local adapter tests inspect mocked provider requests; no live Groq API or physical Windows run was used. Non-Groq effort settings are not implemented.

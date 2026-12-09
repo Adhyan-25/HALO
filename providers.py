@@ -288,6 +288,11 @@ def openrouter_free_route(provider, model):
                                          or (not model.startswith("~") and model.endswith(":free")))
 
 
+# Groq Chat Completions: https://console.groq.com/docs/api-reference
+GROQ_EFFORT_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
+GROQ_EFFORTS = ("low", "medium", "high")
+
+
 def relay_stage(
     provider: str,
     model: str,
@@ -297,6 +302,7 @@ def relay_stage(
     api_key: str | None = None,
     strict_zero_cost: bool = False,
     expected_local_digest: str | None = None,
+    *, reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
@@ -313,6 +319,10 @@ def relay_stage(
     if strict_zero_cost and provider not in ("openrouter", "ollama"):
         raise ValueError(ZERO_COST_ERROR)
 
+    if reasoning_effort is not None and (
+        provider != "groq" or model not in GROQ_EFFORT_MODELS or reasoning_effort not in GROQ_EFFORTS
+    ):
+        raise ValueError("Set reasoning effort only for Groq GPT-OSS 20B or 120B (low, medium, high).")
     if expected_local_digest is not None and provider != "ollama":
         raise ValueError("Expected a verified local Ollama digest.")
     if provider == "ollama":
@@ -428,6 +438,8 @@ def relay_stage(
         compat_body["max_tokens"] = limit
         compat_body["temperature"] = 0
         compat_body["response_format"] = {"type": "json_object"}
+        if reasoning_effort is not None:
+            compat_body["reasoning_effort"] = reasoning_effort
     else:
         headers["HTTP-Referer"] = "https://relay-adaptive-runtime.vercel.app"
         headers["X-Title"] = "Relay Adaptive Runtime"

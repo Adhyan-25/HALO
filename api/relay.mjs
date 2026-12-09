@@ -8,6 +8,9 @@ const PROVIDER_LABELS = {
   openrouter: "OpenRouter",
 };
 
+// Groq Chat Completions: https://console.groq.com/docs/api-reference
+const GROQ_EFFORT_MODELS = new Set(["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
+const GROQ_EFFORTS = new Set(["low", "medium", "high"]);
 const MAX_PROMPT_CHARS = 50000;
 const REQUEST_TIMEOUT_MS = 45000;
 const OPENROUTER_API = "https://openrouter.ai/api/v1";
@@ -147,7 +150,7 @@ function geminiOutputTokens(usage) {
   return candidates === null ? null : candidates + thinking;
 }
 
-async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded }) {
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort }) {
   const systemPrompt = "Return only a single valid JSON object with no markdown fences or extra text.";
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 
@@ -244,7 +247,9 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   } else if (provider === "groq") {
     body.max_completion_tokens = maxOutputTokens;
     body.temperature = 0;
-    if (model.startsWith("openai/gpt-oss-")) body.reasoning_effort = "low";
+    if (reasoningEffort !== undefined || model.startsWith("openai/gpt-oss-")) {
+      body.reasoning_effort = reasoningEffort ?? "low";
+    }
     body.response_format = { type: "json_object" };
   } else {
     body.max_tokens = maxOutputTokens;
@@ -319,6 +324,11 @@ export async function POST(request) {
     return jsonResponse({ error: "Enter a valid model identifier." }, 400);
   }
 
+  const reasoningEffort = body.reasoning_effort;
+  if (Object.hasOwn(body, "reasoning_effort") &&
+      (provider !== "groq" || !GROQ_EFFORT_MODELS.has(model) || !GROQ_EFFORTS.has(reasoningEffort))) {
+    return jsonResponse({ error: "Reasoning effort is supported only for Groq GPT-OSS 20B or 120B (low, medium, high)." }, 400);
+  }
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!prompt || prompt.length > MAX_PROMPT_CHARS) {
     return jsonResponse({ error: "Prompt must be between 1 and 50,000 characters." }, 400);
@@ -369,7 +379,7 @@ export async function POST(request) {
     if (!resolvedKey) return jsonResponse({ error: `No saved ${PROVIDER_LABELS[provider]} connection was found.`, code: "KEY_REQUIRED" }, 401);
   }
   try {
-    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded });
+    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort });
     return jsonResponse({
       ...result,
       auth_source: useSavedConnection ? "account" : "byok",
