@@ -67,6 +67,7 @@ if (haloAnchor && homeHalo && haloDock) {
   homeHalo.classList.add("home-halo-travel");
   homeHalo.setAttribute("aria-hidden", "true");
   placeHalo();
+  homeHalo.dispatchEvent(new Event("halo:dock-change"));
   addEventListener("scroll", scheduleHalo, { passive: true });
   addEventListener("resize", resizeHalo);
   motion.addEventListener("change", scheduleHalo);

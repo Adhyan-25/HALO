@@ -30,10 +30,14 @@ if __name__ == "__main__":
                 header = page.locator(".halo-header")
                 assert ring.count() == 1 and page.locator(".gold-orbit").count() == 1
                 assert brand.evaluate("e=>getComputedStyle(e,'::before').backgroundImage") == "none"
+                assert not page.locator(".nav-brand-orbit").count()
                 assert page.evaluate("innerWidth===document.documentElement.scrollWidth")
                 start = ring.bounding_box()
                 assert start["y"] > header.bounding_box()["height"]
                 if motion != "reduce":
+                    initial = ring.locator("canvas").evaluate("e=>e.toDataURL()")
+                    page.wait_for_timeout(180)
+                    assert ring.locator("canvas").evaluate("e=>e.toDataURL()") != initial
                     page.evaluate("(y)=>window.scrollTo({top:y,behavior:'instant'})", round((start["y"] - 15) * .43))
                     page.wait_for_timeout(120)
                     mid = ring.bounding_box()
@@ -46,6 +50,10 @@ if __name__ == "__main__":
                 assert word["y"] <= dock["y"] <= word["y"] + 3 and dock["height"] <= 14.1
                 assert int(ring.evaluate("e=>getComputedStyle(e).zIndex")) > int(header.evaluate("e=>getComputedStyle(e).zIndex"))
                 assert ring.evaluate("e=>getComputedStyle(e).pointerEvents") == "none"
+                page.wait_for_function("getComputedStyle(document.querySelector('.home-halo-travel canvas')).visibility === 'visible'")
+                sample = ring.locator("canvas").evaluate("e=>e.toDataURL()")
+                page.wait_for_timeout(180)
+                assert (ring.locator("canvas").evaluate("e=>e.toDataURL()") != sample) == (motion != "reduce")
                 if width == 390:
                     page.screenshot(path="/tmp/HALO-docked.png")
                 page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
@@ -58,8 +66,19 @@ if __name__ == "__main__":
                 page.goto(f"{base}/{path}.html")
                 brand = page.get_by_role("link", name="HALO home")
                 assert brand.count() == 1
-                assert "halo-wordmark.svg" in brand.evaluate("e=>getComputedStyle(e,'::before').backgroundImage"), path
+                canvas = brand.locator(".nav-brand-orbit canvas")
+                canvas.wait_for()
+                assert brand.evaluate("e=>getComputedStyle(e,'::before').content") == "none", path
                 assert page.locator(".home-halo-travel").count() == 0
-            print("PASS static wordmark halo on seven other pages", flush=True)
+                sample = canvas.evaluate("e=>e.toDataURL()")
+                page.wait_for_timeout(160)
+                assert canvas.evaluate("e=>e.toDataURL()") != sample, path
+                assert canvas.evaluate("""e=>{
+                    const pixels=e.getContext('2d').getImageData(0,0,e.width,e.height).data;
+                    let darkInk=0;
+                    for (let i=0;i<pixels.length;i+=4) if(pixels[i+3]>150 && pixels[i]<183 && pixels[i+1]<125) darkInk++;
+                    return darkInk>10;
+                }"""), path
+            print("PASS same animated, light-mode contrast mark on seven other pages", flush=True)
             browser.close()
         server.shutdown()
