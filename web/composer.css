@@ -114,7 +114,7 @@
 #workbench .welcome { margin: auto 0 20px; }
 #workbench .composer-panel { margin: 0 0 auto; }
 #workbench.has-answer .welcome { display: none; }
-#workbench.has-answer .trace-panel { flex: 1 0 auto; margin: 0; border: 0; padding: 0; }
+#workbench.has-answer .trace-panel { flex: 1 0 auto; margin: 0; border: 0; padding: 0; overflow-anchor: none; }
 #workbench.has-answer .composer-panel {
   position: sticky;
   z-index: 6;

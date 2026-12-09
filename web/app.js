@@ -504,6 +504,7 @@ const conversationTail = document.querySelector("#conversation-tail");
 const followOutput = document.querySelector("#follow-output");
 let followingOutput = false;
 let revealingAnswer = false;
+let lastOutputScroll = window.scrollY;
 const workflowLabels = {
   plan: "Plan the work", solve: "Draft the answer", assess: "Check the draft",
   synthesize: "Combine the results"
@@ -511,7 +512,8 @@ const workflowLabels = {
 
 function isAtWorkbenchTail(tail) {
   if (!tail.getClientRects().length) return false;
-  return tail.getBoundingClientRect().bottom <= composerPanel.getBoundingClientRect().top + 48;
+  const dockTop = Math.min(window.innerHeight, composerPanel.getBoundingClientRect().top);
+  return tail.getBoundingClientRect().bottom <= dockTop + 48;
 }
 
 function keepWorkbenchTailVisible(tail) {
@@ -519,16 +521,24 @@ function keepWorkbenchTailVisible(tail) {
   const dockTop = Math.min(window.innerHeight, composerPanel.getBoundingClientRect().top);
   const distance = tail.getBoundingClientRect().bottom + 12 - dockTop;
   if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
+  lastOutputScroll = window.scrollY;
 }
 
 function updateConversationFollow() {
   const visible = conversationTail.getClientRects().length > 0;
   const atTail = visible && isAtWorkbenchTail(conversationTail);
-  if (visible && (activePrompt || revealingAnswer)) followingOutput = atTail;
-  followOutput.hidden = !visible || atTail;
+  followOutput.hidden = !visible || (atTail && (followingOutput || (!activePrompt && !revealingAnswer)));
 }
 
-window.addEventListener("scroll", updateConversationFollow, { passive: true });
+function readOutputScroll() {
+  const position = window.scrollY;
+  if (position < lastOutputScroll) followingOutput = false;
+  if (position > lastOutputScroll && isAtWorkbenchTail(conversationTail)) followingOutput = true;
+  lastOutputScroll = position;
+  updateConversationFollow();
+}
+
+window.addEventListener("scroll", readOutputScroll, { passive: true });
 window.addEventListener("resize", updateConversationFollow);
 followOutput.addEventListener("click", () => {
   followingOutput = true;
@@ -538,6 +548,7 @@ followOutput.addEventListener("click", () => {
 });
 
 function renderWorkflowSteps(steps, status = "running", plan = [], partialResults = []) {
+  readOutputScroll();
   const rows = [{ title: "Prepare request", status: steps.length || status !== "running" ? "ok" : "running" }];
   for (const step of steps) {
     const label = workflowLabels[step.stage] || humanize(step.stage);
@@ -1329,7 +1340,12 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
-  if (!apiKey && !useSavedConnection) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
+  if (entry.provider === "ollama" && !isModelReady(entry)) {
+    throw Object.assign(new Error("Install the Ollama model and refresh local models."), { input_tokens: 0, output_tokens: 0 });
+  }
+  const localServerProvider = runtimeInfo.runtime === "local" &&
+    (entry.provider === "ollama" || runtimeInfo.server_providers?.[entry.provider]);
+  if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const res = await fetch("/api/relay", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
@@ -1496,6 +1512,7 @@ function streamAssistantText(target, text, onComplete) {
   target.classList.add("is-streaming");
   const reveal = () => {
     if (token !== assistantAnimationToken || !target.isConnected) return;
+    readOutputScroll();
     const next = Math.min(chunks.length, index + batchSize);
     visible += chunks.slice(index, next).join("");
     index = next;
@@ -1508,6 +1525,7 @@ function streamAssistantText(target, text, onComplete) {
       target.classList.remove("is-streaming");
       onComplete();
       revealingAnswer = false;
+      updateConversationFollow();
     }
   };
   requestAnimationFrame(reveal);
@@ -1933,6 +1951,7 @@ async function runExecution(compare) {
   if (!compare) {
     activePrompt = { goal: goalText };
     followingOutput = true;
+    lastOutputScroll = window.scrollY;
     goal.value = "";
     resizeInputs();
     setRail("Preparing your request…", activeModeTag());
