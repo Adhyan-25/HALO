@@ -57,7 +57,9 @@
       <div class="minimal-actions">
         <a class="minimal-primary" href="/workbench">Open Workbench</a>
         <a class="minimal-secondary" href="/#routing-demo">Try the routing demo</a>
-        <a class="minimal-secondary" href="#budget-demo">Try the budget calculator</a>
+        <a class="minimal-secondary" href="#budget-demo">Plan your AI budget</a>
+        <a class="minimal-secondary" href="/effort.html">Explore reasoning effort</a>
+        <a class="minimal-secondary" href="/plan-comparison.html">Compare subscriptions and API costs</a>
       </div>
     </section>
 
@@ -111,35 +113,43 @@
     </section>
 
     <section class="why-content-section" id="budget-demo" aria-labelledby="calculator-title">
-      <h2 id="calculator-title">Budget calculator</h2>
-      <p>Try a monthly scenario with your own workload and rates.</p>
-        <div class="budget-simulator halo-card" id="budget-simulator" role="group" aria-labelledby="calculator-heading">
-          <div class="sim-head"><div><h2 id="calculator-heading">Monthly workload</h2></div></div>
-          <div class="sim-fields">
-            <label>Monthly budget <span class="sim-input-prefix">$<input id="sim-budget" type="number" min="0" max="100000" step="1" value="20" inputmode="decimal"></span></label>
-            <label>Requests per day <span class="sim-input-prefix"><input id="sim-requests" type="number" min="1" max="100000" step="1" value="30" inputmode="numeric"><small>req</small></span></label>
-            <label>Input tokens / request <input id="sim-input-tokens" type="number" min="1" max="1000000" step="100" value="1200" inputmode="numeric"></label>
-            <label>Output tokens / request <input id="sim-output-tokens" type="number" min="1" max="1000000" step="100" value="500" inputmode="numeric"></label>
-            <label>Workload type <select id="sim-workload"><option value="light">Short questions</option><option value="mixed" selected>Mixed work</option><option value="deep">Long reasoning</option></select></label>
-            <label>Local hardware <select id="sim-hardware"><option value="none">No local model</option><option value="modest" selected>Modest computer</option><option value="capable">Capable local setup</option></select></label>
-            <label>Inference preference <select id="sim-preference"><option value="free" selected>Free first</option><option value="balanced">Balance free and paid</option><option value="paid">Prefer paid cloud</option></select></label>
-            <label>Example paid rate / 1M input tokens <span class="sim-input-prefix">$<input id="sim-in-rate" type="number" min="0" max="10000" step="0.01" value="1.00" inputmode="decimal"></span></label>
-            <label>Example paid rate / 1M output tokens <span class="sim-input-prefix">$<input id="sim-out-rate" type="number" min="0" max="10000" step="0.01" value="4.00" inputmode="decimal"></span></label>
-          </div>
-          <div class="sim-results" aria-live="polite"><div class="sim-budget-read"><span>Illustrative monthly spend</span><strong id="sim-spend">$0.00</strong></div><div class="sim-bar" role="img" aria-label="Illustrative allocation by execution type"><span id="sim-local-bar"></span><span id="sim-free-bar"></span><span id="sim-paid-bar"></span><span id="sim-premium-bar"></span></div><div class="sim-legend"><span><i class="legend-local"></i>Local <b id="sim-local-share">0%</b></span><span><i class="legend-free"></i>Free cloud <b id="sim-free-share">0%</b></span><span><i class="legend-paid"></i>Economical paid <b id="sim-paid-share">0%</b></span><span><i class="legend-premium"></i>Premium <b id="sim-premium-share">0%</b></span></div><p id="sim-capacity" class="sim-capacity">—</p><p id="sim-tradeoff" class="sim-tradeoff"></p></div>
-          <p class="sim-footnote">Illustrative only. Uses the rates you enter and assumes premium calls cost twice as much.</p>
+      <h2 id="calculator-title">Monthly AI budget planner</h2>
+      <p>Compare a paid-cloud baseline with a plan capped by your known local capacity and free-cloud quota.</p>
+      <form class="budget-simulator halo-card" id="budget-simulator" aria-label="Monthly workload and rates">
+        <div class="sim-fields">
+          <label>Budget currency <select name="currency"><option value="USD">USD</option><option value="INR">INR</option></select></label>
+          <label>Monthly budget <input name="budget" type="number" min="0" step="any" value="20" inputmode="decimal"></label>
+          <label id="sim-fx-row" hidden>INR per USD (your exchange rate) <input name="fx" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Enter rate"></label>
+          <label>Days in the billing period <input name="days" type="number" min="1" max="31" value="30" inputmode="numeric"></label>
+          <label>Requests per day <input name="requests" type="number" min="0" value="30" inputmode="numeric"></label>
+          <label>Input tokens per request <input name="inputTokens" type="number" min="0" value="1200" inputmode="numeric"></label>
+          <label>Output tokens per request <input name="outputTokens" type="number" min="0" value="500" inputmode="numeric"></label>
+          <label>Input price (USD / 1M tokens) <input name="inputRate" type="number" min="0" step="any" inputmode="decimal" placeholder="Enter provider rate"></label>
+          <label>Output price (USD / 1M tokens) <input name="outputRate" type="number" min="0" step="any" inputmode="decimal" placeholder="Enter provider rate"></label>
+          <label>Cached input (%) <input name="cachedPercent" type="number" min="0" max="100" step="any" value="0" inputmode="decimal"></label>
+          <label id="sim-cache-row" hidden>Cached input price (USD / 1M tokens) <input name="cacheRate" type="number" min="0" step="any" inputmode="decimal" placeholder="Enter cached rate"></label>
+          <label>Extra billed calls per 100 paid requests <input name="retryPercent" type="number" min="0" max="300" step="any" value="0" inputmode="decimal"></label>
+          <label>Monthly local capacity (requests) <input name="localLimit" type="number" min="0" inputmode="numeric" placeholder="Unknown"></label>
+          <label>Monthly free-cloud quota (requests) <input name="freeLimit" type="number" min="0" inputmode="numeric" placeholder="Unknown"></label>
         </div>
+        <p id="sim-error" class="sim-tradeoff" role="status"></p>
+        <dl class="sim-results" id="sim-results" aria-live="polite" hidden>
+          <div class="sim-budget-read"><dt>Paid cloud only</dt><dd id="sim-cloud"></dd></div>
+          <div class="sim-budget-read"><dt>Local, then free, then paid</dt><dd id="sim-hybrid"></dd></div>
+        </dl>
+        <p class="sim-footnote">Enter confirmed rates and monthly limits. Assumes a fixed workload and equal token counts per paid retry. It excludes subscriptions, taxes, local power, and provider charges not entered here. Estimates are not provider quotas or a spending guarantee.</p>
+      </form>
     </section>
 
     <section class="why-content-section" aria-labelledby="next-title">
       <h2 id="next-title">What comes next</h2>
       <ul class="minimal-points">
-        <li>Repeatable comparisons of quality, cost, latency, and retries.</li>
+        <li>Repeatable offline workflow comparisons. Live evidence is recorded separately.</li>
         <li>Hardware-aware model recommendations and reasoning effort guidance.</li>
         <li>Usage forecasts and comparisons of API rates with subscription plans.</li>
         <li>Recommendations based on measured performance for different workloads.</li>
       </ul>
-      <p class="why-notes">The calculator illustrates costs. Measured savings depend on your models and workload.</p>
+      <p class="why-notes">The budget planner uses your assumptions. Measured savings depend on your models and workload.</p>
     </section>
   </main>
 </body>

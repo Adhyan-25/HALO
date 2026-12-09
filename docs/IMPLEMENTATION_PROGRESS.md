@@ -129,3 +129,15 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 - Runs now require an enabled connected provider or discovered Ollama model. If none is available, the Workbench asks the user to connect one instead of producing a mock answer. Updated homepage, setup guide, README and current routing docs to describe HALO as a gateway.
 - Updated focused test expectations to remove simulator-specific behavior. Tests and builds were not run in this task.
 - Remaining visual verification: open the Workbench at desktop and mobile widths and check picker anchoring, scrolling and provider-link behavior.
+
+## Roadmap batch: planning, catalogue evidence and local controls
+
+- Added local-only preflight for the **first** workflow call: token range, estimated maximum charge, known context fit, policy exclusions and retry bound. This does not send a request or predict later stage inputs.
+- Run `python tools/workflow_benchmark.py` (or `--json`) for ten versioned, fully offline synthetic briefs. Fixture timing and token costs are not provider measurements.
+- Added sourced, date-stamped reasoning-effort and subscription/API comparison pages. Unknown per-setting quality, latency, context or quota is not a ranking.
+- Added browser-local history of up to eight successful OpenRouter public catalogue observations. An absent model is not a confirmed delisting.
+- Replaced invented monthly allocations with a manual budget planner using known prices, currency assumptions, cache rates and local/free capacity.
+- Added a manual local-fit calculator that separates dedicated VRAM from shared memory and explains the context/headroom assumption. It does not install models.
+- Routing preferences enforce local-only privacy and a per-run cloud-attempt cap, including billed retries. The current Workbench takes text only. Version-aware learning is not an active provider feature until adapters supply verified immutable versions; historical unversioned runs no longer influence routing implicitly.
+- Saved-run history displays deduplicated aggregate cloud usage without treating it as provider-wide quota. Task templates insert user-editable drafts and never automatically submit.
+- Cross-device vault access, community install onboarding, a separate interactive failure/quota simulator and live email delivery require separate verification/work. This batch does not change hosted account access or SMTP.

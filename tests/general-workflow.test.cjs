@@ -136,9 +136,26 @@ test("unknown pricing leaves spend unknown after a successful call",async()=>{
   const r=await H.execute(options({models:[{...models[0],rates:null}]}));
   assert.equal(r.status,"completed");assert.equal(r.metrics.cloud_cost_usd,null);
 });
-test("models with consistently failed recent outcomes are bypassed for that stage",async()=>{
+test("legacy unversioned history never silently changes model ordering",async()=>{
   const history=[{workflow:"general",mode:"live",complexity:"direct",steps:Array.from({length:3},()=>({stage:"solve",model_id:"cheap",status:"rejected"}))}];
   const called=[];const r=await H.execute(options({history,call:async(m,p,s)=>{
     called.push([m.id,s]);return reply(s==="assess"?judge:answer("Answer"));
-  }}));assert.equal(r.status,"completed");assert.equal(called[0][0],"strong");
+  }}));assert.equal(r.status,"completed");assert.equal(called[0][0],"cheap");
+});
+
+test("local-only and cloud call limit are enforced by the same preflight and execution",async()=>{
+  const P=require("../web/routing-preferences.js");
+  let calls=0;
+  for(const prefs of [{privacy:"local-only"},{cloudAttemptLimit:0}]){
+    const routeBlock=(m,n)=>P.routeBlock(m,prefs,n);
+    assert.ok(H.preflight(options({routeBlock})).routes.every(r=>r.blocked));
+    const r=await H.execute(options({routeBlock,call:async()=>{calls++;return reply(answer("Unexpected"));}}));
+    assert.equal(r.status,"failed");
+  }
+  assert.equal(calls,0);
+  const capped=await H.execute(options({
+    routeBlock:(m,n)=>P.routeBlock(m,{cloudAttemptLimit:1},n),
+    call:async()=>{calls++;return reply(answer("One allowed attempt"));},
+  }));
+  assert.equal(calls,1); assert.equal(capped.metrics.cloud_calls,1);
 });

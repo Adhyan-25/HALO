@@ -1,0 +1,88 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const H = require('../web/routing-preferences.js');
+test('hard constraints fail closed for cloud, unknown capabilities, and every cloud attempt', () => {
+  const local = {isCloud:false, adapterModalities:['text']};
+  const cloud = {isCloud:true, adapterModalities:['text']};
+  assert.equal(H.routeBlock(local, {privacy:'local-only'}), null);
+  assert.match(H.routeBlock(cloud, {privacy:'local-only'}), /local-only/i);
+  assert.match(H.routeBlock(cloud, {modality:'image'}), /explicitly known/i);
+  assert.match(H.routeBlock(cloud, {cloudAttemptLimit:2}, 2), /attempt limit/i);
+  assert.equal(H.routeBlock(cloud, {cloudAttemptLimit:2}, 1), null);
+  assert.equal(H.routeBlock(local, {cloudAttemptLimit:0}, 20), null);
+  assert.match(H.routeBlock(cloud, {effort:'high'}), /effort/i);
+  assert.equal(H.routeBlock({...cloud, adapterEfforts:['high']}, {effort:'high'}), null);
+});
+test('learning is opt-in, version/stage/policy specific, and excludes non-live or duplicate samples', () => {
+  const model = {id:'fixture',verifiedVersion:'2026-11-03'};
+  const context = {stage:'solve',policy:'adaptive',effort:'default',modality:'text',complexity:'direct'};
+  const result = n => ({...context,mode:'live',workflow:'general',status:n<5?'ok':'failed',
+    latency:100+n, runId:'run-'+n, modelId:model.id, version:model.verifiedVersion});
+  const samples = Array.from({length:6}, (_,i)=>result(i));
+  const records = [...samples, ...samples, {...result(7), mode:'demo'}, {...result(8), version:'2026-11-02'}];
+  assert.equal(H.summarize(model, context, records, {}), null);
+  assert.equal(H.summarize(model, {...context,stage:'assess'}, records, {learn:true}), null);
+  assert.equal(H.summarize({...model,verifiedVersion:undefined}, context, records, {learn:true}), null);
+  assert.equal(H.summarize(model, context, records.slice(0,4), {learn:true}), null);
+  const stat = H.summarize(model, context, records, {learn:true});
+  assert.equal(stat.samples, 6);
+  assert.equal(stat.passed, 5);
+  assert.equal(stat.medianMs, 102.5);
+});
+test('no order changes across cost, cloud/local, or unverified/missing comparable history', () => {
+  const context = {stage:'solve',policy:'adaptive',effort:'default',modality:'text',complexity:'direct'};
+  const a = {id:'a',isCloud:false,verifiedVersion:'a.1'};
+  const b = {id:'b',isCloud:false,verifiedVersion:'b.1'};
+  const c = {id:'c',isCloud:true,verifiedVersion:'c.1'};
+  const samples = [a,b,c].flatMap(model=>Array.from({length:6},(_,i)=>({...context,mode:'live',workflow:'general',
+    status:model.id==='a'&&i>1?'failed':'ok',runId:model.id+i,latency:50+i,modelId:model.id,version:model.verifiedVersion})));
+  assert.deepEqual(H.rankWithHistory([a,b,c], context, samples, {}, () => 0).map(x=>x.entry.id), ['a','b','c']);
+  const learned = H.rankWithHistory([a,b,c], context, samples, {learn:true},()=>0);
+  assert.deepEqual(learned.map(x=>x.entry.id), ['b','a','c']);
+  assert.match(learned[0].reason, /schema passes/i);
+  assert.deepEqual(H.rankWithHistory([a,b,c], context, samples,{learn:true},e=>e.id==='a'?0:1).map(x=>x.entry.id),['a','b','c']);
+});
+test('storage reset deletes metrics, opt-out does not retain or capture samples', () => {
+  const data = new Map();
+  const storage = {getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const instance = H.create(storage);
+  const live = {stage:'solve',policy:'adaptive',effort:'default',modality:'text',complexity:'direct',mode:'live',
+    workflow:'general',status:'ok',runId:'x',modelId:'one',version:'one.1',latency:10};
+  instance.record(live);
+  assert.equal(instance.samples().length,0);
+  instance.save({learn:true});
+  instance.record(live);
+  assert.equal(instance.samples().length,1);
+  instance.reset();
+  assert.equal(instance.samples().length,0);
+  instance.record(live);
+  instance.save({learn:false});
+  assert.equal(instance.samples().length,0);
+});
+
+test('the settings UI still applies local-only when the quota field is invalid', () => {
+  const make = tag => ({
+    tag, children:[], callbacks:{},
+    append(...nodes) { this.children.push(...nodes); },
+    setAttribute() {},
+    addEventListener(type,cb) { this.callbacks[type]=cb; },
+    replaceChildren(...nodes) { this.children=nodes; },
+    checkValidity() { return this.value === "" || Number.isInteger(this.valueAsNumber); }
+  });
+  const root = make("div");
+  root.ownerDocument = {createElement:make};
+  const store = H.create(null);
+  H.mount(root,store);
+  const privacy = root.children[0].children[0];
+  const attempts = root.children[1].children[0];
+  attempts.value="1.5";
+  attempts.valueAsNumber=1.5;
+  privacy.value="local-only";
+  privacy.callbacks.change();
+  assert.equal(store.get().privacy,"local-only");
+  assert.equal(store.get().cloudAttemptLimit,0);
+  assert.match(root.children.at(-1).textContent,/paused/i);
+  attempts.value="";
+  attempts.callbacks.change();
+  assert.equal(store.get().cloudAttemptLimit,null);
+});

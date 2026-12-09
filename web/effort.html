@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f0e8d6">
+  <title>Reasoning effort explorer · HALO</title>
+  <script src="/theme-init.js"></script>
+  <link rel="icon" href="/halo-favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/halo-brand.css">
+  <link rel="stylesheet" href="/dark-theme.css">
+  <link rel="stylesheet" href="/effort.css">
+  <script defer src="/theme.js"></script>
+  <script defer src="/effort-data.js"></script>
+  <script defer src="/effort.js"></script>
+</head>
+<body class="effort-page">
+  <header class="effort-bar">
+    <a href="/">HALO</a>
+    <a href="/workbench">Back to Workbench</a>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch color theme"><span class="theme-toggle-icon" aria-hidden="true">☾</span></button>
+  </header>
+  <main class="effort-shell">
+    <p class="effort-kicker">HALO / Model reference</p>
+    <h1>Reasoning effort explorer</h1>
+    <p class="effort-lede">Check which settings a model’s own API supports and what evidence exists. This page does not run requests, change routing, or imply that HALO forwards the selected setting.</p>
+    <section class="effort-panel" aria-labelledby="effort-section">
+      <h2 id="effort-section">Model and evidence</h2>
+      <label for="effort-model">Model</label>
+      <select id="effort-model" disabled></select>
+      <p id="effort-endpoint"></p>
+      <p id="effort-note"></p>
+      <p id="effort-sources"></p>
+      <p id="effort-version"></p>
+      <div class="effort-table-wrap" tabindex="0" role="region" aria-label="Scrollable effort settings table">
+        <table class="effort-table">
+          <caption class="effort-sr">Evidence by setting for the selected model</caption>
+          <thead><tr><th scope="col">Effort</th><th scope="col">API support</th><th scope="col">Quality</th><th scope="col">Latency</th><th scope="col">Token usage</th></tr></thead>
+          <tbody id="effort-rows"></tbody>
+        </table>
+      </div>
+      <noscript><p>Enable JavaScript to browse the bundled evidence. <a href="https://developers.openai.com/api/docs/guides/reasoning">OpenAI reasoning docs</a> and <a href="https://platform.claude.com/docs/en/build-with-claude/effort">Claude effort docs</a> are available without this viewer.</p></noscript>
+    </section>
+    <p class="effort-foot">Not available means no suitable measurement was included in this snapshot, not zero. Unlisted models and endpoints have unknown support here. Only compare measurements made on the same tasks with the same evaluation setup.</p>
+  </main>
+</body>
+</html>

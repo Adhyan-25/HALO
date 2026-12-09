@@ -505,3 +505,13 @@ html, body :where(*) { scrollbar-width: thin; scrollbar-color: var(--halo-scroll
     transition: none;
   }
 }
+
+.usage-history { padding: 1rem clamp(1rem, 3vw, 1.5rem); border-bottom: 1px solid var(--line-soft); }
+.usage-history h2 { margin: 0 0 .6rem; font: 500 1.2rem var(--display); }
+
+.local-fit-panel { padding: 1rem; margin-block: 1rem; }
+.local-fit-panel label { min-width: 0; }
+
+.model-history { padding: .8rem 1rem; margin-block: .75rem; overflow-wrap: anywhere; }
+.model-history summary { cursor: pointer; }
+.model-history input { max-width: 100%; }

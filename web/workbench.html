@@ -12,11 +12,15 @@
   <link rel="stylesheet" href="/composer.css">
   <script defer src="/cloud-usage.js"></script>
   <script defer src="/general-workflow.js"></script>
+  <script defer src="/task-templates.js"></script>
   <script defer src="/model-catalogue.js"></script>
+  <script defer src="/model-history.js"></script>
+  <script defer src="/local-fit.js"></script>
   <script defer src="/task-routing-ui.js"></script>
   <script defer src="/provider-key-store.js"></script>
   <link rel="stylesheet" href="/task-routing.css">
   <script defer src="/desktop-updates.js"></script>
+  <script defer src="/routing-preferences.js"></script>
   <script defer src="/app.js"></script>
 <meta property="og:type" content="website">
   <meta property="og:site_name" content="HALO">
@@ -123,7 +127,9 @@
               <span class="field-title sr-only">Your question</span>
               <textarea name="goal" id="goal" rows="1" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
             </label>
+            <div data-halo-task-templates></div>
             <div class="composer-rail">
+              <button class="text-button" id="preflight-open" type="button" aria-haspopup="dialog" aria-label="Check cost and context">Estimate</button>
               <span class="composer-rail-spacer"></span>
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
                 <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">Choose a model</span><span id="primary-tag" class="trigger-tag" hidden></span>
@@ -176,17 +182,25 @@
           </select>
         </label>
       </div>
+      <div class="halo-card local-fit-panel" data-halo-local-fit></div>
       <p class="model-library-status" id="library-status" role="status"></p>
+      <details class="halo-card model-history" id="model-history"></details>
       <div id="library-results" class="model-library-results"></div>
       <button id="library-more" class="button button-secondary model-library-more" type="button" hidden>Show more models</button>
     </section>
 
     <section id="history" class="view panel list-panel halo-card" aria-labelledby="history-title" hidden>
       <header class="panel-header"><div><h1 id="history-title">Your history</h1></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button">Clear</button></div></header>
+      <section id="usage-history" class="usage-history" aria-label="Cloud usage in saved runs"></section>
       <div id="history-content"></div>
     </section>
     </div>
   </main>
+
+  <dialog id="preflight" class="settings-dialog" aria-labelledby="preflight-title">
+    <header class="dialog-head"><div><h2 id="preflight-title">Before you run</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close estimate">&#215;</button></form></header>
+    <div class="settings-body" id="preflight-content"></div>
+  </dialog>
 
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <header class="dialog-head"><div><h2 id="settings-title">Settings</h2></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
@@ -220,6 +234,7 @@
         <label class="field" for="cost-limit"><span class="field-title">Estimated API spend limit per run (USD, optional)</span><input id="cost-limit" form="task-form" type="number" min="0" step="0.01" placeholder="No dollar limit"><span class="field-note">A dollar limit requires known prices. Planning, assessments and retries count. Actual billing may differ.</span></label>
         <label class="field" for="policy"><span class="field-title">When to switch models</span><select name="policy" id="policy" form="task-form" aria-label="When to switch models"><option value="adaptive">Adaptive · Retry when needed</option><option value="local">Selected model only</option><option value="strong">Fallback model only</option></select></label>
         <p id="policy-note" class="field-note"></p>
+        <div id="routing-preferences"></div>
         <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
         <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Choose fallback</span><span class="trigger-tag" id="cloud-tag" hidden></span></button>
         <p class="field-note">Adaptive routing uses the enabled models below, starting with the lowest estimated cost that fits. Every cloud request counts toward the token allowance, including free-tier calls.</p>

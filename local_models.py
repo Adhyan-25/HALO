@@ -6,6 +6,7 @@ import ctypes
 import functools
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -65,7 +66,7 @@ def _nvidia_gpu() -> dict | None:
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         gpus = [line.rsplit(",", 1) for line in out.strip().splitlines() if "," in line]
         name, mib = max(gpus, key=lambda g: float(g[1]))
-        return {"name": name.strip(), "vram_gb": round(float(mib) / 1024, 1)}
+        return {"name": name.strip(), "vram_gb": round(float(mib) / 1024, 1), "memory_type": "dedicated"}
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
@@ -84,31 +85,69 @@ def ollama_status() -> dict:
     return {"installed": True, "running": True, "models": models, "download_url": OLLAMA_DOWNLOAD_URL}
 
 
-def suggest(hw: dict, installed: list[str]) -> dict:
-    """Rank catalog models for this hardware; recommend the largest that fits."""
-    vram = (hw.get("gpu") or {}).get("vram_gb")
-    ram = hw.get("ram_gb")
+def suggest(hw: dict, installed: list[str], *, context_tokens: int = 4096) -> dict:
+    """Estimate conservative model memory fit. A fit is not a speed guarantee."""
+    if type(context_tokens) is not int or not 2048 <= context_tokens <= 16384:
+        raise ValueError("Context must be a whole number from 2,048 through 16,384 tokens.")
+
+    def memory(value):
+        return float(value) if (
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and 0 < value <= 4096
+        ) else None
+
+    gpu = hw.get("gpu") or {}
+    memory_type = gpu.get("memory_type", "dedicated")
+    vram = memory(gpu.get("vram_gb")) if memory_type == "dedicated" else None
+    ram = memory(hw.get("ram_gb"))
+    context_gib = context_tokens / 1024 * 0.12
+    memory_notes = []
+    if memory_type == "shared":
+        memory_notes.append("Shared GPU memory is not counted separately from system RAM.")
+    if vram is None:
+        memory_notes.append("Dedicated GPU fit could not be estimated.")
+    if ram is None:
+        memory_notes.append("System RAM fit could not be estimated.")
     options = []
     for entry in CATALOG:
         size = entry["size_gb"]
-        # shortcut: rough headroom rules (weights + context cache + OS); replace with measured load if users report misses.
-        on_gpu = vram is not None and vram >= size * 1.2 + 0.5
-        on_cpu = ram is not None and ram >= size * 1.5 + 4
-        options.append({**entry, "fits": on_gpu or on_cpu, "runs_on": "gpu" if on_gpu else "cpu" if on_cpu else None,
-                        "installed": entry["model"] in installed})
-    on_gpu = [o for o in options if o["runs_on"] == "gpu"]
-    # shortcut: CPU picks are capped at ~2 GB because bigger models fit in RAM but take minutes per task;
-    # revisit once runs record real local latency.
-    on_cpu = [o for o in options if o["runs_on"] == "cpu" and o["size_gb"] <= 2]
-    if on_gpu:
-        best, reason = on_gpu[-1], f"Largest model that fits your GPU ({vram} GB)."
-    elif on_cpu:
-        best, reason = on_cpu[-1], f"Largest model that stays fast on your CPU ({ram} GB RAM, no supported GPU)."
-    elif ram is None and vram is None:
-        best, reason = options[1], "Couldn't read this computer's memory; this is a safe default."
+        # Treat the published decimal download size as GiB to conservatively
+        # budget for quantized weights. Cache and overhead are assumptions, not Ollama measurements.
+        gpu_need = math.ceil((size * 1.2 + context_gib + .55) * 100) / 100
+        ram_need = math.ceil((size * 1.4 + context_gib + 3.5) * 100) / 100
+        on_gpu = vram is not None and vram >= gpu_need
+        on_cpu = ram is not None and ram >= ram_need
+        fits = on_gpu or on_cpu
+        options.append({
+            **entry, "fits": fits, "runs_on": "gpu" if on_gpu else "cpu" if on_cpu else None,
+            "fit_status": "estimated-fit" if fits else "unknown" if vram is None and ram is None else "not-fit",
+            "estimated_gpu_gib": gpu_need, "estimated_ram_gib": ram_need,
+            "installed": entry["model"] in installed,
+        })
+    gpu_options = [o for o in options if o["runs_on"] == "gpu"]
+    # Prefer a small CPU model for responsiveness; larger estimated fits remain visible.
+    cpu_options = [o for o in options if o["runs_on"] == "cpu" and o["size_gb"] <= 2]
+    if gpu_options:
+        best = gpu_options[-1]["model"]
+        reason = f"Estimated fit in {vram:g} GiB of dedicated GPU memory."
+    elif cpu_options:
+        best = cpu_options[-1]["model"]
+        reason = f"A smaller CPU model estimated to fit in {ram:g} GiB of system RAM."
     else:
-        best, reason = options[0], "This computer is below the usual minimum; the smallest model may still run slowly."
-    return {"recommended": best["model"], "reason": reason, "options": options}
+        best = None
+        reason = ("Memory could not be read. Enter actual memory to estimate fit."
+                  if vram is None and ram is None else
+                  "No recommended model fits the known memory and context assumptions.")
+    return {
+        "recommended": best, "reason": reason, "options": options,
+        "assumptions": {
+            "context_tokens": context_tokens, "approximate_context_gib": round(context_gib, 2),
+            "ram_gib": ram, "dedicated_vram_gib": vram, "memory_notes": memory_notes,
+            "summary": ("Quantized download sizes are treated as GiB for conservatism. "
+                        "Dedicated GPU memory is assessed separately from CPU RAM. "
+                        "Context cache and overhead are estimates; available memory and speed can vary."),
+        },
+    }
 
 
 def overview() -> dict:
