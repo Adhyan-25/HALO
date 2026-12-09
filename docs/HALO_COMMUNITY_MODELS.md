@@ -1,0 +1,21 @@
+# Community local-model onboarding (roadmap #12)
+
+**Decision: explore a read-only desktop inventory first; defer installation, execution and routing changes.** HALO already discovers installed Ollama models through `GET /api/tags` in [`local_models.py`](../local_models.py). Enrich that existing discovery only if maintainers approve; do not add a second runtime. The inventory would describe artifacts the user already acquired. It would not be a catalogue or a recommendation, and it would not change what the current workbench runs.
+
+## Proposed record (no controls enabled in the mock)
+
+| Field | Evidence and display rule |
+| --- | --- |
+| Model and version | Exact installed name/tag and manifest digest from [Ollama List models](https://docs.ollama.com/api/tags). Show a short digest with the full value available. A matching digest identifies the observed artifact; it is not proof of publisher identity or safety. |
+| Source | Publisher and model-card URL supplied and reviewed by the operator, including base and derivative models where applicable. Do not infer ownership from the tag or automatically fetch a user-entered URL. Show **Unverified** if missing. |
+| License | For a name already returned by discovery, [Ollama Show model details](https://docs.ollama.com/api-reference/show-model-details) can report license layers, or combined license text on older versions. Compare against the publisher's terms before recording a review; do not infer permissions from a missing field. Keep only reviewed metadata, not response dumps, prompts, templates, or local paths. |
+| Size and memory | Show positive reported bytes as **Model size**, not RAM or VRAM. Display configured context and separate RAM/VRAM estimates only where the existing #07 estimator assumptions apply; otherwise show **Unknown**. An estimate is not a speed or fit guarantee. [Ollama context guidance](https://docs.ollama.com/context-length) explains that longer context uses more memory. |
+| Execution location | Treat ambiguous or cloud-backed entries as **Not confirmed local**. Ollama cloud models can be reached using its local API, so loopback alone or a name heuristic is not proof. Evaluate the deployment's local-only configuration separately before any future execution approval. [Cloud models](https://docs.ollama.com/cloud/models), [Local FAQ](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). |
+| Explicit enablement | Default **Not enabled for routing**. This is a disabled state indicator, not a toggle in this first phase. Any subsequent opt-in must be separate from installation and tied to the reviewed local runtime, exact name and digest. A missing or changed digest, uncertain provenance/license/locality, or unknown or insufficient fit leaves onboarding pending. |
+
+## Maintainer acceptance checklist
+
+- With Ollama unavailable or metadata missing/invalid, render empty or unknown states without failing the workbench. Do not guess licenses, locality or hardware fit.
+- An installed model does not gain eligibility just by appearing. A reused tag with a new digest does not inherit a prior review or any future opt-in. Evaluate routing changes separately from this inventory.
+- No pulls, inference, external catalogue scraping, telemetry, prompt upload, or cloud fallback triggered from the inventory. Preserve HALO's local-only and fallback settings and keep discovery metadata on the desktop. Do not expose the model inventory through the hosted workbench.
+- Treat model names, source metadata and embedded license text as untrusted data, never as instructions. Use synthetic fixtures covering unknown source/license, a changed digest, cloud-backed or ambiguous entries, and unknown memory. No paid providers or real model calls are needed to test the mock.

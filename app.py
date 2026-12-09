@@ -3,6 +3,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import socket
 import sqlite3
 import threading
@@ -139,7 +140,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {"runs": recent(), "settings": settings()})
         elif self.path == "/api/models":
             discover_local_model()
-            self.respond(200, {"local_model": settings()["local_model"], "local_models": settings()["local_models"]})
+            cfg = settings()
+            self.respond(200, {key: cfg[key] for key in ("local_model", "local_models", "local_model_versions")})
         elif self.path == "/api/updates" and getattr(self.server, "updater", None):
             self.respond(200, self.server.updater.snapshot())
         elif self.path == "/api/relay":
@@ -149,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
                 "server_providers": server_providers(),
                 "local_model": settings()["local_model"],
                 "local_models": settings()["local_models"],
+                "local_model_versions": settings()["local_model_versions"],
             })
         elif self.path == "/api/local-models":
             self.respond(200, local_models.overview())
@@ -230,9 +233,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Strict Zero Cost must be a boolean.")
                 provider = str(body.get("provider", "")).strip()
                 model = str(body.get("model", "")).strip()
+                digest = body.get("expected_local_digest")
+                fields_for_local = {"expected_local_digest"} if provider == "ollama" else set()
+                if digest is not None and (provider != "ollama" or not isinstance(digest, str)
+                                           or re.fullmatch(r"sha256:[a-f0-9]{64}", digest) is None):
+                    raise ValueError("Expected a verified local Ollama digest.")
                 if strict or openrouter_free_route(provider, model):
                     fields = {"provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost"}
-                    if body.keys() - fields:
+                    if body.keys() - fields - fields_for_local:
                         raise ValueError("Strict Zero Cost accepts only a single text model and no add-ons or fallbacks.")
                 if not RUN_LOCK.acquire(blocking=False):
                     return self.respond(409, {"error": "A model request is running. Try the update again when it finishes."})
@@ -245,6 +253,7 @@ class Handler(BaseHTTPRequestHandler):
                         str(body.get("stage", "solve")),
                         body.get("api_key"),
                         strict,
+                        expected_local_digest=digest,
                     )
                 finally:
                     RUN_LOCK.release()

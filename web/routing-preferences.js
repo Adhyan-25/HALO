@@ -55,7 +55,7 @@
     const evidence = [];
     for (const raw of samples) {
       const row = recordShape(raw);
-      if (!row || row.version !== entry.verifiedVersion || row.modelId !== entry.id ||
+      if (!row || row.version !== entry.verifiedVersion || row.modelId !== (entry.learningIdentity || entry.id) ||
           ["stage", "policy", "complexity", "effort", "modality"].some(key => row[key] !== context[key]) ||
           seen.has(row.runId)) continue;
       seen.add(row.runId);
@@ -92,6 +92,27 @@
       i = j;
     }
     return rows;
+  }
+
+  const ollamaVersion = value => typeof value === "string" && /^sha256:[a-f0-9]{64}$/.test(value) ? value : null;
+  function observations(run, prefs) {
+    if (!prefs.learn || run.mode !== "live" || run.workflow !== "general" || run.status === "running") return [];
+    const groups = new Map();
+    for (const step of run.steps || []) {
+      if (step.provider !== "ollama" || step.tier !== "local" || step.status === "skipped") continue;
+      const key = JSON.stringify([step.requested_model || step.model,step.stage]);
+      const rows = groups.get(key) || [];
+      rows.push(step); groups.set(key,rows);
+    }
+    return [...groups.values()].flatMap(steps => {
+      const first = steps[0], version = ollamaVersion(first.model_version);
+      if (!version || steps.some(step => step.model_version !== version || step.model !== first.model ||
+        !["ok","rejected","failed"].includes(step.status) || !Number.isFinite(step.verified_inference_ms) || step.verified_inference_ms < 0)) return [];
+      return [{mode:"live",workflow:"general",runId:run.id,stage:first.stage,policy:run.policy,complexity:run.complexity,
+        modelId:"ollama:"+first.model,version,effort:prefs.effort,modality:prefs.modality,
+        status:steps.every(step=>step.status==="ok")?"ok":"rejected",
+        latency:steps.reduce((sum,step)=>sum+step.verified_inference_ms,0)}];
+    });
   }
 
   function create(storage) {
@@ -144,7 +165,7 @@
     const feedback=el("p");feedback.className="field-note";feedback.setAttribute("role","status");
     const hint=el("p","The current Workbench routes text only. The cloud attempt limit includes retries, planning and assessments. An empty limit keeps the existing workflow cap.");
     hint.className="field-note";
-    const learningNote=el("p","Learning is off by default. If enabled, HALO keeps versioned schema outcomes and latency on this device, without storing prompts or making extra calls. Current adapters do not provide verified immutable versions, so there won’t be learnable samples until a compatible adapter is added. Turning learning off clears its evidence.");
+    const learningNote=el("p","Learning is off by default. If enabled, HALO keeps versioned schema outcomes and latency on this device, without storing prompts or making extra inference requests. Only Ollama models with a verified digest are currently learnable; cloud models and synthetic runs are excluded. Turning learning off clears its evidence.");
     learningNote.className="field-note";
     function field(title, control) { const label=el("label",title+" ");label.className="field";label.append(control);return label; }
     container.replaceChildren(field("Privacy",privacy),field("Cloud attempts per run",count),hint,
@@ -160,7 +181,7 @@
     clear.addEventListener("click",()=>{store.reset();feedback.textContent="Learned evidence cleared.";});
   }
 
-  const api = { clean, routeBlock, summarize, rankWithHistory, create, mount };
+  const api = { clean, ollamaVersion, observations, routeBlock, summarize, rankWithHistory, create, mount };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.HaloRoutingPreferences = api;
 })();

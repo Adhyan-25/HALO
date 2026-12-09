@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,6 +37,7 @@ OPENAI_COMPAT_URLS = {
 }
 _discovered_local_model = ""
 _installed_local_models: list[str] = []
+_installed_local_versions: dict[str, str] = {}
 
 
 class ProviderError(RuntimeError):
@@ -56,6 +58,7 @@ def settings() -> dict[str, Any]:
     return {
         "local_model": local_model,
         "local_models": list(_installed_local_models),
+        "local_model_versions": dict(_installed_local_versions),
         "cloud_model": cloud_model,
         "local_configured": bool(local_model),
         "cloud_configured": bool(cloud_model and api_key),
@@ -71,29 +74,40 @@ def server_providers() -> dict[str, bool]:
     }
 
 
-def discover_local_model() -> str:
-    """Choose the first installed Ollama model when no model was specified."""
-    global _discovered_local_model, _installed_local_models
-    explicit = os.environ.get("OLLAMA_MODEL", "").strip()
-    _discovered_local_model = ""
-    _installed_local_models = []
-    request = urllib.request.Request(OLLAMA_TAGS_URL, method="GET")
+def _ollama_tags() -> dict[str, str | None]:
+    """Return exact model names and only complete, unambiguous Ollama digests."""
     try:
+        request = urllib.request.Request(OLLAMA_TAGS_URL, method="GET")
         with urllib.request.urlopen(request, timeout=1) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        models = payload.get("models", []) if isinstance(payload, dict) else []
+        models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
-            models = []
-        _installed_local_models = list(dict.fromkeys(
-            name for item in models[:40] if isinstance(item, dict)
-            if re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", name := str(item.get("name") or item.get("model") or "").strip())
-        ))
-        if _installed_local_models:
-            _discovered_local_model = _installed_local_models[0]
+            return {}
+        entries: dict[str, str | None] = {}
+        for item in models:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name") or item.get("model")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", name):
+                continue
+            digest = item.get("digest")
+            match = re.fullmatch(r"(?:sha256:)?([a-fA-F0-9]{64})", digest) if isinstance(digest, str) else None
+            version = "sha256:" + match.group(1).lower() if match else None
+            if item.get("model") and item["model"] != name or (name in entries and entries[name] != version):
+                version = None
+            entries[name] = version
+        return entries
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
-        pass
-    if explicit:
-        _discovered_local_model = explicit
+        return {}
+
+
+def discover_local_model() -> str:
+    """Choose the first installed Ollama model when no model was specified."""
+    global _discovered_local_model, _installed_local_models, _installed_local_versions
+    tags = dict(list(_ollama_tags().items())[:40])
+    _installed_local_models = list(tags)
+    _installed_local_versions = {name: digest for name, digest in tags.items() if digest}
+    _discovered_local_model = os.environ.get("OLLAMA_MODEL", "").strip() or next(iter(tags), "")
     return _discovered_local_model
 
 
@@ -241,6 +255,7 @@ def relay_stage(
     stage: str = "solve",
     api_key: str | None = None,
     strict_zero_cost: bool = False,
+    expected_local_digest: str | None = None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
@@ -257,6 +272,8 @@ def relay_stage(
     if strict_zero_cost and provider not in ("openrouter", "ollama"):
         raise ValueError(ZERO_COST_ERROR)
 
+    if expected_local_digest is not None and provider != "ollama":
+        raise ValueError("Expected a verified local Ollama digest.")
     if provider == "ollama":
         resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
         if not resolved:
@@ -273,15 +290,23 @@ def relay_stage(
         if os.environ.get("RELAY_OLLAMA_CPU") == "1":
             body["options"].update(num_gpu=0, num_ctx=4096)
         timeout = 420 if os.environ.get("RELAY_OLLAMA_CPU") == "1" else 90
+        before = _ollama_tags().get(resolved) if expected_local_digest else None
+        started = time.monotonic()
         payload = _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout)
+        inference_ms = round((time.monotonic() - started) * 1000)
         text = payload.get("message", {}).get("content", "")
-        return {
+        result = {
             "text": _strip_json_fence(text if isinstance(text, str) else ""),
             "input_tokens": payload.get("prompt_eval_count"),
             "output_tokens": payload.get("eval_count"),
             "model": payload.get("model", resolved),
             "auth_source": "local",
         }
+        if before and before == expected_local_digest and payload.get("model") == resolved:
+            if _ollama_tags().get(resolved) == before:
+                result["model_version"] = before
+                result["verified_inference_ms"] = inference_ms
+        return result
 
     if provider not in RELAY_ENV_KEYS:
         raise ValueError("Choose a supported model provider.")
