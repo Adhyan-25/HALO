@@ -86,6 +86,15 @@ html[data-theme="dark"] :is(.example-goal, .paper-sample, .route-sample strong, 
   background: #302d24;
 }
 html[data-theme="dark"] .example-goal { background: #2d2a21; }
+html[data-theme="dark"] .paper-sample > span:first-child { color: var(--muted); }
+html[data-theme="dark"] .sample-pass { color: var(--pass); }
+html[data-theme="dark"] .sample-error { color: var(--fail); }
+html[data-theme="dark"] .policy-path { color: var(--rust); }
+html[data-theme="dark"] .policy-path > span:nth-child(odd) {
+  color: var(--ink);
+  background: var(--paper-ticket);
+  border-color: var(--line);
+}
 html[data-theme="dark"] .routing-choices,
 html[data-theme="dark"] .benchmark,
 html[data-theme="dark"] .getting-started,
@@ -111,7 +120,17 @@ html[data-theme="dark"] .closing {
   border-color: #4b432f;
   background: radial-gradient(ellipse at 80% 0%, #8e6c3126, transparent 55%), #24231b;
 }
-html[data-theme="dark"] .closing .button { color: #f1ddb0; border-color: #bba267; box-shadow: 4px 4px 0 #8e6c31; }
+html[data-theme="dark"] .closing .button { border-color: #bba267; box-shadow: 4px 4px 0 #8e6c31; }
+html[data-theme="dark"] .closing .button-secondary { color: #f1ddb0; }
+html[data-theme="dark"] .halo-minimal .minimal-actions .minimal-primary {
+  color: var(--ink);
+  background: var(--paper-ticket);
+  border-color: var(--rust);
+}
+html[data-theme="dark"] .halo-minimal .minimal-actions .minimal-primary:hover {
+  background: #37301e;
+  opacity: 1;
+}
 html[data-theme="dark"] .policy-trigger {
   color: #efe2c6;
   border-color: #74623b;
@@ -207,7 +226,7 @@ html[data-theme="dark"] .guide-page .file-grid code { color: #f0d08a; background
 html[data-theme="dark"] .guide-page .trouble-list,
 html[data-theme="dark"] .guide-page .trouble-list details,
 html[data-theme="dark"] .guide-page .setup-steps li { border-color: var(--line); }
-html[data-theme="dark"] .guide-page main a:not(.button) { color: #e4bd70; }
+html[data-theme="dark"] .guide-page main a:not(.button, .minimal-primary) { color: var(--rust); }
 @media (prefers-reduced-motion: no-preference) {
   html[data-theme] body,
   html[data-theme] .site-header,
