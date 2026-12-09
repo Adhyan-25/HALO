@@ -26,7 +26,7 @@ This is the list of things left to build or improve. Features already present on
 | 07 | **More reliable local-model recommendations** | Explain RAM, VRAM, and context assumptions; handle shared and unknown memory; allow manual hardware input when the browser cannot detect the machine. Basic detection and Ollama suggestions already exist. |
 | 08 | **Routing preferences and constraints** | Let users specify privacy, modality and quota limits explicitly. Respect supported reasoning effort, and explain decisions using measured quality, latency and retry risk. |
 | 09 | **Opt-in routing that learns from past runs** | Base suggestions on enough comparable samples, distinguish model versions and effort settings, and add explanations, reset and opt-out without running extra inference. |
-| 10 | **Usage dashboard and quota visibility** | Add historical totals and trends with retry-safe accounting. Show provider-reported quota only when available and distinguish it from HALO's own usage. |
+| 10 | **Usage dashboard and quota visibility** | History summarizes saved runs with retry-safe accounting, 7- and 30-day UTC filters, and a daily totals CSV. Provider-wide balances and billing are not tracked by this report. |
 | 11 | **Reusable task templates** | Add validated templates and fixtures for structured extraction and source-grounded document comparison, if kept. Reuse the general workflow engine instead of creating another router. |
 
 ## Explore before building

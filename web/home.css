@@ -952,7 +952,7 @@ body.home-page .home-hero-compact .hero-actions {
 @media (max-width: 760px) {
   body.home-page .home-hero-compact {
     width: calc(100% - 32px);
-    min-height: clamp(300px, 54svh, 470px);
+    min-height: max(300px, calc(100svh - var(--home-header-height, 84px)));
     padding-block: 24px;
   }
   body.home-page .home-hero-compact .gold-orbit { width: min(78vw, 18rem); height: 78px; }

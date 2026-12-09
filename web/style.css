@@ -681,3 +681,16 @@ html[data-theme="dark"] #trace-state[data-status="running"] { color: #ffe2a1; bo
 .community-inventory .field { display: grid; gap: 4px; margin-top: 6px; }
 .community-inventory input { min-width: 0; max-width: 100%; }
 .community-inventory .button { white-space: normal; }
+
+.usage-history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem .75rem;
+  margin-block-end: .7rem;
+}
+.usage-history-controls h2 { flex: 1 0 100%; margin: 0; }
+.usage-history-controls label { font-weight: 600; font-size: .86rem; }
+.usage-history-controls select, .usage-history-controls button { min-height: 44px; max-width: 100%; }
+.usage-history-controls button:disabled { cursor: not-allowed; }
+.usage-history > p { margin-block: .45rem; }
