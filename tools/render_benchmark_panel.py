@@ -1,0 +1,68 @@
+"""Generate the static harness replay panel from the versioned Python fixture.
+
+Check: python -m tools.render_benchmark_panel
+Refresh: python -m tools.render_benchmark_panel --write
+"""
+import argparse
+from html import escape
+from pathlib import Path
+
+from tools.workflow_benchmark import benchmark
+
+PAGE = Path(__file__).resolve().parents[1] / "web" / "harness.html"
+START = "    <!-- BEGIN GENERATED BENCHMARK PANEL -->"
+END = "    <!-- END GENERATED BENCHMARK PANEL -->"
+
+
+def panel(report):
+    count = report["brief_count"]
+    local = report["policies"]["local_first"]["totals"]
+    cloud = report["policies"]["cloud_only"]["totals"]
+    metrics = (
+        ("Completed briefs", "completed", f"/{count}", str),
+        ("Exact citations", "citation_exact", f"/{count}", str),
+        ("Cloud calls", "cloud_calls", "", str),
+        ("Retries", "retries", "", str),
+        ("Fixture time per brief", "mean_synthetic_latency_ms", " ms", lambda value: f"{value:g}"),
+        ("Mock cloud cost", "estimated_cloud_cost_usd", "", lambda value: f"${value}"),
+    )
+    rows = "\n".join(
+        f'          <tr><th scope="row">{label}</th><td>{fmt(local[key])}{suffix}</td>'
+        f'<td>{fmt(cloud[key])}{suffix}</td></tr>'
+        for label, key, suffix, fmt in metrics
+    )
+    version = escape(report["fixture_version"])
+    return f'''{START}
+    <section class="harness-panel" aria-labelledby="benchmark-title">
+      <h2 id="benchmark-title">Routing benchmark</h2>
+      <p><strong>Synthetic replay.</strong> Both routes use the same {count} briefs and limits. No model ran. Times and costs are fixture estimates, not measured latency or provider prices.</p>
+      <table class="harness-benchmark">
+        <caption>{version} · {count} paired briefs</caption>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Local-first</th><th scope="col">Cloud-only</th></tr></thead>
+        <tbody>
+{rows}
+        </tbody>
+      </table>
+      <p class="harness-detail">Exact citation counts include failed briefs in the denominator. Mock cost excludes local compute and subscriptions. <a href="https://github.com/Adhyan-25/HALO/blob/main/tools/workflow_benchmark.py">View the fixtures and replay command</a>.</p>
+    </section>
+{END}'''
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--write", action="store_true", help="refresh the generated block in web/harness.html")
+    args = cli.parse_args()
+    html = PAGE.read_text(encoding="utf-8")
+    if html.count(START) != 1 or html.count(END) != 1:
+        cli.error("expected a single benchmark marker pair")
+    before, _, rest = html.partition(START)
+    _, _, after = rest.partition(END)
+    expected = before + panel(benchmark()) + after
+    if args.write:
+        PAGE.write_text(expected, encoding="utf-8")
+    elif html != expected:
+        cli.error("benchmark panel is out of date; run this module with --write")
+
+
+if __name__ == "__main__":
+    main()

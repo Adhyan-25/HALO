@@ -61,3 +61,9 @@
 #harness-document-trial textarea { resize: vertical; }
 #harness-document-trial button { min-height: 44px; }
 #harness-document-evidence { margin: .55rem 0; padding-inline-start: .75rem; border-inline-start: 2px solid var(--rust); overflow-wrap: anywhere; }
+
+.harness-benchmark { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .87rem; }
+.harness-benchmark caption { text-align: start; color: var(--muted); padding: .25rem 0 .5rem; overflow-wrap: anywhere; }
+.harness-benchmark th, .harness-benchmark td { padding: .45rem .3rem; overflow-wrap: anywhere; border-bottom: 1px solid var(--line-soft); text-align: start; }
+.harness-benchmark :is(td, thead th):not(:first-child) { text-align: end; }
+.harness-benchmark td { font-variant-numeric: tabular-nums; }
