@@ -2,11 +2,17 @@
 
 **Checked:** December 9, 2026 against GitHub [`main` at `c49c341`](https://github.com/Adhyan-25/HALO/tree/c49c3413a4d7dfb55db6d6639530efb3571328b5) and the original *HALO Incremental Codex Prompts v2*. This covers pushed code, not unpushed Codex work. Task IDs are preserved; the playbook put 14, 14A and 14B before 02.
 
+## First task for any collaborator: merge the intended changes and deploy
+
+- [ ] **Integration and production deployment (do this before picking up another backlog task).** Inventory the intended HALO changes in open PRs, branches, and any Codex work that still needs to be pushed. Confirm scope with the maintainer, review the diffs, and exclude stale or experimental changes. Bring the intended changes into `main` through reviewed PRs, resolve conflicts, and run the relevant checks. Push Codex-only work to a review branch first; don’t count it as merged until it appears on `main`.
+- [ ] **Verify the production website.** Once merged, confirm Vercel deploys the resulting `main` commit to the production domain. Open the live site, smoke-test the changed pages and Workbench flows, and record the merged SHA, production URL, and checks in `docs/IMPLEMENTATION_PROGRESS.md`. A preview or a successful build alone does not close this task. Coordinate the merge with the maintainer: pushes to `main` also trigger HALO’s Windows release workflow.
+- [ ] **Reconcile task status after deployment.** Find the source branch, PR, or Codex changes for **02 (reasoning-effort explorer)** and **03 (subscription comparison)**. They were not found in the audited `main` snapshot; work outside it is not independently verified. Check each against its acceptance criteria and mark it complete only after confirming the intended implementation is merged and works on production. If the source cannot be located or is partial, record exactly what is missing before rebuilding anything.
+
 ## Collaborator note: recheck completed tasks
 
 Before relying on any checked task, recheck it against the current `main`, not just this snapshot. Open the original task’s acceptance criteria, verify each requirement in the current implementation, and rerun the relevant tests and smoke checks. Record the commit, checks run, and any gaps in `docs/IMPLEMENTATION_PROGRESS.md`. If a requirement is missing, regressed, or still unverified on a required platform, uncheck the item and note exactly what remains. A green test suite alone does not verify hosted or native Windows behavior.
 
-## Recommended next picks
+## Recommended next picks after integration and deployment
 
 1. **Task 13A · Whole-workflow routing benchmark.** Start with a small, reproducible comparison before adding more ranking rules.
 2. **Task 14/14A · Verify hosted accounts and saved connections.** The maintainer handles deployment settings; a collaborator can prepare the smoke-test checklist and test fixtures.
@@ -36,8 +42,8 @@ Before relying on any checked task, recheck it against the current `main`, not j
 
 ## Not found as complete on main
 
-- [ ] **02 · Reasoning-effort explorer.** Add source-backed, versioned quality/usage data and comparable charts. Keep missing or incompatible results visible; no made-up effort multipliers.
-- [ ] **03 · AI subscription comparison.** Add a public, source-backed plan dataset and comparison page. Keep subscription entitlements, API credits and context windows separate; label dynamic limits.
+- [ ] **02 · Reasoning-effort explorer.** Not found in the audited `main`; locate and verify any existing branch/Codex work first. The finished feature needs source-backed, versioned quality/usage data and comparable charts, with missing or incompatible results labeled.
+- [ ] **03 · AI subscription comparison.** Not found in the audited `main`; locate and verify any existing branch/Codex work first. The finished feature needs a public, source-backed comparison that separates subscription entitlements, API credits and context windows and labels dynamic limits.
 - [ ] **11 · Model release and price-change history.** Build bounded snapshots and a change log on the existing catalogue; an outage or a missing feed entry is not a confirmed delisting.
 - [ ] **16 · Final security and reliability sign-off.** Existing tests are not a full release sign-off. Record a defensive review and actual web/Windows smoke evidence for the same release, along with any gaps. Leave it open until that report exists.
 
