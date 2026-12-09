@@ -195,6 +195,10 @@
         <span class="field-title">Search catalogue</span>
         <input id="library-search" type="search" placeholder="Search models or providers" autocomplete="off">
       </label>
+      <details class="model-library-advanced model-library-fit">
+        <summary>Local model fit</summary>
+        <div class="local-fit-panel" data-halo-local-fit></div>
+      </details>
       <details class="model-library-advanced">
         <summary>Filters and catalogue tools</summary>
         <div class="model-library-controls">
@@ -223,10 +227,6 @@
         </label>
         </div>
         <div class="model-library-aids">
-          <details class="model-library-fit">
-            <summary>Local model fit</summary>
-            <div class="local-fit-panel" data-halo-local-fit></div>
-          </details>
           <details class="model-history" id="model-history"></details>
           <button id="library-refresh" class="quiet-button" type="button">Refresh catalogue</button>
         </div>

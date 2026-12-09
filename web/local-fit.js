@@ -39,8 +39,6 @@
   const host = document.querySelector("[data-halo-local-fit]");
   if (!host) return;
   host.innerHTML = `
-    <details class="settings-section">
-      <summary>Estimate local model memory fit</summary>
       <p class="field-note">Estimate a starting model from your hardware. Manual entries stay in this browser; nothing is downloaded or installed.</p>
       <form>
         <div class="model-library-controls">
@@ -59,7 +57,7 @@
       <p class="field-note" role="status" data-local-fit-status></p>
       <ul data-local-fit-results></ul>
       <p class="field-note">Estimates include quantized weights, context-cache headroom and runtime overhead. Shared GPU memory is not added to system RAM. Other apps may reduce available memory; fit does not predict throughput. <a class="text-link" href="https://ollama.com/library/qwen2.5/tags" target="_blank" rel="noopener noreferrer">Ollama model sizes</a></p>
-    </details>`;
+    `;
   const form = host.querySelector("form");
   const status = host.querySelector("[data-local-fit-status]");
   const list = host.querySelector("[data-local-fit-results]");
@@ -97,11 +95,12 @@
         if (!hardware) throw new Error("No local hardware response");
         // Auto-detection fills only blank fields. Chosen inputs stay authoritative.
         if (!field("ramGiB").value && typeof hardware.ram_gb === "number") field("ramGiB").value = hardware.ram_gb;
-        if (field("gpuType").value === "unknown" && typeof hardware.gpu?.vram_gb === "number") {
-          field("gpuType").value = hardware.gpu.memory_type === "shared" ? "shared" : "dedicated";
+        const detectedType = hardware.gpu?.memory_type;
+        if (field("gpuType").value === "unknown" && ["dedicated", "shared"].includes(detectedType)) {
+          field("gpuType").value = detectedType;
         }
-        if (!field("vramGiB").value && field("gpuType").value === "dedicated" && hardware.gpu?.memory_type !== "shared") {
-          field("vramGiB").value = hardware.gpu?.vram_gb ?? "";
+        if (!field("vramGiB").value && field("gpuType").value === "dedicated" && detectedType === "dedicated") {
+          field("vramGiB").value = hardware.gpu.vram_gb ?? "";
         }
         sync();
         show();

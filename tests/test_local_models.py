@@ -28,7 +28,7 @@ def wait(manager):
 
 class SuggestTests(unittest.TestCase):
     def test_largest_model_that_fits_the_gpu(self):
-        result = local_models.suggest({"ram_gb": 16, "gpu": {"name": "RTX", "vram_gb": 8}}, [])
+        result = local_models.suggest({"ram_gb": 16, "gpu": {"name": "RTX", "vram_gb": 8, "memory_type": "dedicated"}}, [])
         self.assertEqual(result["recommended"], "qwen2.5:7b")
         self.assertIn("GPU", result["reason"])
 
@@ -56,8 +56,15 @@ class SuggestTests(unittest.TestCase):
         self.assertTrue(all(option["runs_on"] != "gpu" for option in result["options"]))
         self.assertIn("not counted", result["assumptions"]["memory_notes"][0])
 
+    def test_unclassified_gpu_memory_is_not_treated_as_dedicated(self):
+        for gpu in ({"vram_gb": 16}, {"vram_gb": 16, "memory_type": "unknown"}):
+            with self.subTest(gpu=gpu):
+                report = local_models.suggest({"ram_gb": 4, "gpu": gpu}, [])
+                self.assertIsNone(report["recommended"])
+                self.assertIsNone(report["assumptions"]["dedicated_vram_gib"])
+
     def test_larger_context_increases_required_memory_and_can_change_fit(self):
-        hw = {"ram_gb": None, "gpu": {"vram_gb": 4}}
+        hw = {"ram_gb": None, "gpu": {"vram_gb": 4, "memory_type": "dedicated"}}
         small = local_models.suggest(hw, [], context_tokens=2048)
         large = local_models.suggest(hw, [], context_tokens=16384)
         self.assertEqual(small["recommended"], "qwen2.5:3b")
