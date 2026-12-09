@@ -1792,8 +1792,8 @@ function showView(view) {
   for (const panel of document.querySelectorAll(".view")) {
     panel.hidden = panel.id !== currentView;
   }
-  for (const link of document.querySelectorAll(".nav a[href^='#']")) {
-    if (link.hash === `#${currentView}`) link.setAttribute("aria-current", "page");
+  for (const link of document.querySelectorAll(".workspace-sidebar [data-view]")) {
+    if (link.dataset.view === currentView) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (currentView === "workbench") {
@@ -2057,6 +2057,12 @@ libraryMore.addEventListener("click", () => {
   renderModelLibrary({ focusNext: true });
 });
 document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
+for (const link of document.querySelectorAll(".workspace-sidebar a[data-view]")) {
+  link.addEventListener("click", event => {
+    event.preventDefault();
+    navigate(link.dataset.view);
+  });
+}
 window.addEventListener("resize", () => positionModelPicker(document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger")));
 document.querySelector("#open-benchmark").addEventListener("click", () => navigate("compare"));
 document.querySelector("#budget-slider").addEventListener("input", event => {
