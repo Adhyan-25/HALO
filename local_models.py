@@ -32,7 +32,7 @@ CATALOG_NAMES = {entry["model"] for entry in CATALOG}
 
 @functools.cache
 def hardware() -> dict:
-    """Total RAM and the largest NVIDIA GPU, in GB. Unknown values are None."""
+    """Total RAM and the largest NVIDIA GPU, in GiB. Unknown values are None."""
     return {"ram_gb": _ram_gb(), "gpu": _nvidia_gpu()}
 
 
@@ -152,7 +152,7 @@ def suggest(hw: dict, installed: list[str], *, context_tokens: int = 4096) -> di
         ) else None
 
     gpu = hw.get("gpu") or {}
-    memory_type = gpu.get("memory_type", "dedicated")
+    memory_type = gpu.get("memory_type")
     vram = memory(gpu.get("vram_gb")) if memory_type == "dedicated" else None
     ram = memory(hw.get("ram_gb"))
     context_gib = context_tokens / 1024 * 0.12

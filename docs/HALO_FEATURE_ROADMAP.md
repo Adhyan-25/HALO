@@ -14,8 +14,8 @@ This is the list of things left to build or improve. Fully implemented features 
 | --- | --- | --- |
 | 01 | **Pre-run cost and context check** | The Workbench already has an estimate-only preflight for text routes. Verify the Estimate interaction on a real Windows/WebView2 install and document which provider estimates are unknown. |
 | 02 | **Repeatable workflow benchmark** | The [offline replay](../tools/workflow_benchmark.py) already compares local-first and cloud-only on ten synthetic briefs. The Harness page shows the versioned replay. Live quality, latency, and billing evidence remain unmeasured; keep that future work separate from the synthetic report. |
-| 03 | **Reasoning-effort explorer** | Show which models support effort settings and compare quality, latency and usage at each setting using versioned evidence. Label missing or incompatible results instead of ranking them. |
-| 04 | **AI plan and API cost comparison** | Build a source-linked comparison that keeps consumer subscriptions, API pricing and credits, free tiers, and context/usage limits separate. Date-stamp changing limits. |
+| 03 | **Reasoning-effort explorer** | The [reference explorer](../web/effort.html) shows documented API settings and versioned evidence. Collect comparable quality, latency and usage measurements under the same workload; missing results are not rankings. |
+| 04 | **AI plan and API cost comparison** | The [source-linked comparison](../web/plan-comparison.html) separates consumer plans from API fees and usage limits. Recheck and date-stamp changes; the bundled snapshot is not live pricing. |
 
 ## Later features
 
@@ -23,11 +23,11 @@ This is the list of things left to build or improve. Fully implemented features 
 | --- | --- | --- |
 | 05 | **Model price and release history** | Keep bounded snapshots and show changes in availability and pricing. Distinguish a feed outage from a confirmed delisting. |
 | 06 | **Personal AI budget planner** | Turn the illustrative calculator into a planner with tested cost math, currency and cache assumptions, and feasible options within known limits. Mark unknown inputs clearly. |
-| 07 | **More reliable local-model recommendations** | Explain RAM, VRAM, and context assumptions; handle shared and unknown memory; allow manual hardware input when the browser cannot detect the machine. Basic detection and Ollama suggestions already exist. |
+| 07 | **More reliable local-model recommendations** | Add models → Local model fit accepts manual RAM, dedicated VRAM and context. Shared or unclassified memory is not counted as VRAM. Verify the estimator and hardware detection on physical Windows hardware. |
 | 08 | **Routing preferences and constraints** | Text runs honor privacy and allowance controls and show actual routing decisions, including candidates blocked by limits and genuine fallback. Low, Medium, and High are forwarded for Groq GPT-OSS 20B/120B only; support for other adapters and non-text routing remain open. |
 | 09 | **Opt-in routing that learns from past runs** | Base suggestions on enough comparable samples, distinguish model versions and effort settings, and add explanations, reset and opt-out without running extra inference. |
 | 10 | **Usage dashboard and quota visibility** | History has retry-safe 7- and 30-day filters and a daily CSV. An explicit OpenRouter key check can report the provider’s current key limit and free-model request allowance when available. This is separate from provider-wide credits and billing; real credentials have not been tested. |
-| 11 | **Reusable task templates** | Add validated templates and fixtures for structured extraction and source-grounded document comparison, if kept. Reuse the general workflow engine instead of creating another router. |
+| 11 | **Reusable task templates** | Editable extraction and cited comparison templates have prompt fixtures and use the existing Workbench composer. Test actual output quality separately; inserting a draft does not validate the model’s response. |
 
 ## Explore before building
 
