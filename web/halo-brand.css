@@ -118,3 +118,50 @@
   .halo-atmosphere, .halo-emissions, .halo-loading-mark > i { display: none; }
   .halo-loading.is-ready { transition: none; }
 }
+
+/* Reserve one small mark above the shared wordmark without changing the navbar surface. */
+a.halo-nav-brand {
+  display: inline-grid;
+  justify-items: center;
+  align-content: center;
+}
+a.halo-nav-brand::before {
+  content: "";
+  width: 100%;
+  min-width: 34px;
+  height: 14px;
+  background: center / 36px auto no-repeat url("./halo-wordmark.svg");
+}
+body.home-page a.halo-nav-brand::before { background-image: none; }
+body.home-page .home-halo-anchor {
+  position: relative;
+  width: min(100%, 22rem);
+  height: clamp(82px, 10vw, 108px);
+  margin: 0 auto 8px;
+}
+body.home-page .home-halo-anchor > .gold-orbit {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+body.home-page .home-halo-travel {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 11;
+  margin: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
+body.home-page .home-halo-travel[data-docked="true"] { overflow: hidden; }
+.show-halo-loading:has(#halo-loading) .home-halo-travel { visibility: hidden; }
+.show-halo-loading:has(#halo-loading) .home-halo-travel :is(canvas, img) { visibility: hidden; }
+@media (max-width: 760px) {
+  body.home-page .home-halo-anchor { width: min(78vw, 18rem); height: 78px; }
+}
+body.home-page .home-halo-travel[data-docked="true"] canvas { visibility: hidden; }
+body.home-page .home-halo-travel[data-docked="true"] img {
+  visibility: visible;
+  object-fit: fill;
+  filter: contrast(1.2) saturate(1.18);
+}
+.show-halo-loading:has(#halo-loading) .home-halo-travel[data-docked="true"] img { visibility: hidden; }

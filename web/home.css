@@ -1042,3 +1042,15 @@ body.home-page .home-hero-compact .hero-actions {
 @media (prefers-reduced-motion: reduce) {
   #routing-demo :is(.console, .cursor) { animation: none; }
 }
+
+/* Preserve the console's geometry while terminal lines and results arrive. */
+#routing-demo .screen-output { min-block-size: 3lh; }
+@media (prefers-reduced-motion: no-preference) {
+  #routing-demo [data-demo-line="pending"] { visibility: hidden; }
+  #routing-demo [data-demo-line="shown"] { animation: demo-terminal-line 180ms ease-out both; }
+}
+
+@keyframes demo-terminal-line {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
