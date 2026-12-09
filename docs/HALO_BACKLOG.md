@@ -53,6 +53,13 @@ Before relying on any checked task, recheck it against the current `main`, not j
 - [ ] Compare **local-first with a bounded cloud retry** against **cloud-only**, holding the task, evaluation rules, cloud model and budget constant. Report citation accuracy, completion/rejection, end-to-end latency, cloud tokens, retries and estimated cost. Report failures separately and compare tokens among matched successful runs.
 - [ ] Start with mocked providers in CI. If a maintainer opts into live runs, show estimated calls/cost first, use approved credentials and keep privacy/zero-cost restrictions hard. Publish what the benchmark shows, including cases where local-first loses. The contest inspired the comparison; reuse no contest code or scoring formula.
 
+## Consider: opt-in support for community local models
+
+- [ ] **Evaluate support for explicitly selected local models, including variants their publishers describe as “uncensored.”** Check whether HALO’s existing Ollama discovery and manual model IDs already cover these models before designing a separate feature. Prefer extending the current local-model picker instead of adding a separate inference path.
+- [ ] If there’s a gap, let users add a compatible model from a named, trusted source. Show its publisher, version, license, download size, and estimated memory requirements. Label publisher descriptions clearly; don’t imply that HALO has verified a model’s behavior.
+- [ ] Keep these models off by default for automatic routing. Put a user-selected model in the routing pool only after explicit opt-in; keep Local Only, Strict Zero Cost, cloud fallback settings, and normal access controls intact. Don’t install a model automatically or send a local request to a cloud provider without the user’s existing routing permission.
+- [ ] Check discovery, installation or importing, removal, and clear error states for incompatible models or insufficient memory. Verify that opting out removes the model from routing and that local-only runs make no cloud calls.
+
 ## Verification on the checked revision
 
 - JavaScript: **68 passed, 0 failed**, using Node 24 in this check (the repository declares Node 22).
