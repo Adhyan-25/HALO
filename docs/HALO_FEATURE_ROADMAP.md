@@ -24,9 +24,9 @@ This is the list of things left to build or improve. Features already present on
 | 05 | **Model price and release history** | Keep bounded snapshots and show changes in availability and pricing. Distinguish a feed outage from a confirmed delisting. |
 | 06 | **Personal AI budget planner** | Turn the illustrative calculator into a planner with tested cost math, currency and cache assumptions, and feasible options within known limits. Mark unknown inputs clearly. |
 | 07 | **More reliable local-model recommendations** | Explain RAM, VRAM, and context assumptions; handle shared and unknown memory; allow manual hardware input when the browser cannot detect the machine. Basic detection and Ollama suggestions already exist. |
-| 08 | **Routing preferences and constraints** | Let users specify privacy, modality and quota limits explicitly. Respect supported reasoning effort, and explain decisions using measured quality, latency and retry risk. |
+| 08 | **Routing preferences and constraints** | Text runs honor privacy and allowance controls and show actual routing decisions, including candidates blocked by limits and genuine fallback. Forwarding reasoning effort and non-text routing remain open. |
 | 09 | **Opt-in routing that learns from past runs** | Base suggestions on enough comparable samples, distinguish model versions and effort settings, and add explanations, reset and opt-out without running extra inference. |
-| 10 | **Usage dashboard and quota visibility** | History summarizes saved runs with retry-safe accounting, 7- and 30-day UTC filters, and a daily totals CSV. Provider-wide balances and billing are not tracked by this report. |
+| 10 | **Usage dashboard and quota visibility** | History has retry-safe 7- and 30-day filters and a daily CSV. An explicit OpenRouter key check can report the provider’s current key limit and free-model request allowance when available. This is separate from provider-wide credits and billing; real credentials have not been tested. |
 | 11 | **Reusable task templates** | Add validated templates and fixtures for structured extraction and source-grounded document comparison, if kept. Reuse the general workflow engine instead of creating another router. |
 
 ## Explore before building

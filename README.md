@@ -50,6 +50,14 @@ python -m venv .desktop-venv
 
 The build writes `dist/HALO.exe`, a SHA-256 file, and third-party notices. The desktop app uses pywebview and Windows WebView2.
 
+## Verification checklist
+
+- **Tested with fixtures:** Workbench routing explains observable eligibility, selected models, retries and genuine fallbacks without extra provider calls. The phone Workbench uses one header and a drawer; templates and estimates sit in Tools. Keyboard, layout and simulated OpenRouter/Gemini checks run without live credentials.
+- **Packaged for Windows, not tested on a physical Windows machine:** the app icon is built from the same halo contour as the browser favicon. The desktop inventory reads Ollama tags and digests and records user-supplied labels; it does not install or enable models. Check desktop startup, icons, the local inventory, account links and updater on Windows/WebView2.
+- **Implemented and fixture-tested, not checked with a live key:** History can request OpenRouter limits for the explicitly connected session/device key. The check sends no prompt, runs no model, and reports no account balance. Web-vault connections and unreported limits are not inferred.
+- **Still needs live verification:** a signed-in session to send a short request through each saved OpenRouter/Gemini connection, and configured SMTP to exercise signup and recovery. Fixtures do not validate a live key or mailbox.
+- **Not implemented:** using a web-account vault connection from the native Windows app. Windows still uses its own local credentials. See the [roadmap](docs/HALO_FEATURE_ROADMAP.md) for scope and release checks.
+
 ## Project layout
 
 - `web/` — home page, Workbench, model catalogue, shared task router, guides, and settings.

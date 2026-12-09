@@ -209,6 +209,47 @@ def openrouter_key_status(api_key):
         return {"state": "unavailable"}
 
 
+def _openrouter_allowance_number(value, *, count=False):
+    # Reject coercions, infinities, NaN and out-of-range values; zero is data.
+    if type(value) not in (int, float) or not 0 <= value <= 2**53 - 1:
+        return None
+    if count:
+        return int(value) if int(value) == value else None
+    return value
+
+
+def openrouter_key_allowance(api_key):
+    """Read an explicitly supplied key's published limits, not credits or a quota estimate."""
+    if not isinstance(api_key, str) or not re.fullmatch(r"[!-~]{1,2048}", api_key):
+        raise ValueError("Enter a valid OpenRouter API key.")
+    result = {"state": "unavailable", "limit": None, "limit_remaining": None,
+              "limit_reset": None, "free_model_daily_requests": None}
+    try:
+        # OpenRouter Get current API key: https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key
+        data = _openrouter_metadata("/key", api_key)["data"]
+        if not isinstance(data, dict):
+            return result
+        if data.get("is_management_key") or data.get("is_provisioning_key"):
+            return {**result, "state": "rejected"}
+        reset = data.get("limit_reset")
+        daily = data.get("free_model_daily_requests")
+        return {
+            "state": "available",
+            "limit": _openrouter_allowance_number(data.get("limit")),
+            "limit_remaining": _openrouter_allowance_number(data.get("limit_remaining")),
+            "limit_reset": reset if reset in ("daily", "weekly", "monthly") else None,
+            "free_model_daily_requests": (
+                {name: _openrouter_allowance_number(daily.get(name), count=True) for name in ("limit", "remaining", "used")}
+                if isinstance(daily, dict) else None
+            ),
+        }
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return {**result, "state": "rejected"} if exc.code in (401, 403) else result
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return result
+
+
 def _verified_free_model(model):
     # Auto Free's provider contract restricts it to free routes.
     if model == "openrouter/free":

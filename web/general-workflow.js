@@ -70,6 +70,35 @@
       contextBlocked:prompt.length>50000 || (contextLimit!==null && reserve>contextLimit),
       dollars:rates ? (reserve*rates.in+limit*rates.out)/1e6 : null};
   }
+  function describeRoute(step) {
+    const route=step?.route;
+    if (!route || route.version !== 1) return {summary:"",details:[],cloudFallback:false};
+    const choices={primary:"Using your selected model.",fallback:"Using your selected fallback model.",
+      local:"Local-first: a local model was ahead of available cloud candidates.",
+      pool:"Eligible routing-pool candidate."};
+    const outcomes={failed:"the previous request failed",rejected:"the previous response failed validation",
+      assessment:"the assessment flagged issues"};
+    const outcome=Object.hasOwn(outcomes,route.previousOutcome)?outcomes[route.previousOutcome]:null;
+    const choice=Object.hasOwn(choices,route.choice)?choices[route.choice]:"";
+    const attempted=step.status!=="skipped";
+    const cloudFallback=attempted && Boolean(outcome) && route.transition==="switch" &&
+      route.previousTier==="local" && step.tier==="cloud";
+    const summary=!attempted ? "Candidate skipped by a run limit." : outcome && route.transition==="switch"
+      ? (cloudFallback?"Cloud fallback":"Switched models")+" after "+outcome+"."
+      : outcome && route.transition==="retry" ? "Retrying after "+outcome+"."
+      : choice;
+    const details=[];
+    if (attempted && summary!==choice && choice) details.push(choice);
+    if (route.context==="unknown") details.push("Context limit not configured.");
+    if (route.context==="fits") details.push("Estimated context fits the configured limit.");
+    if (route.context==="blocked") details.push("The prompt exceeds the applicable context check.");
+    if (step.tier==="cloud") {
+      if (route.price==="unknown") details.push("API pricing unavailable.");
+      if (route.price==="known") details.push("API cost estimated using the available rates.");
+      if (Number.isInteger(route.cloudTokens)) details.push("Cloud token reservation: "+route.cloudTokens.toLocaleString()+".");
+    }
+    return {summary,details,cloudFallback};
+  }
   function preflight(options) {
     const {goal,policy="adaptive",strategy="auto",budget=5000,costLimit=null,primaryId,cloudId,eligibleModel=()=>true,routeBlock=()=>null}=options;
     if(!text(goal,4000)) throw new Error("Enter a task up to 4,000 characters.");
@@ -131,15 +160,22 @@
       };
       if (preferred) choices.sort((a, b) => (price(a) - price(b)) || Number(a.id === preferred) - Number(b.id === preferred));
       const explained = rankHistory ? rankHistory(choices,{stage,policy,complexity:run.complexity},price) : choices.map(entry=>({entry,reason:""}));
-      for(const {entry,reason:historyReason} of explained) {
+      for(const [position,{entry,reason:historyReason}] of explained.entries()) {
         for(let retry=0;retry<2;retry++) {
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
           const prompt=stagePrompt(goal,stage,task,context,feedback || (lastError === noEligibleMessage ? "" : lastError));
-          const {limit,reserve,rates,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage);
+          const {limit,reserve,rates,contextLimit,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage);
+          const lastCall=run.steps.findLast(s=>s.stage===stage && s.task_id===task.id && s.status!=="skipped");
+          const previous=lastCall && !lastCall.assessment && ["failed","rejected"].includes(lastCall.status) ? lastCall : null;
           const step={stage,task_id:task.id,task_title:task.title,slot:entry.id===primaryId?"primary":"cloud",
             model_id:entry.id,model:entry.model,requested_model:entry.model,provider:entry.provider,tier:entry.isCloud?"cloud":"local",
-            rates,status:"skipped",reason:(policy==="adaptive"?"Lowest estimated API cost among eligible models. ":"Pinned model policy. ")+
-              (retry?"Repair attempt. ":"")+(historyReason||""),
+            rates,status:"skipped",reason:historyReason || "",
+            route:{version:1, choice:policy==="local"?"primary":policy==="strong"?"fallback":
+                position===0 && !entry.isCloud && available.some(m=>m.isCloud)?"local":"pool",
+              context:contextBlocked?"blocked":contextLimit===null?"unknown":"fits",
+              price:entry.isCloud?(rates?"known":"unknown"):null, cloudTokens:null,
+              transition:previous?(previous.model_id===entry.id?"retry":"switch"):null,
+              previousTier:previous?.tier ?? null, previousOutcome:previous?.rejection_kind || previous?.status || null},
             latency_ms:0,input_tokens:null,output_tokens:null,prompt,raw_text:null,error:null};
           run.steps.push(step);
           const routeError=routeBlock(entry,run.metrics.cloud_calls);
@@ -157,6 +193,7 @@
               break;
             }
             step.reserved_cloud_tokens=reserve;
+            step.route.cloudTokens=reserve;
             run.metrics.cloud_tokens_reserved+=reserve;
             run.metrics.cloud_calls++;
           }
@@ -218,7 +255,7 @@
         }
         assessmentStep.status="rejected"; assessmentStep.error=assessed.value.issues.join("; ")||assessed.value.explanation;
         const solveStep=run.steps.findLast(s=>s.stage===stage&&s.task_id===task.id&&s.status==="ok");
-        solveStep.status="rejected";solveStep.error="Model assessment: "+assessmentStep.error;
+        solveStep.status="rejected";solveStep.rejection_kind="assessment";solveStep.error="Model assessment: "+assessmentStep.error;
         run.metrics.validation_rejections++;
         feedback=assessmentStep.error;
         failures.set(solved.entry.id,(failures.get(solved.entry.id)||0)+1);
@@ -254,7 +291,7 @@
     }
     emit(); return run;
   }
-  const api={execute,preflight,rankModels,checkPlan,checkAnswer,checkAssessment,complexity,ratesFor};
+  const api={execute,preflight,describeRoute,rankModels,checkPlan,checkAnswer,checkAssessment,complexity,ratesFor};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else globalThis.HaloTasks=api;
 })();

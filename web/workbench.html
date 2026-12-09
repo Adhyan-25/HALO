@@ -49,6 +49,9 @@
   <a class="skip-link" href="#main">Skip to workbench</a>
   <header class="site-header halo-header">
     <div class="halo-nav">
+      <button class="workbench-menu-toggle" id="workbench-menu-open" type="button" aria-label="Open Workbench menu" aria-haspopup="dialog" aria-controls="workbench-menu" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
       <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
       <nav class="nav" aria-label="Main navigation">
         <a href="/workbench" aria-current="page">Workbench</a>
@@ -65,6 +68,19 @@
       </div>
     </div>
   </header>
+
+  <dialog id="workbench-menu" class="workbench-menu" aria-labelledby="workbench-menu-title">
+    <header class="workbench-menu-head">
+      <h2 id="workbench-menu-title">HALO menu</h2>
+      <form method="dialog"><button type="submit" aria-label="Close Workbench menu" autofocus>&times;</button></form>
+    </header>
+    <nav data-workbench-menu-destinations aria-label="Workspace"></nav>
+    <div class="workbench-menu-site">
+      <p>HALO website</p>
+      <div data-workbench-menu-site></div>
+      <div class="workbench-menu-actions" data-workbench-menu-actions></div>
+    </div>
+  </dialog>
 
   <main class="wrap workspace-main" id="main">
     <aside class="workspace-sidebar" aria-label="Workbench">
@@ -128,9 +144,19 @@
               <span class="field-title sr-only">Your question</span>
               <textarea name="goal" id="goal" rows="1" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
             </label>
-            <div data-halo-task-templates></div>
             <div class="composer-rail">
-              <button class="text-button" id="preflight-open" type="button" aria-haspopup="dialog" aria-label="Check cost and context">Estimate</button>
+              <details class="composer-tools" id="composer-tools">
+                <summary>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  <span>Tools</span>
+                </summary>
+                <div class="composer-tools-panel">
+                  <div data-halo-task-templates data-template-inline></div>
+                  <button class="text-button composer-estimate" id="preflight-open" type="button" aria-haspopup="dialog">
+                    Check cost and context
+                  </button>
+                </div>
+              </details>
               <span class="composer-rail-spacer"></span>
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-haspopup="dialog" aria-label="Choose model">
                 <span class="trigger-dot" aria-hidden="true"></span><span id="primary-label">Choose a model</span><span id="primary-tag" class="trigger-tag" hidden></span>
@@ -138,6 +164,7 @@
               <button type="submit" id="run-button" class="composer-send" aria-label="Send request" title="Send · Enter"><svg class="send-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5"/></svg><span class="send-spinner" aria-hidden="true"></span></button>
             </div>
           </div>
+          <p class="sr-only" id="composer-tool-status" role="status"></p>
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
       </article>
@@ -206,6 +233,12 @@
         <p class="field-note">This is HALO’s saved-run history, not your provider’s quota or bill. The CSV contains daily totals, not prompts or model connections.</p>
         <p id="usage-history-summary" role="status" aria-atomic="true"></p>
         <div id="usage-history-days"></div>
+        <details class="budget-control" id="openrouter-allowance-panel">
+          <summary>OpenRouter key allowance</summary>
+          <p class="field-note">Checks the OpenRouter key on this session or device only. No model is run. This is not a provider-account credits balance.</p>
+          <button type="button" id="openrouter-allowance-check" class="button button-secondary compact">Check reported limits</button>
+          <p id="openrouter-allowance-status" class="field-note" role="status" aria-atomic="true"></p>
+        </details>
       </section>
       <div id="history-content"></div>
     </section>
