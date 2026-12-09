@@ -50,6 +50,12 @@ python -m venv .desktop-venv
 
 The build writes `dist/HALO.exe`, a SHA-256 file, and third-party notices. The desktop app uses pywebview and Windows WebView2.
 
+## Harness and Projects (first increment)
+
+Open **Workbench → Add models → Check harness compatibility** to compare your configured model names with any available provider-declared structured-output evidence. The offline controller example tests a bounded search/read/answer loop on a sample only. **Live model controller runs, files sent to a model, and agent writes are not enabled.**
+
+For explicitly approved POSIX local folders, see [HALO Projects](docs/HALO_PROJECTS.md). The browser preview reads only approved relative text files and local Git HEAD information; it does not run Git, write files, or upload a project. Windows native folder selection and reads are not implemented; they fail closed. A released executable still needs manual Windows/WebView2 testing.
+
 ## Verification checklist
 
 - **Tested with fixtures:** Workbench routing explains observable eligibility, selected models, retries and genuine fallbacks without extra provider calls. The phone Workbench uses one header and a drawer; templates and estimates sit in Tools. Keyboard, layout and simulated OpenRouter/Gemini checks run without live credentials.

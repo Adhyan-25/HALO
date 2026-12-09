@@ -1,0 +1,145 @@
+(() => {
+  "use strict";
+
+  const labels = {
+    connection: { "no-selection": "No model selected", "not-configured": "Not configured", configured: "Configured", unknown: "Unknown" },
+    declaration: { unknown: "Unknown", "provider-declared": "Provider-declared", "format-only": "JSON formatting declared; schema support unknown" },
+    contract: { "not-tested": "Not tested", passed: "Harness contract passed", failed: "Harness contract failed" },
+  };
+  let entries = [];
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("halo.harness.entries.v1") || "null");
+    if (saved && Number.isFinite(saved.at) && Date.now() >= saved.at && Date.now() - saved.at < 5 * 60 * 1000 &&
+      Array.isArray(saved.entries)) entries = saved.entries.slice(0, 60).filter(entry =>
+        typeof entry?.label === "string" && entry.label.length <= 120 &&
+        HaloHarness.assessCompatibility(entry).connection === "configured");
+  } catch { /* No configuration record is necessary to try the offline examples. */ }
+  const models = document.querySelector("#harness-model-select");
+  function renderModelEvidence() {
+    const entry = models.value === "" ? null : entries[Number(models.value)];
+    const readiness = HaloHarness.assessCompatibility(entry || {});
+    for (const [key, state] of Object.entries(readiness)) {
+      document.querySelector("#harness-" + key).textContent = labels[key][state];
+    }
+  }
+  entries.forEach((entry, i) => models.append(new Option(entry.label, String(i))));
+  if (entries.length) {
+    models.value = "0";
+    document.querySelector("#harness-config-note").textContent = "Snapshot from Workbench. No model has been run by this page.";
+  }
+  models.addEventListener("change", renderModelEvidence);
+  renderModelEvidence();
+
+  const form = document.querySelector("#harness-fixture");
+  const result = document.querySelector("#harness-fixture-result");
+  const messages = {
+    "answer-or-handoff": "The sample must include nonempty answer and handoff text within the length limits.",
+    json: "The sample is not valid JSON.",
+    "response-size": "The sample is not usable within the validator’s size limit.",
+  };
+  form.querySelector("button").disabled = false;
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const checked = HaloHarness.runFixture(document.querySelector("#harness-fixture-choice").value);
+    if (!checked) return;
+    result.textContent = checked.state === "passed"
+      ? "Sample passed. This checks the validator, not a model."
+      : "Sample failed. " + messages[checked.issue];
+  });
+
+  const runController = document.querySelector("#harness-controller-run");
+  const controllerStyle = document.querySelector("#harness-controller-style");
+  const controllerResult = document.querySelector("#harness-controller-result");
+  runController.addEventListener("click", async () => {
+    const doSearch = controllerStyle.value === "search-first";
+    const sample = await HaloDocumentHarness.runDocumentHarness({
+      question: "What is the attendance requirement in the sample?", maxTurns: 4,
+      sources: [{ id: "attendance", text: "This fictional course requires 75% attendance." }],
+      controller: async ({ observations }) => {
+        if (doSearch && !observations.length) return { type: "search", query: "attendance" };
+        if (!observations.some(entry => entry.type === "read")) return { type: "read", id: "attendance" };
+        return { type: "answer", text: "The sample requires 75% attendance.", citations: ["attendance"] };
+      },
+    });
+    controllerResult.textContent = sample.state === "completed"
+      ? sample.trace.map(step => step.type === "search" ? "Search" : "Read " + step.id).join(" → ")
+        + " → Answer: " + sample.answer + " [sample:" + sample.citations.join(", ") + "]"
+      : "The fixture stopped: " + sample.state + ".";
+  });
+
+  const loadProjects = document.querySelector("#harness-projects-check");
+  const projectStatus = document.querySelector("#harness-project-status");
+  const projectBrowser = document.querySelector("#harness-project-browser");
+  let projectRequest = 0;
+  function make(tag, value, parent = projectBrowser) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    parent.append(node);
+    return node;
+  }
+  async function getProject(path, params) {
+    const url = new URL(path, location.origin);
+    for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, value);
+    const response = await fetch(url, { headers: { "X-HALO-Project": "read-only" },
+      cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (!response.ok) throw new Error("Project preview unavailable");
+    return response.json();
+  }
+  loadProjects.addEventListener("click", async () => {
+    const request = ++projectRequest;
+    projectBrowser.replaceChildren();
+    if (!["127.0.0.1", "localhost"].includes(location.hostname)) {
+      projectStatus.textContent = "Projects are local-only. Start HALO's local server with an approved folder; hosted HALO cannot read your files.";
+      return;
+    }
+    projectStatus.textContent = "Checking approved local folders…";
+    try {
+      const data = await getProject("/api/projects");
+      if (request !== projectRequest) return;
+      const rows = Array.isArray(data.projects) ? data.projects : [];
+      projectStatus.textContent = rows.length ? "Open an approved folder to browse." : "No approved folders found.";
+      const folders = make("ul", "");
+      const files = make("section", "");
+      for (const row of rows) {
+        const item = make("li", "", folders);
+        const button = make("button", row.name, item);
+        button.type = "button";
+        if (row.git?.head) make("span", ` · Git ${row.git.branch || "detached"} ${row.git.head.slice(0, 10)}`, item);
+        button.addEventListener("click", async () => {
+          const opened = ++projectRequest;
+          files.replaceChildren();
+          projectStatus.textContent = "Listing files…";
+          try {
+            const contents = await getProject("/api/projects/files", { project: row.id });
+            if (opened !== projectRequest) return;
+            const listed = Array.isArray(contents.files) ? contents.files : [];
+            projectStatus.textContent = listed.length ? "Select a file to preview locally." : "No readable project files found.";
+            const list = make("ul", "", files);
+            const preview = make("pre", "", files);
+            for (const item of listed) {
+              const itemButton = make("button", item.path, make("li", "", list));
+              itemButton.type = "button";
+              itemButton.addEventListener("click", async () => {
+                const current = ++projectRequest;
+                preview.textContent = "";
+                projectStatus.textContent = "Opening the local text preview…";
+                try {
+                  const file = await getProject("/api/projects/read", { project: row.id, path: item.path });
+                  if (current !== projectRequest) return;
+                  preview.textContent = typeof file.text === "string" ? file.text : "";
+                  projectStatus.textContent = "Local preview. No content sent to a model.";
+                } catch {
+                  if (current === projectRequest) projectStatus.textContent = "This file cannot be previewed.";
+                }
+              });
+            }
+          } catch {
+            if (opened === projectRequest) projectStatus.textContent = "Could not list this approved folder.";
+          }
+        });
+      }
+    } catch {
+      if (request === projectRequest) projectStatus.textContent = "Projects are not available on this server.";
+    }
+  });
+})();

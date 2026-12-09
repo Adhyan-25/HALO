@@ -11,15 +11,19 @@ if (homeHeader) {
   if (typeof ResizeObserver === "function") new ResizeObserver(setHomeHeaderHeight).observe(homeHeader);
 }
 
-// One ornament travels between a stable hero anchor and the text wordmark.
+// One ornament travels between the opening, the text wordmark, and the desktop poster.
 const haloAnchor = document.querySelector(".home-halo-anchor");
 const homeHalo = document.querySelector("#home-travelling-halo");
 const haloDock = homeHeader?.querySelector(".halo-nav-brand");
+const desktopHaloAnchor = document.querySelector(".desktop-halo-anchor");
 
 if (haloAnchor && homeHalo && haloDock) {
   let layoutFrame = 0;
   let remeasure = true;
   let layout = null;
+  const unit = value => Math.max(0, Math.min(1, value));
+  const ease = value => value * value * (3 - 2 * value);
+  const mix = (start, end, amount) => start + (end - start) * amount;
 
   function placeHalo() {
     layoutFrame = 0;
@@ -39,18 +43,42 @@ if (haloAnchor && homeHalo && haloDock) {
     if (!layout) return;
     const start = layout;
     const endAt = Math.max(110, start.top - start.dockY);
-    const t = Math.max(0, Math.min(1, window.scrollY / endAt));
-    const progress = motion.matches ? (t >= .78 ? 1 : 0) : t * t * (3 - 2 * t);
-    const settled = progress === 1;
-    const scale = 1 + (start.dockScale - 1) * progress;
+    const t = unit(window.scrollY / endAt);
+    const progress = motion.matches ? (t >= .78 ? 1 : 0) : ease(t);
+    const heroSettled = progress === 1;
+    let position = heroSettled ? "navbar" : "hero";
+    let scale = mix(1, start.dockScale, progress);
     const targetX = start.dockX - start.width * start.dockScale / 2;
-    const x = start.left + (targetX - start.left) * progress;
-    const y = progress === 0 && motion.matches
+    let x = mix(start.left, targetX, progress);
+    let y = progress === 0 && motion.matches
       ? start.top - window.scrollY
-      : start.top + (start.dockY - start.top) * (motion.matches ? progress : t);
+      : mix(start.top, start.dockY, motion.matches ? progress : t);
+
+    if (heroSettled && desktopHaloAnchor) {
+      const poster = desktopHaloAnchor.getBoundingClientRect();
+      const view = window.innerHeight;
+      const headerBottom = homeHeader.getBoundingClientRect().bottom;
+      const center = poster.top + poster.height / 2;
+      // Dock only in the comfortable viewport band, and clear the sticky bar
+      // before the poster passes under it in either scroll direction.
+      const closeness = poster.width && poster.height ? Math.min(
+        unit((view * .9 - center) / (view * .23)),
+        unit((center - headerBottom - poster.height / 2 - 8) / Math.min(120, view * .18))
+      ) : 0;
+      const handoff = motion.matches ? Number(closeness >= .46) : ease(closeness);
+      if (handoff > 0) {
+        position = "download";
+        const posterScale = Math.min(1, poster.width / start.width, poster.height / start.height);
+        scale = mix(scale, posterScale, handoff);
+        x = mix(x, poster.left + (poster.width - start.width * posterScale) / 2, handoff);
+        y = mix(y, poster.top + (poster.height - start.height * posterScale) / 2, handoff);
+      }
+    }
+
     homeHalo.style.transform = `translate3d(${x}px,${y}px,0) scale(${scale})`;
-    if ((homeHalo.dataset.docked === "true") !== settled) {
-      homeHalo.dataset.docked = String(settled);
+    if (homeHalo.dataset.position !== position) {
+      homeHalo.dataset.position = position;
+      homeHalo.dataset.docked = String(position === "navbar");
       homeHalo.dispatchEvent(new Event("halo:dock-change"));
     }
   }

@@ -620,6 +620,25 @@ function configuredPickerModels(slot) {
     || a.label.localeCompare(b.label));
 }
 
+document.querySelector("#open-harness-compatibility").addEventListener("click", () => {
+  const state = modelCatalogue.current();
+  const entries = [...new Map(["primary", "cloud"].flatMap(configuredPickerModels).map(entry => [entry.id, entry])).values()]
+    .slice(0, 60).map(entry => {
+      const model = resolvedModelName(entry);
+      const meta = catalogueMetadata(entry);
+      return { label: entry.label.slice(0, 120), selection: { provider: entry.provider, model, configured: true },
+        catalogue: meta && state.status === "fresh" ? { status: "fresh", record: {
+          model: meta.model, input: meta.input?.includes("text") ? ["text"] : [],
+          output: meta.output?.includes("text") ? ["text"] : [],
+          parameters: meta.parameters?.filter(p => ["structured_outputs", "response_format"].includes(p)) || [],
+        } } : null };
+    });
+  try {
+    // Transfer bounded public model descriptors only, never keys or account session data.
+    sessionStorage.setItem("halo.harness.entries.v1", JSON.stringify({ at: Date.now(), entries }));
+  } catch { /* The public reference still works without storage. */ }
+});
+
 function openAddModels(slot) {
   modelLibrarySlot = slot;
   if (modelPicker.open) modelPicker.close();

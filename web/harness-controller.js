@@ -1,0 +1,79 @@
+/* Bounded controller loop over explicitly supplied text. No I/O or external tools. */
+(function () {
+  "use strict";
+  const ACTIONS = Object.freeze(["search", "read", "answer"]);
+  const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+  const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+  const exact = (row, keys) => row && typeof row === "object" && !Array.isArray(row) &&
+    Object.keys(row).length === keys.length && keys.every(key => Object.hasOwn(row, key));
+  const terminal = (state, trace, extra = {}) => ({ state, trace, ...extra });
+
+  function parseAction(raw) {
+    if (typeof raw === "string") {
+      if (raw.length > 8500) return null;
+      try { raw = JSON.parse(raw); } catch { return null; }
+    }
+    if (raw?.type === "search" && exact(raw, ["type", "query"]) && text(raw.query, 180)) return raw;
+    if (raw?.type === "read" && exact(raw, ["type", "id"]) && typeof raw.id === "string" && ID.test(raw.id)) return raw;
+    if (raw?.type === "answer" && exact(raw, ["type", "text", "citations"]) && text(raw.text, 5000)
+        && Array.isArray(raw.citations) && raw.citations.length > 0 && raw.citations.length <= 10
+        && raw.citations.every(id => typeof id === "string" && ID.test(id))) return raw;
+    return null;
+  }
+
+  async function runDocumentHarness({ question, sources, controller, maxTurns = 6, signal } = {}) {
+    const trace = [], observations = [], approved = new Map(), opened = new Set();
+    if (!text(question, 4000) || typeof controller !== "function" || !Number.isSafeInteger(maxTurns)
+        || maxTurns < 1 || maxTurns > 8 || !Array.isArray(sources) || !sources.length || sources.length > 24) {
+      return terminal("invalid-input", trace);
+    }
+    let chars = 0;
+    for (const source of sources) {
+      if (!exact(source, ["id", "text"]) || typeof source.id !== "string" || !ID.test(source.id)
+          || approved.has(source.id) || !text(source.text, 4500)) return terminal("invalid-input", trace);
+      chars += source.text.length;
+      if (chars > 24000) return terminal("invalid-input", trace);
+      approved.set(source.id, source.text);
+    }
+    for (let turn = 0; turn < maxTurns; turn++) {
+      if (signal?.aborted) return terminal("cancelled", trace);
+      let raw;
+      try {
+        // Isolate observations from adapter mutations; only approved reads reveal source text.
+        raw = await controller({ question, actions: [...ACTIONS],
+          observations: JSON.parse(JSON.stringify(observations)), turnsRemaining: maxTurns - turn, signal });
+      } catch {
+        return terminal(signal?.aborted ? "cancelled" : "controller-error", trace);
+      }
+      if (signal?.aborted) return terminal("cancelled", trace);
+      const action = parseAction(raw);
+      if (!action) return terminal("blocked", trace, { reason: "Invalid controller action." });
+      if (action.type === "answer") {
+        if (action.citations.some(id => !opened.has(id))) return terminal("blocked", trace, { reason: "An answer cited text that was not read." });
+        return terminal("completed", trace, { answer: action.text, citations: [...new Set(action.citations)] });
+      }
+      if (action.type === "read") {
+        if (!approved.has(action.id)) return terminal("blocked", trace, { reason: "Source is not approved." });
+        opened.add(action.id);
+        observations.push({ type: "read", id: action.id, text: approved.get(action.id) });
+        trace.push({ type: "read", id: action.id });
+      } else {
+        const terms = [...new Set(action.query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].slice(0, 8);
+        const matches = [];
+        if (terms.length) for (const [id, contents] of approved) {
+          const haystack = contents.toLowerCase();
+          const score = terms.filter(term => haystack.includes(term)).length;
+          if (score) matches.push({ id, score });
+        }
+        const hits = matches.sort((a, b) => b.score - a.score).slice(0, 5).map(match => match.id);
+        observations.push({ type: "search", hits });
+        trace.push({ type: "search", count: hits.length });
+      }
+    }
+    return terminal("turn-limit", trace);
+  }
+
+  const api = { runDocumentHarness, parseAction };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else globalThis.HaloDocumentHarness = api;
+})();

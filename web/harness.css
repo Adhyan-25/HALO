@@ -1,0 +1,51 @@
+.harness-page { background: var(--paper); color: var(--ink); }
+.harness-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  min-height: 60px;
+  padding: .3rem max(1rem, calc((100% - 55rem) / 2));
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--paper-soft);
+}
+.harness-bar > a { display: inline-flex; align-items: center; min-height: 44px; }
+.harness-bar > a:nth-child(2) { margin-inline-start: auto; font-size: .85rem; }
+.harness-bar .theme-toggle { width: 44px; height: 44px; flex: none; }
+.harness-shell { width: min(55rem, calc(100% - 2rem)); margin: 0 auto; padding: clamp(2rem, 6vw, 4rem) 0; }
+.harness-intro { max-width: 42rem; margin-bottom: 1.5rem; }
+.harness-intro h1 { margin: .2rem 0 .65rem; font: 600 clamp(2rem, 6vw, 3.7rem)/1.05 var(--display); letter-spacing: -.04em; }
+.harness-intro p { margin: 0; color: var(--rust); font: 650 .76rem/1.45 var(--mono); text-transform: uppercase; }
+.harness-intro div, .harness-detail { color: var(--muted); line-height: 1.55; }
+.harness-panel {
+  margin-bottom: 1rem;
+  padding: clamp(.9rem, 2.5vw, 1.4rem);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--paper-input);
+}
+.harness-panel h2 { margin: 0 0 .55rem; font: 600 1.35rem/1.2 var(--display); }
+.harness-evidence {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: .7rem;
+  margin: .85rem 0;
+}
+.harness-evidence > div { padding: .7rem; border: 1px solid var(--line-soft); border-radius: 10px; }
+.harness-evidence dt { color: var(--muted); font-size: .83rem; }
+.harness-evidence dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.harness-evidence dd:not(.harness-detail) { font-weight: 650; }
+.harness-evidence .harness-detail, .harness-panel > .harness-detail, .harness-shell > .harness-detail { font-size: .87rem; }
+#harness-fixture { display: flex; flex-wrap: wrap; gap: .55rem; align-items: end; }
+#harness-fixture label { display: grid; gap: .3rem; min-width: 0; max-width: 100%; font-size: .88rem; }
+#harness-fixture :is(select,button) { min-height: 44px; }
+#harness-fixture select { width: 100%; }
+.harness-fixture-result { min-height: 1.55em; margin: .55rem 0 0; }
+.harness-shell > .harness-detail a { text-decoration: underline; }
+@media (max-width: 700px) {
+  .harness-evidence { grid-template-columns: minmax(0,1fr); }
+}
+
+#harness-project-browser button { max-width: 100%; overflow-wrap: anywhere; text-align: start; min-height: 44px; }
+#harness-project-browser pre { max-height: 22rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#harness-project-browser pre:empty { display: none; }

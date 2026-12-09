@@ -10,7 +10,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from providers import (
     ProviderError, discover_local_model, openrouter_free_route, openrouter_key_allowance, openrouter_key_status,
@@ -18,6 +18,7 @@ from providers import (
 )
 from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
+import projects
 
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -74,6 +75,12 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
 ASSETS["/minimal.css"] = ("minimal.css", "text/css")
 ASSETS["/halo-orbit.js"] = ("halo-orbit.js", "text/javascript")
 
+ASSETS["/harness.html"] = ("harness.html", "text/html")
+ASSETS["/harness.css"] = ("harness.css", "text/css")
+ASSETS["/harness-capabilities.js"] = ("harness-capabilities.js", "text/javascript")
+ASSETS["/harness-controller.js"] = ("harness-controller.js", "text/javascript")
+ASSETS["/harness-page.js"] = ("harness-page.js", "text/javascript")
+
 
 def database():
     return sqlite3.connect(DATA / "runs.sqlite3", timeout=8)
@@ -128,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_request():
             return
+        if self.path.partition("?")[0] in ("/api/projects","/api/projects/files","/api/projects/read"):
+            return self.project_response()
         if self.path == "/api/account":
             self.respond(200, {"state": "external" if hosted_account_url() else "unavailable"})
         elif self.path == "/api/admin":
@@ -165,6 +174,32 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, (WEB / filename).read_bytes(), mime)
         else:
             self.respond(404, {"error": "Unknown route."})
+
+    def project_response(self):
+        if (self.headers.get("X-HALO-Project") != "read-only" or
+            self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+            return self.respond(403, {"error":"Open Projects from the local HALO Workbench."})
+        path, _, query = self.path.partition("?")
+        roots = self.server.project_roots
+        try:
+            if len(query)>2048:
+                raise ValueError
+            values=parse_qs(query,strict_parsing=True,max_num_fields=2,keep_blank_values=True)
+            expected=set() if path=="/api/projects" else {"project"} if path.endswith("/files") else {"project","path"}
+            if set(values)!=expected or any(len(value)!=1 for value in values.values()):
+                raise ValueError
+        except ValueError:
+            return self.respond(400, {"error":"Choose a project and valid relative path."})
+        if path=="/api/projects":
+            return self.respond(200, {"projects":[{"id":key,"name":root.name,"git":root.git()} for key,root in roots.items()]})
+        root=roots.get(values["project"][0])
+        if root is None:
+            return self.respond(404, {"error":"Project is not approved for this HALO process."})
+        try:
+            data=root.files() if path.endswith("/files") else root.read(values["path"][0])
+            return self.respond(200,data)
+        except projects.ProjectError as error:
+            return self.respond(400, {"error":str(error)})
 
     def _read_json(self, limit):
         length = int(self.headers.get("Content-Length", "0"))
@@ -302,13 +337,16 @@ class LocalHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def create_server(port=8765):
+def create_server(port=8765, *, project_roots=()):
     """Initialize persistent data and bind Relay to this computer."""
+    approved_projects = projects.approve_roots(project_roots)
     discover_local_model()
     DATA.mkdir(parents=True, exist_ok=True)
     with database() as db:
         db.execute("CREATE TABLE IF NOT EXISTS runs(seq INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
-    return LocalHTTPServer(("127.0.0.1", port), Handler)
+    server = LocalHTTPServer(("127.0.0.1", port), Handler)
+    server.project_roots = approved_projects
+    return server
 
 
 def main():
@@ -316,10 +354,16 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--cpu", action="store_true", help="Ask Ollama to use CPU inference")
+    parser.add_argument("--project-root", action="append", default=[], metavar="DIR",
+                        help="Approve a POSIX folder for read-only local Projects access (repeatable)")
     args = parser.parse_args()
     if args.cpu:
         os.environ["RELAY_OLLAMA_CPU"] = "1"
-    with create_server(args.port) as server:
+    try:
+        server = create_server(args.port, project_roots=args.project_root)
+    except projects.ProjectError as error:
+        parser.error(str(error))
+    with server:
         url = f"http://127.0.0.1:{server.server_port}"
         print(f"Relay is running at {url}. Press Ctrl+C to stop.", flush=True)
         if not args.no_browser:
