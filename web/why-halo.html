@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/why-halo.css">
   <script defer src="/theme.js"></script>
   <script defer src="/why-halo.js"></script>
+  <script defer src="/home.js"></script>
   <link rel="stylesheet" href="/minimal.css">
   <link rel="stylesheet" href="/motion-polish.css">
   <script defer src="/scroll-reveal.js"></script>
@@ -56,6 +57,7 @@
       <p>Choose where your AI runs, set a budget, and see why HALO changes models.</p>
       <div class="minimal-actions">
         <a class="minimal-primary" href="/workbench">Open Workbench</a>
+        <a class="minimal-secondary" href="#routing-demo">Try the routing demo</a>
         <a class="minimal-secondary" href="#budget-demo">Try the budget calculator</a>
       </div>
     </section>
@@ -80,6 +82,53 @@
         <li><strong>Assess</strong><span>Check the result and retry within the allowance.</span></li>
         <li><strong>Report</strong><span>Return the answer with its route and usage.</span></li>
       </ol>
+    </section>
+
+    <section class="why-content-section" id="routing-demo" aria-labelledby="routing-demo-title">
+      <h2 id="routing-demo-title">Routing demo</h2>
+      <figure class="console" id="console" data-phase="ready">
+        <div class="console-face">
+          <div class="console-top">
+            <span class="screw" aria-hidden="true"></span>
+            <span class="console-name">HALO<span>Routing console</span></span>
+            <span class="console-vents" aria-hidden="true"></span>
+            <span class="screw" aria-hidden="true"></span>
+          </div>
+          <div class="bezel">
+            <div class="screen">
+              <div class="screen-top"><span><i aria-hidden="true"></i> Sample signal</span><span>DEMO</span></div>
+              <p class="screen-task"><span aria-hidden="true">&gt;_</span> Summarize the checkout incident.</p>
+              <ol class="screen-log">
+                <li data-stage="input"><span>01</span><span>Source excerpts loaded</span><b>READY</b></li>
+                <li data-stage="local"><span>02</span><span>Local model</span><b>STANDBY</b></li>
+                <li data-stage="check"><span>03</span><span>Citation check</span><b>QUEUED</b></li>
+                <li data-stage="cloud"><span>04</span><span>Cloud retry</span><b>IF NEEDED</b></li>
+              </ol>
+              <p class="screen-output" aria-live="polite" aria-atomic="true">Awaiting dispatch <span class="cursor" aria-hidden="true"></span></p>
+            </div>
+          </div>
+          <div class="control-panel">
+            <div class="console-leds" aria-label="Route indicators">
+              <span class="local-light"><i aria-hidden="true"></i>Local</span>
+              <span class="cloud-light"><i aria-hidden="true"></i>Cloud</span>
+            </div>
+            <div class="dispatch-control" hidden>
+              <div class="policy-picker">
+                <span id="sample-policy-caption" hidden>Routing policy</span>
+                <button id="sample-policy-trigger" class="policy-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="sample-policy-menu" aria-labelledby="sample-policy-caption sample-policy-label"><span id="sample-policy-label">Adaptive</span></button>
+                <div id="sample-policy-menu" class="policy-menu" role="listbox" aria-label="Routing policy" hidden>
+                  <button type="button" role="option" aria-selected="true" data-policy="adaptive">Adaptive</button>
+                  <button type="button" role="option" aria-selected="false" data-policy="local">Local only</button>
+                </div>
+                <select id="sample-policy" hidden><option value="adaptive">Adaptive</option><option value="local">Local only</option></select>
+              </div>
+              <button id="dispatch" type="button">Run demo</button>
+            </div>
+          </div>
+        </div>
+        <figcaption>Illustrated run. No API key needed.</figcaption>
+        <noscript><p>Enable JavaScript to run the demo.</p></noscript>
+      </figure>
     </section>
 
     <section class="why-content-section" aria-labelledby="choices-title">
