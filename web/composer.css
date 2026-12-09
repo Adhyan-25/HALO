@@ -126,6 +126,24 @@
 #workbench.has-answer .under-composer { display: none; }
 #workbench.has-answer .crt-rail { margin-top: 12px; }
 #workbench .result-ticket { background: transparent; box-shadow: none; }
+#workbench .workflow-step-note {
+  grid-column: 2 / -1;
+  margin-top: -.25rem;
+  color: var(--muted);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+#conversation-tail { block-size: 1px; }
+#follow-output {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  margin-block-end: .25rem;
+  background: var(--paper-soft);
+  color: var(--ink);
+  border: 1px solid var(--line-soft);
+}
 #run-button[data-state="working"] { cursor: progress; }
 #run-button[data-state="working"] .send-glyph { display: none; }
 #run-button .send-spinner {

@@ -78,13 +78,15 @@
         </header>
         <div id="conversation-prompt" class="conversation-prompt"></div>
         <aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline">
-          <div class="crt-rail-top"><span>Workflow</span><span id="rail-mode">HALO Router</span></div>
+          <div class="crt-rail-top"><span>Progress</span><span id="rail-mode">HALO Router</span></div>
           <ol id="workflow-steps" class="workflow-steps" aria-label="Workflow steps"></ol>
           <p id="rail-status" class="sr-only" role="status"></p>
         </aside>
         <div id="trace" class="trace-body" aria-live="off"></div>
+        <div id="conversation-tail" aria-hidden="true"></div>
       </article>
       <article class="composer-panel" aria-label="New question">
+        <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
         <form id="task-form">
           <div class="prompt-composer">
             <label class="field goal-field" for="goal">

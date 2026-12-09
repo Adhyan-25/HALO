@@ -109,7 +109,7 @@ function installLocalTaskModels(names) {
     });
   }
 }
-function renderTaskDetails(run) {
+function renderTaskDetails(run, target) {
   const section=element("section","task-progress");
   section.append(element("h3","","Task steps"));
   const list=element("ol","task-plan");
@@ -130,7 +130,7 @@ function renderTaskDetails(run) {
     details.append(element("summary","","Partial output · "+partial.title+(partial.assessed?" (model assessed)":" (unassessed)")),element("pre","",partial.answer));section.append(details);
   }
   section.append(element("p","field-note","Effort estimates are planning hints. Tokens and latency are measured after each call; no exact computation or factual correctness is inferred."));
-  trace.append(section);
+  target.append(section);
 }
 function initTaskControls() {
   document.querySelector("#settings-open").addEventListener("click",renderRoutingPool);

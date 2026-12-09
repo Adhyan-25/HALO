@@ -500,9 +500,13 @@ function setRail(statusText, modeTag) {
 
 const workflowSteps = document.querySelector("#workflow-steps");
 const composerPanel = document.querySelector("#workbench .composer-panel");
+const conversationTail = document.querySelector("#conversation-tail");
+const followOutput = document.querySelector("#follow-output");
+let followingOutput = false;
+let revealingAnswer = false;
 const workflowLabels = {
-  plan: "Plan", solve: "Draft", assess: "Check",
-  synthesize: "Combine results"
+  plan: "Plan the work", solve: "Draft the answer", assess: "Check the draft",
+  synthesize: "Combine the results"
 };
 
 function isAtWorkbenchTail(tail) {
@@ -517,27 +521,59 @@ function keepWorkbenchTailVisible(tail) {
   if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
 }
 
-function renderWorkflowSteps(steps, status = "running") {
-  const rail = workflowSteps.closest("aside");
-  const followTail = busy && isAtWorkbenchTail(rail);
+function updateConversationFollow() {
+  const visible = conversationTail.getClientRects().length > 0;
+  const atTail = visible && isAtWorkbenchTail(conversationTail);
+  if (visible && (activePrompt || revealingAnswer)) followingOutput = atTail;
+  followOutput.hidden = !visible || atTail;
+}
+
+window.addEventListener("scroll", updateConversationFollow, { passive: true });
+window.addEventListener("resize", updateConversationFollow);
+followOutput.addEventListener("click", () => {
+  followingOutput = true;
+  keepWorkbenchTailVisible(conversationTail);
+  followOutput.hidden = true;
+  form.elements.goal.focus({ preventScroll: true });
+});
+
+function renderWorkflowSteps(steps, status = "running", plan = [], partialResults = []) {
   const rows = [{ title: "Prepare request", status: steps.length || status !== "running" ? "ok" : "running" }];
   for (const step of steps) {
     const label = workflowLabels[step.stage] || humanize(step.stage);
     const detail = step.task_title && !["answer", "final"].includes(step.task_id) ? step.task_title : "";
-    rows.push({ title: detail ? `${label} · ${detail}` : label, status: step.status });
+    let note = "";
+    if (step.status === "ok" && step.stage === "plan") note = plan.map(task => task.title).join(" · ");
+    if (step.status === "ok" && step.stage === "assess" && step.assessment?.passed) note = "Model check passed";
+    if (step.status === "ok" && step.stage === "assess" && detail) {
+      const output = partialResults.find(result => result.id === step.task_id && result.assessed)?.answer;
+      if (output) {
+        const excerpt = output.replace(/\s+/g, " ").trim();
+        note = excerpt.length > 160 ? excerpt.slice(0, 160).trimEnd() + "…" : excerpt;
+      }
+    }
+    if (step.status === "ok" && step.stage === "synthesize") note = "Results combined";
+    rows.push({ title: detail ? `${label} · ${detail}` : label, status: step.status, note });
   }
   rows.forEach((row, index) => {
     const item = workflowSteps.children[index] || workflowSteps.appendChild(element("li", "workflow-step"));
-    if (!item.firstChild) item.append(element("span", "workflow-step-icon"), element("span", "workflow-step-title"), element("span", "workflow-step-status"));
+    if (!item.firstChild) {
+      item.append(element("span", "workflow-step-icon"), element("span", "workflow-step-title"),
+        element("span", "workflow-step-status"), element("span", "workflow-step-note"));
+    }
+    const [, title, state, note] = item.children;
     item.dataset.state = row.status;
     item.firstChild.setAttribute("aria-hidden", "true");
     item.firstChild.textContent = row.status === "ok" ? "✓" : row.status === "running" ? "" : "–";
-    item.children[1].textContent = row.title;
-    item.lastChild.classList.toggle("sr-only", row.status === "ok");
-    item.lastChild.textContent = { running: "Working", ok: "Done", skipped: "Skipped", rejected: "Needs retry", failed: "Failed" }[row.status] || "";
+    title.textContent = row.title;
+    state.classList.toggle("sr-only", row.status === "ok");
+    state.textContent = { running: "Working", ok: "Done", skipped: "Skipped", rejected: "Needs retry", failed: "Failed" }[row.status] || "";
+    note.textContent = row.note || "";
+    note.hidden = !row.note;
   });
   while (workflowSteps.children.length > rows.length) workflowSteps.lastChild.remove();
-  if (followTail) keepWorkbenchTailVisible(rail);
+  if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
+  updateConversationFollow();
 }
 
 function activeModeTag() {
@@ -1443,24 +1479,36 @@ function renderAssistantMarkdown(target, text) {
   }
 }
 
-function streamAssistantText(target, text, followOnFirstFrame) {
+function streamAssistantText(target, text, onComplete) {
   const token = ++assistantAnimationToken;
-  const chunks = String(text).match(/\S+|\s+/g) || [String(text)];
-  const batchSize = Math.max(1, Math.ceil(chunks.length / 64));
+  const chunks = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: "word" }).segment(text), part => part.segment)
+    : Array.from(text);
+  const batchSize = Math.max(1, Math.ceil(chunks.length / 165));
   let index = 0;
   let visible = "";
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    renderAssistantMarkdown(target, text);
+    onComplete();
+    return;
+  }
+  revealingAnswer = true;
   target.classList.add("is-streaming");
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const reveal = () => {
     if (token !== assistantAnimationToken || !target.isConnected) return;
-    const followTail = index === 0 ? followOnFirstFrame : isAtWorkbenchTail(target);
-    const next = reducedMotion ? chunks.length : Math.min(chunks.length, index + batchSize);
+    const next = Math.min(chunks.length, index + batchSize);
     visible += chunks.slice(index, next).join("");
     index = next;
     renderAssistantMarkdown(target, visible);
-    if (index === chunks.length) target.classList.remove("is-streaming");
-    if (followTail) keepWorkbenchTailVisible(target);
-    if (index < chunks.length) setTimeout(reveal, 24);
+    if (followingOutput) keepWorkbenchTailVisible(conversationTail);
+    updateConversationFollow();
+    if (index < chunks.length) {
+      setTimeout(reveal, 30);
+    } else {
+      target.classList.remove("is-streaming");
+      onComplete();
+      revealingAnswer = false;
+    }
   };
   requestAnimationFrame(reveal);
 }
@@ -1478,7 +1526,7 @@ function emptyState(title, detail) {
   return empty;
 }
 
-function renderTrace(run) {
+function renderTrace(run, animate = false) {
   if (run?.result && renderedFinalRunId === run.id) {
     selectedRun = run;
     renderCloudUsage();
@@ -1486,12 +1534,14 @@ function renderTrace(run) {
   }
   if (run?.result) renderedFinalRunId = run.id;
   else if (!run) renderedFinalRunId = null;
+  assistantAnimationToken++;
+  revealingAnswer = false;
   selectedRun = run;
   renderCloudUsage();
   trace.replaceChildren();
   document.querySelector(".trace-panel").hidden = !run && !busy;
   if (run || busy) document.querySelector("#workbench").classList.add("has-answer");
-  if (run) renderWorkflowSteps(run.steps || [], run.status);
+  if (run) renderWorkflowSteps(run.steps || [], run.status, run.plan, run.partial_results);
   const prompt = run ? { goal: run.goal } : activePrompt;
   const userMessage = renderUserMessage(prompt);
   const promptPanel = document.querySelector("#conversation-prompt");
@@ -1509,6 +1559,7 @@ function renderTrace(run) {
   if (run.status === "running") return;
 
   const explanation = element("details", "run-explanation");
+  explanation.open = run.status === "partial";
   explanation.append(element("summary", "", "How this ran"));
   const explanationBody = element("div", "explanation-body");
   explanation.append(explanationBody);
@@ -1565,7 +1616,7 @@ function renderTrace(run) {
 
   const resultBox = element("section", "result-ticket");
   const resultHead = element("div", "result-head");
-  resultHead.append(element("span", "answer-caption", run.evaluation || (run.result ? "Task complete" : "Please try again")));
+  resultHead.append(element("span", "answer-caption", run.result ? "Answer" : "Run stopped"));
   if (run.result) {
     const copyBtn = element("button", "chip-button", "Copy");
     copyBtn.type = "button";
@@ -1590,18 +1641,31 @@ function renderTrace(run) {
     resultHead.append(copyBtn);
   }
   resultBox.append(resultHead);
-  if (run.result) {
-    const answer = element("div", "assistant-content");
+  const answer = run.result ? element("div", "assistant-content") : null;
+  if (answer) {
     resultBox.append(answer);
-    if (busy && activePrompt) streamAssistantText(answer, run.result, isAtWorkbenchTail(workflowSteps.closest("aside")));
-    else renderAssistantMarkdown(answer, run.result);
   } else {
     resultBox.append(element("p", "step-error", run.error || "No response was produced."));
   }
 
   trace.append(resultBox);
-  renderTaskDetails(run);
-  trace.append(explanation);
+  const finishAnswer = () => {
+    renderTaskDetails(run, explanationBody);
+    trace.append(explanation);
+    if (followingOutput && (activePrompt || revealingAnswer)) keepWorkbenchTailVisible(conversationTail);
+    updateConversationFollow();
+  };
+  if (answer && animate) {
+    const copy = resultHead.querySelector("button");
+    copy.hidden = true;
+    streamAssistantText(answer, run.result, () => {
+      copy.hidden = false;
+      finishAnswer();
+    });
+  } else {
+    if (answer) renderAssistantMarkdown(answer, run.result);
+    finishAnswer();
+  }
 }
 
 function dataTable(headings, rows) {
@@ -1714,7 +1778,10 @@ function showView(view) {
     if (link.hash === `#${currentView}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  if (currentView === "workbench") resizeInputs();
+  if (currentView === "workbench") {
+    resizeInputs();
+    updateConversationFollow();
+  }
   if (currentView === "models") {
     renderModelLibrary();
     void refreshCatalogue();
@@ -1857,7 +1924,7 @@ async function runExecution(compare) {
         current.status === "running" ? (last ? humanize(last.stage) + ": " + last.task_title + " · " + last.model : "Preparing task") : current.status + " · " + (current.error || current.evaluation),
         "ROUTING MODELS");
       renderCloudUsage();
-      renderWorkflowSteps(current.steps, current.status);
+      renderWorkflowSteps(current.steps, current.status, current.plan, current.partial_results);
     }
   });
   showNotice();
@@ -1865,9 +1932,9 @@ async function runExecution(compare) {
   usageProgress = null;
   if (!compare) {
     activePrompt = { goal: goalText };
+    followingOutput = true;
     goal.value = "";
     resizeInputs();
-    renderWorkflowSteps([]);
     setRail("Preparing your request…", activeModeTag());
     runButton.dataset.state = "working";
     runButton.setAttribute("aria-busy", "true");
@@ -1885,7 +1952,7 @@ async function runExecution(compare) {
     );
   } else {
     renderTrace(null);
-    keepWorkbenchTailVisible(workflowSteps.closest("aside"));
+    renderWorkflowSteps([]);
   }
 
   try {
@@ -1902,12 +1969,9 @@ async function runExecution(compare) {
     } else {
       await new Promise(resolve => setTimeout(resolve, 180));
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
+      renderTrace(result, true);
       await persistRunToLocalServer(result);
       mergeRuns([result]);
-      renderTrace(result);
-      if (!document.querySelector("#workbench").hidden) {
-        document.querySelector("#trace-title").focus({ preventScroll: true });
-      }
     }
   } catch (error) {
     showNotice(error.message);
@@ -1920,10 +1984,12 @@ async function runExecution(compare) {
       traceState.dataset.status = "failed";
       for (const step of workflowSteps.querySelectorAll('[data-state="running"]')) {
         step.dataset.state = "failed";
-        step.lastChild.textContent = "Stopped";
+        step.querySelector(".workflow-step-status").textContent = "Stopped";
         step.firstChild.textContent = "–";
       }
       railStatus.textContent = "Stopped · " + (error.message || "Request failed.");
+      if (followingOutput) keepWorkbenchTailVisible(conversationTail);
+      updateConversationFollow();
     }
   } finally {
     busy = false;
