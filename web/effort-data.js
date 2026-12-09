@@ -21,6 +21,13 @@
       source: "https://platform.claude.com/docs/en/build-with-claude/effort",
       note: "Anthropic documents this control for the Claude API. Partner API support may differ.",
     },
+    ...["20b", "120b"].map(size => ({
+      id: `groq:openai/gpt-oss-${size}`, label: `Groq GPT‑OSS ${size.toUpperCase()}`,
+      endpoint: "Groq Chat Completions API · reasoning_effort",
+      modes: ["low", "medium", "high"], defaultMode: "medium",
+      source: "https://console.groq.com/docs/api-reference",
+      note: `HALO can send this setting to Groq’s openai/gpt-oss-${size} endpoint when that exact model is selected. This does not apply to the OpenRouter or local versions. No comparable per-setting measurements are included.`,
+    })),
   ];
   const gpt54Evidence = {
     none: { quality: "OmniDocBench: 0.109 normalized edit distance (lower is better)", scope: "Document parsing; not comparable to MMMU-Pro." },
@@ -43,7 +50,7 @@
     });
   }
   const exported = {
-    models, rowsFor, checkedOn: "2026-12-09", snapshot: "v1",
+    models, rowsFor, checkedOn: "2026-12-09", snapshot: "v2",
     benchmarks: "https://openai.com/index/introducing-gpt-5-4/",
   };
   if (typeof module === "object" && module.exports) module.exports = exported;

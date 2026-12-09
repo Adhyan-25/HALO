@@ -17,3 +17,18 @@ test('published metrics retain methodology and cannot imply comparability', () =
     if (!['Not available per setting', 'Not applicable'].includes(row.quality)) assert.match(row.scope, /not comparable/i);
   }
 });
+
+test('documents both exact native Groq GPT-OSS models without claiming measured gains', () => {
+  for (const modelId of ['groq:openai/gpt-oss-20b', 'groq:openai/gpt-oss-120b']) {
+    const model = models.find(item => item.id === modelId);
+    assert.ok(model, modelId);
+    assert.match(model.endpoint, /Groq Chat Completions API.*reasoning_effort/);
+    assert.equal(model.source, 'https://console.groq.com/docs/api-reference');
+    assert.deepEqual(rowsFor(modelId).filter(row => row.support.startsWith('Supported')).map(row => [row.level, row.support]), [
+      ['low', 'Supported'], ['medium', 'Supported (default)'], ['high', 'Supported'],
+    ]);
+    for (const row of rowsFor(modelId).filter(row => row.support.startsWith('Supported'))) {
+      assert.deepEqual([row.quality, row.latency, row.usage], Array(3).fill('Not available per setting'));
+    }
+  }
+});
