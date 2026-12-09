@@ -34,7 +34,7 @@ This is the list of things left to build or improve. Fully implemented features 
 | # | Feature | What to consider |
 | --- | --- | --- |
 | 12 | **Community local-model onboarding** | HALO already discovers installed Ollama models, so do not build a second local runtime. Consider an opt-in picker or install flow for compatible community models, including variants publishers call “uncensored.” Show source, license, version, size and estimated memory. Keep them out of automatic routing until explicitly enabled and preserve local-only and fallback settings. |
-| 13 | **Offline what-if simulator** | The [offline CLI](../tools/routing_what_if.py) already simulates quotas, failures and retries. Validate demand for a browser UI that remains separate from real Workbench runs. |
+| 13 | **Offline what-if simulator** | The [offline CLI](../tools/routing_what_if.py) already simulates quotas, failures and retries. The Harness page also compares hypothetical outcomes in the browser without touching actual quotas, history or provider connections. Real usage forecasting is out of scope. |
 | 14 | **Access a saved account connection from Windows** | Only if cross-device use is needed: design an explicit device authorization flow. Keep the existing Windows credential store separate; never expose provider keys to the UI. |
 
 ## Model harness and Projects

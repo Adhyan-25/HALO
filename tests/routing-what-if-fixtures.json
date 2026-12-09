@@ -1,0 +1,177 @@
+[
+  {
+    "assumptions": {
+      "requests": 12,
+      "local_misses_every": 3,
+      "cloud_fail_every": 4,
+      "cloud_quota": 8,
+      "retries": 1
+    },
+    "expected": {
+      "local-first": {
+        "mode": "offline hypothetical",
+        "policy": "local-first",
+        "requests": 12,
+        "completed": 12,
+        "local_completed": 8,
+        "cloud_completed": 4,
+        "cloud_attempts": 5,
+        "retry_attempts": 1,
+        "failed": 0,
+        "stopped_by_quota": 0
+      },
+      "cloud-only": {
+        "mode": "offline hypothetical",
+        "policy": "cloud-only",
+        "requests": 12,
+        "completed": 6,
+        "local_completed": 0,
+        "cloud_completed": 6,
+        "cloud_attempts": 8,
+        "retry_attempts": 1,
+        "failed": 0,
+        "stopped_by_quota": 6
+      }
+    }
+  },
+  {
+    "assumptions": {
+      "requests": 12,
+      "local_misses_every": 3,
+      "cloud_fail_every": 1,
+      "cloud_quota": 3,
+      "retries": 1
+    },
+    "expected": {
+      "local-first": {
+        "mode": "offline hypothetical",
+        "policy": "local-first",
+        "requests": 12,
+        "completed": 8,
+        "local_completed": 8,
+        "cloud_completed": 0,
+        "cloud_attempts": 3,
+        "retry_attempts": 1,
+        "failed": 1,
+        "stopped_by_quota": 3
+      },
+      "cloud-only": {
+        "mode": "offline hypothetical",
+        "policy": "cloud-only",
+        "requests": 12,
+        "completed": 0,
+        "local_completed": 0,
+        "cloud_completed": 0,
+        "cloud_attempts": 3,
+        "retry_attempts": 1,
+        "failed": 1,
+        "stopped_by_quota": 11
+      }
+    }
+  },
+  {
+    "assumptions": {
+      "requests": 12,
+      "local_misses_every": 0,
+      "cloud_fail_every": 0,
+      "cloud_quota": 0,
+      "retries": 0
+    },
+    "expected": {
+      "local-first": {
+        "mode": "offline hypothetical",
+        "policy": "local-first",
+        "requests": 12,
+        "completed": 12,
+        "local_completed": 12,
+        "cloud_completed": 0,
+        "cloud_attempts": 0,
+        "retry_attempts": 0,
+        "failed": 0,
+        "stopped_by_quota": 0
+      },
+      "cloud-only": {
+        "mode": "offline hypothetical",
+        "policy": "cloud-only",
+        "requests": 12,
+        "completed": 0,
+        "local_completed": 0,
+        "cloud_completed": 0,
+        "cloud_attempts": 0,
+        "retry_attempts": 0,
+        "failed": 0,
+        "stopped_by_quota": 12
+      }
+    }
+  },
+  {
+    "assumptions": {
+      "requests": 0,
+      "local_misses_every": 0,
+      "cloud_fail_every": 0,
+      "cloud_quota": 0,
+      "retries": 0
+    },
+    "expected": {
+      "local-first": {
+        "mode": "offline hypothetical",
+        "policy": "local-first",
+        "requests": 0,
+        "completed": 0,
+        "local_completed": 0,
+        "cloud_completed": 0,
+        "cloud_attempts": 0,
+        "retry_attempts": 0,
+        "failed": 0,
+        "stopped_by_quota": 0
+      },
+      "cloud-only": {
+        "mode": "offline hypothetical",
+        "policy": "cloud-only",
+        "requests": 0,
+        "completed": 0,
+        "local_completed": 0,
+        "cloud_completed": 0,
+        "cloud_attempts": 0,
+        "retry_attempts": 0,
+        "failed": 0,
+        "stopped_by_quota": 0
+      }
+    }
+  },
+  {
+    "assumptions": {
+      "requests": 5,
+      "local_misses_every": 2,
+      "cloud_fail_every": 2,
+      "cloud_quota": 10,
+      "retries": 0
+    },
+    "expected": {
+      "local-first": {
+        "mode": "offline hypothetical",
+        "policy": "local-first",
+        "requests": 5,
+        "completed": 4,
+        "local_completed": 3,
+        "cloud_completed": 1,
+        "cloud_attempts": 2,
+        "retry_attempts": 0,
+        "failed": 1,
+        "stopped_by_quota": 0
+      },
+      "cloud-only": {
+        "mode": "offline hypothetical",
+        "policy": "cloud-only",
+        "requests": 5,
+        "completed": 3,
+        "local_completed": 0,
+        "cloud_completed": 3,
+        "cloud_attempts": 5,
+        "retry_attempts": 0,
+        "failed": 2,
+        "stopped_by_quota": 0
+      }
+    }
+  }
+]

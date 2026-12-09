@@ -67,3 +67,11 @@
 .harness-benchmark th, .harness-benchmark td { padding: .45rem .3rem; overflow-wrap: anywhere; border-bottom: 1px solid var(--line-soft); text-align: start; }
 .harness-benchmark :is(td, thead th):not(:first-child) { text-align: end; }
 .harness-benchmark td { font-variant-numeric: tabular-nums; }
+
+.harness-what-if { display: grid; gap: .65rem; justify-items: start; margin-top: .7rem; }
+.harness-scenario { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); width: 100%; gap: .6rem; }
+.harness-scenario label { display: grid; gap: .3rem; font-size: .86rem; align-content: end; }
+.harness-scenario input { width: 100%; min-height: 44px; min-width: 0; box-sizing: border-box; }
+.harness-what-if details { width: 100%; border-top: 1px solid var(--line-soft); }
+.harness-what-if summary { padding: .7rem 0; cursor: pointer; }
+.harness-what-if button { min-height: 44px; }

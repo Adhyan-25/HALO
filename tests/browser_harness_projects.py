@@ -15,11 +15,13 @@ def verify(browser, base, width, theme):
     page = browser.new_page(viewport={"width": width, "height": 820},
                             has_touch=width < 500, color_scheme=theme,
                             reduced_motion="reduce")
-    failures, file_requests = [], []
+    failures, file_requests, api_requests = [], [], []
     page.on("pageerror", lambda error: failures.append(str(error)))
 
     def route(req):
         url = req.request.url
+        if "/api/" in url:
+            api_requests.append(url)
         if not url.startswith(base + "/"):
             req.abort()
         elif url == base + "/api/relay":
@@ -62,6 +64,15 @@ def verify(browser, base, width, theme):
     expect(benchmark.get_by_text("Synthetic replay.", exact=True)).to_be_visible()
     expect(benchmark.get_by_role("row", name="Cloud calls 4 13")).to_be_visible()
     expect(benchmark.get_by_role("row", name="Exact citations 7/10 9/10")).to_be_visible()
+    api_before = len(api_requests)
+    page.get_by_label("Cloud call limit", exact=True).fill("0")
+    page.get_by_role("button", name="Compare policies offline").click()
+    expect(page.get_by_role("row", name="Completed tasks 8 0")).to_be_visible()
+    expect(page.get_by_role("row", name="Stopped at limit 4 12")).to_be_visible()
+    expect(page.locator("#harness-what-if-status")).to_contain_text("No requests were sent")
+    assert len(api_requests) == api_before
+    page.get_by_label("Cloud call limit", exact=True).fill("8")
+    expect(page.locator("#harness-what-if-results")).to_be_hidden()
     assert not file_requests
     expect(page.locator("#harness-contract")).to_have_text("Not tested")
     page.get_by_role("button", name="Load approved folders").click()

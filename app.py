@@ -80,6 +80,7 @@ ASSETS["/harness.css"] = ("harness.css", "text/css")
 ASSETS["/harness-capabilities.js"] = ("harness-capabilities.js", "text/javascript")
 ASSETS["/harness-controller.js"] = ("harness-controller.js", "text/javascript")
 ASSETS["/harness-page.js"] = ("harness-page.js", "text/javascript")
+ASSETS["/routing-what-if.js"] = ("routing-what-if.js", "text/javascript")
 
 
 def database():
