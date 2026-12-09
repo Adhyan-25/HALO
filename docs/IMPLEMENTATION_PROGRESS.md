@@ -148,6 +148,12 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 - `python tools/routing_what_if.py --requests 100 --cloud-quota 30 --retries 1` evaluates hypothetical quotas, deterministic failure intervals and permitted retries. It is separate from the live Workbench and makes no network calls.
 - The [community model decision note](HALO_COMMUNITY_MODELS.md) and [Windows vault authorization design](windows-saved-connection-decision.md) document the Explore items. They do not enable automatic installation, native account authorization, or key export.
 
+### Harness observations from ordinary Workbench runs
+
+- Compatibility can reuse the latest answer-format result for a configured exact model name in this Workbench tab, for 15 minutes. It never starts inference itself. If a response has no matching model name, or the route is an alias, it stays Not tested.
+- Only provider, model name, verdict and timestamp are carried to the compatibility screen. No prompt, response, API key, account state or Project file is transferred.
+- One exact-name response is evidence of the JSON format only, not tool use, accuracy, underlying model version, or broad reliability.
+
 ### Workbench reasoning effort
 
 - Settings exposes Low, Medium, and High for only the two exact GPT-OSS models on Groq’s [Chat Completions API](https://console.groq.com/docs/api-reference). An override excludes incompatible routes rather than silently downgrading it. Strict Zero Cost and Local Only retain their existing restrictions.

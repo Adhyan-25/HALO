@@ -30,7 +30,7 @@
     <header class="harness-intro">
       <p>HALO / Model harness</p>
       <h1>Model compatibility</h1>
-      <div>See what HALO can verify before relying on structured text output. This page uses model names and catalogue evidence only. It does not access credentials, change your settings, or call a model.</div>
+      <div>See what HALO can verify before relying on structured text output. This page shows catalogue evidence and, when available, a recent format result from this tab’s Workbench. It does not access credentials, change settings, or call a model.</div>
     </header>
     <section class="harness-panel" aria-labelledby="capability-title">
       <h2 id="capability-title">Readiness evidence</h2>
@@ -44,7 +44,7 @@
         <div><dt>Provider declaration</dt><dd id="harness-declaration">Unknown</dd>
           <dd class="harness-detail">A fresh, matching catalogue record can declare structured-output support. Generic JSON formatting does not establish schema support.</dd></div>
         <div><dt>HALO contract</dt><dd id="harness-contract">Not tested</dd>
-          <dd class="harness-detail">A direct observation from the matching model must pass the existing HALO JSON contract: a nonempty <code>answer</code> and <code>handoff</code> within their length limits.</dd></div>
+          <dd class="harness-detail">The latest answer stage in this tab can provide evidence for an exact returned model name for up to 15 minutes. The HALO JSON contract requires a nonempty <code>answer</code> and <code>handoff</code> within their length limits.</dd></div>
       </dl>
       <p class="harness-detail">These are independent checks. A contract pass covers response format only, not accuracy, reliability over time, or tool use.</p>
     </section>

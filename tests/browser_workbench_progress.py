@@ -106,6 +106,15 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     if not fail:
         assert details.get_by_text("Assess", exact=True).is_visible()
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    if provider == "groq" and not fail:
+        page.evaluate("navigate('models')")
+        page.get_by_role("link", name="Check harness compatibility").click()
+        page.get_by_text("Harness contract passed", exact=True).wait_for()
+        assert page.evaluate("""() => {
+            const snapshot = sessionStorage.getItem('halo.harness.entries.v1');
+            return snapshot.includes('workbench-contract') && !snapshot.includes('Greeting')
+                && !snapshot.includes('fixture-key') && !snapshot.includes('How can I help');
+        }""")
     page.close()
     print(f"PASS {provider} {width}px {'provider failure' if fail else 'Hi'}")
 

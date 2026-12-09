@@ -65,9 +65,26 @@
       contract: sameObservedRoute ? checkStructuredAnswer(observation.response).state : "not-tested" };
   }
 
+  function recordWorkbenchAnswer({ selection, returnedModel, stage, response, at } = {}) {
+    if (!isIdentified(selection) || isRoutingAlias(selection) || selection.configured !== true ||
+        returnedModel !== selection.model || !["solve", "synthesize"].includes(stage) ||
+        typeof response !== "string" || !Number.isFinite(at)) return null;
+    return { kind: "workbench-contract", provider: selection.provider, model: selection.model,
+      state: checkStructuredAnswer(response).state, at };
+  }
+
+  function recentWorkbenchContract(selection, observation, now = Date.now()) {
+    if (!isIdentified(selection) || isRoutingAlias(selection) || selection.configured !== true ||
+        observation?.kind !== "workbench-contract" || observation.provider !== selection.provider ||
+        observation.model !== selection.model || !["passed", "failed"].includes(observation.state) ||
+        !Number.isFinite(observation.at) || !Number.isFinite(now) ||
+        now < observation.at || now - observation.at > 15 * 60 * 1000) return "not-tested";
+    return observation.state;
+  }
+
   function runFixture(id) {
     return Object.hasOwn(fixtures, id) ? checkStructuredAnswer(fixtures[id]) : null;
   }
 
-  return Object.freeze({ assessCompatibility, checkStructuredAnswer, runFixture });
+  return Object.freeze({ assessCompatibility, checkStructuredAnswer, recordWorkbenchAnswer, recentWorkbenchContract, runFixture });
 });

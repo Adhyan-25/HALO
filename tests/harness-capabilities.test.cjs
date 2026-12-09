@@ -60,3 +60,23 @@ test("the built-in fixtures are deterministic, and an unknown fixture never runs
   assert.deepEqual(runFixture("not-json"),{state:"failed",issue:"json"});
   assert.equal(runFixture("https://not-an-allowed-fixture.invalid"),null);
 });
+
+test("recent Workbench evidence contains only a verdict, exact identity and observation time", () => {
+  const { recordWorkbenchAnswer, recentWorkbenchContract } = require("../web/harness-capabilities.js");
+  const now = 1_800_000_000_000;
+  const input = { selection, returnedModel: model, stage: "solve", response: text, at: now };
+  const item = recordWorkbenchAnswer(input);
+  assert.deepEqual(item, { kind: "workbench-contract", provider, model, state: "passed", at: now });
+  assert.equal(recentWorkbenchContract(selection, item, now), "passed");
+  assert.equal(recentWorkbenchContract(selection, item, now + 900_001), "not-tested");
+  assert.equal(recentWorkbenchContract(selection, item, now - 1), "not-tested");
+  assert.equal(recentWorkbenchContract({...selection, configured:false}, item, now), "not-tested");
+  assert.equal(recentWorkbenchContract({...selection, model:"another/model"}, item, now), "not-tested");
+  assert.equal(recentWorkbenchContract(selection, {...item, state:"fixture"}, now), "not-tested");
+  assert.equal(recordWorkbenchAnswer({...input, stage:"assess"}), null);
+  assert.equal(recordWorkbenchAnswer({...input, returnedModel:undefined}), null);
+  assert.equal(recordWorkbenchAnswer({...input, returnedModel:"another/model"}), null);
+  const alias = {...selection, model:"openrouter/free"};
+  assert.equal(recordWorkbenchAnswer({...input, selection:alias, returnedModel:alias.model}), null);
+  assert.equal(recordWorkbenchAnswer({...input, response:"malformed"}).state, "failed");
+});
