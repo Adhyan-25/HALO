@@ -17,7 +17,8 @@
   const models = document.querySelector("#harness-model-select");
   function renderModelEvidence() {
     const entry = models.value === "" ? null : entries[Number(models.value)];
-    const readiness = HaloHarness.assessCompatibility(entry || {});
+    const readiness = HaloHarness.assessCompatibility({ selection: entry?.selection, catalogue: entry?.catalogue });
+    readiness.contract = HaloHarness.recentWorkbenchContract(entry?.selection, entry?.lastCheck);
     for (const [key, state] of Object.entries(readiness)) {
       document.querySelector("#harness-" + key).textContent = labels[key][state];
     }
@@ -25,7 +26,7 @@
   entries.forEach((entry, i) => models.append(new Option(entry.label, String(i))));
   if (entries.length) {
     models.value = "0";
-    document.querySelector("#harness-config-note").textContent = "Snapshot from Workbench. No model has been run by this page.";
+    document.querySelector("#harness-config-note").textContent = "Snapshot from Workbench. Opening this page does not run a model.";
   }
   models.addEventListener("change", renderModelEvidence);
   renderModelEvidence();

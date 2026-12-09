@@ -620,13 +620,19 @@ function configuredPickerModels(slot) {
     || a.label.localeCompare(b.label));
 }
 
+const workbenchContractEvidence = new Map();
+const contractKey = (provider, model) => provider + ":" + model;
+
 document.querySelector("#open-harness-compatibility").addEventListener("click", () => {
   const state = modelCatalogue.current();
   const entries = [...new Map(["primary", "cloud"].flatMap(configuredPickerModels).map(entry => [entry.id, entry])).values()]
     .slice(0, 60).map(entry => {
       const model = resolvedModelName(entry);
       const meta = catalogueMetadata(entry);
-      return { label: entry.label.slice(0, 120), selection: { provider: entry.provider, model, configured: true },
+      const selection = { provider: entry.provider, model, configured: true };
+      const note = workbenchContractEvidence.get(contractKey(selection.provider, selection.model));
+      return { label: entry.label.slice(0, 120), selection,
+        lastCheck: HaloHarness.recentWorkbenchContract(selection, note) === "not-tested" ? null : note,
         catalogue: meta && state.status === "fresh" ? { status: "fresh", record: {
           model: meta.model, input: meta.input?.includes("text") ? ["text"] : [],
           output: meta.output?.includes("text") ? ["text"] : [],
@@ -1449,6 +1455,17 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     err.input_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
     err.output_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
     throw err;
+  }
+  const note = HaloHarness.recordWorkbenchAnswer({
+    selection: { provider: entry.provider, model: resolved, configured: true },
+    returnedModel: data.model, response: data.text, stage, at: Date.now(),
+  });
+  if (note) {
+    const key = contractKey(note.provider, note.model);
+    workbenchContractEvidence.delete(key);
+    workbenchContractEvidence.set(key, note);
+    if (workbenchContractEvidence.size > 60)
+      workbenchContractEvidence.delete(workbenchContractEvidence.keys().next().value);
   }
   return data;
 }
