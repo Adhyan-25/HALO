@@ -277,6 +277,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Strict Zero Cost must be a boolean.")
                 provider = str(body.get("provider", "")).strip()
                 model = str(body.get("model", "")).strip()
+                effort = {}
+                if "reasoning_effort" in body:
+                    if not isinstance(body["reasoning_effort"], str):
+                        raise ValueError("Reasoning effort must be low, medium, or high.")
+                    effort["reasoning_effort"] = body["reasoning_effort"]
                 digest = body.get("expected_local_digest")
                 fields_for_local = {"expected_local_digest"} if provider == "ollama" else set()
                 if digest is not None and (provider != "ollama" or not isinstance(digest, str)
@@ -298,6 +303,7 @@ class Handler(BaseHTTPRequestHandler):
                         body.get("api_key"),
                         strict,
                         expected_local_digest=digest,
+                        **effort,
                     )
                 finally:
                     RUN_LOCK.release()

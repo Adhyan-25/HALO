@@ -20,7 +20,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def verify(browser, base, provider, model, width, reduced_motion, fail=False):
+def verify(browser, base, provider, model, width, reduced_motion, fail=False, effort=None):
     page = browser.new_page(
         viewport={"width": width, "height": 800},
         has_touch=width <= 390,
@@ -55,12 +55,17 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False):
         "(provider) => { providerKeyStore.set(provider, 'fixture-key'); renderSlotControls(); syncForm(); }",
         provider,
     )
+    if effort:
+        page.locator("#settings-open").evaluate("el => el.click()")
+        page.get_by_label("Reasoning effort").select_option(effort)
+        page.get_by_role("button", name="Close settings").click()
     page.locator("#goal").fill("Hi")
     page.locator("#run-button").click()
     page.wait_for_function("pendingCalls.length === 1")
     assert page.evaluate("pendingCalls[0].request.provider") == provider
     assert page.evaluate("pendingCalls[0].request.api_key") == "fixture-key"
     assert page.evaluate("pendingCalls[0].request.stage") == "solve"
+    assert page.evaluate("pendingCalls[0].request.reasoning_effort ?? null") == effort
     assert page.get_by_text("Draft the answer", exact=True).is_visible()
     assert page.get_by_text("Smart routing", exact=True).is_visible()
     assert model in page.locator('[aria-current="step"] .workflow-step-note').inner_text()
@@ -79,6 +84,7 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False):
                 text:JSON.stringify({answer:'Hi! How can I help?',handoff:'Greeting'})})""", model)
         page.wait_for_function("pendingCalls.length === 2")
         assert page.evaluate("pendingCalls[1].request.stage") == "assess"
+        assert page.evaluate("pendingCalls[1].request.reasoning_effort ?? null") == effort
         assert page.get_by_text("Check the draft", exact=True).is_visible()
         assert not page.get_by_text("Draft the answer", exact=True).is_visible()
         assert page.locator(".workflow-step:visible").count() == 1
@@ -116,6 +122,7 @@ if __name__ == "__main__":
                 verify(browser, base, "openrouter", "openrouter/free", 390, False)
                 verify(browser, base, "gemini", "gemini-2.5-flash-lite", 1280, False)
                 verify(browser, base, "gemini", "gemini-2.5-flash-lite", 320, True)
+                verify(browser, base, "groq", "openai/gpt-oss-20b", 390, True, effort="high")
                 verify(browser, base, "openrouter", "openrouter/free", 390, True, fail=True)
         finally:
             server.shutdown()

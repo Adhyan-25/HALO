@@ -1423,7 +1423,7 @@ providerDialog.addEventListener("close", () => {
   document.querySelector("#provider-panel").replaceChildren();
 });
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default") {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1437,6 +1437,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
       max_output_tokens: maxOutput, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
+      reasoning_effort: effort === "default" ? undefined : effort,
       api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
       expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
         ? entry.verifiedVersion || undefined : undefined })
@@ -2081,7 +2082,7 @@ async function runExecution(compare) {
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost, prefs.learn && !compare),
+    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost, prefs.learn && !compare, prefs.effort),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;

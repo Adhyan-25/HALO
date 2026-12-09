@@ -5,6 +5,10 @@
   const SAMPLES = KEY + ".samples";
   const MODALITIES = ["text", "image", "audio", "video"];
   const EFFORTS = ["default", "minimal", "low", "medium", "high", "xhigh", "max"];
+  const GROQ_EFFORTS = ["low", "medium", "high"];
+  const GROQ_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
+  const adapterEfforts = (provider, model) =>
+    provider === "groq" && GROQ_MODELS.includes(model) ? [...GROQ_EFFORTS] : [];
   const STAGES = ["plan", "solve", "assess", "synthesize"];
   const POLICIES = ["adaptive", "local", "strong"];
   const COMPLEXITIES = ["direct", "planned"];
@@ -16,7 +20,7 @@
     privacy: raw?.privacy === "local-only" ? "local-only" : "hybrid",
     modality: MODALITIES.includes(raw?.modality) ? raw.modality : "text",
     cloudAttemptLimit: allowedNumber(raw?.cloudAttemptLimit) ? raw.cloudAttemptLimit : null,
-    effort: EFFORTS.includes(raw?.effort) ? raw.effort : "default",
+    effort: GROQ_EFFORTS.includes(raw?.effort) ? raw.effort : "default",
     learn: raw?.learn === true,
   });
 
@@ -160,6 +164,13 @@
     privacy.value=prefs.privacy;
     const count=el("input");count.type="number";count.min="0";count.max=String(MAX_CLOUD_ATTEMPTS);count.step="1";
     count.placeholder="Use workflow limit";count.value=prefs.cloudAttemptLimit ?? "";
+    const effort=el("select");
+    for (const [value,label] of [["default","Default (no override)"],["low","Low"],["medium","Medium"],["high","High"]]) {
+      const option=el("option",label);option.value=value;effort.append(option);
+    }
+    effort.value=prefs.effort;
+    const effortNote=el("p","Low, Medium and High limit this run to GPT-OSS 20B or 120B on Groq. Default keeps your usual model choices. More effort can use more tokens and take longer.");
+    effortNote.className="field-note";
     const learn=el("input");learn.type="checkbox";learn.checked=prefs.learn;
     const clear=el("button","Reset learned evidence");clear.type="button";clear.className="text-button";
     const feedback=el("p");feedback.className="field-note";feedback.setAttribute("role","status");
@@ -169,19 +180,20 @@
     learningNote.className="field-note";
     function field(title, control) { const label=el("label",title+" ");label.className="field";label.append(control);return label; }
     container.replaceChildren(field("Privacy",privacy),field("Cloud attempts per run",count),hint,
+      field("Reasoning effort",effort),effortNote,
       field("Use comparable past runs",learn),learningNote,clear,feedback);
     function save() {
       const validCount=count.checkValidity();
       store.save({...store.get(),privacy:privacy.value,
-        cloudAttemptLimit:validCount?(count.value===""?null:count.valueAsNumber):0,learn:learn.checked});
+        cloudAttemptLimit:validCount?(count.value===""?null:count.valueAsNumber):0,effort:effort.value,learn:learn.checked});
       feedback.textContent=validCount ? "Routing preferences saved on this device."
         : "Cloud routing is paused. Enter a whole cloud attempt limit from 0 to "+MAX_CLOUD_ATTEMPTS+".";
     }
-    for (const input of [privacy,count,learn]) input.addEventListener("change",save);
+    for (const input of [privacy,count,effort,learn]) input.addEventListener("change",save);
     clear.addEventListener("click",()=>{store.reset();feedback.textContent="Learned evidence cleared.";});
   }
 
-  const api = { clean, ollamaVersion, observations, routeBlock, summarize, rankWithHistory, create, mount };
+  const api = { clean, adapterEfforts, ollamaVersion, observations, routeBlock, summarize, rankWithHistory, create, mount };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.HaloRoutingPreferences = api;
 })();
