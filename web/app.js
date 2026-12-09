@@ -1687,26 +1687,60 @@ function traceButton(run) {
   return button;
 }
 
+const usageHistoryPeriod = document.querySelector("#usage-history-period");
+const usageHistoryExport = document.querySelector("#usage-history-export");
+const usageHistorySummary = document.querySelector("#usage-history-summary");
+const usageHistoryDays = document.querySelector("#usage-history-days");
+
+function currentUsageHistory() {
+  return RelayCloudUsage.summarizeHistory(runs, { days: Number(usageHistoryPeriod.value) });
+}
+
 function renderUsageHistory() {
-  const container = document.querySelector("#usage-history");
-  if (!container) return;
-  const usage = RelayCloudUsage.summarizeHistory(runs);
-  const heading = element("h2", "", "Cloud usage in saved runs");
-  const note = element("p", "field-note", "This is HALO’s saved-run history, not a provider quota or billing statement. Provider-wide quota is not reported by these runs.");
+  const usage = currentUsageHistory();
+  const dateNote = usage.unknownDateRuns
+    ? usage.range
+      ? ` ${count(usage.unknownDateRuns)} undated runs were excluded from this period.`
+      : ` ${count(usage.unknownDateRuns)} undated runs cannot appear in daily totals or the CSV.`
+    : "";
+  usageHistoryExport.disabled = !usage.days.length;
+  usageHistoryDays.replaceChildren();
   if (!usage.runCount) {
-    container.replaceChildren(heading, note, element("p", "field-note", "No live runs counted yet."));
+    usageHistorySummary.textContent = (usage.range
+      ? `No live runs saved for ${usage.range.start} to ${usage.range.end} UTC.`
+      : "No live runs saved yet.") + dateNote;
     return;
   }
-  const tokens = count(usage.knownTokens) + (usage.unknownTokenRuns ? " known tokens; " + count(usage.unknownTokenRuns) + " runs have incomplete usage" : " cloud tokens");
-  const calls = count(usage.cloudCalls) + " cloud calls" + (usage.unknownCallRuns ? " (incomplete)" : "");
-  const spend = cost(usage.estimatedUSD) + " estimated spend" + (usage.unknownCostRuns ? " from priced runs only" : "");
-  const days = usage.days.slice(0, 7).map(day => [
-    day.day, count(day.runCount), count(day.knownTokens) + (day.unknownTokenRuns ? " known (partial)" : ""),
-    count(day.cloudCalls) + (day.unknownCallRuns ? " (partial)" : ""),
+  const tokens = usage.unknownTokenRuns === usage.runCount && usage.knownTokens === 0
+    ? "Cloud tokens unknown" : count(usage.knownTokens) + (usage.unknownTokenRuns ? " known cloud tokens (incomplete)" : " cloud tokens");
+  const calls = usage.unknownCallRuns === usage.runCount
+    ? "Cloud attempts unknown" : count(usage.cloudCalls) + " cloud attempts" + (usage.unknownCallRuns ? " (incomplete)" : "");
+  const spend = usage.unknownCostRuns === usage.runCount
+    ? "Cost estimate unavailable" : cost(usage.estimatedUSD) + " estimated" + (usage.unknownCostRuns ? " from priced runs only" : "");
+  usageHistorySummary.textContent = [tokens, calls, spend].join(" · ") + "." + dateNote;
+  const days = usage.days.slice(0, 30).map(day => [
+    day.day, count(day.runCount),
+    day.unknownTokenRuns === day.runCount && !day.knownTokens
+      ? "Unknown" : count(day.knownTokens) + (day.unknownTokenRuns ? " known (partial)" : ""),
+    day.unknownCallRuns === day.runCount ? "Unknown" : count(day.cloudCalls) + (day.unknownCallRuns ? " (partial)" : ""),
   ]);
-  container.replaceChildren(heading, element("p", "", tokens + " · " + calls + " · " + spend), note);
-  if (days.length) container.append(dataTable(["Day (UTC)", "Runs", "Cloud tokens", "Cloud calls"], days));
+  if (days.length) usageHistoryDays.append(dataTable(["Day (UTC)", "Runs", "Cloud tokens", "Cloud attempts"], days));
+  if (usage.days.length > days.length) usageHistoryDays.append(element("p", "field-note", "Showing the latest 30 recorded days. The CSV contains all dated days in this selection."));
 }
+
+usageHistoryPeriod.addEventListener("change", renderUsageHistory);
+usageHistoryExport.addEventListener("click", () => {
+  const usage = currentUsageHistory();
+  if (!usage.days.length) return;
+  const url = URL.createObjectURL(new Blob([RelayCloudUsage.reportCSV(usage)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `HALO-cloud-usage-${usageHistoryPeriod.value === "all" ? "all" : usageHistoryPeriod.value + "d"}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+});
 
 function renderHistory() {
   renderUsageHistory();

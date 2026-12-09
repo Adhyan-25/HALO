@@ -45,3 +45,40 @@ test("history deduplicates by run id, counts billed retry aggregates once, and p
   assert.equal(res.estimatedUSD,.01);
   assert.deepEqual(res.days.map(d=>[d.day,d.knownTokens]),[['2026-12-09',120],['2026-12-08',25]]);
 });
+
+test("calendar filters include the inclusive UTC window, not stale, future, or undated runs", () => {
+  const { summarizeHistory } = require("../web/cloud-usage.js");
+  const now = Date.parse("2026-12-09T00:05:00Z");
+  const run = (id, created_at, metrics = {}) => ({ id, created_at, metrics, mode: "live", status: "completed" });
+  const all = [
+    run("today", "2026-12-09T00:01:00Z", { cloud_calls: 2, cloud_tokens: 54, cloud_cost_usd: 0 }),
+    run("boundary", "2026-12-04T00:59:00+01:00", { cloud_calls: 1 }),
+    run("outside", "2026-12-02T23:59:59Z"),
+    run("future", "2026-12-10T00:00:00Z"),
+    run("undated", "bad date"),
+  ];
+  const weekly = summarizeHistory([...all, all[0]], { days: 7, now });
+  assert.deepEqual(weekly.range, { start: "2026-12-03", end: "2026-12-09" });
+  assert.equal(weekly.runCount, 2);
+  assert.equal(weekly.cloudCalls, 3);
+  assert.equal(weekly.unknownTokenRuns, 1);
+  assert.equal(weekly.unknownDateRuns, 1);
+  assert.deepEqual(weekly.days.map(d => d.day), ["2026-12-09", "2026-12-03"]);
+  assert.equal(summarizeHistory(all, { days: 30, now }).runCount, 3);
+  assert.equal(summarizeHistory(all).runCount, 5);
+});
+
+test("CSV contains UTC day aggregates and uncertainty, never raw run records", () => {
+  const { summarizeHistory, reportCSV } = require("../web/cloud-usage.js");
+  const summary = summarizeHistory([
+    { id: "run1", goal: "Private prompt", status: "partial", created_at: "2026-12-08T01:00Z",
+      metrics: { cloud_calls: 1, cloud_tokens: null, cloud_tokens_known: 42 } },
+    { id: "run2", goal: "=PRIVATE()", status: "completed", created_at: "2026-12-07T01:00Z",
+      metrics: { cloud_calls: 0, cloud_tokens: 0, cloud_cost_usd: 0 } },
+    { id: "no-date", goal: "must not export", status: "completed" },
+  ]);
+  const csv = reportCSV(summary);
+  assert.match(csv, /2026-12-08,1,42,1,1,0,,1/);
+  assert.match(csv, /2026-12-07,1,0,0,0,0,0,0/);
+  assert.doesNotMatch(csv, /Private|PRIVATE|must not|run1|no-date/);
+});

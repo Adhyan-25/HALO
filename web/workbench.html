@@ -192,7 +192,21 @@
 
     <section id="history" class="view panel list-panel halo-card" aria-labelledby="history-title" hidden>
       <header class="panel-header"><div><h1 id="history-title">Your history</h1></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button">Clear</button></div></header>
-      <section id="usage-history" class="usage-history" aria-label="Cloud usage in saved runs"></section>
+      <section id="usage-history" class="usage-history" aria-labelledby="usage-history-title">
+        <div class="usage-history-controls">
+          <h2 id="usage-history-title">Cloud usage in saved runs</h2>
+          <label for="usage-history-period">Date range</label>
+          <select id="usage-history-period">
+            <option value="7">Last 7 days (UTC)</option>
+            <option value="30">Last 30 days (UTC)</option>
+            <option value="all">All saved runs</option>
+          </select>
+          <button id="usage-history-export" class="button button-secondary compact" type="button" disabled>Download daily CSV</button>
+        </div>
+        <p class="field-note">This is HALO’s saved-run history, not your provider’s quota or bill. The CSV contains daily totals, not prompts or model connections.</p>
+        <p id="usage-history-summary" role="status" aria-atomic="true"></p>
+        <div id="usage-history-days"></div>
+      </section>
       <div id="history-content"></div>
     </section>
     </div>

@@ -43,9 +43,8 @@
   if (!loader || !showLoader) return;
   const startedAt = performance.now();
   const phoneHome = document.body.classList.contains("home-page") && window.matchMedia("(max-width: 760px)").matches;
-  const minimumVisibleMs = phoneHome
-    ? (reducedMotion.matches ? 0 : 850)
-    : (reducedMotion.matches ? 3200 : 4000);
+  // The phone artwork takes .65s to settle; leave it on screen for another second.
+  const minimumVisibleMs = phoneHome ? 1800 : (reducedMotion.matches ? 3200 : 4000);
   let readyRequested = false;
   let finished = false;
   let revealTimer;
@@ -61,7 +60,7 @@
       loader.remove();
       document.dispatchEvent(new Event("halo:loader-hidden"));
       if (!reducedMotion.matches) addPageParticles();
-    }, phoneHome ? 230 : 650);
+    }, phoneHome ? (reducedMotion.matches ? 0 : 230) : 650);
   }
   function ready() {
     if (readyRequested || finished) return;
@@ -69,10 +68,15 @@
     const remaining = Math.max(0, minimumVisibleMs - (performance.now() - startedAt));
     revealTimer = window.setTimeout(finish, remaining);
   }
+  // Don’t hold phone content behind a nonessential splash in reduced-motion mode.
+  if (phoneHome && reducedMotion.matches) {
+    finish();
+    return;
+  }
   if (document.querySelector("#task-form")) {
     if (window.haloReady) ready();
     else window.addEventListener("halo:ready", ready, { once: true });
   } else if (document.readyState === "complete") ready();
   else window.addEventListener("load", ready, { once: true });
-  failsafeTimer = window.setTimeout(finish, phoneHome ? 2200 : 12000);
+  failsafeTimer = window.setTimeout(finish, phoneHome ? 2000 : 12000);
 })();

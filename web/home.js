@@ -1,6 +1,16 @@
 "use strict";
 
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const homeHeader = document.querySelector(".home-page > .site-header");
+if (homeHeader) {
+  const setHomeHeaderHeight = () => {
+    const height = Math.floor(homeHeader.getBoundingClientRect().height);
+    if (height > 0) document.documentElement.style.setProperty("--home-header-height", height + "px");
+  };
+  setHomeHeaderHeight();
+  if (typeof ResizeObserver === "function") new ResizeObserver(setHomeHeaderHeight).observe(homeHeader);
+}
+
 const consolePanel = document.querySelector("#console");
 const policy = document.querySelector("#sample-policy");
 const policyTrigger = document.querySelector("#sample-policy-trigger");

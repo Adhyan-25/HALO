@@ -29,7 +29,7 @@
   .halo-loading-subtitle { animation: none !important; }
 }
 
-/* The phone homepage keeps the branded reload, without a multi-second hold. */
+/* Settle the artwork early so it remains readable during the short phone reload. */
 @media (max-width: 760px) {
   body.home-page .halo-loading.is-ready { transition-duration: .2s; }
   body.home-page .halo-loading-mark.gold-orbit { animation: halo-loading-arrive .65s ease-out both; }
