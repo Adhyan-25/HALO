@@ -1,4 +1,6 @@
 /* HALO's editorial sizing and confident, restrained interaction finish. */
+/* Phones enlarge text on their own when turned sideways; keep the designed sizes. Desktop browsers ignore this. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 :root {
   --halo-control-height: 48px;
   --halo-control-radius: 10px;
