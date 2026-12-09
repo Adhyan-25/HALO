@@ -179,6 +179,7 @@ body > .halo-header.site-header {
   background: color-mix(in srgb, var(--paper) 72%, var(--rust));
 }
 .halo-nav-actions .repo-star > span:first-child { font-size: 1rem; line-height: 1; }
+.download-icon { display: block; flex: none; }
 .halo-nav-actions .updates-nav[data-state="available"] { color: var(--paper); background: var(--rust); border-color: var(--rust); }
 .halo-nav-actions .updates-nav[data-state="up_to_date"] { color: var(--pass); }
 .halo-nav-actions .theme-toggle {
