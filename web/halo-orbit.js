@@ -7,28 +7,34 @@
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const fullTurn = 2 * Math.PI;
   const theme = document.documentElement;
-  const warm = ["#b77a19", "#dfa52e", "#ffd05b", "#fff0b2"];
-  const luminous = ["#d99521", "#f4bc3b", "#ffe184", "#fff8dc"];
-  const densityScale = Math.min(1, orbit.clientWidth / 352);
-  const dustCount = Math.max(300, Math.round(4200 * densityScale));
-  const sparkCount = Math.max(36, Math.round(216 * densityScale));
-  const dust = Array.from({ length: dustCount }, (_, index) => ({
+  const loader = Boolean(orbit.closest("#halo-loading"));
+  const frontLight = "#ffe6a0";
+  const amberLight = "#e5a441";
+  const paleLight = "#fff8e8";
+
+  // Stable particle identities prevent flashes on resize or theme change.
+  let seed = 13579;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const grains = Array.from({ length: 1250 }, (_, index) => ({
     angle: index * 2.399963,
-    spread: (Math.random() - Math.random()) * 2,
-    phase: Math.random() * fullTurn,
-    speed: .65 + Math.random() * .55,
-    size: .5 + Math.random() ** 3 * 2,
-    color: index % warm.length,
-    filament: index % 3 - 1,
+    lane: (random() - random()) * 1.5,
+    lift: (random() - random()) * 1.5,
+    phase: random() * fullTurn,
+    speed: 1.06 + random() * .8,
+    size: .54 + random() ** 2.6 * 1.85,
+    hue: index % 9 < 5 ? 0 : index % 9 < 8 ? 1 : 2,
   }));
-  const sparks = Array.from({ length: sparkCount }, (_, index) => ({
-    offset: index / sparkCount,
-    angle: Math.random() * fullTurn,
-    duration: 1.45 + Math.random() * 1.65,
-    reach: 62 + Math.random() * 216,
-    drift: (Math.random() - .5) * 99,
-    size: .65 + Math.random() ** 3 * 3,
-    color: index % warm.length,
+  const motes = Array.from({ length: 148 }, (_, index) => ({
+    offset: index / 148,
+    angle: random() * fullTurn,
+    duration: 1.6 + random() * 2,
+    drift: (random() - .5) * 77,
+    reach: 36 + random() * 112,
+    size: .7 + random() ** 3 * 2.3,
+    hue: index % 3,
   }));
 
   let width = 0;
@@ -40,83 +46,111 @@
   let visible = false;
   let dark = false;
 
-  function position(angle, time, offset) {
-    const tilt = -.16 + Math.sin(time * .48) * .07;
-    const x = width * .397 * Math.cos(angle);
-    const y = orbitHeight * .21 * Math.sin(angle)
-      + Math.sin(angle * 2 - time * 1.65) * orbitHeight * .043
-      + offset;
+  // Project an oblique, gently precessing ring. Near-side particles appear
+  // larger and brighter while the far side remains thin and recedes.
+  function project(angle, time, lane = 0, lift = 0) {
+    const depth = Math.sin(angle);
+    const scale = 1 / (1 - depth * .13);
+    const radius = width * (.397 + lane * .019);
+    const roll = -.16 + Math.sin(time * .85) * .065;
+    const inclination = .24 + Math.sin(time * .7) * .042;
+    const x = Math.cos(angle) * radius * scale;
+    const wave = Math.sin(angle * 2 - time * 2.35) * .055 + Math.sin(angle * 3 + time * 1.2) * .024;
+    const y = orbitHeight * (inclination * depth + wave + lift * (.042 + .026 * Math.max(0, depth))) * scale;
     return [
-      width * .5 + x * Math.cos(tilt) - y * Math.sin(tilt),
-      orbitHeight * .49 + x * Math.sin(tilt) + y * Math.cos(tilt),
+      width * .5 + x * Math.cos(roll) - y * Math.sin(roll),
+      orbitHeight * .49 + x * Math.sin(roll) + y * Math.cos(roll),
+      (depth + 1) / 2,
+      scale,
     ];
   }
 
-  function makeGlow() {
+  function moteSprite(stops) {
     const sprite = document.createElement("canvas");
     sprite.width = sprite.height = 48;
     const paint = sprite.getContext("2d");
-    const glow = paint.createRadialGradient(24, 24, 0, 24, 24, 24);
-    glow.addColorStop(0, dark ? "#fff2bb" : "#ffd56b");
-    glow.addColorStop(.16, dark ? "#ffd263bd" : "#e5a52e9c");
-    glow.addColorStop(.43, dark ? "#e99a284f" : "#c8822438");
-    glow.addColorStop(1, "#c8811c00");
-    paint.fillStyle = glow;
+    const gradient = paint.createRadialGradient(24, 24, 0, 24, 24, 24);
+    for (const [offset, shade] of stops) gradient.addColorStop(offset, shade);
+    paint.fillStyle = gradient;
     paint.fillRect(0, 0, 48, 48);
     return sprite;
   }
-
-  let glow = makeGlow();
-  function light(x, y, radius, intensity) {
-    ctx.globalAlpha = intensity;
-    ctx.drawImage(glow, x - radius, y - radius, radius * 2, radius * 2);
+  const colors = [amberLight, frontLight, paleLight];
+  const sprites = colors.map(color => moteSprite([[0,color], [.22,color], [.48,color + "bd"], [1,color + "00"]]));
+  const bloom = moteSprite([[0,paleLight], [.14,frontLight + "ca"], [.4,amberLight + "4a"], [1,amberLight + "00"]]);
+  function paint(sprite, x, y, radius, alpha) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
   }
 
   function draw(time) {
     if (!width || !height) return;
     ctx.clearRect(0, 0, width, height);
-    const compact = width < 120;
-    const colors = dark || compact || orbit.closest(".halo-loading") ? luminous : warm;
-    const scale = width / 352;
-    const particleScale = compact ? .56 : scale;
-    const current = time * 1.18;
+    const unit = width / 352;
+    const count = Math.min(grains.length, Math.round(width * (loader ? 2.1 : 3.5)));
+    const cascadeCount = Math.min(motes.length, Math.round(width * (loader ? .19 : .42)));
+    const stream = time * 1.68;
+    const highlights = [stream, stream + 2.3, stream - 1.82];
 
-    // Two moving concentrations overlap the continuous dust field.
-    for (const head of [current, current + 2.65]) {
+    function waveStrength(angle) {
+      return Math.max(0, Math.cos(angle - stream), Math.cos(angle - stream - 2.3), Math.cos(angle - stream + 1.82)) ** 10;
+    }
+
+    // Soft, stretched concentrations lead the drifting points of light.
+    for (let h = 0; h < highlights.length; h++) {
       for (let n = 0; n < 16; n++) {
-        const [x, y] = position(head - n * .084, time, 0);
-        light(x, y, (23 - n * .65) * scale, (1 - n / 16) * (dark ? .32 : .27));
+        const angle = highlights[h] - n * .071;
+        const [x, y, depth] = project(angle, time, Math.sin(n * .24) * .33);
+        paint(bloom, x, y, (31 - n * .78) * unit,
+          (1 - n / 16) * (.13 + depth * .19) * (dark ? 1.06 : .73));
       }
     }
 
-    for (const grain of dust) {
-      const angle = grain.angle + time * grain.speed;
-      const surge = Math.max(0, Math.cos(angle - current), Math.cos(angle - current - 2.65)) ** 8;
-      const ripple = Math.sin(angle * 2 + time * 2 + grain.phase);
-      const thickness = orbitHeight * (.034 + .034 * surge);
-      const offset = (grain.spread + grain.filament * (.27 + ripple * .3)) * thickness;
-      const [x, y] = position(angle, time, offset);
-      const opacity = (compact ? .38 + surge * .46 + .08 * ripple : .20 + surge * .55 + .13 * ripple) / (1 + grain.spread ** 2);
-      const size = Math.max(compact ? .78 : .48, grain.size * particleScale * (1 + surge * .4));
-      ctx.globalAlpha = opacity;
-      ctx.fillStyle = colors[grain.color];
-      ctx.fillRect(x, y, size, size);
+    // Paint rear and front separately so the overlapping energy strands read
+    // more like a deep ribbon and less like a flat outline.
+    for (const near of [false, true]) {
+      for (let strand = -1; strand <= 1; strand++) {
+        for (let i = 0; i < 48; i++) {
+          const a = (near ? 0 : Math.PI) + i * Math.PI / 48;
+          const b = a + Math.PI / 48;
+          const lift = Math.sin(a * 2.4 - time * 2 + strand) * .31 + strand * .32;
+          const [x, y, depth] = project(a, time, strand * .33, lift);
+          const [ex, ey] = project(b, time, strand * .33, lift);
+          const surge = waveStrength(a);
+          ctx.globalAlpha = (.09 + surge * .33) * (.4 + depth * .6);
+          ctx.strokeStyle = dark || loader ? frontLight : amberLight;
+          ctx.lineWidth = Math.max(.48, unit * (.56 + depth * .75));
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      }
+      for (let i = 0; i < count; i++) {
+        const grain = grains[i];
+        const angle = grain.angle + time * grain.speed;
+        if ((Math.sin(angle) >= 0) !== near) continue;
+        const ripple = Math.sin(grain.phase + angle * 2 + time * 2.7);
+        const surge = waveStrength(angle);
+        const [x, y, depth, perspective] = project(angle, time,
+          grain.lane * (.8 + surge * .48), grain.lift + ripple * .34);
+        const size = Math.max(.62, grain.size * unit * perspective * (.77 + depth * .58 + surge * .39));
+        const alpha = (.18 + depth * .29 + surge * .31) * (.82 + ripple * .17);
+        paint(sprites[grain.hue], x, y, size, alpha);
+      }
     }
 
-    for (const spark of sparks) {
-      const progress = (time / spark.duration + spark.offset) % 1;
-      const birth = time - progress * spark.duration;
-      const angle = birth * 1.18 + spark.angle;
-      const [startX, startY] = position(angle, birth, 0);
-      const x = startX + scale * (spark.drift * progress + Math.sin(progress * 5 + spark.angle) * 15 * progress);
-      const y = startY + spark.reach * (.24 * progress + .76 * progress ** 2);
-      const opacity = Math.min(1, progress * 12) * (1 - progress) ** 1.5;
-      const size = Math.max(.68, spark.size * scale);
-
-      if (spark.size > 1.6) light(x, y, size * 3.5, opacity * .8);
-      ctx.globalAlpha = opacity;
-      ctx.fillStyle = colors[spark.color];
-      ctx.fillRect(x, y, size, size * (1 + progress * 1.7));
+    for (let i = 0; i < cascadeCount; i++) {
+      const mote = motes[i];
+      const progress = (time / mote.duration + mote.offset) % 1;
+      const birth = time - progress * mote.duration;
+      const [startX, startY, depth] = project(mote.angle + birth * 1.68, birth);
+      const x = startX + unit * (mote.drift * progress + Math.sin(progress * 5.8 + mote.angle) * 18 * progress);
+      const y = startY + mote.reach * Math.max(.68, unit) * (.42 * progress + .58 * progress ** 1.6);
+      const opacity = Math.min(1, progress * 9) * (1 - progress) ** 2.15 * (.43 + depth * .57);
+      const size = Math.max(.63, mote.size * unit);
+      if (mote.size > 1.35) paint(bloom, x, y, size * 4.2, opacity * .55);
+      paint(sprites[mote.hue], x, y, size, opacity);
     }
     ctx.globalAlpha = 1;
   }
@@ -155,7 +189,6 @@
 
   function updateTheme() {
     dark = theme.dataset.theme === "dark";
-    glow = makeGlow();
     if (visible) draw(motion.matches ? 2.5 : elapsed);
   }
 
@@ -163,7 +196,7 @@
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     update();
-  }).observe(canvas);
+  }).observe(orbit);
   new MutationObserver(updateTheme).observe(theme, {
     attributes: true,
     attributeFilter: ["data-theme"],
