@@ -106,7 +106,7 @@
                   <button class="text-button" id="usage-settings" type="button">Manage allowance →</button>
                 </div>
               </details>
-              <button type="submit" id="run-button" class="button button-primary composer-send" aria-label="Send request" title="Send · Ctrl+Enter"><span class="send-glyph" aria-hidden="true">↑</span><span class="send-spinner" aria-hidden="true"></span></button>
+              <button type="submit" id="run-button" class="button button-primary composer-send" aria-label="Send request" title="Send · Enter"><span class="send-glyph" aria-hidden="true">↑</span><span class="send-spinner" aria-hidden="true"></span></button>
             </div>
           </div>
           <p class="field-note live-note" id="live-note" hidden></p>
@@ -245,8 +245,8 @@
   </dialog>
 
   <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
-    <header class="dialog-head"><div><h2 id="providers-title">Providers</h2></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
-    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>How your key is used</summary><p class="field-note">OpenRouter keys stay in this tab session. HALO sends your task to the selected provider when you run it. Keys are excluded from saved run traces. You can remove a saved key from this dialog.</p></details></div>
+    <header class="dialog-head"><div><h2 id="providers-title">Connections</h2></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
+    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>Key privacy</summary><p class="field-note">HALO sends your key and prompt to your provider. Keys are kept out of run history.</p></details></div>
   </dialog>
 </body>
 </html>

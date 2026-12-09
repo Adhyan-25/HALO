@@ -37,7 +37,7 @@ function taskModels(policy=form.elements.policy.value) {
     const rate = (key,fallback) => cfg[key] === "" ? null : cfg[key] === undefined ? fallback : Number(cfg[key]);
     const input=rate("input",m.rates?.in ?? null), output=rate("output",m.rates?.out ?? null);
     const model=m.provider==="ollama" && m.model==="auto" ? runtimeInfo.local_model || "auto" : m.model;
-    return {...m,model,exactModel:true,connected:isProviderUnlocked(m.provider),
+    return {...m,model,exactModel:true,connected:isModelReady(m),
       rates:input!==null && output!==null ? {in:input,out:output} : null,
       freeConfirmed:cfg.free===true,contextTokens:Number(cfg.context)||null};
   });
@@ -58,14 +58,17 @@ function renderRoutingPool() {
     const label=element("label","pool-toggle");
     const enabled=element("input");
     enabled.type="checkbox";
-    enabled.checked=cfg.enabled ?? [selectedSlots.primary,selectedSlots.cloud].includes(model.id);
+    const ready = isModelReady(model);
+    enabled.disabled = !ready;
+    enabled.checked = ready && (cfg.enabled ?? Object.values(selectedSlots).includes(model.id));
     enabled.addEventListener("click",e=>e.stopPropagation());
     enabled.addEventListener("change",()=>{
       routingPool[model.id]={...(routingPool[model.id]||{}),enabled:enabled.checked};storeTaskSettings();syncForm();
     });
     label.addEventListener("click",e=>e.stopPropagation());
     label.append(enabled,element("span","",model.label));
-    head.append(label,element("span","field-note",isProviderUnlocked(model.provider)?"Connected":"Not connected"));
+    head.append(label, element("span", "field-note", ready ? "Ready" :
+      model.provider === "ollama" ? "Not installed" : "Connect provider"));
     row.append(head);
     const fields=element("div","pool-fields");
     fields.append(element("p","field-note",model.provider+" · "+model.model));
@@ -135,6 +138,10 @@ function initTaskControls() {
     const provider=document.querySelector("#custom-provider").value, model=document.querySelector("#custom-model").value.trim();
     const status=document.querySelector("#custom-model-status");
     if(!HaloCatalogue.validModelId(provider,model)){status.textContent="Enter a valid API model identifier.";return;}
+    if (!isProviderUnlocked(provider)) {
+      status.textContent = "Connect the provider first.";
+      return;
+    }
     const id=addTaskModel(provider,model);
     routingPool[id]={...(routingPool[id]||{}),enabled:true};storeTaskSettings();renderRoutingPool();
     status.textContent="Added. Connect the provider and set prices or confirm your account's free tier.";
@@ -144,6 +151,7 @@ function initTaskControls() {
     try {
       const r=await fetch("/api/models");if(!r.ok)throw new Error("Local model discovery failed.");
       const data=await r.json();runtimeInfo.local_model=data.local_model||"";
+      runtimeInfo.local_models = data.local_models || [];
       installLocalTaskModels(data.local_models);renderRoutingPool();renderSlotControls();syncForm();
       showNotice(data.local_models?.length?"Installed model list refreshed.":"No installed Ollama models found. Start Ollama and install a model.");
     }catch(err){showNotice(err.message);}

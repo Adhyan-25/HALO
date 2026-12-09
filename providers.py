@@ -94,8 +94,6 @@ def discover_local_model() -> str:
         pass
     if explicit:
         _discovered_local_model = explicit
-        if explicit not in _installed_local_models:
-            _installed_local_models.insert(0, explicit)
     return _discovered_local_model
 
 

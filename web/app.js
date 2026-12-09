@@ -286,7 +286,7 @@ restoreCustomTaskModels();
 const savedModelSlots = readTaskStorage(SLOT_STORAGE_KEY, {});
 HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
   [savedModelSlots.primary, savedModelSlots.cloud, ...Object.keys(routingPool)]);
-let selectedSlots = loadSavedSlots();
+let selectedSlots = { primary: null, cloud: null };
 
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
@@ -473,10 +473,16 @@ function resolvedModelName(entry) {
 
 function isProviderUnlocked(provider) {
   if (provider === "ollama") {
-    return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.local_model);
+    return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.local_models?.length);
   }
   return Boolean(runtimeInfo.server_providers?.[provider] || getStoredKey(provider)
     || (savedConnections[provider] && savedConnectionConsent.has(provider)));
+}
+
+function isModelReady(model) {
+  if (!model || !isProviderUnlocked(model.provider)) return false;
+  if (model.provider !== "ollama") return true;
+  return runtimeInfo.local_models.includes(resolvedModelName(model));
 }
 
 function providerUnlockSource(provider) {
@@ -543,7 +549,11 @@ function activeModeTag() {
 
 function renderSlotControls() {
   for (const slot of ["primary", "cloud"]) {
-    const entry = getModelById(selectedSlots[slot]);
+    let entry = getModelById(selectedSlots[slot]);
+    if (!isModelReady(entry)) {
+      selectedSlots[slot] = null;
+      entry = null;
+    }
     document.querySelector("#" + slot + "-label").textContent = entry?.label || (slot === "primary" ? "Choose a model" : "Choose fallback");
     const tag = document.querySelector("#" + slot + "-tag");
     tag.textContent = entry ? (PROVIDERS[entry.provider]?.short.split(" · ")[0] || entry.provider) : "";
@@ -759,17 +769,18 @@ function renderModelResults() {
   const focusedModel = list.contains(document.activeElement) ? document.activeElement.dataset.modelId : null;
   list.replaceChildren();
   for (const model of models) {
-    const ready = isProviderUnlocked(model.provider);
+    const ready = isModelReady(model);
     const selected = model.id === selectedSlots[pickerSlot];
     const button = element("button", "model-option");
     button.type = "button";
     button.dataset.modelId = model.id;
     button.setAttribute("aria-pressed", String(selected));
-    button.setAttribute("aria-label", model.label + (ready ? "" : ", connect provider to use"));
+    const action = model.provider === "ollama" ? "Setup" : "Connect";
+    if (!ready) button.setAttribute("aria-label", `${model.label}, ${action.toLowerCase()}`);
     button.append(element("span", "model-option-name", model.label));
-    const mark = element("span", "model-option-mark", selected ? "✓" : ready ? "" : "↗");
+    const mark = element("span", "model-option-mark", selected ? "✓" : ready ? "" : action);
     mark.setAttribute("aria-hidden", "true");
-    if (!ready) mark.title = "Connect provider";
+    if (!ready) mark.classList.add("model-option-action");
     button.append(mark);
     button.addEventListener("click", () => choosePickerModel(model));
     list.append(button);
@@ -842,7 +853,7 @@ function allowsStrictModel(entry) {
 
 function selectSlotModel(slot, modelId) {
   const model = getModelById(modelId);
-  if (!model) return;
+  if (!isModelReady(model)) return;
   if (modelId === AUTO_FREE_ID || isVerifiedFree(model)) {
     strictZeroCostControl.checked = true;
     strictZeroCostControl.dispatchEvent(new Event("change"));
@@ -856,16 +867,20 @@ function selectSlotModel(slot, modelId) {
 }
 
 function choosePickerModel(model) {
+  if (!model) return;
   modelPicker.close();
-  if (isProviderUnlocked(model.provider)) {
+  if (isModelReady(model)) {
     selectSlotModel(pickerSlot, model.id);
   } else {
-    pendingUnlockTarget = { slot: pickerSlot, modelId: model.id };
+    pendingUnlockTarget = model.provider === "ollama" ? null : { slot: pickerSlot, modelId: model.id };
     openProviderDialog(model.provider, model.model);
   }
 }
 
-document.querySelector("#free-cloud")?.addEventListener("click", () => choosePickerModel(getModelById(AUTO_FREE_ID)));
+document.querySelector("#free-cloud")?.addEventListener("click", () => {
+  pickerSlot = "primary";
+  choosePickerModel(getModelById(AUTO_FREE_ID));
+});
 try { strictZeroCostControl.checked = localStorage.getItem("halo.strictZeroCost") === "true"; } catch {}
 strictZeroCostControl.addEventListener("change", () => {
   try { localStorage.setItem("halo.strictZeroCost", String(strictZeroCostControl.checked)); } catch {}
@@ -877,10 +892,10 @@ function renderOpenRouterConnection(panel, prefillModel) {
   const free = !target || target.id === AUTO_FREE_ID || isVerifiedFree(target);
   const connected = Boolean(getStoredKey("openrouter"));
   const saved = Boolean(savedConnections.openrouter);
-  const instructions = element("p", "field-note", "Sign up with OpenRouter, create an API key, paste it here and connect, then choose a free model. Supported free inference needs no payment. Availability and limits apply, and the same key can access paid endpoints.");
+  const freeDetails = element("details", "provider-options");
+  freeDetails.append(element("summary", "", "Free plan and limits"));
   const sources = element("div", "settings-actions");
   for (const [label, href] of [
-    ["Create an API key", "https://openrouter.ai/keys"],
     ["Free models", "https://openrouter.ai/collections/free-models"],
     ["Pricing", "https://openrouter.ai/pricing"],
     ["Rate limits", "https://openrouter.ai/docs/api-reference/limits"]
@@ -889,10 +904,12 @@ function renderOpenRouterConnection(panel, prefillModel) {
     Object.assign(link, { href, target: "_blank", rel: "noopener noreferrer" });
     sources.append(link);
   }
-  panel.append(instructions, sources, element("p", "field-note",
-    "OpenRouter’s ordinary free allowance is up to 20 requests per minute and 50 per day for free variants (verified December 8, 2026). Failed attempts can count. Remaining provider quota is unavailable here. HALO’s per-run token budget and your OpenRouter account credits are separate."));
-  panel.append(element("p", "field-note",
-    "OpenRouter documents a higher allowance of up to 1,000 requests per day for accounts that meet its $10 credit purchase threshold. The ordinary free allowance requires no credit purchase."));
+  freeDetails.append(element("p", "field-note",
+    "Free inference needs no payment. Up to 20 requests/min and 50/day (verified December 8, 2026). Availability varies, and failed attempts can count. The same key can access paid models."),
+    element("p", "field-note",
+    "A $10 credit purchase qualifies for up to 1,000 free requests/day. This request quota is separate from HALO’s token budget and your account credits. HALO can’t see your remaining quota."), sources);
+  const keyLink = element("a", "provider-link", "Create API key ↗");
+  Object.assign(keyLink, { href: "https://openrouter.ai/keys", target: "_blank", rel: "noopener noreferrer" });
 
   const modelField = element("label", "field");
   modelField.append(element("span", "field-title", free ? "Free model" : "Selected model"));
@@ -917,8 +934,8 @@ function renderOpenRouterConnection(panel, prefillModel) {
   modelChoice.addEventListener("change", describeModel);
   describeModel();
   modelField.append(modelChoice, facts);
-  if (free) modelField.append(element("p", "field-note",
-    "Choosing a Free Cloud model enables Strict Zero Cost in Settings. Specific models here require a verified OpenRouter free variant."));
+  if (free) modelField.append(element("p", "field-note", "Enables Strict Zero Cost."));
+  modelField.hidden = !isProviderUnlocked("openrouter");
 
   const keyField = element("label", "field");
   keyField.append(element("span", "field-title", "OpenRouter API key"));
@@ -930,24 +947,23 @@ function renderOpenRouterConnection(panel, prefillModel) {
   accountSave.disabled = !accountVaultSignedIn || !accountVaultAvailable;
   accountSave.checked = false;
   const accountSaveLabel = element("label", "storage-toggle");
-  accountSaveLabel.append(accountSave, element("span", "", accountSave.disabled
-    ? (!accountVaultSignedIn ? "Sign in to save this connection in your HALO account" : "Encrypted account vault is unavailable on this deployment")
-    : "Also save this connection in my HALO account"));
+  accountSaveLabel.append(accountSave, element("span", "", "Save to HALO account"));
+  accountSaveLabel.hidden = accountSave.disabled;
   const savedUse = document.createElement("input");
   savedUse.type = "checkbox";
-  savedUse.checked = false;
+  savedUse.checked = savedConnectionConsent.has("openrouter");
   savedUse.disabled = !saved;
   savedUse.addEventListener("change", () => {
     if (savedUse.checked) savedConnectionConsent.add("openrouter");
     else savedConnectionConsent.delete("openrouter");
     use.hidden = !isProviderUnlocked("openrouter");
+    modelField.hidden = use.hidden;
     renderSlotControls();
     syncForm();
   });
   const savedUseLabel = element("label", "storage-toggle");
-  savedUseLabel.append(savedUse, element("span", "", saved
-    ? `Use encrypted account connection ${savedConnections.openrouter.masked} in this tab`
-    : "No encrypted account connection saved"));
+  savedUseLabel.append(savedUse, element("span", "", "Use saved key"));
+  savedUseLabel.hidden = !saved;
   const savedRemove = element("button", "text-button", "Remove account connection");
   savedRemove.type = "button";
   savedRemove.hidden = !saved;
@@ -960,14 +976,14 @@ function renderOpenRouterConnection(panel, prefillModel) {
     finally { savedRemove.disabled = false; }
   });
   const status = element("p", "dialog-status", connected ? {
-    saved: "Key available in this tab. Validation has not been run.",
-    validated: "Key validated and available in this tab.",
-    unavailable: "Key available in this tab. Validation is currently unavailable."
-  }[openRouterKeyState] : (saved ? "Encrypted account connection found; opt in below to use it in this tab." : runtimeInfo.server_providers?.openrouter ? "Desktop server key active." : "No OpenRouter key connected."));
+    saved: "Saved for this tab.",
+    validated: "Key verified.",
+    unavailable: "Key saved. Verification unavailable."
+  }[openRouterKeyState] : "");
   status.setAttribute("role", "status");
   const actions = element("div", "dialog-actions");
   const connect = element("button", "button button-primary compact", connected ? "Replace key" : "Connect");
-  const use = element("button", "button button-secondary compact", "Use selected model");
+  const use = element("button", "button button-secondary compact", "Use model");
   const disconnect = element("button", "text-button", "Disconnect");
   for (const control of [connect, use, disconnect]) control.type = "button";
   use.hidden = !isProviderUnlocked("openrouter");
@@ -1026,7 +1042,7 @@ function renderOpenRouterConnection(panel, prefillModel) {
   });
   use.dataset.useOpenrouter = "";
   actions.append(connect, use, disconnect);
-  panel.append(keyField, accountSaveLabel, savedUseLabel, savedRemove, status, modelField, actions);
+  panel.append(keyField, keyLink, accountSaveLabel, savedUseLabel, savedRemove, status, modelField, actions, freeDetails);
 }
 
 function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel = "") {
@@ -1044,7 +1060,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     tab.type = "button";
     tab.role = "tab";
     tab.setAttribute("aria-selected", String(pid === activeDialogProvider));
-    tab.textContent = `${unlocked ? "✓" : "🔒"} ${p.name}`;
+    tab.textContent = `${unlocked ? "✓ " : ""}${p.name}`;
     tab.addEventListener("click", () => renderProviderDialog(pid));
     tabs.append(tab);
   }
@@ -1055,26 +1071,24 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
 
   const head = element("div", "provider-detail-head");
   const titleWrap = element("div");
-  titleWrap.append(element("h3", "", p.name), element("p", "", p.tierHint));
+  titleWrap.append(element("h3", "", p.name));
   const statusLabel = source === "byok"
     ? "Key linked"
     : source === "account"
-      ? "HALO account connection"
+      ? "Account key"
     : source === "server"
       ? "Server key active"
       : source === "local"
-        ? "Ollama ready"
-        : "Locked";
+        ? "Ready"
+        : "Not connected";
   head.append(titleWrap, badge(unlocked ? "ok" : "rejected", statusLabel));
   panel.append(head);
   if (p.id === "openrouter") {
     renderOpenRouterConnection(panel, prefillModel);
     return;
   }
-  if (!p.localOnly) panel.append(element("p", "field-note", "Your key and task prompt pass through this HALO server to the provider. Browser keys stay in this tab; an account vault save is optional. The connection check uses a small live request that may be billed."));
-
   if (p.docsUrl) {
-    const link = element("a", "provider-link", p.freeTier ? "Get API key / check free-tier access ↗" : "Get API key ↗");
+    const link = element("a", "provider-link", p.localOnly ? "Setup guide ↗" : "Get API key ↗");
     link.href = p.docsUrl;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -1083,8 +1097,8 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
 
   if (p.id === "ollama") {
     const info = element("p", "field-note", unlocked
-      ? `Connected to local Ollama model: ${runtimeInfo.local_model}`
-      : "Open HALO Desktop with Ollama running to use a model on your computer.");
+      ? "Choose an installed model in Workbench."
+      : "Install a model in Ollama, then refresh local models.");
     info.style.marginTop = "12px";
     panel.append(info);
     return;
@@ -1102,8 +1116,8 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   keyInput.setAttribute("aria-label", `${p.name} API key`);
   keyInput.autocomplete = "off";
   keyInput.placeholder = getStoredKey(p.id)
-    ? "Key available in this tab (paste a new key to replace)"
-    : (runtimeInfo.server_providers?.[p.id] ? "Optional — server key active, or paste your own" : p.keyPlaceholder);
+    ? "Replace key"
+    : p.keyPlaceholder;
   keyInput.value = getStoredKey(p.id);
 
   const toggleVis = element("button", "button button-secondary compact", "Show");
@@ -1129,9 +1143,8 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
   accountSave.type = "checkbox";
   accountSave.disabled = !accountVaultSignedIn || !accountVaultAvailable;
   const accountSaveWrap = element("label", "storage-toggle");
-  accountSaveWrap.append(accountSave, element("span", "", accountSave.disabled
-    ? (!accountVaultSignedIn ? "Sign in to save this connection in your HALO account" : "Encrypted account vault is unavailable on this deployment")
-    : "Also save this connection in my HALO account"));
+  accountSaveWrap.append(accountSave, element("span", "", "Save to HALO account"));
+  accountSaveWrap.hidden = accountSave.disabled;
   const savedUse = document.createElement("input");
   savedUse.type = "checkbox";
   savedUse.disabled = !savedConnections[p.id];
@@ -1143,9 +1156,8 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     syncForm();
   });
   const savedUseWrap = element("label", "storage-toggle");
-  savedUseWrap.append(savedUse, element("span", "", savedConnections[p.id]
-    ? `Use encrypted account connection ${savedConnections[p.id].masked} in this tab`
-    : "No encrypted account connection saved"));
+  savedUseWrap.append(savedUse, element("span", "", "Use saved key"));
+  savedUseWrap.hidden = savedUse.disabled;
   const savedRemove = element("button", "text-button", "Remove account connection");
   savedRemove.type = "button";
   savedRemove.hidden = !savedConnections[p.id];
@@ -1158,12 +1170,11 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
 
   const statusMsg = element("p", "dialog-status", "");
   const actions = element("div", "dialog-actions");
-  const saveBtn = element("button", "button button-primary compact", "Save & unlock");
+  const saveBtn = element("button", "button button-primary compact", unlocked ? "Save" : "Connect");
   saveBtn.type = "button";
-  const testBtn = element("button", "button button-secondary compact", "Test & unlock");
+  const testBtn = element("button", "button button-secondary compact", "Test key");
   testBtn.type = "button";
   testBtn.disabled = strictZeroCostControl.checked;
-  if (testBtn.disabled) statusMsg.textContent = "Live connection tests are disabled in Strict Zero Cost.";
   const clearBtn = element("button", "text-button", "Remove key");
   clearBtn.type = "button";
   clearBtn.hidden = !getStoredKey(p.id);
@@ -1178,12 +1189,11 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     else setCustomModelOverride(p.id, "");
     if (pendingUnlockTarget) {
       const targetModel = getModelById(pendingUnlockTarget.modelId);
-      if (targetModel.provider === p.id && isProviderUnlocked(p.id)) {
+      if (targetModel?.provider === p.id && isProviderUnlocked(p.id)) {
         const editedDiscovery = targetModel.discovered && modelVal && modelVal !== targetModel.model &&
           HaloCatalogue.validModelId(p.id, modelVal);
-        selectedSlots[pendingUnlockTarget.slot] = editedDiscovery ?
-          addTaskModel(p.id, modelVal) : pendingUnlockTarget.modelId;
-        saveSlots();
+        selectSlotModel(pendingUnlockTarget.slot, editedDiscovery ?
+          addTaskModel(p.id, modelVal) : pendingUnlockTarget.modelId);
       }
       pendingUnlockTarget = null;
     }
@@ -1242,7 +1252,7 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
       }
       await applyUnlock(keyVal, modelVal);
       statusMsg.className = "dialog-status ok";
-      statusMsg.textContent = `Verified (${data.model || modelVal})! Unlocked and selected.`;
+      statusMsg.textContent = "Key verified.";
       clearBtn.hidden = false;
     } catch (error) {
       statusMsg.className = "dialog-status err";
@@ -1262,8 +1272,11 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     renderProviderDialog(p.id);
   });
 
-  actions.append(saveBtn, testBtn, clearBtn);
-  formBox.append(keyField, accountSaveWrap, savedUseWrap, savedRemove, modelField, actions, statusMsg);
+  const options = element("details", "provider-options");
+  options.append(element("summary", "", "Advanced"), modelField);
+  if (!testBtn.disabled) options.append(element("p", "field-note", "A live test may incur charges."), testBtn);
+  actions.append(saveBtn, clearBtn);
+  formBox.append(keyField, accountSaveWrap, savedUseWrap, savedRemove, actions, statusMsg, options);
   panel.append(formBox);
 }
 
@@ -1970,11 +1983,10 @@ document.querySelector("#usage-settings").addEventListener("click", openAllowanc
 form.elements.budget.addEventListener("input", syncForm);
 form.elements.budget.addEventListener("invalid", openAllowanceSettings);
 form.elements.budget.addEventListener("change", savePreferences);
-form.addEventListener("keydown", event => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-    event.preventDefault();
-    if (!busy) form.requestSubmit();
-  }
+form.elements.goal.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat && !busy) form.requestSubmit();
 });
 // Transient disclosures are menus; routing explanations stay open while users
 // interact elsewhere.
@@ -2065,7 +2077,6 @@ window.addEventListener("popstate", () => showView(location.hash.slice(1)));
 window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
 
 async function bootstrap() {
-  const initialSlots = { ...selectedSlots };
   showView(location.hash.slice(1));
   syncForm();
   renderHistory();
@@ -2082,9 +2093,6 @@ async function bootstrap() {
     };
   }
   installLocalTaskModels(runtimeInfo.local_models);
-  if (selectedSlots.primary === initialSlots.primary && selectedSlots.cloud === initialSlots.cloud) {
-    selectedSlots = loadSavedSlots();
-  }
   if (stateRes.status === "fulfilled" && stateRes.value) {
     runtimeInfo.runtime = "local";
     if (stateRes.value.settings) {
@@ -2110,6 +2118,12 @@ async function bootstrap() {
     } catch { /* Windows credential storage is optional; guest and tab memory still work. */ }
   }
   await loadAccountProviderConnections();
+  const savedSlots = loadSavedSlots();
+  for (const slot of ["primary", "cloud"]) {
+    if (!selectedSlots[slot] && isModelReady(getModelById(savedSlots[slot]))) {
+      selectedSlots[slot] = savedSlots[slot];
+    }
+  }
 
   document.querySelector("#runtime-pill").textContent = runtimeInfo.runtime === "local"
     ? (runtimeInfo.desktop ? "HALO Desktop" : "Local server")
