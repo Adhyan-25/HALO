@@ -4,11 +4,6 @@
   --halo-control-radius: 10px;
   --halo-card-radius: 20px;
   --halo-hover-scale: 1.05;
-  --halo-card-base: #f8f7f2;
-  --halo-card-neutral: #deddd4;
-  --halo-card-olive: #bac5a8;
-  --halo-card-slate: #b8c8d0;
-  --halo-card-clay: #d2b9af;
   --halo-card-lift: 0 14px 32px #28231926;
   --halo-section-space: clamp(3.25rem, 7vw, 7rem);
   --halo-content-gap: clamp(1rem, 2.5vw, 2rem);
@@ -56,24 +51,8 @@
   }
 }
 
-/* Shared paper surfaces with a light tint that distinguishes neighboring cards. */
 :root[data-theme="dark"] {
-  --halo-card-base: #24241f;
-  --halo-card-neutral: #35342c;
-  --halo-card-olive: #526044;
-  --halo-card-slate: #435563;
-  --halo-card-clay: #674d43;
   --halo-card-lift: 0 15px 34px #0007;
-}
-.halo-card { --card-tint: var(--halo-card-neutral); }
-.halo-card:is([data-card-tone="olive"], :is(.why-fact, .setup-card, .policy-card):nth-child(3n + 1)) {
-  --card-tint: var(--halo-card-olive);
-}
-.halo-card:is([data-card-tone="slate"], :is(.why-fact, .setup-card, .policy-card):nth-child(3n + 2)) {
-  --card-tint: var(--halo-card-slate);
-}
-.halo-card:is([data-card-tone="clay"], :is(.why-fact, .setup-card, .policy-card):nth-child(3n)) {
-  --card-tint: var(--halo-card-clay);
 }
 :root .halo-card.halo-card {
   position: relative;
@@ -81,23 +60,28 @@
   box-shadow: none;
   transform: none;
 }
-:root .halo-card.halo-card:not(.budget-simulator, .terminal-card, .note-strip, .file-chip) {
-  background: color-mix(in srgb, var(--halo-card-base) 81%, var(--card-tint));
-  border-color: color-mix(in srgb, var(--line-soft, var(--line)) 68%, var(--card-tint));
-}
-:root .home-page :is(.routing-choices, .getting-started, .questions-band) {
-  background: var(--paper-band);
-}
-:root .home-page :is(.example-goal, .policy-path > span:nth-child(odd)) {
-  color: var(--ink);
-  border-color: var(--line-soft, var(--line));
-  background: var(--paper-band);
-}
 :root .home-page :is(.desktop-heading, .desktop-release-note) {
-  background: var(--paper-band);
+  background: transparent;
   border-color: var(--line-soft, var(--line));
 }
-:root .home-page .policy-path { color: var(--muted); }
+:root .home-page .example-goal { background: transparent; }
+.home-page :is(.example-sheet, .policy-card) h3 { margin: 0 0 .7rem; }
+.home-page :is(.example-sheet, .policy-card) > p {
+  margin: 0;
+  color: var(--ink);
+  font: 1rem/1.6 var(--sans);
+}
+.home-page .example-sheet > .example-goal {
+  margin: 0 0 .75rem;
+  padding: 0;
+  border: 0;
+}
+.guide-page .provider-card .provider-list span {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: .94rem/1.5 var(--sans);
+}
 :root .home-page .journey-step {
   min-block-size: 0;
   scroll-margin-top: 8rem;

@@ -126,16 +126,14 @@
       </div>
       <div class="input-output">
         <article class="example-sheet input-sheet halo-card">
-          <p class="label sheet-label">You bring</p>
-          <h3>A task and your available models</h3>
+          <h3>Bring your task and models</h3>
           <p class="example-goal">“Compare these options and recommend a path.”</p>
-          <ul class="note-lines"><li>Local models already installed</li><li>Free cloud models you connected</li><li>Paid models you choose to enable</li></ul>
+          <p>Use your installed local models or connect free and paid cloud models.</p>
         </article>
         <div class="sheet-arrow" aria-hidden="true">↳</div>
         <article class="example-sheet output-sheet halo-card">
-          <p class="label sheet-label">HALO routes</p>
-          <h3>A useful answer with a clear run trace</h3>
-          <ul class="note-lines"><li>Plans complex requests into smaller steps</li><li>Starts with the lowest-cost eligible model</li><li>Escalates only when a step needs it</li></ul>
+          <h3>Get an answer with a clear run trace</h3>
+          <p>HALO plans complex work, starts with the lowest-cost eligible model, and switches only when a step needs it.</p>
         </article>
       </div>
       <div class="use-case-line reveal"><span class="label">Use the models you already have</span><span>Local Ollama</span><span>Free cloud access</span><span>Paid API models</span></div>
@@ -147,15 +145,15 @@
         <h2 id="route-title">Spend compute where it helps.</h2>
       </div>
       <div class="journey-steps">
-        <article class="journey-step halo-card" id="prepare" data-card-tone="olive">
+        <article class="journey-step halo-card" id="prepare">
           <h3>Plan the task</h3>
           <p>Split complex requests into smaller steps.</p>
         </article>
-        <article class="journey-step halo-card" id="select" data-card-tone="slate">
+        <article class="journey-step halo-card" id="select">
           <h3>Choose a model</h3>
           <p>Start with an eligible model suited to the task and budget.</p>
         </article>
-        <article class="journey-step halo-card" id="verify" data-card-tone="clay">
+        <article class="journey-step halo-card" id="verify">
           <h3>Check and retry</h3>
           <p>Assess the result and switch models when needed.</p>
         </article>
@@ -171,17 +169,16 @@
         </div>
         <div class="policy-grid">
           <article class="policy-card reveal halo-card">
-            <p class="label policy-kind">Default policy</p>
             <h3>Adaptive</h3>
-            <div class="policy-path" aria-label="Selected model, task assessment, fallback if needed"><span>Model</span><span aria-hidden="true">→</span><span>Check</span><span aria-hidden="true">→</span><span>Fallback?</span></div>
+            <p>Check the selected model’s answer and try the fallback if needed.</p>
           </article>
           <article class="policy-card reveal halo-card">
             <h3>Selected model only</h3>
-            <div class="policy-path"><span>Model</span><span aria-hidden="true">→</span><span>Check</span></div>
+            <p>Run and check the task using the selected model.</p>
           </article>
           <article class="policy-card reveal halo-card">
             <h3>Fallback model only</h3>
-            <div class="policy-path"><span>Fallback</span><span aria-hidden="true">→</span><span>Check</span></div>
+            <p>Run and check the task using the fallback model.</p>
           </article>
         </div>
       </div>

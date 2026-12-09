@@ -64,9 +64,9 @@
   font: 500 clamp(1.15rem, 2.2vw, 1.45rem)/1.2 var(--display);
   letter-spacing: -.025em;
 }
-.model-library-price { color: var(--rust); font-size: .75rem; font-weight: 600; }
+.model-library-price { color: var(--ink); font-size: .9375rem; font-weight: 600; }
 .model-library-card p { margin: 0; }
-.model-library-id { font: .75rem/1.4 var(--mono); }
+.model-library-id { font: .875rem/1.4 var(--mono); }
 .model-library-stats { margin-top: .35rem; }
 .model-library-setup {
   margin-top: .55rem;
