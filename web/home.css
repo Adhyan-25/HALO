@@ -978,3 +978,59 @@ body.home-page .home-hero-compact .hero-actions {
   body.home-page .home-hero-compact h1 { font-size: clamp(44px, 9vw, 68px); }
   body.home-page .home-hero-compact .hero-actions { gap: 14px; margin-top: 22px; }
 }
+
+#routing-demo { scroll-margin-top: 6rem; }
+#routing-demo h2 {
+  margin: 0 0 1.25rem;
+  font: 700 clamp(1.85rem, 4vw, 3rem)/1.05 var(--display);
+  letter-spacing: -.045em;
+}
+#routing-demo .console { max-width: 640px; }
+#routing-demo .console-face {
+  padding: clamp(.65rem, 2vw, 1rem);
+  border-color: #544331;
+  background: linear-gradient(160deg, #e6d3a8, #c5ad7e);
+  box-shadow: 0 8px 0 #7c6748, 0 16px 26px #48301832;
+}
+#routing-demo .bezel {
+  padding: .5rem;
+  border-color: #2e281b;
+  background: #483c2a;
+  box-shadow: inset 0 1px 4px #1b160d;
+}
+#routing-demo .screen {
+  padding: clamp(.7rem, 2vw, 1.4rem);
+  border-color: #2e301a;
+  background: radial-gradient(ellipse at center, #29301d, #171b12 82%);
+  color: #f4cb76;
+  box-shadow: inset 0 0 17px #090c07;
+  font-size: clamp(.69rem, 2.4vw, .82rem);
+}
+#routing-demo .screen::after { display: block; }
+#routing-demo .screen :is(.screen-top, .screen-task, .screen-output, .screen-log li) { color: #ffe3a0; }
+#routing-demo .screen-log li { border-color: #6d5a32; }
+#routing-demo .screen-log li b { color: #d6af67; }
+#routing-demo .screen-log li[data-state="passed"] b { color: #b9d78f; }
+#routing-demo .control-panel { padding: .75rem 0 0; background: transparent; }
+#routing-demo .dispatch-control { margin-inline-start: 0; }
+#routing-demo .dispatch-control :is(.policy-trigger, .policy-menu button) { box-shadow: none; }
+#routing-demo .policy-trigger { color: #342a1d; background: #fff3d3; }
+#routing-demo .policy-menu button { color: #3a3022; background: transparent; }
+#routing-demo .policy-menu button:is(:hover, :focus-visible, [aria-selected="true"]) { color: #fff3d6; background: #74522b; }
+[data-theme="dark"] #routing-demo .console-face {
+  border-color: var(--line);
+  background: linear-gradient(160deg, #393226, #28231b);
+  box-shadow: 0 8px 0 #15120d, 0 16px 26px #0005;
+}
+[data-theme="dark"] #routing-demo :is(.console-name, .console-leds) { color: var(--ink); }
+[data-theme="dark"] #routing-demo .policy-trigger { color: var(--ink); background: #30291d; }
+[data-theme="dark"] #routing-demo .policy-menu button { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  #routing-demo :is(.console, .cursor) { animation: none; }
+}
+@media (max-width: 760px) {
+  .why-route-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .why-route-list { grid-template-columns: 1fr; }
+}

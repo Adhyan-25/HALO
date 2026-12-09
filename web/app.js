@@ -694,7 +694,7 @@ function setLibraryOptions(select, choices, emptyLabel) {
 
 function renderLibraryCard(record) {
   const { model, actualId, company, pricing, access, metadata, rates } = record;
-  const card = element("article", "model-library-card");
+  const card = element("article", "model-library-card halo-card");
   const title = element("h3", "", model.label);
   title.tabIndex = -1;
   card.append(

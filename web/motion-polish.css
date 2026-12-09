@@ -3,25 +3,15 @@
   --halo-control-height: 48px;
   --halo-control-radius: 10px;
   --halo-card-radius: 20px;
-  --halo-hover-scale: 1.012;
-  --halo-hover-rise: -2px;
+  --halo-hover-scale: 1.05;
+  --halo-card-base: #f8f7f2;
+  --halo-card-neutral: #deddd4;
+  --halo-card-olive: #bac5a8;
+  --halo-card-slate: #b8c8d0;
+  --halo-card-clay: #d2b9af;
+  --halo-card-lift: 0 14px 32px #28231926;
   --halo-section-space: clamp(3.25rem, 7vw, 7rem);
   --halo-content-gap: clamp(1rem, 2.5vw, 2rem);
-}
-
-/* Roomier surfaces echo the reference page while keeping the established palette. */
-.home-page :is(.example-sheet, .journey-step, .policy-card, .budget-example,
-  .desktop-poster, .setup-card, .status-card) {
-  border-radius: var(--halo-card-radius);
-}
-.home-page .setup-card { padding: clamp(24px, 3vw, 34px); }
-.guide-page :is(.guide-stamp, .cloud-card, .provider-card, .local-card,
-  .note-strip, .update-card, .task-slip, .task-details) {
-  border-radius: var(--halo-card-radius);
-}
-.halo-minimal :is(.account-panel, .admin-card, .local-card, .cloud-card,
-  .provider-card, .update-card, .budget-simulator, .task-slip, .task-details) {
-  border-radius: 16px;
 }
 
 /* Buttons have a consistent, comfortable target size across the site. */
@@ -35,20 +25,10 @@
 .halo-minimal .minimal-actions a { padding-inline: 20px; }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .home-page :is(.button, .example-sheet, .journey-step, .policy-card,
-    .budget-example, .desktop-poster, .setup-card, .status-card),
+  .home-page .button,
   .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
-    .star-link, .theme-toggle, .dispatch-control button,
-    .minimal-disclosure, .guide-stamp, .setup-steps li, .runtime-note,
-    .cloud-card, .provider-card, .note-strip, .local-card, .task-slip,
-    .task-details, .file-grid > div, .update-card, .trouble-list details,
-    .account-panel, .admin-card, .budget-simulator) {
-    position: relative;
-    transform-origin: center;
-    transition: transform 260ms cubic-bezier(.2,.8,.2,1),
-      box-shadow 260ms cubic-bezier(.2,.8,.2,1),
-      background-color 180ms ease-out;
-    will-change: transform;
+    .star-link, .theme-toggle, .dispatch-control button) {
+    transition: transform 220ms ease, background-color 180ms ease;
   }
 
   .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
@@ -69,16 +49,6 @@
     z-index: 2;
     transform: translateY(-1px) scale(1.025);
   }
-  .home-page :is(.example-sheet, .journey-step, .policy-card, .budget-example,
-    .desktop-poster, .setup-card, .status-card):hover,
-  .halo-minimal :is(.minimal-disclosure, .guide-stamp, .setup-steps li,
-    .runtime-note, .cloud-card, .provider-card, .note-strip, .local-card,
-    .task-slip, .task-details, .file-grid > div, .update-card,
-    .trouble-list details, .account-panel, .admin-card, .budget-simulator):hover {
-    z-index: 1;
-    transform: translateY(var(--halo-hover-rise)) scale(var(--halo-hover-scale));
-    box-shadow: 0 18px 36px #48301830, 0 3px 8px #48301818;
-  }
   .home-page .button:active,
   .halo-minimal :is(.minimal-actions a, .button, .quiet-button,
     .workbench-link, .star-link, .dispatch-control button):active {
@@ -86,22 +56,77 @@
   }
 }
 
-/* Scroll reveals change only opacity/transform, so the page never reflows. */
-html.halo-motion-enabled .halo-scroll-reveal {
-  opacity: 0;
-  transform: translate3d(0, 22px, 0);
-  transition: opacity 520ms ease-out var(--halo-reveal-delay, 0ms),
-    transform 520ms ease-out var(--halo-reveal-delay, 0ms);
-  will-change: opacity, transform;
+/* Shared paper surfaces with a light tint that distinguishes neighboring cards. */
+:root[data-theme="dark"] {
+  --halo-card-base: #24241f;
+  --halo-card-neutral: #35342c;
+  --halo-card-olive: #526044;
+  --halo-card-slate: #435563;
+  --halo-card-clay: #674d43;
+  --halo-card-lift: 0 15px 34px #0007;
 }
-html.halo-motion-enabled .halo-scroll-reveal.halo-scroll-visible,
-html.halo-motion-enabled .halo-scroll-reveal:focus-within {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
+.halo-card { --card-tint: var(--halo-card-neutral); }
+.halo-card:is([data-card-tone="olive"], :is(.why-fact, .setup-card, .policy-card):nth-child(3n + 1)) {
+  --card-tint: var(--halo-card-olive);
 }
+.halo-card:is([data-card-tone="slate"], :is(.why-fact, .setup-card, .policy-card):nth-child(3n + 2)) {
+  --card-tint: var(--halo-card-slate);
+}
+.halo-card:is([data-card-tone="clay"], :is(.why-fact, .setup-card, .policy-card):nth-child(3n)) {
+  --card-tint: var(--halo-card-clay);
+}
+:root .halo-card.halo-card {
+  position: relative;
+  border-radius: var(--halo-card-radius);
+  box-shadow: none;
+  transform: none;
+}
+:root .halo-card.halo-card:not(.budget-simulator, .terminal-card, .note-strip, .file-chip) {
+  background: color-mix(in srgb, var(--halo-card-base) 81%, var(--card-tint));
+  border-color: color-mix(in srgb, var(--line-soft, var(--line)) 68%, var(--card-tint));
+}
+:root .home-page :is(.routing-choices, .getting-started, .questions-band) {
+  background: var(--paper-band);
+}
+:root .home-page :is(.example-goal, .policy-path > span:nth-child(odd)) {
+  color: var(--ink);
+  border-color: var(--line-soft, var(--line));
+  background: var(--paper-band);
+}
+:root .home-page :is(.desktop-heading, .desktop-release-note) {
+  background: var(--paper-band);
+  border-color: var(--line-soft, var(--line));
+}
+:root .home-page .policy-path { color: var(--muted); }
+:root .home-page .journey-step {
+  min-block-size: 0;
+  scroll-margin-top: 8rem;
+}
+:root .home-page .journey-step h3 { margin: 0 0 .55rem; }
+:root .home-page .journey-step p { margin: 0; }
 
+/* Reveal translation and hover scale use separate properties so they can coexist. */
+@media (prefers-reduced-motion: no-preference) {
+  :root .halo-card.halo-card,
+  html.halo-motion-enabled .halo-scroll-reveal {
+    transition: opacity 440ms ease-out var(--halo-reveal-delay, 0ms),
+      translate 480ms cubic-bezier(.2,.75,.25,1) var(--halo-reveal-delay, 0ms),
+      scale 210ms cubic-bezier(.2,.75,.25,1), box-shadow 210ms ease-out;
+  }
+  html.halo-motion-enabled .halo-scroll-reveal:not(.halo-scroll-visible, :focus-within) {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root .halo-card.halo-card:hover:not(:has(.halo-card:hover)) {
+    z-index: 2;
+    scale: var(--halo-hover-scale);
+    box-shadow: var(--halo-card-lift);
+  }
+}
 @media (max-width: 760px) {
-  :root { --halo-hover-scale: 1.008; --halo-hover-rise: -1px; }
+  :root { --halo-hover-scale: 1.025; }
 }
 
 /* The same navigation bar sits above each page's own controls. */
@@ -354,7 +379,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
 .home-page :is(.example-sheet, .journey-step, .policy-card, .setup-card, .status-card) {
   padding: clamp(1.35rem, 3vw, 2.35rem);
 }
-.home-page :is(.journey-step, .policy-card, .setup-card, .status-card) { min-block-size: clamp(12rem, 25vh, 18rem); }
+.home-page :is(.policy-card, .setup-card, .status-card) { min-block-size: 0; }
 .halo-minimal .minimal-main { width: min(1000px, calc(100% - 36px)); padding-block: var(--halo-section-space); }
 .halo-minimal .minimal-title { font-size: clamp(2.35rem, 5.5vw, 4.6rem); line-height: 1.07; text-wrap: balance; }
 .halo-minimal .minimal-detail { padding-block: .5rem 2rem; line-height: 1.65; }
