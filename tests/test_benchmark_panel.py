@@ -8,7 +8,7 @@ from tools.workflow_benchmark import benchmark
 class BenchmarkPanelTests(unittest.TestCase):
     def test_panel_is_current(self):
         from tools.render_benchmark_panel import panel
-        page = (Path(__file__).resolve().parents[1] / "web" / "harness.html").read_text()
+        page = (Path(__file__).resolve().parents[1] / "web" / "harness.html").read_text(encoding="utf-8")
         self.assertIn(panel(benchmark()), page)
 
     def test_panel_labels_synthetic_and_preserves_quality_tradeoffs(self):
