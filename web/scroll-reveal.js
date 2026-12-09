@@ -8,6 +8,10 @@
   document.documentElement.classList.add("halo-motion-enabled");
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
+      if (entry.target.hasAttribute("data-reveal-repeat")) {
+        entry.target.classList.toggle("halo-scroll-visible", entry.isIntersecting);
+        continue;
+      }
       if (!entry.isIntersecting) continue;
       entry.target.classList.add("halo-scroll-visible");
       observer.unobserve(entry.target);
