@@ -1,6 +1,7 @@
 .model-library {
   width: min(1060px, 100%);
   margin-inline: auto;
+  scroll-margin-block-start: 4.5rem; /* Keep deep links below the sticky Workbench bar. */
 }
 .model-library-header {
   display: flex;
