@@ -233,6 +233,7 @@ const MODELS = [
 ];
 
 const HISTORY_STORAGE_KEY = "relay.workbench.runs.v2";
+const HISTORY_CLEAR_EPOCH_KEY = "halo.workbench.history-clear-epoch.v1";
 const SLOT_STORAGE_KEY = "relay.workbench.slots.v1";
 const MODEL_OVERRIDE_PREFIX = "relay.provider.model.";
 const PREFERENCES_STORAGE_KEY = "relay.workbench.preferences.v1";
@@ -358,6 +359,11 @@ function loadLocalRuns() {
   } catch {
     return [];
   }
+}
+
+function historyClearEpoch() {
+  try { return localStorage.getItem(HISTORY_CLEAR_EPOCH_KEY); }
+  catch { return null; }
 }
 
 function saveLocalRuns(localRuns = runs) {
@@ -1774,6 +1780,8 @@ const editPromptControls = document.querySelector("#edit-prompt-controls");
 const editPromptNote = document.querySelector("#edit-prompt-note");
 let privateChat = false;
 let historyBackendReady = false;
+let clearingAllHistory = false;
+let forgetSharedHistoryOnIdle = false;
 let pendingPromptEdit = null;
 
 function updateChatModeControls() {
@@ -2281,12 +2289,14 @@ function showSavedTrace(run, earlier = [], key) {
   renderChatSidebar();
 }
 
-function startNewChat() {
+function startNewChat({ preserveView = false } = {}) {
   if (busy) return;
   cancelPromptEdit(false);
   clearWorkbenchDocument();
-  document.querySelector("#workbench-menu").close();
-  navigate("workbench");
+  if (!preserveView) {
+    document.querySelector("#workbench-menu").close();
+    navigate("workbench");
+  }
   activeChatId = null;
   activeChatTitle = "";
   activeChatPrefix = [];
@@ -2309,7 +2319,7 @@ function startNewChat() {
   renderTrace(null);
   renderChatSidebar();
   updateConversationFollow();
-  form.elements.goal.focus();
+  if (!preserveView) form.elements.goal.focus();
 }
 newChatButton.addEventListener("click", startNewChat);
 sidebarNewChat.addEventListener("click", startNewChat);
@@ -2792,8 +2802,11 @@ function openAllowanceSettings() {
 }
 
 async function runExecution(compare) {
+  if (clearingAllHistory) return;
   if (busy) return;
   const privateRun = privateChat;
+  const runHistoryEpoch = historyClearEpoch();
+  const canSaveRunHistory = () => !forgetSharedHistoryOnIdle && runHistoryEpoch === historyClearEpoch();
   if (compare && (privateRun || pendingPromptEdit)) {
     showNotice(privateRun ? "Comparisons are unavailable during incognito." : "Send or cancel the edited prompt before comparing.");
     return;
@@ -2894,6 +2907,7 @@ async function runExecution(compare) {
   };
   showNotice();
   busy = true;
+  updateHistoryDeletionControls();
   updateChatModeControls();
   usageProgress = null;
   if (!compare) {
@@ -2957,11 +2971,13 @@ async function runExecution(compare) {
       for (const p of ["adaptive", "local", "strong"]) {
         const result = await executeTask({ goal: goalText, policy: p, budget, primaryId, cloudId });
         comparison.push(result);
-        await persistRunToLocalServer(result);
+        if (canSaveRunHistory()) await persistRunToLocalServer(result);
       }
-      mergeRuns([...comparison].reverse());
-      renderComparison();
-      if (comparison.length) showSavedTrace(comparison[0]);
+      if (canSaveRunHistory()) {
+        mergeRuns([...comparison].reverse());
+        renderComparison();
+        if (comparison.length) showSavedTrace(comparison[0]);
+      }
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
       if (modelChange) result.model_change = modelChange;
@@ -2976,7 +2992,7 @@ async function runExecution(compare) {
         chatContextNote.textContent = activeChatNote;
         renderTrace(result);
       }
-      if (!privateRun) {
+      if (!privateRun && canSaveRunHistory()) {
         const saved = { ...result, conversation_id: activeChatId, conversation_title: activeChatTitle,
           ...(activeChatPrefix.length ? { chat_prefix_ids: activeChatPrefix } : {}) };
         mergeRuns([saved]);
@@ -3001,6 +3017,11 @@ async function runExecution(compare) {
     }
   } finally {
     busy = false;
+    if (forgetSharedHistoryOnIdle || runHistoryEpoch !== historyClearEpoch()) {
+      forgetSharedHistoryOnIdle = false;
+      forgetAllHistoryView();
+    }
+    updateHistoryDeletionControls();
     updateChatModeControls();
     if (!compare && viewingSavedTrace && activePrompt) {
       chatContextNote.textContent = "Saved chat · read-only. Sending a message starts a new chat.";
@@ -3342,10 +3363,112 @@ document.querySelector("#providers-open").addEventListener("click", () => {
   pendingUnlockTarget = null;
   openProviderDialog(activeDialogProvider);
 });
-document.querySelector("#clear-history").addEventListener("click", () => {
+const deleteHistoryControls = ["#clear-history", "#delete-history-setting"].map(selector => document.querySelector(selector));
+const deleteHistoryDialog = document.querySelector("#delete-all-history-dialog");
+const deleteHistoryCancel = document.querySelector("#cancel-delete-history");
+const deleteHistoryConfirm = document.querySelector("#confirm-delete-history");
+const deleteHistoryStatus = document.querySelector("#delete-history-status");
+const deleteHistoryFeedback = document.querySelector("#delete-history-feedback");
+let deleteHistoryTrigger = null;
+
+function hasLocalHistoryDatabase() {
+  return runtimeInfo.runtime === "local" && location.protocol === "http:"
+    && ["localhost", "127.0.0.1"].includes(location.hostname);
+}
+
+function updateHistoryDeletionControls() {
+  const note = !historyBackendReady ? "History is still connecting."
+    : busy ? "Wait until the current task finishes before deleting history." : "";
+  for (const button of deleteHistoryControls) {
+    button.disabled = Boolean(note) || clearingAllHistory;
+    button.title = note;
+  }
+  if (note) deleteHistoryFeedback.textContent = note;
+  else if (deleteHistoryFeedback.textContent !== "History deleted.") deleteHistoryFeedback.textContent = "";
+  document.querySelector("#delete-history-scope").textContent = hasLocalHistoryDatabase()
+    ? `Delete saved chats and runs in this browser profile and ${runtimeInfo.desktop ? "HALO Desktop" : "local HALO"} on this computer.`
+    : "Delete the saved chats and runs in this HALO browser profile.";
+}
+
+function forgetAllHistoryView() {
   runs = [];
-  saveLocalRuns();
+  pinnedChatKeys = new Set();
+  if (busy) {
+    forgetSharedHistoryOnIdle = true;
+    renderHistory();
+    return;
+  }
+  comparison = [];
+  renderComparison();
+  if (!privateChat && (activeChatId || displayedChatKey || selectedRun)) {
+    const unsent = pendingPromptEdit?.draft ?? form.elements.goal.value;
+    startNewChat({ preserveView: true });
+    form.elements.goal.value = unsent;
+    resizeInputs();
+  }
   renderHistory();
+}
+
+for (const trigger of deleteHistoryControls) trigger.addEventListener("click", () => {
+  if (!historyBackendReady || busy || clearingAllHistory) return;
+  deleteHistoryTrigger = trigger;
+  deleteHistoryStatus.textContent = "";
+  const localApp = runtimeInfo.desktop ? "HALO Desktop on this computer" : "local HALO on this computer";
+  document.querySelector("#delete-history-warning").textContent = (
+    hasLocalHistoryDatabase()
+      ? `Permanently delete all saved chats and runs from this browser profile and ${localApp}, even older runs not shown in the list. `
+      : "Permanently remove all saved chats and runs from this browser profile. This does not clear history in other browser profiles or the Desktop app. "
+  ) + "Pins are cleared too. Your settings, account and provider keys stay unchanged. This does not delete anything held by model providers.";
+  deleteHistoryDialog.showModal();
+  deleteHistoryCancel.focus();
+});
+deleteHistoryCancel.addEventListener("click", () => deleteHistoryDialog.close());
+deleteHistoryDialog.addEventListener("cancel", event => { if (clearingAllHistory) event.preventDefault(); });
+deleteHistoryDialog.addEventListener("close", () => deleteHistoryTrigger?.focus({ preventScroll: true }));
+deleteHistoryConfirm.addEventListener("click", async () => {
+  if (clearingAllHistory || busy || !historyBackendReady) return;
+  clearingAllHistory = true;
+  updateHistoryDeletionControls();
+  deleteHistoryCancel.disabled = deleteHistoryConfirm.disabled = true;
+  deleteHistoryStatus.textContent = "Deleting history…";
+  let desktopCleared = false;
+  try {
+    if (hasLocalHistoryDatabase()) {
+      const response = await fetch("/api/history/clear", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: "delete-all-history" }),
+      });
+      if (response.status === 409) throw new Error("Wait until the current task finishes before deleting history.");
+      if (!response.ok || (await response.json()).ok !== true) throw new Error("Could not delete local history.");
+      desktopCleared = true;
+    }
+    try {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+      localStorage.removeItem(CHAT_PINS_KEY);
+      localStorage.setItem(HISTORY_CLEAR_EPOCH_KEY, globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
+    } catch {
+      throw new Error(desktopCleared
+        ? "History on this computer was deleted, but this browser could not clear its copy. Try again."
+        : "Could not clear saved browser history. Try again.");
+    }
+    forgetAllHistoryView();
+    deleteHistoryFeedback.textContent = "History deleted.";
+    showNotice("History deleted.");
+    deleteHistoryDialog.close();
+  } catch (error) {
+    deleteHistoryStatus.textContent = error.message || "Could not delete history.";
+  } finally {
+    clearingAllHistory = false;
+    deleteHistoryCancel.disabled = deleteHistoryConfirm.disabled = false;
+    updateHistoryDeletionControls();
+  }
+});
+
+// A clear affects the same browser profile. Do not mirror a stale list back
+// from another open tab after it receives the removal event.
+window.addEventListener("storage", event => {
+  if ((event.key === HISTORY_STORAGE_KEY && event.newValue === null)
+      || (event.key === HISTORY_CLEAR_EPOCH_KEY && event.newValue)) forgetAllHistoryView();
 });
 
 for (const link of document.querySelectorAll('.nav a[href^="#"]')) {
@@ -3362,6 +3485,7 @@ async function bootstrap() {
   syncForm();
   renderHistory();
 
+  const bootstrapHistoryEpoch = historyClearEpoch();
   const [relayRes, stateRes] = await Promise.allSettled([
     fetch("/api/relay").then((r) => (r.ok ? r.json() : null)),
     (location.hostname === "localhost" || location.hostname === "127.0.0.1") ? fetch("/api/state").then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null)
@@ -3394,13 +3518,14 @@ async function bootstrap() {
         runtimeInfo.server_providers = stateRes.value.settings.server_providers;
       }
     }
-    if (Array.isArray(stateRes.value.runs)) {
+    if (bootstrapHistoryEpoch === historyClearEpoch() && Array.isArray(stateRes.value.runs)) {
       mergeRuns(stateRes.value.runs);
     }
   }
 
   historyBackendReady = runtimeInfo.runtime === "local" || !["localhost", "127.0.0.1"].includes(location.hostname)
     || ["hosted", "web"].includes(relayRes.value?.runtime);
+  updateHistoryDeletionControls();
   renderChatSidebar();
   if (runtimeInfo.desktop) {
     try {

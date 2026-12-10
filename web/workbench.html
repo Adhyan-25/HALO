@@ -308,7 +308,7 @@
     </section>
 
     <section id="history" class="view panel list-panel halo-card" aria-labelledby="history-title" hidden>
-      <header class="panel-header"><div><h1 id="history-title">Your history</h1></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button">Clear</button></div></header>
+      <header class="panel-header"><div><h1 id="history-title">Your history</h1></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button" aria-haspopup="dialog" disabled>Delete all history</button></div></header>
       <section id="usage-history" class="usage-history" aria-labelledby="usage-history-title">
         <div class="usage-history-controls">
           <h2 id="usage-history-title">Cloud usage in saved runs</h2>
@@ -409,6 +409,12 @@
         </div></details>
         <button type="button" class="text-button" id="refresh-models">Refresh installed Ollama models</button>
       </section>
+      <section class="settings-section" aria-labelledby="history-settings-title">
+        <h3 id="history-settings-title">Saved history</h3>
+        <p class="field-note" id="delete-history-scope">Delete the saved chats and runs in this HALO browser profile.</p>
+        <button class="button button-secondary compact chat-delete-confirm" id="delete-history-setting" type="button" aria-haspopup="dialog" aria-describedby="delete-history-scope" disabled>Delete all history</button>
+        <p class="field-note" id="delete-history-feedback" role="status"></p>
+      </section>
       </details>
       <section class="settings-section community-inventory" id="community-inventory" aria-labelledby="community-inventory-title" hidden>
         <h3 id="community-inventory-title">Community models on desktop</h3>
@@ -438,6 +444,16 @@
         <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
       <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The Workbench shows task planning, model choices, assessments, usage, and fallback attempts while each request runs.</p></details>
+    </div>
+  </dialog>
+
+  <dialog id="delete-all-history-dialog" class="chat-rename-dialog" aria-labelledby="delete-history-title" aria-describedby="delete-history-warning">
+    <h2 id="delete-history-title">Delete all history?</h2>
+    <p id="delete-history-warning"></p>
+    <p class="field-note" id="delete-history-status" role="status"></p>
+    <div class="chat-rename-actions">
+      <button id="cancel-delete-history" class="chip-button" type="button" autofocus>Cancel</button>
+      <button id="confirm-delete-history" class="chip-button chat-delete-confirm" type="button">Delete all history</button>
     </div>
   </dialog>
 
