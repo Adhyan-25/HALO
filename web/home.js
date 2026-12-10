@@ -30,11 +30,12 @@ if (haloAnchor && homeHalo && haloDock) {
     if (remeasure) {
       const anchor = haloAnchor.getBoundingClientRect();
       const dock = haloDock.getBoundingClientRect();
+      const crownHeight = parseFloat(getComputedStyle(haloDock, "::before").height) || 18;
       if (!anchor.width || !anchor.height || !dock.width) return;
       layout = {
         left: anchor.left, top: anchor.top + window.scrollY, width: anchor.width, height: anchor.height,
         dockX: dock.left + dock.width / 2, dockY: dock.top + 1,
-        dockScale: Math.min(1, dock.width / anchor.width, 14 / anchor.height),
+        dockScale: Math.min(1, crownHeight / anchor.height),
       };
       homeHalo.style.width = anchor.width + "px";
       homeHalo.style.height = anchor.height + "px";
