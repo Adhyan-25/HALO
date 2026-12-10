@@ -37,7 +37,12 @@ const HaloModelHistory = (() => {
       return true;
     }
     function current() {
-      const events = [];
+      const events = [], firstListedAt = new Map();
+      for (const s of snapshots) {
+        for (const [id, , , availability] of s.rows) {
+          if (availability === "listed" && !firstListedAt.has(id)) firstListedAt.set(id, s.at);
+        }
+      }
       const record = (s, id, kind, details={}) => events.push({ at: s.at, id, kind, ...details });
       for (let i = snapshots.length - 1; i > 0; i--) {
         const now = snapshots[i], before = new Map(snapshots[i-1].rows.map(row => [row[0],row]));
@@ -45,7 +50,10 @@ const HaloModelHistory = (() => {
           const old = before.get(id);
           before.delete(id);
           if (available === "delisted") { if (old?.[3] !== available) record(now,id,"delisted"); continue; }
-          if (!old || old[3] === "delisted") { record(now,id,"listed",{ release }); continue; }
+          if (!old || old[3] === "delisted") {
+            record(now,id,old?.[3] === "delisted" || firstListedAt.get(id) < now.at ? "returned" : "listed",{ release });
+            continue;
+          }
           if (release && release !== old[1]) record(now,id,"release",{release});
           prices.forEach((rate,j) => { if (rate !== old[2][j]) record(now,id,"price",{ field:labels[j], old:old[2][j], rate, unit: j === 6 ? "per request" : "per 1M tokens"}); });
         }
@@ -64,15 +72,16 @@ const HaloModelHistory = (() => {
     root.replaceChildren(node("summary","Model price and release history"),
       node("p","OpenRouter public catalogue only. Prices are in USD. Up to eight observations are stored in this browser."), note,label,list);
     const date = n => new Date(n).toISOString().slice(0,10);
+    const checked = n => new Date(n).toISOString().slice(0,16).replace("T"," ");
     const money = n => n === null ? "not published" : "$" + Number(n.toPrecision(8));
     function render() {
       const s=history.current();
       note.textContent=(s.status==="unavailable"?"Catalogue unavailable; existing observations kept. ":
-        s.count<2?"Refresh the catalogue twice to compare observations. ":"")+(s.lastAt ? "Last successful check: "+date(s.lastAt)+" UTC." : "");
+        s.count<2?"Refresh the catalogue twice to compare observations. ":"")+(s.lastAt ? "Last successful check: "+checked(s.lastAt)+" UTC." : "");
       const visible=s.events.filter(e=>e.id.toLowerCase().includes(input.value.trim().slice(0,120).toLowerCase())).slice(0,40);
-      list.replaceChildren(...visible.map(e => node("li",date(e.at)+" · "+e.id+" · "+
-        (e.kind==="unconfirmed"?"Not seen in this refresh; delisting not confirmed.":e.kind==="delisted"?"Explicitly marked delisted by the source.":e.kind==="listed"?
-          "Observed in catalogue"+(e.release?"; source release date "+date(e.release):"")+".":e.kind==="release"?"Release metadata updated to "+date(e.release)+".":e.field+": "+money(e.old)+" → "+money(e.rate)+" "+e.unit))));
+      list.replaceChildren(...visible.map(e => node("li",checked(e.at)+" UTC · "+e.id+" · "+
+        (e.kind==="unconfirmed"?"Not seen in this refresh; delisting not confirmed.":e.kind==="delisted"?"Explicitly marked delisted by the source.":(e.kind==="listed" || e.kind==="returned")?
+          (e.kind==="returned"?"Seen again in catalogue":"First seen in saved observations")+(e.release?"; source release date "+date(e.release):"")+".":e.kind==="release"?"Release metadata updated to "+date(e.release)+".":e.field+": "+money(e.old)+" → "+money(e.rate)+" "+e.unit))));
       if(s.count>=2&&!visible.length) list.replaceChildren(node("li","No matching changes in saved observations."));
     }
     input.addEventListener("input",render); render(); return render;
