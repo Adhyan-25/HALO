@@ -1928,9 +1928,15 @@ function showActiveChat() {
   renderChatSidebar();
 }
 
+function savedChatRunMatches(group) {
+  const id = group.recorded ? group.recent?.conversation_id : null;
+  return run => Boolean(run) && (id ? run.conversation_id === id
+    : Boolean(group.recent?.id) && run.id === group.recent.id && !run.conversation_id);
+}
+
 function renameSavedChat(group) {
-  const id = group.recent?.conversation_id;
-  if (!id || !runs.some(run => run?.conversation_id === id)) return;
+  const matches = savedChatRunMatches(group);
+  if (!runs.some(matches)) return;
   const dialog = element("dialog", "chat-rename-dialog");
   dialog.setAttribute("aria-labelledby", "chat-rename-heading");
   const editor = element("form");
@@ -1969,13 +1975,13 @@ function renameSavedChat(group) {
       input.reportValidity();
       return;
     }
-    const updated = runs.map(run => run?.conversation_id === id ? { ...run, conversation_title: nextTitle } : run);
+    const updated = runs.map(run => matches(run) ? { ...run, conversation_title: nextTitle } : run);
     if (!saveLocalRuns(updated)) {
       feedback.textContent = "Couldn’t save the name on this device. The previous name is unchanged.";
       return;
     }
     runs = updated;
-    if (activeChatId === id) activeChatTitle = nextTitle;
+    if (activeChatKey() === group.key) activeChatTitle = nextTitle;
     renderChatSidebar();
     dialog.close();
   });
@@ -1987,8 +1993,13 @@ function renameSavedChat(group) {
   input.select();
 }
 
+function canDeleteSavedChat(group) {
+  // Never remove the conversation whose next result is still being recorded.
+  return historyBackendReady && Boolean(group.turns?.length) && (!busy || activeChatKey() !== group.key);
+}
+
 function deleteSavedChat(group) {
-  if (busy || !historyBackendReady || !group.turns?.length) return;
+  if (!canDeleteSavedChat(group)) return;
   const dialog = element("dialog", "chat-rename-dialog");
   dialog.setAttribute("aria-labelledby", "delete-chat-heading");
   const heading = element("h2", "", group.recorded ? "Delete this chat?" : "Delete this run?");
@@ -2010,9 +2021,9 @@ function deleteSavedChat(group) {
   cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => { if (deleting) event.preventDefault(); });
   confirm.addEventListener("click", async () => {
-    if (busy || deleting) return;
+    if (!canDeleteSavedChat(group) || deleting) return;
     const id = group.recorded ? group.recent?.conversation_id : null;
-    const matches = run => id ? run?.conversation_id === id : run?.id === group.recent.id;
+    const matches = savedChatRunMatches(group);
     const targets = runs.filter(matches);
     if (!targets.length) { dialog.close(); return; }
     deleting = true;
@@ -2082,11 +2093,18 @@ function chatSidebarItem(group, row) {
       const pinned = pinnedChatKeys.has(group.key);
       add(pinned ? "Unpin chat" : "Pin chat", pinned ? "Unpin" : "Pin", () => toggleSavedChatPin(group));
     }
-    add("Rename chat", "Rename", () => renameSavedChat(group), true);
   }
+  add("Rename chat", "Rename", () => renameSavedChat(group), true);
   const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", () => deleteSavedChat(group), true);
-  del.disabled = busy || !historyBackendReady;
+  del.disabled = !canDeleteSavedChat(group);
+  if (del.disabled) {
+    del.title = historyBackendReady ? "Wait until this chat finishes working." : "History is still connecting.";
+    actions.append(element("small", "saved-chat-action-note", del.title));
+  }
   menu.append(summary, actions);
+  menu.addEventListener("toggle", () => {
+    if (menu.open) actions.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
   item.append(row, menu);
   return item;
 }
@@ -2485,8 +2503,10 @@ function renderComparison() {
 }
 
 function mergeRuns(incoming) {
-  const tags = new Map(runs.filter(run => run?.conversation_id).map(run => [run.id,
-    { conversation_id: run.conversation_id, conversation_title: run.conversation_title, chat_prefix_ids: run.chat_prefix_ids }]));
+  const tags = new Map(runs.filter(run => run?.conversation_id || run?.conversation_title).map(run => [run.id,
+    run.conversation_id
+      ? { conversation_id: run.conversation_id, conversation_title: run.conversation_title, chat_prefix_ids: run.chat_prefix_ids }
+      : { conversation_title: run.conversation_title }]));
   const byId = new Map();
   for (const run of [...incoming, ...runs]) {
     if (run && run.id && !byId.has(run.id)) byId.set(run.id, tags.has(run.id) ? { ...run, ...tags.get(run.id) } : run);
@@ -3082,7 +3102,13 @@ form.elements.goal.addEventListener("keydown", event => {
 const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help, .saved-chat-actions')];
 document.addEventListener("pointerdown", event => {
   for (const menu of transientMenus()) {
-    if (menu.open && !menu.contains(event.target)) menu.open = false;
+    if (menu.open && !menu.matches(".saved-chat-actions") && !menu.contains(event.target)) menu.open = false;
+  }
+});
+// Close a chat's in-flow actions only after the clicked target handles the event.
+document.addEventListener("click", event => {
+  for (const menu of chatList.querySelectorAll(".saved-chat-actions[open]")) {
+    if (!menu.contains(event.target)) menu.open = false;
   }
 });
 document.addEventListener("toggle", event => {
