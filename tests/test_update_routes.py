@@ -38,6 +38,26 @@ class UpdateRouteTests(unittest.TestCase):
         client.close()
         return result
 
+    def test_update_link_in_landing_and_guide_nav_only_on_desktop(self):
+        def get_page(path):
+            client = http.client.HTTPConnection('127.0.0.1', self.server.server_port)
+            try:
+                client.request('GET', path)
+                response = client.getresponse()
+                self.assertEqual(response.status, 200)
+                return response.read()
+            finally:
+                client.close()
+
+        link = b'href="/workbench#updates"'
+        for path in ('/', '/guide', '/why-halo'):
+            with self.subTest(path=path):
+                self.server.desktop = False
+                self.assertNotIn(link, get_page(path))
+                self.server.desktop = True
+                self.assertEqual(get_page(path).count(link), 1)
+        self.assertNotIn(link, get_page('/workbench'))
+
     def test_reports_current_status(self):
         code, payload = self.request('GET', '/api/updates')
         self.assertEqual(code, 200)

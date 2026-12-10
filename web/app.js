@@ -2284,7 +2284,7 @@ function initializeWorkbenchDrawer() {
   const moves = [
     [document.querySelector(".workspace-sidebar"), drawer.querySelector("[data-workbench-menu-destinations]")],
     [document.querySelector(".halo-nav > .nav"), drawer.querySelector("[data-workbench-menu-site]")],
-    ...Array.from(document.querySelectorAll(".halo-nav-actions :is(.repo-star, .nav-download, .updates-nav)"))
+    ...Array.from(document.querySelectorAll(".halo-nav-actions :is(.repo-star, .nav-download)"))
       .map(node => [node, drawer.querySelector("[data-workbench-menu-actions]")]),
   ].filter(([node, destination]) => node && destination).map(([node, destination]) => {
     const original = document.createComment("workbench menu destination");
@@ -2310,7 +2310,7 @@ function initializeWorkbenchDrawer() {
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) drawer.close();
       return;
     }
-    if (event.target.closest("a[data-view], #settings-open, #usage-settings, #updates-open")) drawer.close();
+    if (event.target.closest("a[data-view], #settings-open, #usage-settings")) drawer.close();
   }, true);
   narrow.addEventListener("change", update);
   update();
@@ -2468,6 +2468,9 @@ async function bootstrap() {
       ...relayRes.value
     };
   }
+  if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
+    HaloUpdates.start(() => busy);
+  }
   installLocalTaskModels(runtimeInfo.local_models);
   if (stateRes.status === "fulfilled" && stateRes.value) {
     runtimeInfo.runtime = "local";
@@ -2505,7 +2508,6 @@ async function bootstrap() {
     ? (runtimeInfo.desktop ? "HALO Desktop" : "Local server")
     : "Web Studio";
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
-    HaloUpdates.start(() => busy);
     window.HaloLocalInventory?.init();
   }
 

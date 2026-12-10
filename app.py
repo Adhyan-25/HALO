@@ -172,7 +172,14 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, local_models.overview())
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
-            self.respond(200, (WEB / filename).read_bytes(), mime)
+            content = (WEB / filename).read_bytes()
+            if mime == "text/html" and filename != "workbench.html" and getattr(self.server, "desktop", False):
+                # The EXE starts on the local landing page; keep updates reachable
+                # from other local navbars without exposing a hosted update control.
+                nav = b'<div class="halo-nav-actions">'
+                link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
+                content = content.replace(nav, nav + link, 1)
+            self.respond(200, content, mime)
         else:
             self.respond(404, {"error": "Unknown route."})
 
