@@ -129,6 +129,7 @@
           <h2 id="trace-title" tabindex="-1">Your answer</h2>
           <span id="trace-state" class="badge">Awaiting run</span>
         </header>
+        <section id="previous-turns" aria-label="Earlier messages" hidden></section>
         <div id="conversation-prompt" class="conversation-prompt"></div>
         <aside class="crt-rail" id="crt-rail" aria-label="Live routing pipeline">
           <div class="crt-rail-top"><span>Progress</span><span id="rail-mode">HALO Router</span></div>
@@ -140,6 +141,10 @@
       </article>
       <article class="composer-panel" aria-label="New question">
         <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
+        <div id="chat-controls" hidden>
+          <p id="chat-context-note" class="field-note" role="status"></p>
+          <button type="button" id="new-chat" class="chip-button">New chat</button>
+        </div>
         <form id="task-form">
           <div class="prompt-composer">
             <label class="field goal-field" for="goal">
