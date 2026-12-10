@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import ctypes
-import functools
 import json
 import logging
 import math
 import os
 import re
 import shutil
-import subprocess
 import threading
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 OLLAMA = "http://127.0.0.1:11434"
@@ -30,10 +29,24 @@ CATALOG = [
 CATALOG_NAMES = {entry["model"] for entry in CATALOG}
 
 
-@functools.cache
 def hardware() -> dict:
-    """Total RAM and the largest NVIDIA GPU, in GiB. Unknown values are None."""
-    return {"ram_gb": _ram_gb(), "gpu": _nvidia_gpu()}
+    """Read Windows hardware locally. Missing readings are never guessed."""
+    if os.name != "nt":
+        return {"cpu": None, "ram_gb": None, "gpu": None}
+    adapters = _dxgi_adapters()
+    return {"cpu": _cpu_name(), "ram_gb": _ram_gb(), "gpu": max(
+        adapters, key=lambda gpu: (gpu["vram_gb"] or 0, gpu["memory_type"] == "shared"), default=None
+    )}
+
+
+def _cpu_name() -> str | None:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            value, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+        return (value.strip()[:160] or None) if isinstance(value, str) else None
+    except (ImportError, OSError):
+        return None
 
 
 def _ram_gb() -> float | None:
@@ -56,20 +69,63 @@ def _ram_gb() -> float | None:
         return None
 
 
-def _nvidia_gpu() -> dict | None:
-    # shortcut: NVIDIA only (nvidia-smi); AMD/Intel/Apple GPUs report as no GPU, so suggestions fall back to RAM.
-    exe = shutil.which("nvidia-smi")
-    if not exe:
+class _AdapterDesc(ctypes.Structure):
+    # DXGI_ADAPTER_DESC1 uses SIZE_T for memory sizes, including >4 GiB.
+    _fields_ = [
+        ("description", ctypes.c_wchar * 128),
+        ("vendor_id", ctypes.c_uint32), ("device_id", ctypes.c_uint32),
+        ("subsystem_id", ctypes.c_uint32), ("revision", ctypes.c_uint32),
+        ("dedicated_video", ctypes.c_size_t), ("dedicated_system", ctypes.c_size_t),
+        ("shared_system", ctypes.c_size_t), ("luid", ctypes.c_uint32 * 2),
+        ("flags", ctypes.c_uint32),
+    ]
+
+
+def _adapter_memory(desc: _AdapterDesc) -> dict | None:
+    # DXGI_ADAPTER_FLAG_SOFTWARE: exclude CPU renderers from model estimates.
+    if desc.flags & 2 or not desc.description.strip():
         return None
+    vram = round(desc.dedicated_video / 1024**3, 2)
+    memory_type = "dedicated" if vram >= .1 else "shared" if desc.shared_system else "unknown"
+    return {"name": desc.description.strip(), "vram_gb": vram if memory_type == "dedicated" else None,
+            "memory_type": memory_type}
+
+
+def _dxgi_adapters() -> list[dict]:
+    """EnumAdapters1 and GetDesc1 from the Windows system DXGI library."""
+    factory = ctypes.c_void_p()
+    adapters = []
+
+    def call(obj, slot, result, args, *values):
+        vtable = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+        return ctypes.WINFUNCTYPE(result, ctypes.c_void_p, *args)(vtable[slot])(obj, *values)
+
     try:
-        out = subprocess.run([exe, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=5,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        gpus = [line.rsplit(",", 1) for line in out.strip().splitlines() if "," in line]
-        name, mib = max(gpus, key=lambda g: float(g[1]))
-        return {"name": name.strip(), "vram_gb": round(float(mib) / 1024, 1), "memory_type": "dedicated"}
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
+        create = ctypes.WinDLL("dxgi.dll", winmode=0x800).CreateDXGIFactory1
+        create.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        create.restype = ctypes.c_int32
+        iid = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID("770aae78-f26f-4dba-a829-253c83d1b387").bytes_le)
+        if create(ctypes.byref(iid), ctypes.byref(factory)) < 0 or not factory:
+            return adapters
+        for index in range(32):
+            adapter = ctypes.c_void_p()
+            if call(factory, 12, ctypes.c_int32, (ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)),
+                    index, ctypes.byref(adapter)) < 0 or not adapter:
+                break
+            try:
+                desc = _AdapterDesc()
+                if call(adapter, 10, ctypes.c_int32, (ctypes.POINTER(_AdapterDesc),), ctypes.byref(desc)) >= 0:
+                    gpu = _adapter_memory(desc)
+                    if gpu:
+                        adapters.append(gpu)
+            finally:
+                call(adapter, 2, ctypes.c_uint32, ())
+    except (AttributeError, OSError, ValueError):
+        pass
+    finally:
+        if factory:
+            call(factory, 2, ctypes.c_uint32, ())
+    return adapters
 
 
 def ollama_status() -> dict:
@@ -207,7 +263,7 @@ def suggest(hw: dict, installed: list[str], *, context_tokens: int = 4096) -> di
 
 def overview() -> dict:
     status = ollama_status()
-    hw = hardware()
+    hw = {"cpu": None, "ram_gb": None, "gpu": None}
     return {"hardware": hw, "ollama": status, "suggestion": suggest(hw, [m["model"] for m in status["models"]]),
             "pull": PULLS.snapshot()}
 

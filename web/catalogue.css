@@ -43,6 +43,8 @@
 .model-library-aids { margin-top: .8rem; }
 .model-library-aids > :is(details,button) { margin: 0; border-top: 1px solid var(--line-soft); }
 .model-library-aids .quiet-button { min-height: 44px; margin: .5rem 0; }
+.local-fit-panel [data-detected-profile] { overflow-wrap: anywhere; }
+.local-fit-panel [data-use-detected-hardware] { min-height: 44px; }
 #models .model-library-action { justify-self: start; margin-top: .5rem; }
 .model-library-controls {
   display: grid;

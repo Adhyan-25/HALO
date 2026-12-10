@@ -51,10 +51,13 @@
           <label class="field"><span class="field-title">Context window</span>
             <select name="context"><option value="2048">2,048 tokens</option><option value="4096" selected>4,096 tokens</option><option value="8192">8,192 tokens</option><option value="16384">16,384 tokens</option></select></label>
         </div>
-        <button type="submit" class="quiet-button">Estimate fit</button>
-        <button type="button" class="quiet-button" data-use-detected-hardware hidden>Use detected memory</button>
+        <div class="settings-actions">
+          <button type="button" class="button button-secondary compact" data-use-detected-hardware hidden>Scan this PC</button>
+          <button type="submit" class="quiet-button">Estimate fit</button>
+        </div>
       </form>
       <p class="field-note" role="status" data-local-fit-status></p>
+      <p class="field-note" data-detected-profile hidden></p>
       <ul data-local-fit-results></ul>
       <p class="field-note">Estimates include quantized weights, context-cache headroom and runtime overhead. Shared GPU memory is not added to system RAM. Other apps may reduce available memory; fit does not predict throughput. <a class="text-link" href="https://ollama.com/library/qwen2.5/tags" target="_blank" rel="noopener noreferrer">Ollama model sizes</a></p>
     `;
@@ -62,6 +65,7 @@
   const status = host.querySelector("[data-local-fit-status]");
   const list = host.querySelector("[data-local-fit-results]");
   const detected = host.querySelector("[data-use-detected-hardware]");
+  const profile = host.querySelector("[data-detected-profile]");
   const field = name => form.elements.namedItem(name);
   const sync = () => { field("vramGiB").disabled = field("gpuType").value !== "dedicated"; };
   const labels = { gpu: "Dedicated GPU estimate fits", cpu: "CPU estimate fits" };
@@ -85,30 +89,45 @@
   }
   field("gpuType").addEventListener("change", sync);
   form.addEventListener("submit", event => { event.preventDefault(); show(); });
-  if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
-    detected.hidden = false;
-    detected.addEventListener("click", async () => {
-      detected.disabled = true;
-      try {
-        const response = await fetch("/api/local-models", { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4000) });
-        const { hardware } = response.ok ? await response.json() : {};
-        if (!hardware) throw new Error("No local hardware response");
-        // Auto-detection fills only blank fields. Chosen inputs stay authoritative.
-        if (!field("ramGiB").value && typeof hardware.ram_gb === "number") field("ramGiB").value = hardware.ram_gb;
-        const detectedType = hardware.gpu?.memory_type;
-        if (field("gpuType").value === "unknown" && ["dedicated", "shared"].includes(detectedType)) {
-          field("gpuType").value = detectedType;
-        }
-        if (!field("vramGiB").value && field("gpuType").value === "dedicated" && detectedType === "dedicated") {
-          field("vramGiB").value = hardware.gpu.vram_gb ?? "";
-        }
-        sync();
-        show();
-      } catch {
-        status.textContent = "Automatic detection is unavailable. Enter known memory manually.";
-      } finally {
-        detected.disabled = false;
+  window.HaloLocalFit = { enableScan() {
+    if (["127.0.0.1", "localhost"].includes(location.hostname)) detected.hidden = false;
+  } };
+  detected.addEventListener("click", async () => {
+    if (detected.hidden || detected.getAttribute("aria-disabled") === "true") return;
+    detected.setAttribute("aria-disabled", "true");
+    status.textContent = "Scanning this PC locally…";
+    list.replaceChildren();
+    profile.hidden = true;
+    try {
+      const response = await fetch("/api/desktop-hardware", {
+        method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4000)
+      });
+      const { hardware } = response.ok ? await response.json() : {};
+      if (!hardware || ![hardware.cpu, hardware.ram_gb, hardware.gpu?.name].some(Boolean)) {
+        throw new Error("No local hardware readings");
       }
-    });
-  }
+      // Scanning fills only blank fields; keep chosen inputs authoritative.
+      if (!field("ramGiB").value && typeof hardware.ram_gb === "number") field("ramGiB").value = hardware.ram_gb;
+      const detectedType = hardware.gpu?.memory_type;
+      if (field("gpuType").value === "unknown" && ["dedicated", "shared"].includes(detectedType)) {
+        field("gpuType").value = detectedType;
+      }
+      if (!field("vramGiB").value && field("gpuType").value === "dedicated" && detectedType === "dedicated") {
+        field("vramGiB").value = hardware.gpu.vram_gb ?? "";
+      }
+      const gib = value => typeof value === "number" ? value + " GiB" : "unknown";
+      profile.textContent = [
+        "CPU: " + (hardware.cpu || "unknown"), "RAM: " + gib(hardware.ram_gb),
+        "GPU: " + (hardware.gpu?.name || "unknown"),
+        "Dedicated VRAM: " + (detectedType === "shared" ? "not measured separately (shared graphics)" : gib(hardware.gpu?.vram_gb))
+      ].join(" · ");
+      profile.hidden = false;
+      sync();
+      show();
+    } catch {
+      status.textContent = "Could not scan this PC. Enter known memory manually to estimate fit.";
+    } finally {
+      detected.removeAttribute("aria-disabled");
+    }
+  });
 })();

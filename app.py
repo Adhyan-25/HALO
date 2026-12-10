@@ -220,6 +220,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path == "/api/desktop-hardware":
+            if not getattr(self.server, "desktop", False):
+                return self.respond(404, {"error": "Hardware scan is available in HALO Desktop."})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Start a hardware scan from HALO Desktop."})
+            return self.respond(200, {"hardware": local_models.hardware()})
         if self.path == "/api/account":
             if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
                 return self.respond(403, {"error": "Open the account page from HALO."})
