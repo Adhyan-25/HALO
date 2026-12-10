@@ -256,6 +256,7 @@ const railStatus = document.querySelector("#rail-status");
 const railMode = document.querySelector("#rail-mode");
 let activePrompt = null;
 let renderedFinalRunId = null;
+const observedRunTimes = new WeakMap();
 
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const currency = new Intl.NumberFormat(undefined, {
@@ -325,6 +326,13 @@ function time(value) {
   if (!Number.isFinite(value)) return "Unknown";
   if (value < 1000) return `${integer.format(value)} ms`;
   return `${(value / 1000).toFixed(2)} s`;
+}
+
+function workedDuration(ms) {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 1) return "less than 1 sec";
+  if (seconds < 60) return `${seconds} sec`;
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
 }
 
 function cost(value) {
@@ -1649,9 +1657,12 @@ function renderTrace(run) {
   traceState.dataset.status = run.status;
   if (run.status === "running") return;
 
-  const explanation = element("details", "run-explanation");
-  explanation.open = false;
-  explanation.append(element("summary", "", "How this ran"));
+  const elapsed = observedRunTimes.get(run);
+  const measured = Number.isFinite(elapsed) && elapsed >= 0 && Boolean(run.steps?.length);
+  const explanation = element("details", measured ? "run-explanation worked-duration" : "run-explanation");
+  explanation.append(element("summary", "", measured
+    ? `${run.status === "completed" ? "Worked for" : "Stopped after"} ${workedDuration(elapsed)}`
+    : "How this ran"));
   const explanationBody = element("div", "explanation-body");
   explanation.append(explanationBody);
   const metrics = run.metrics || {};
@@ -1741,10 +1752,11 @@ function renderTrace(run) {
     resultBox.append(element("p", "step-error", run.error || "No response was produced."));
   }
 
+  renderTaskDetails(run, explanationBody);
+  if (measured) trace.append(explanation);
   trace.append(resultBox);
   if (answer) renderAssistantMarkdown(answer, run.result);
-  renderTaskDetails(run, explanationBody);
-  trace.append(explanation);
+  if (!measured) trace.append(explanation);
   if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
   updateConversationFollow();
 }
@@ -2093,6 +2105,7 @@ async function runExecution(compare) {
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
   const executeTask = async values => {
+    const startedAt = performance.now();
     const result = await HaloTasks.execute({
     ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot,
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
@@ -2111,6 +2124,7 @@ async function runExecution(compare) {
       renderWorkflowSteps(current.steps, current.status, current.policy);
     }
     });
+    observedRunTimes.set(result, performance.now() - startedAt);
     if (prefs.learn && !compare) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }

@@ -432,6 +432,9 @@ textarea::placeholder { color: #766b58; opacity: 1; }
 .run-explanation { border-top: 1px solid var(--line-soft); }
 .run-explanation > summary { padding: 14px 0; cursor: pointer; font-size: 13px; color: var(--muted); }
 .explanation-body { padding-top: 7px; }
+.worked-duration { border-top: 0; margin-bottom: 8px; }
+.worked-duration > summary { width: fit-content; min-height: 44px; padding: 12px 8px; }
+.worked-duration > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* History and comparisons are available without expanding the main composer. */
 .list-panel { max-width: 1100px; margin-inline: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #faf4e5; }
