@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -49,6 +50,25 @@ class AccountEntryTests(unittest.TestCase):
                 self.assertEqual(json.load(response), {"state": "unavailable"})
             with self.get("/api/state") as response:
                 self.assertEqual(json.load(response)["runs"], [])
+
+    def test_desktop_uses_the_official_account_page_without_an_environment_variable(self):
+        with patch.dict(os.environ), patch.object(app.webbrowser, "open", return_value=True) as open_browser:
+            os.environ.pop("HALO_ACCOUNT_ORIGIN", None)
+            with self.get("/api/account") as response:
+                self.assertEqual(json.load(response), {"state": "unavailable"})
+            self.server.desktop = True
+            with self.get("/api/account") as response:
+                self.assertEqual(json.load(response), {"state": "external"})
+            open_browser.assert_not_called()
+            with self.post({"action": "open"}, self.origin) as response:
+                self.assertEqual(response.status, 200)
+            open_browser.assert_called_once_with("https://halo-adhyan-25.vercel.app/account", new=2)
+
+    def test_desktop_owner_can_disable_browser_sign_in(self):
+        self.server.desktop = True
+        with patch.dict(os.environ, {"HALO_ACCOUNT_ORIGIN": ""}):
+            with self.get("/api/account") as response:
+                self.assertEqual(json.load(response), {"state": "unavailable"})
 
     def test_desktop_opens_only_the_configured_https_account_page(self):
         with patch.dict("os.environ", {"HALO_ACCOUNT_ORIGIN": "https://halo.example"}), patch.object(

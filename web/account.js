@@ -191,8 +191,8 @@
   async function load() {
     const availability = await request();
     if (availability.state === "external") {
-      view("Manage your account online", "HALO account access opens in your system browser.", false);
-      links(button("Open account in browser", () => void perform(async () => {
+      view("Sign in to HALO", "Sign in or create an account in your system browser. The desktop app does not receive your password or browser session.", false);
+      links(button("Open sign-in in browser", () => void perform(async () => {
         status.textContent = (await request("open")).message;
       })));
     } else if (availability.state === "available") {
