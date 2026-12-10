@@ -265,6 +265,10 @@
           } catch(err) {
             step.status="failed"; step.error=err.message||"Provider request failed.";
             step.input_tokens=tokenCount(err.input_tokens); step.output_tokens=tokenCount(err.output_tokens);
+            if (entry.provider === "openrouter" && err.code === "OPENROUTER_THROTTLED") {
+              run.openrouter_throttle = err.rateLimitScope || "unknown";
+              throw err; // Do not retry or send this request to another recipient.
+            }
           } finally {
             step.latency_ms=Math.round(now()-start);
             if(entry.isCloud) {

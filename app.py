@@ -454,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, result)
             except ProviderError as exc:
                 status = getattr(exc, "http_status", 502)
-                return self.respond(status, {"error": str(exc)})
+                return self.respond(status, getattr(exc, "throttle", None) or {"error": str(exc)})
             except (ValueError, TypeError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
         if self.path in ("/api/local-models/pull", "/api/local-models/cancel"):
