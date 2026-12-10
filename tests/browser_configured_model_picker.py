@@ -56,11 +56,75 @@ def verify(browser, base, width):
         "gemini:gemini-2.5-flash-lite", "smart-routing", "ollama:llama3.2:3b"
     }
     assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
-    page.get_by_role("button", name="llama3.2:3b", exact=False).click()
+    page.get_by_role("button", name="llama3.2:3b Local", exact=True).click()
     assert not page.locator("#model-picker").evaluate("el=>el.open")
     assert "llama3.2:3b" in page.locator("#primary-label").inner_text()
+    choose = page.locator("#primary-trigger")
+    page.locator("#goal").fill("Keep this conversation draft")
+    choose.click()
+    local = page.get_by_role("button", name="Favorite llama3.2:3b", exact=True)
+    local.click()
+    assert local.get_attribute("aria-pressed") == "true"
+    assert local.evaluate("(button) => document.activeElement === button")
+    gemini = page.get_by_role("button", name="Favorite Gemini 2.5 Flash-Lite", exact=True)
+    gemini.click()
+    next_model = page.get_by_role("button", name="Next favorite", exact=True)
+    assert next_model.is_enabled()
+    assert page.evaluate("""() => {
+      const { left, right } = document.querySelector('#model-picker').getBoundingClientRect();
+      return left >= 0 && right <= innerWidth;
+    }""")
+    page.screenshot(path=f"/tmp/halo-favorites-{width}.png")
+    if width == 1280:
+        page.keyboard.press("Escape")
+        page.keyboard.press("Control+Alt+p")
+    else:
+        next_model.click()
+    assert "Gemini 2.5 Flash-Lite" in page.locator("#primary-label").inner_text()
+    assert page.locator("#goal").input_value() == "Keep this conversation draft"
+    assert page.evaluate("location.hash === '' || location.hash === '#workbench'")
+    page.keyboard.press("Control+Alt+p")
+    assert "llama3.2:3b" in page.locator("#primary-label").inner_text()
+    page.evaluate("strictZeroCostControl.checked = true")
+    page.keyboard.press("Control+Alt+p")
+    assert "llama3.2:3b" in page.locator("#primary-label").inner_text()
+    page.evaluate("""() => {
+      strictZeroCostControl.checked = false;
+      routingPrefs.save({privacy:"local-only"});
+    }""")
+    page.keyboard.press("Control+Alt+p")
+    assert "llama3.2:3b" in page.locator("#primary-label").inner_text()
+    page.evaluate('routingPrefs.save({privacy:"hybrid"}); busy = true')
+    choose.click()
+    assert next_model.is_disabled()
+    assert page.locator('#model-results .model-option[data-model-id="gemini:gemini-2.5-flash-lite"]').is_disabled()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+Alt+p")
+    assert "llama3.2:3b" in page.locator("#primary-label").inner_text()
+    page.evaluate("busy = false; installLocalTaskModels([]); runtimeInfo.local_models = []; renderSlotControls()")
+    page.keyboard.press("Control+Alt+p")
+    assert "Gemini 2.5 Flash-Lite" in page.locator("#primary-label").inner_text()
+    page.reload()
+    page.evaluate("""
+      providerKeyStore.set('gemini','fixture-only');
+      routingPool['gemini:gemini-2.5-flash-lite'] = {enabled:true};
+      renderSlotControls();
+    """)
+    choose.click()
+    assert gemini.get_attribute("aria-pressed") == "true"
+    gemini.click()
+    assert gemini.get_attribute("aria-pressed") == "false"
+    gemini.click()
+    page.keyboard.press("Escape")
+    page.evaluate("togglePrivateChat()")
+    before = page.evaluate("JSON.stringify({...localStorage})")
+    page.keyboard.press("Control+Alt+p")
+    choose.click()
+    assert not gemini.is_visible()
+    assert not next_model.is_visible()
+    assert page.evaluate("JSON.stringify({...localStorage})") == before
     assert "POST" not in calls
-    print(f"PASS legacy empty route, Smart and exact configured choices at {width}px", flush=True)
+    print(f"PASS configured-only picker, favorites, cycling, eligibility and incognito at {width}px", flush=True)
     page.close()
 
 

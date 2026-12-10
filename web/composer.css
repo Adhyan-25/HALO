@@ -351,6 +351,30 @@
 }
 #model-picker[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
 #model-picker .model-option-name { flex: 1 1 auto; }
+#model-picker .model-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+}
+#model-picker .model-favorite {
+  min-height: 44px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font-size: 1.15rem;
+}
+#model-picker .model-favorite:hover,
+#model-picker .model-favorite[aria-pressed="true"] { color: var(--ink); background: var(--paper-band); }
+#model-picker .model-favorite:focus-visible { outline-offset: -2px; }
+#model-picker .model-picker-footer:has(#cycle-favorite-model:not([hidden])) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 .5rem;
+}
+#model-picker .model-picker-footer:has(#cycle-favorite-model:not([hidden])) .model-count { grid-column: 1 / -1; }
+#model-picker #cycle-favorite-model { min-height: 44px; justify-self: start; }
+
 #model-picker .model-option-provider {
   flex: 0 0 auto;
   max-width: 40%;
