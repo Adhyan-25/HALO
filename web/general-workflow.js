@@ -69,9 +69,6 @@
     const entry = ranked.find(m => m.id === primaryId && !m.isCloud) || ranked[0];
     return entry?.provider === "ollama" && !entry.isCloud ? entry : null;
   }
-  function greetingPrompt(goal) {
-    return 'Greet the user briefly. Return JSON with a short "answer" and equally short "handoff".\n' + JSON.stringify({goal:goal.trim()});
-  }
   function admissionFor(entry,prompt,stage,limit=LIMITS[stage]) {
     const input=bytes(prompt)+384, reserve=input+limit, rates=ratesFor(entry);
     const contextLimit=Number.isFinite(entry.contextTokens) && entry.contextTokens>0 ? entry.contextTokens : null;
@@ -117,7 +114,7 @@
     const planned=complexity(goal,strategy),stage=planned?"plan":"solve", task=baseTask(goal);
     const ranked=candidates(models,policy,primaryId,cloudId,entry=>eligibleModel(entry)&&!routeBlock(entry,0));
     const quick=greetingModel(goal,strategy,ranked,primaryId);
-    const first=quick?greetingPrompt(goal):stagePrompt(goal,stage,task,planned?{}:{dependencies:[]}, "");
+    const first=quick?goal.trim():stagePrompt(goal,stage,task,planned?{}:{dependencies:[]}, "");
     const routes=[...ranked,...models.filter(m=>!ranked.includes(m))].map(entry=>{
       const {limit,input,reserve,rates,contextLimit,contextBlocked,dollars}=admissionFor(entry,first,stage,quick?GREETING_LIMIT:undefined);
       let blocked=null;
@@ -175,7 +172,7 @@
       for(const [position,{entry,reason:historyReason}] of explained.entries()) {
         for(let retry=0;retry<(quick?1:2);retry++) {
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
-          const prompt=quick?greetingPrompt(goal):stagePrompt(goal,stage,task,context,feedback || (lastError === noEligibleMessage ? "" : lastError));
+          const prompt=quick?goal.trim():stagePrompt(goal,stage,task,context,feedback || (lastError === noEligibleMessage ? "" : lastError));
           const {limit,reserve,rates,contextLimit,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage,quick?GREETING_LIMIT:undefined);
           const lastCall=run.steps.findLast(s=>s.stage===stage && s.task_id===task.id && s.status!=="skipped");
           const previous=lastCall && !lastCall.assessment && ["failed","rejected"].includes(lastCall.status) ? lastCall : null;

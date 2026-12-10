@@ -323,7 +323,8 @@ def relay_stage(
         provider != "groq" or model not in GROQ_EFFORT_MODELS or reasoning_effort not in GROQ_EFFORTS
     ):
         raise ValueError("Set reasoning effort only for Groq GPT-OSS 20B or 120B (low, medium, high).")
-    if quick_greeting and (provider != "ollama" or stage != "solve"):
+    if quick_greeting and (provider != "ollama" or stage != "solve"
+                           or not re.fullmatch(r"(hi|hello|hey)[.!?]*", prompt, re.IGNORECASE)):
         raise ValueError("Quick greetings require a local Ollama solve request.")
     if expected_local_digest is not None and provider != "ollama":
         raise ValueError("Expected a verified local Ollama digest.")
@@ -346,6 +347,18 @@ def relay_stage(
         if quick_greeting:
             timeout = 30
             body["options"].update(num_predict=min(limit, 96), num_ctx=2048)
+            body["format"] = {
+                "type": "object",
+                "properties": {"answer": {"type": "string"}, "handoff": {"type": "string"}},
+                "required": ["answer", "handoff"],
+                "additionalProperties": False,
+            }
+            body["messages"].insert(0, {
+                "role": "system",
+                "content": ('You are HALO. Respond warmly to the greeting in one short sentence that offers help. '
+                            'Return JSON only. Example: {"answer":"Hi! What can I help you with?",'
+                            '"handoff":"Greeted the user."}'),
+            })
             if re.match(r"^qwen3(?:[.:-]|$)", resolved.lower()):
                 body["think"] = False
         before = _ollama_tags().get(resolved) if expected_local_digest else None

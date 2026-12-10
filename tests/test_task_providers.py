@@ -26,9 +26,11 @@ class TaskProviderTests(unittest.TestCase):
 
     def test_quick_qwen_greeting_bounds_generation(self):
         with patch.object(providers, "_relay_request", return_value={}) as request:
-            providers.relay_stage("ollama", "qwen3:4b", "Answer hello", 1000, "solve", quick_greeting=True)
+            providers.relay_stage("ollama", "qwen3:4b", "Hello!", 1000, "solve", quick_greeting=True)
         body = request.call_args.args[3]
-        self.assertEqual(body["format"], "json")
+        self.assertEqual(body["format"]["required"], ["answer", "handoff"])
+        self.assertEqual(body["messages"][-1], {"role": "user", "content": "Hello!"})
+        self.assertEqual(body["messages"][0]["role"], "system")
         self.assertIs(body["think"], False)
         self.assertEqual(body["options"]["num_predict"], 96)
         self.assertEqual(request.call_args.args[5], 30)

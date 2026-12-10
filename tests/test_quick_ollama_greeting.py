@@ -22,7 +22,7 @@ class QuickOllamaGreetingTests(unittest.TestCase):
                 origin = f"http://127.0.0.1:{server.server_port}"
 
                 def post(**updates):
-                    payload = {"provider": "ollama", "model": "qwen3:4b", "prompt": "Greet the user",
+                    payload = {"provider": "ollama", "model": "qwen3:4b", "prompt": "hi",
                                "stage": "solve", "max_output_tokens": 96, "quick_greeting": True,
                                "strict_zero_cost": True}
                     request = urllib.request.Request(origin + "/api/relay", data=json.dumps(payload | updates).encode(),
@@ -30,7 +30,7 @@ class QuickOllamaGreetingTests(unittest.TestCase):
                     return urllib.request.urlopen(request, timeout=5)
 
                 try:
-                    for invalid in ({"provider": "openrouter"}, {"stage": "plan"}, {"quick_greeting": "yes"}):
+                    for invalid in ({"provider": "openrouter"}, {"stage": "plan"}, {"quick_greeting": "yes"}, {"prompt": "hi and summarize this"}):
                         with self.assertRaises(urllib.error.HTTPError) as error:
                             post(**invalid)
                         self.assertEqual(error.exception.code, 400)
