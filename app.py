@@ -162,6 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {
                 "runtime": "local",
                 "desktop": bool(getattr(self.server, "desktop", False)),
+                "desktop_updates": getattr(self.server, "updater", None) is not None,
                 "server_providers": server_providers(),
                 "local_model": settings()["local_model"],
                 "local_models": settings()["local_models"],
@@ -176,12 +177,14 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
             content = (WEB / filename).read_bytes()
-            if mime == "text/html" and filename != "workbench.html" and getattr(self.server, "desktop", False):
-                # The EXE starts on the local landing page; keep updates reachable
-                # from other local navbars without exposing a hosted update control.
-                nav = b'<div class="halo-nav-actions">'
-                link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
-                content = content.replace(nav, nav + link, 1)
+            if mime == "text/html" and getattr(self.server, "desktop", False):
+                # Mark as hidden in the first document, not after runtime bootstrap.
+                content = content.replace(b"<a data-halo-install ", b"<a hidden data-halo-install ")
+                if filename != "workbench.html" and getattr(self.server, "updater", None) is not None:
+                    # Workbench already owns the native updater control and dialog.
+                    nav = b'<div class="halo-nav-actions">'
+                    link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
+                    content = content.replace(nav, nav + link, 1)
             self.respond(200, content, mime)
         else:
             self.respond(404, {"error": "Unknown route."})
