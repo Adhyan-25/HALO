@@ -256,6 +256,7 @@ const railStatus = document.querySelector("#rail-status");
 const railMode = document.querySelector("#rail-mode");
 let activePrompt = null;
 let renderedFinalRunId = null;
+const observedRunTimes = new WeakMap();
 
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const currency = new Intl.NumberFormat(undefined, {
@@ -325,6 +326,13 @@ function time(value) {
   if (!Number.isFinite(value)) return "Unknown";
   if (value < 1000) return `${integer.format(value)} ms`;
   return `${(value / 1000).toFixed(2)} s`;
+}
+
+function workedDuration(ms) {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 1) return "less than 1 sec";
+  if (seconds < 60) return `${seconds} sec`;
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
 }
 
 function cost(value) {
@@ -564,41 +572,55 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
     return;
   }
 
-  const step = steps.findLast(attempt => attempt.status === "running");
-  const previous = steps.at(-1);
   const labels = policy === "adaptive" ? "Smart routing" : "Selected model";
   workflowHeading.textContent = labels;
-  let title = "Preparing request";
-  let note = "Checking eligible models and your run limits.";
-  if (step) {
-    const label = workflowLabels[step.stage] || humanize(step.stage);
-    title = step.task_title && !["answer", "final"].includes(step.task_id) ? `${label} · ${step.task_title}` : label;
-    const provider = PROVIDERS[step.provider]?.name || "Connected model";
-    const route = HaloTasks.describeRoute(step);
-    const choice = route.summary || (policy === "adaptive" ? "Eligible routing-pool candidate." : "Using your selected model.");
-    const uncertainty = step.route?.price === "unknown" ? "API pricing unavailable." :
-      step.route?.context === "unknown" ? "Context limit not configured." : "";
-    note = [`${provider} · ${step.model}.`, choice, uncertainty].filter(Boolean).join(" ");
-  } else if (previous) {
-    title = "Preparing next step";
-    note = previous.status === "ok"
-      ? "The latest model call has returned."
-      : "The latest attempt did not complete successfully.";
+  const current = steps.findLastIndex(attempt => attempt.status === "running");
+  const last = steps.at(-1);
+  let announcement = "Preparing request. Checking eligible models and your run limits.";
+  const statuses = {
+    running: ["Working", ""], ok: ["Done", "✓"], failed: ["Failed", "!"],
+    rejected: ["Rejected", "!"], skipped: ["Skipped", "·"]
+  };
+  const rows = steps.length ? steps : [null];
+  for (const [index, step] of rows.entries()) {
+    const stage = step && (workflowLabels[step.stage] || humanize(step.stage));
+    const title = !step ? "Preparing request"
+      : step.task_title && !["answer", "final"].includes(step.task_id) ? `${stage} · ${step.task_title}` : stage;
+    const provider = step && (PROVIDERS[step.provider]?.name || "Connected model");
+    const route = step && HaloTasks.describeRoute(step);
+    const note = !step ? "Checking eligible models and your run limits." :
+      [`${provider} · ${step.model}.`, route.summary, ...route.details].filter(Boolean).join(" ");
+    let item = workflowSteps.children[index];
+    if (!item) {
+      item = element("li", "workflow-step");
+      const icon = element("span", "workflow-step-icon");
+      icon.setAttribute("aria-hidden", "true");
+      item.append(icon, element("span", "workflow-step-title"), element("span", "workflow-step-status"),
+        element("span", "workflow-step-note"));
+      workflowSteps.append(item);
+    }
+    const state = step?.status || "running";
+    item.dataset.state = state;
+    if (index === current || !steps.length) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+    const [caption, glyph] = statuses[state] || ["Recorded", "·"];
+    item.children[0].textContent = glyph;
+    item.children[1].textContent = title;
+    item.children[2].textContent = caption;
+    const line = item.children[3];
+    if (line.textContent !== note) {
+      line.replaceChildren();
+      for (const [wordIndex, word] of note.split(" ").entries()) {
+        if (wordIndex) line.append(document.createTextNode(" "));
+        const token = element("span", "workflow-terminal-word", word);
+        token.style.setProperty("--terminal-delay", `${Math.min(wordIndex * 32, 650)}ms`);
+        line.append(token);
+      }
+    }
+    if (index === current || (current < 0 && index === rows.length - 1)) announcement = `${title}. ${caption}. ${note}`;
   }
-  let item = workflowSteps.firstElementChild;
-  if (!item) {
-    item = element("li", "workflow-step");
-    const icon = element("span", "workflow-step-icon");
-    icon.setAttribute("aria-hidden", "true");
-    item.setAttribute("aria-current", "step");
-    item.append(icon, element("span", "workflow-step-title"), element("span", "workflow-step-status", "Working"),
-      element("span", "workflow-step-note"));
-    workflowSteps.append(item);
-  }
-  item.dataset.state = "running";
-  item.children[1].textContent = title;
-  item.children[3].textContent = note;
-  setRail(`${labels}: ${title}. ${note}`, step ? (PROVIDERS[step.provider]?.name || "HALO Router") : "HALO Router");
+  while (workflowSteps.children.length > rows.length) workflowSteps.lastElementChild.remove();
+  setRail(`${labels}: ${announcement}`, last ? (PROVIDERS[last.provider]?.name || "HALO Router") : "HALO Router");
   if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
   updateConversationFollow();
 }
@@ -1655,9 +1677,13 @@ function renderTrace(run) {
   traceState.dataset.status = run.status;
   if (run.status === "running") return;
 
-  const explanation = element("details", "run-explanation");
-  explanation.open = false;
-  explanation.append(element("summary", "", "How this ran"));
+  const elapsed = observedRunTimes.get(run);
+  const measured = Number.isFinite(elapsed) && elapsed >= 0 && Boolean(run.steps?.length);
+  const explanation = element("details", measured ? "run-explanation worked-duration" : "run-explanation");
+  explanation.open = measured;
+  explanation.append(element("summary", "", measured
+    ? `${run.status === "completed" ? "Worked for" : "Stopped after"} ${workedDuration(elapsed)}`
+    : "How this ran"));
   const explanationBody = element("div", "explanation-body");
   explanation.append(explanationBody);
   const metrics = run.metrics || {};
@@ -1674,7 +1700,7 @@ function renderTrace(run) {
   );
   crtTop.append(leftTags, badge(run.status));
   crtBox.append(crtTop);
-  crtBox.append(element("p", "run-crt-goal", run.goal));
+  if (!measured) crtBox.append(element("p", "run-crt-goal", run.goal));
   const configured = [
     run.primary_label && `Selected: ${run.primary_label}`,
     run.cloud_label && `Fallback setting: ${run.cloud_label}`
@@ -1693,7 +1719,9 @@ function renderTrace(run) {
   track.append(fill);
   meter.append(meterHead, track);
   crtBox.append(meter);
-  explanationBody.append(crtBox);
+  const diagnostics = measured ? element("details", "run-diagnostics") : explanationBody;
+  if (measured) diagnostics.append(element("summary", "", "Run metrics and settings"));
+  diagnostics.append(crtBox);
 
   const metricGrid = element("dl", "metrics");
   for (const [label, value] of [
@@ -1706,7 +1734,7 @@ function renderTrace(run) {
     cell.append(element("dt", "", label), element("dd", "", value));
     metricGrid.append(cell);
   }
-  explanationBody.append(metricGrid);
+  diagnostics.append(metricGrid);
 
   const stepList = element("ol", "trace-list");
   const attempts = run.steps || [];
@@ -1747,10 +1775,14 @@ function renderTrace(run) {
     resultBox.append(element("p", "step-error", run.error || "No response was produced."));
   }
 
+  renderTaskDetails(run, diagnostics);
+  if (measured) {
+    explanationBody.append(diagnostics);
+    trace.append(explanation);
+  }
   trace.append(resultBox);
   if (answer) renderAssistantMarkdown(answer, run.result);
-  renderTaskDetails(run, explanationBody);
-  trace.append(explanation);
+  if (!measured) trace.append(explanation);
   if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
   updateConversationFollow();
 }
@@ -2099,6 +2131,7 @@ async function runExecution(compare) {
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
   const executeTask = async values => {
+    const startedAt = performance.now();
     const result = await HaloTasks.execute({
     ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot,
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
@@ -2117,6 +2150,7 @@ async function runExecution(compare) {
       renderWorkflowSteps(current.steps, current.status, current.policy);
     }
     });
+    observedRunTimes.set(result, performance.now() - startedAt);
     if (prefs.learn && !compare) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }

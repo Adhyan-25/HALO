@@ -432,6 +432,11 @@ textarea::placeholder { color: #766b58; opacity: 1; }
 .run-explanation { border-top: 1px solid var(--line-soft); }
 .run-explanation > summary { padding: 14px 0; cursor: pointer; font-size: 13px; color: var(--muted); }
 .explanation-body { padding-top: 7px; }
+.worked-duration { border-top: 0; margin-bottom: 8px; }
+.worked-duration > summary { width: fit-content; min-height: 44px; padding: 12px 8px; }
+.run-diagnostics { margin: 10px 0 0; }
+.run-diagnostics > summary { cursor: pointer; color: var(--muted); padding: 8px 0; }
+.worked-duration > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* History and comparisons are available without expanding the main composer. */
 .list-panel { max-width: 1100px; margin-inline: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #faf4e5; }
@@ -582,6 +587,16 @@ dialog :focus-visible { outline-offset: 2px; }
 .workflow-step-icon { display: grid; place-items: center; width: 13px; height: 13px; color: var(--pass); }
 .workflow-step-title { overflow-wrap: anywhere; }
 .workflow-step-status { font-size: 11px; color: var(--muted); }
+#workbench .workflow-step-note { font-family: var(--mono); }
+.workflow-step + .workflow-step { border-top: 1px solid var(--line-soft); }
+.workflow-step[data-state="failed"] .workflow-step-icon,
+.workflow-step[data-state="rejected"] .workflow-step-icon { color: var(--rust); }
+.workflow-step[data-state="skipped"] .workflow-step-icon { color: var(--muted); }
+.workflow-terminal-word { animation: workflow-terminal-type 80ms steps(1, end) var(--terminal-delay, 0ms) both; }
+@keyframes workflow-terminal-type { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .workflow-terminal-word { animation: none; }
+}
 .workflow-step[data-state="running"] { color: var(--ink); }
 .workflow-step[data-state="running"] .workflow-step-icon {
   color: var(--rust);
