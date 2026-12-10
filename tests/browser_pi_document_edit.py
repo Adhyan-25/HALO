@@ -26,6 +26,10 @@ def verify(browser, host, width):
     page.wait_for_function("runtimeInfo.runtime==='local'")
     page.evaluate("""()=>{
       runtimeInfo.pi_document_preview=true;
+      runtimeInfo.pi_document_cloud=false;
+      providerKeyStore.set('gemini','fixture-key');
+      routingPool['gemini:gemini-3.5-flash-lite']={enabled:true};
+      strictZeroCostControl.checked=false;
       installLocalTaskModels(['fixture:latest']);
       routingPool['ollama:fixture:latest']={enabled:true};
       pickComposerRoute('ollama:fixture:latest');
@@ -34,6 +38,11 @@ def verify(browser, host, width):
         {"name":"notes.md","mimeType":"text/markdown","buffer":b"# Draf"})
     page.get_by_role("radio",name="Edit document").check(timeout=3000)
     page.locator("#goal").fill("Correct the title")
+    page.evaluate("pickComposerRoute('gemini:gemini-3.5-flash-lite')")
+    page.locator("#run-button").click()
+    expect(page.get_by_text("Document editing on Windows uses a supported local Ollama model.",exact=False)).to_be_visible()
+    assert page.evaluate("editRequests.length===0 && calls.length===0")
+    page.evaluate("pickComposerRoute('ollama:fixture:latest')")
     page.locator("#run-button").click()
     result=page.locator("#document-result")
     expect(result.get_by_text("# Corrected draft",exact=True)).to_be_visible()

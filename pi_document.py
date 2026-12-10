@@ -1,4 +1,4 @@
-"""Opt-in local bridge for reviewing one unsaved Pi document edit."""
+"""Local bridge for reviewing one unsaved Pi document edit."""
 import json
 import os
 from pathlib import Path
@@ -27,9 +27,15 @@ def _node_executable():
 
 
 def available():
-    return (os.environ.get("HALO_PI_DOCUMENT_PREVIEW") == "1" and bool(_node_executable())
-            and SCRIPT.is_file()
+    flag = os.environ.get("HALO_PI_DOCUMENT_PREVIEW")
+    enabled = flag != "0" if getattr(sys, "frozen", False) else flag == "1"
+    return (enabled and bool(_node_executable()) and SCRIPT.is_file()
             and (ROOT / "node_modules" / "@earendil-works" / "pi-agent-core").is_dir())
+
+
+def cloud_editing_enabled():
+    # Metered Gemini edits remain development-only until verified with the real API.
+    return not getattr(sys, "frozen", False)
 
 
 def _valid_text(value, limit):
@@ -58,6 +64,8 @@ def edit(body, *, runner=None):
             and _valid_text(body.get("name"), 240) and _valid_text(body.get("model"), 120)):
         raise EditError("Choose a text or Markdown document up to 2 KB and enter an edit request.")
     if body.get("provider") == "gemini":
+        if not cloud_editing_enabled():
+            raise EditError("Cloud document editing is available only in the source preview. Pick a supported local model.")
         if (body["model"] != "gemini-3.5-flash-lite" or body.get("consent") is not True
                 or body.get("strict_zero_cost") is True or body.get("local_only") is True
                 or not _valid_text(body.get("api_key"), 400)):

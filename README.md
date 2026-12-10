@@ -46,6 +46,10 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 - **Provider connections:** A session key stays in the current tab. Windows can optionally remember a device key in Windows Credential Manager. Where the hosted account vault is configured, you can explicitly save an encrypted connection to your HALO account. Connected API keys are kept out of saved run traces. Desktop opens sign-in in the system browser and cannot use web-vault keys in native Workbench. Copying a saved vault key is not part of this release. See [account setup and verification](docs/ACCOUNT_SETUP.md).
 - **Update the EXE:** In HALO Desktop, **Update** opens the updater on the current page. Check your installed version or choose **Check for updates**, then **Update & restart** if you want to install an available update. A website deployment does not update the EXE. The [Windows release page](https://github.com/Adhyan-25/HALO/releases/latest) lists published builds.
 
+## Edit a document on Windows
+
+Choose a supported local Ollama model, attach one text or Markdown file (up to 2 KB), and choose **Edit document**. HALO shows the proposed text and lets you download an edited copy. It does not overwrite the original or save the edit to chat history. Compatible models can use Pi's bounded document tools; Qwen3 4B uses a separate guided local edit. The hosted Workbench and cloud models do not offer this editing mode.
+
 ## Model compatibility and Projects
 
 - **Compatibility checks:** Use **Add models → Check harness compatibility** after configuring models. This shows available provider-declared structured-output support and any verified evidence from that Workbench session. The offline controller example uses a sample with bounded mock search and read tools. This is not a live multi-model agent: the checks do not grant shell, Git, write, or file-upload access to a model.

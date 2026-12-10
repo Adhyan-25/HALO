@@ -287,7 +287,8 @@ function updateDocumentMode() {
   documentUI("document-model-options").hidden = source || editing;
   documentUI("document-mode-note").textContent = sourceOnly
     ? "Find quotes in the attached files. PDFs and collections use Source mode only. No file leaves this tab."
-    : editing ? "Use the model you pick in chat. Preview the changes, then download a copy."
+    : editing ? (runtimeInfo.pi_document_cloud ? "Use the model you pick in chat." : "Pick a supported local Ollama model in chat.")
+      + " Preview the changes, then download a copy."
     : source
     ? "Find relevant quotes and line references without sending the file to a model. No web or earlier chat context."
     : "Sends one document request to the selected model only, without fallback. The analysis is not saved in HALO history.";
@@ -524,7 +525,9 @@ async function runWorkbenchDocument() {
 async function runPiDocumentEdit(attachment, version, goal, region) {
   const entry = configuredComposerModels().find(model => model.id === composerPinnedId);
   if (!entry || !["ollama","gemini"].includes(entry.provider)) {
-    showNotice("Pick a supported local model or Gemini 3.5 Flash-Lite in the chat model menu.");
+    showNotice(runtimeInfo.pi_document_cloud
+      ? "Pick a supported local model or Gemini 3.5 Flash-Lite in the chat model menu."
+      : "Pick a supported local Ollama model in the chat model menu.");
     return;
   }
   const model = resolvedModelName(entry);
@@ -534,6 +537,10 @@ async function runPiDocumentEdit(attachment, version, goal, region) {
     request:goal, strict_zero_cost:strict, local_only:prefs.privacy==="local-only" };
   if (!goal || !runtimeInfo.pi_document_preview || !attachment.contents) return;
   if (entry.provider === "gemini") {
+    if (runtimeInfo.pi_document_cloud !== true) {
+      showNotice("Document editing on Windows uses a supported local Ollama model. Pick one in the chat model menu.");
+      return;
+    }
     const key = getStoredKey("gemini");
     // This opt-in preview does not send metered requests under any asserted budget.
     if (model!=="gemini-3.5-flash-lite" || !key || strict || body.local_only ||

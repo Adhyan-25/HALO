@@ -41,5 +41,10 @@ class PiDocumentTests(unittest.TestCase):
                 self.assertFalse(pi_document.available())
                 (root / "node.exe").touch()
                 self.assertTrue(pi_document.available())
+                with patch.dict("os.environ", {}, clear=True):
+                    self.assertTrue(pi_document.available())
+                with self.assertRaisesRegex(pi_document.EditError, "available only in the source preview"):
+                    pi_document.edit(dict(self.local, provider="gemini", model="gemini-3.5-flash-lite",
+                                          api_key="fixture", consent=True), runner=Mock())
                 with patch.dict("os.environ", {"HALO_PI_DOCUMENT_PREVIEW":"0"}):
                     self.assertFalse(pi_document.available())

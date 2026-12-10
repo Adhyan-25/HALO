@@ -32,7 +32,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.23.2"
+          architecture: "x64"
       - name: Check frontend behavior
         run: |
           npm ci
@@ -59,8 +60,26 @@ jobs:
           }
           "HALO_DESKTOP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Building HALO Desktop $version"
+      - name: Install and test the locked Pi document runtime
+        run: |
+          npm ci --prefix tools/pi-harness --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
       - name: Package HALO
+        env:
+          HALO_BUILD_PI_PREVIEW: '1'
         run: python tools/build_desktop.py
+      - name: Verify packaged document runtime
+        run: |
+          $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($part in @('node.exe','edit-document.mjs','pi-agent-core')) {
+            if (!$archive.Contains($part)) { throw "Document runtime is missing $part" }
+          }
+          $notices = Get-Content -Raw dist/Third-Party-Notices.txt
+          if (!$notices.Contains('Node.js runtime') -or !$notices.Contains('pi-agent-core')) {
+            throw 'Document runtime licensing notices are incomplete'
+          }
       - name: Upload desktop package
         uses: actions/upload-artifact@v4
         with:

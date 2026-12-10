@@ -183,6 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {
                 "runtime": "local",
                 "pi_document_preview": pi_document.available(),
+                "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,
                 "server_providers": server_providers(),

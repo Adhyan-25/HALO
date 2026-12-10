@@ -28,19 +28,13 @@ The opt-in local preview handles **one UTF-8 TXT or Markdown attachment up to 2 
 3. Pick an installed Ollama model with verified tool support from the normal chat model menu. You may instead select Gemini 3.5 Flash-Lite with a connected key, cloud use allowed and explicit consent before sending. If HALO has not yet listed this Gemini model, add its exact identifier `gemini-3.5-flash-lite` from Advanced model settings. Choose **+ → Attach files**, pick **Edit document**, and describe the change.
 4. Check the preview, then choose **Download edited copy**.
 
-The Python host passes only this task, attachment, and selected provider to Pi over private standard input. Ollama uses the [native tool protocol](https://docs.ollama.com/capabilities/tool-calling) on loopback, with an exact local model tag, tools capability and stable digest. Gemini uses the [native function-calling protocol](https://ai.google.dev/gemini-api/docs/function-calling) with explicit consent, never as fallback. Standard Windows releases and the hosted Workbench do not include this preview.
+The Python host passes only this task, attachment, and selected provider to Pi over private standard input. Ollama uses the [native tool protocol](https://docs.ollama.com/capabilities/tool-calling) on loopback, with an exact local model tag, tools capability and stable digest. Gemini uses the [native function-calling protocol](https://ai.google.dev/gemini-api/docs/function-calling) with explicit consent, never as fallback. The hosted Workbench does not include this preview.
 
-### Private Windows preview artifact
-The **Build private Windows Pi preview** workflow runs on pull requests that change the preview, or can be run manually once available on the default branch. It packages the pinned Pi modules and the build runner's Node executable in a separate artifact; it does not publish a release. The normal Windows release workflow excludes these files.
+### HALO Desktop for Windows
 
-On the test PC, quit any existing HALO instance. Extract the artifact, verify its SHA-256, then launch the preview from PowerShell with:
+With this integration, the Windows build bundles Node and the pinned Pi libraries. Open HALO normally, pick a supported local Ollama model, and use **+ → Attach files → Edit document** for one text or Markdown file. The editor only runs when you ask for an edit. Gemini document edits remain limited to the opt-in source preview; this feature is not available in hosted Workbench. A standard HALO chat is unchanged.
 
-```powershell
-$env:HALO_PI_DOCUMENT_PREVIEW = "1"
-Start-Process .\HALO.exe
-```
-
-The flag is scoped to this PowerShell session and its children. Ordinary launches leave the editor off. The preview executable uses only its own bundled Node; it does not require Node or npm on the test PC. Do not turn off Windows protections to run it.
+The **Build private Windows Pi preview** workflow checks the same bundled runtime without publishing a stable release. It creates a separate workflow artifact; do not disable Windows protections to run it.
 
 
 Verification:
