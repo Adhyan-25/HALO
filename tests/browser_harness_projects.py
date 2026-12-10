@@ -93,7 +93,19 @@ def verify(browser, base, width, theme):
     expect(page.locator("#harness-contract")).to_have_text("Not tested")
     page.get_by_role("button", name="Load approved folders").click()
     page.get_by_role("button", name="example-project", exact=True).click()
-    page.get_by_role("button", name="example.txt", exact=True).click()
+    search = page.get_by_role("searchbox", name="Filter filenames")
+    expect(search).to_be_visible(timeout=3000)
+    expect(page.locator("#harness-project-count")).to_have_text("2 of 2 files shown.")
+    assert len(file_requests) == 2
+    search.fill("NO MATCH")
+    expect(page.locator("#harness-project-count")).to_have_text("No matching files.")
+    expect(page.get_by_role("button", name="example.txt", exact=True)).to_be_hidden()
+    search.fill(" EXAMPLE ")
+    expect(page.locator("#harness-project-count")).to_have_text("1 of 2 files shown.")
+    expect(page.get_by_role("button", name="notes.md", exact=True)).to_be_hidden()
+    assert len(file_requests) == 2
+    page.get_by_role("button", name="example.txt", exact=True).press("Enter")
+    expect(page.locator(".project-preview-title")).to_have_text("Preview: example.txt")
     expect(page.locator("#harness-project-browser pre")).to_have_text("A local fixture.")
     expect(page.locator("#harness-project-status")).to_contain_text("No content sent")
     assert len(file_requests) == 3
@@ -106,6 +118,7 @@ if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         project = Path(directory) / "example-project"
         project.mkdir()
+        (project / "notes.md").write_text("Another fixture.", encoding="utf-8")
         (project / "example.txt").write_text("A local fixture.", encoding="utf-8")
         app.DATA = Path(directory) / "halo-data"
         with app.create_server(0, project_roots=[str(project)]) as server:

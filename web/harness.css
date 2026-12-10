@@ -49,6 +49,12 @@
 #harness-project-browser button { max-width: 100%; overflow-wrap: anywhere; text-align: start; min-height: 44px; }
 #harness-project-browser pre { max-height: 22rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 #harness-project-browser pre:empty { display: none; }
+#harness-project-browser :is(label, input) { display: block; width: 100%; box-sizing: border-box; }
+#harness-project-filter { min-height: 44px; margin-top: .25rem; padding: .5rem .65rem; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line-soft); border-radius: 8px; }
+#harness-project-count { font-size: .87rem; color: var(--muted); }
+.project-file-list { max-height: min(22rem, 55vh); overflow-y: auto; }
+.project-preview-title { overflow-wrap: anywhere; }
 
 .harness-custom { border-top: 1px solid var(--line-soft); margin-top: 1rem; }
 .harness-custom summary { cursor: pointer; padding: .7rem 0; font-weight: 650; line-height: 1.4; }
