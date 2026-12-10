@@ -30,6 +30,15 @@
     return { state: "passed", issue: null };
   }
 
+  function checkManualTrial(response) {
+    const result = checkStructuredAnswer(response);
+    // The validator already bounded and parsed this string. Never return its contents.
+    const answer = result.state === "passed"
+      ? (JSON.parse(response).answer.trim().toLowerCase() === "blue" ? "match" : "mismatch")
+      : "not-checked";
+    return { ...result, answer };
+  }
+
   function isIdentified(selection) {
     return Boolean(selection && providers.has(selection.provider) &&
       catalogueApi.validModelId(selection.provider, selection.model));
@@ -86,5 +95,5 @@
     return Object.hasOwn(fixtures, id) ? checkStructuredAnswer(fixtures[id]) : null;
   }
 
-  return Object.freeze({ assessCompatibility, checkStructuredAnswer, recordWorkbenchAnswer, recentWorkbenchContract, runFixture });
+  return Object.freeze({ assessCompatibility, checkStructuredAnswer, recordWorkbenchAnswer, recentWorkbenchContract, runFixture, checkManualTrial });
 });

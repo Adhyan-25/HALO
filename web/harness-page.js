@@ -48,6 +48,20 @@
       : "Sample failed. " + messages[checked.issue];
   });
 
+  const manualForm = document.querySelector("#harness-manual-trial");
+  const manualReply = document.querySelector("#harness-manual-reply");
+  const manualResult = document.querySelector("#harness-manual-result");
+  manualForm.querySelector("button").disabled = false;
+  manualReply.addEventListener("input", () => { manualResult.textContent = ""; });
+  manualForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const checked = HaloHarness.checkManualTrial(manualReply.value);
+    manualResult.textContent = checked.state === "passed"
+      ? checked.answer === "match" ? "Format passed. Answer matches the sample."
+        : "Format passed. Answer does not match the sample."
+      : "Format failed. " + messages[checked.issue];
+  });
+
   const runController = document.querySelector("#harness-controller-run");
   const controllerStyle = document.querySelector("#harness-controller-style");
   const controllerResult = document.querySelector("#harness-controller-result");
