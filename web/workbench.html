@@ -54,8 +54,12 @@
       <button class="workbench-menu-toggle" id="workbench-menu-open" type="button" aria-label="Open Workbench menu" aria-haspopup="dialog" aria-controls="workbench-menu" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
+      <button class="workbench-menu-toggle workbench-sidebar-control" id="chat-sidebar-toggle" type="button" aria-label="Toggle chats sidebar" aria-controls="chat-sidebar" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+      <span class="workbench-mobile-title">Workbench</span>
       <nav class="nav" aria-label="Main navigation">
+        <a href="/">Home</a>
         <a href="/workbench" aria-current="page">Workbench</a>
         <a href="/why-halo">Why HALO</a>
         <a href="/guide">Guide</a>
@@ -87,9 +91,6 @@
 
   <main class="wrap workspace-main" id="main">
     <aside class="workspace-sidebar" aria-label="Workbench">
-      <button class="workspace-nav-icon chat-sidebar-toggle" id="chat-sidebar-toggle" type="button" aria-label="Toggle chats sidebar" aria-controls="chat-sidebar" aria-expanded="true" data-tooltip="Chats">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
-      </button>
       <a class="workspace-nav-icon" href="#workbench" data-view="workbench" data-tooltip="Workbench" aria-label="Workbench" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M9 20v-6h6v6"/></svg><span class="workspace-nav-label" aria-hidden="true">Workbench</span>
       </a>
