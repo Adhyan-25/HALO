@@ -48,6 +48,44 @@ class TaskProviderTests(unittest.TestCase):
             self.assertEqual(request.call_args.args[3]["format"]["required"], ["passed", "explanation", "issues"])
             self.assertEqual(request.call_count, 2)
 
+    def test_installed_deepseek_r1_tags_use_structured_local_stages(self):
+        response = {"message": {"thinking": "private trace", "content": '{"answer":"Hi","handoff":"Greeted"}'}}
+        for model in ("deepseek-r1:latest", "deepseek-r1:7b"):
+            with self.subTest(model=model), patch.object(providers, "_relay_request", return_value=response) as request:
+                result = providers.relay_stage("ollama", model, "Say hi", 192, "solve", local_context=4096)
+                provider, url, headers, body, actual, timeout = request.call_args.args
+                self.assertEqual((provider, url, actual), ("ollama", providers.OLLAMA_URL, model))
+                self.assertEqual(headers, {"Content-Type": "application/json"})
+                self.assertIs(body["think"], False)
+                self.assertFalse(body["stream"])
+                self.assertEqual(body["format"]["required"], ["answer", "handoff"])
+                self.assertEqual(body["options"], {"num_predict": 192, "temperature": 0, "num_ctx": 4096})
+                self.assertEqual(timeout, 90)
+                self.assertEqual(json.loads(result["text"]), {"answer": "Hi", "handoff": "Greeted"})
+                self.assertEqual(result["auth_source"], "local")
+
+    def test_deepseek_progress_preserves_schema_and_failure(self):
+        progress = lambda phase: None
+        error = providers.ProviderError("Ollama rejected the request (HTTP 400).", model="deepseek-r1:7b")
+        with patch.object(providers, "_local_ollama_with_progress", side_effect=error) as upstream, patch.object(
+            providers, "_relay_request"
+        ) as other:
+            with self.assertRaises(providers.ProviderError) as caught:
+                providers.relay_stage("ollama", "deepseek-r1:7b", "Check this", 192, "assess", progress=progress)
+            self.assertIs(caught.exception, error)
+            body, model, timeout, callback = upstream.call_args.args
+            self.assertEqual((model, timeout, callback), ("deepseek-r1:7b", 90, progress))
+            self.assertIs(body["think"], False)
+            self.assertEqual(body["format"]["required"], ["passed", "explanation", "issues"])
+            other.assert_not_called()
+
+    def test_other_deepseek_model_does_not_inherit_r1_controls(self):
+        with patch.object(providers, "_relay_request", return_value={}) as request:
+            providers.relay_stage("ollama", "deepseek-v3:latest", "Answer", 192, "solve")
+            body = request.call_args.args[3]
+            self.assertEqual(body["format"], "json")
+            self.assertNotIn("think", body)
+
     def test_openrouter_alias_passes_through_without_changing_other_providers(self):
         model = "~team/model:free"
         response = {"choices": [{"message": {"content": '{"answer":"Mocked"}'}}]}
