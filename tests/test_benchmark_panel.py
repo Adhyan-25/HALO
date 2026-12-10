@@ -16,3 +16,14 @@ class BenchmarkPanelTests(unittest.TestCase):
         output = panel(benchmark())
         for expected in ("Synthetic replay", "not measured", "Local-first", "Cloud-only", "8/10", "9/10", "7/10"):
             self.assertIn(expected, output)
+
+    def test_panel_exposes_paired_case_outcomes_and_failure_reasons(self):
+        from tools.render_benchmark_panel import panel
+        report = benchmark()
+        output = panel(report)
+        self.assertIn("See each brief", output)
+        self.assertEqual(output.count('data-benchmark-brief='), report["brief_count"])
+        for case in report["policies"]["local_first"]["cases"]:
+            self.assertIn(f'data-benchmark-brief="{case["id"]}"', output)
+        self.assertIn("Citation mismatch", output)
+        self.assertIn("Stopped: cloud call cap", output)
