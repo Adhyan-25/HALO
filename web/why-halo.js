@@ -34,8 +34,13 @@
     const freeLimit = numeric("freeLimit", "Monthly free cloud quota", 3100000, { optional: true, whole: true });
     function scenario(local, free) {
       const paid = workload - local - free;
-      const affordable = Math.min(paid, paidUnit === 0 ? paid : Math.floor(budget / paidUnit + 1e-9));
-      return { local, free, paid, affordable, scheduled: local + free + affordable, cost: paid * paidUnit };
+      const capacity = paidUnit === 0 ? paid : Math.min(paid, budget / paidUnit);
+      const nearest = Math.round(capacity);
+      // Correct binary rounding at an integer boundary without giving a fixed budget allowance.
+      const atInteger = Math.abs(nearest - capacity) <= 4 * Number.EPSILON * capacity;
+      const affordable = atInteger ? nearest : Math.floor(capacity);
+      return { local, free, paid, affordable, scheduled: local + free + affordable,
+        cost: paid * paidUnit, withinBudget: affordable === paid };
     }
     const local = Math.min(workload, localLimit ?? 0);
     return {
@@ -61,13 +66,13 @@
       const plan = planMonthly(values);
       const currency = new Intl.NumberFormat(undefined, { style: "currency", currency: plan.currency, maximumFractionDigits: 2 });
       const money = value => value > 0 && value < .01 ? "< " + currency.format(.01) : currency.format(value);
-      const summary = scenario => money(scenario.cost) + " projected · " + number.format(scenario.scheduled)
+      const summary = scenario => money(scenario.cost) + " for full workload · " + number.format(scenario.scheduled)
         + " of " + number.format(plan.workload) + " requests fit"
-        + (scenario.cost > plan.budget + 1e-9 ? " · Over budget" : " · Within budget");
+        + (scenario.withinBudget ? " · Within budget" : " · Over budget");
       document.querySelector("#sim-cloud").textContent = summary(plan.cloud);
       document.querySelector("#sim-hybrid").textContent = plan.hybrid
         ? summary(plan.hybrid) + " · " + number.format(plan.hybrid.local) + " local / "
-          + number.format(plan.hybrid.free) + " free / " + number.format(plan.hybrid.paid) + " paid before the budget cap"
+          + number.format(plan.hybrid.free) + " free / " + number.format(plan.hybrid.affordable) + " paid within budget"
         : "Enter both capacity figures to compare. Use 0 if you know a route is unavailable.";
       error.textContent = "";
       results.hidden = false;
