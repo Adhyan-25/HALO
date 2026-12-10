@@ -1,5 +1,6 @@
 """Copy a synthetic provider key through Chromium's browser clipboard."""
 import os
+from time import sleep
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -12,7 +13,7 @@ KEY = "SYNTHETIC_BROWSER_OPENROUTER_KEY_1234"
 PASSWORD = "fixture-current-password"
 
 
-def verify(browser, origin, width, allowed):
+def verify(browser, origin, width, allowed, denied=False):
     with browser.new_context(viewport={"width": width, "height": 840},
                              permissions=["clipboard-read", "clipboard-write"]) as context:
         page = context.new_page()
@@ -39,6 +40,10 @@ def verify(browser, origin, width, allowed):
                 assert set(payload) == {"action", "provider", "password"}
                 assert payload["action"] == "copy" and payload["provider"] == "openrouter"
                 headers = {"Cache-Control": "private, no-store"}
+                if denied:
+                    sleep(.35)
+                    # The denied write aborts this delayed request, before any response exposes the key.
+                    return route.abort()
                 if payload["password"] != PASSWORD:
                     return route.fulfill(status=403, headers=headers, json={"error": "Password confirmation failed."})
                 return route.fulfill(headers=headers, json={"api_key": KEY})
@@ -61,6 +66,27 @@ def verify(browser, origin, width, allowed):
         page.keyboard.press("Enter")
         expect(page.get_by_role("heading", name="Copy OpenRouter key")).to_be_visible()
         assert vault_calls == ["GET"]
+        if denied:
+            page.evaluate("""() => {
+                navigator.clipboard.write = () => new Promise((resolve, reject) => {
+                    setTimeout(() => reject(new DOMException('Fixture denial', 'NotAllowedError')), 80);
+                });
+            }""")
+            page.get_by_label("Password", exact=True).fill(PASSWORD)
+            with page.expect_event("requestfailed", predicate=lambda req: req.url.endswith("/api/vault")) as failed:
+                page.get_by_role("button", name="Confirm password and copy").click()
+            assert failed.value.failure == "net::ERR_ABORTED"
+            expect(page.get_by_text("Clipboard access was blocked. The key was not copied.", exact=True)).to_be_visible()
+            expect(page.get_by_label("Password", exact=True)).to_have_value("")
+            assert page.evaluate("navigator.clipboard.readText()") == "fixture clipboard starting value"
+            assert KEY not in page.content()
+            page.get_by_label("Password", exact=True).fill(PASSWORD)
+            page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+            expect(page.get_by_label("Password", exact=True)).to_have_value("")
+            page.get_by_role("button", name="Back to saved connections").click()
+            expect(page.get_by_label("Password", exact=True)).to_have_count(0)
+            print(f"PASS {width}px: delayed network, denied clipboard, cleared password, safe retry")
+            return
         page.get_by_label("Password", exact=True).fill("invalid-candidate")
         page.get_by_role("button", name="Confirm password and copy").click()
         expect(page.get_by_text("Password confirmation failed.", exact=True)).to_be_visible()
@@ -85,6 +111,7 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as p:
             with p.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM")) as browser:
-                for width, enabled in ((390, False), (390, True), (1440, True)):
-                    verify(browser, f"http://127.0.0.1:{server.server_port}", width, enabled)
+                for width, enabled, denied in ((390, False, False), (390, True, False),
+                                               (1440, True, False), (390, True, True)):
+                    verify(browser, f"http://127.0.0.1:{server.server_port}", width, enabled, denied)
         server.shutdown()

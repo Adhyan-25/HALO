@@ -6,6 +6,10 @@
   const status = document.querySelector("#account-status");
   let email = "";
   let pending = false;
+  // Do not keep an unsubmitted password if the browser restores this document.
+  window.addEventListener("pagehide", () => {
+    content.querySelectorAll("input[type=password]").forEach(input => { input.value = ""; });
+  });
 
   function element(tag, text) {
     const item = document.createElement(tag);
@@ -35,12 +39,13 @@
     content.append(group);
   }
 
-  async function vaultRequest(payload) {
+  async function vaultRequest(payload, signal) {
     const response = await fetch("/api/vault", {
       method: payload ? "POST" : "GET",
       ...(payload ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {}),
       credentials: "same-origin",
       redirect: "error",
+      signal,
       cache: "no-store",
     });
     const result = await response.json();
@@ -62,22 +67,36 @@
       // The raw key never goes into the page markup, local storage, or a fallback text field.
       let complete;
       const data = new Promise(resolve => { complete = resolve; });
+      // Some browsers reject write() before they consume the item's promise.
+      void data.catch(() => {});
       let write;
       try {
         write = navigator.clipboard.write([new ClipboardItem({ "text/plain": data })]);
       } catch {
         throw Object.assign(new Error("Clipboard access is unavailable in this browser."), { status: 400 });
       }
-      const request = vaultRequest({ action: "copy", provider, password }).then(result => {
-        if (typeof result.api_key !== "string" || !result.api_key) throw new Error("Missing clipboard data");
-        return new Blob([result.api_key], { type: "text/plain" });
-      });
-      complete(request);
-      // Observe Auth failure directly instead of letting a rejected clipboard promise hide it.
-      const [transfer, clipboard] = await Promise.allSettled([request, write]);
-      if (transfer.status === "rejected") throw transfer.reason;
-      if (clipboard.status === "rejected") throw Object.assign(
-        new Error("Clipboard access was blocked. The key was not copied."), { status: 400 });
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      window.addEventListener("pagehide", abort, { once: true });
+      try {
+        const transfer = vaultRequest({ action: "copy", provider, password }, controller.signal).then(result => {
+          if (controller.signal.aborted) throw controller.signal.reason;
+          if (typeof result.api_key !== "string" || !result.api_key) throw new Error("Missing clipboard data");
+          return new Blob([result.api_key], { type: "text/plain" });
+        });
+        complete(transfer);
+        const clipboardWrite = write.catch(error => {
+          abort(); // Do not keep downloading key material if clipboard access was denied.
+          throw error;
+        });
+        // Observe Auth failure directly instead of hiding it behind the clipboard rejection.
+        const [received, clipboard] = await Promise.allSettled([transfer, clipboardWrite]);
+        if (received.status === "rejected" && received.reason?.name !== "AbortError") throw received.reason;
+        if (clipboard.status === "rejected" || received.status === "rejected") throw Object.assign(
+          new Error("Clipboard access was blocked. The key was not copied."), { status: 400 });
+      } finally {
+        window.removeEventListener("pagehide", abort);
+      }
       showSavedKeys(account, connections, "Key copied to your clipboard.");
     });
     links(button("Back to saved connections", () => showSavedKeys(account, connections)));
