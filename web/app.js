@@ -1714,6 +1714,73 @@ function renderUserMessage(prompt) {
   return message;
 }
 
+// Conversation memory is scoped to this tab and is not written to run history.
+const priorTurnPanel = document.querySelector("#previous-turns");
+const chatControls = document.querySelector("#chat-controls");
+const chatContextNote = document.querySelector("#chat-context-note");
+const newChatButton = document.querySelector("#new-chat");
+let chatTurns = [];
+let viewingSavedTrace = false;
+
+function chatRoute(models, policy) {
+  const eligible = models.filter(model => model.connected && (!strictZeroCostControl.checked || allowsStrictModel(model)));
+  const scope = JSON.stringify([runtimeInfo.runtime, policy, selectedSlots.primary, selectedSlots.cloud,
+    strictZeroCostControl.checked,
+    eligible.map(model => [model.id, model.provider, resolvedModelName(model), model.verifiedVersion, model.isCloud, providerUnlockSource(model.provider)]).sort()]);
+  const last = chatTurns.at(-1);
+  const pinned = !viewingSavedTrace && last?.scope === scope && eligible.find(model => model.id === last.recipient);
+  const priorTurns = [];
+  if (pinned) {
+    for (const turn of chatTurns.slice(-3).reverse()) {
+      if (turn.scope !== scope || turn.recipient !== pinned.id) break;
+      const previous = { user: turn.goal.slice(0, 550), assistant: turn.answer.slice(0, 850) };
+      if (JSON.stringify([previous, ...priorTurns]).length > 2400) break;
+      priorTurns.unshift(previous);
+    }
+  }
+  return { scope, pinned: priorTurns.length ? pinned : null, priorTurns };
+}
+
+function paintEarlierTurns() {
+  priorTurnPanel.replaceChildren(...chatTurns.map(turn => {
+    const message = element("article", "previous-turn");
+    const prompt = element("div", "conversation-prompt");
+    prompt.append(renderUserMessage({ goal: turn.goal }));
+    const answer = element("div", "assistant-content");
+    if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
+    else answer.append(element("p", "step-error", "This request did not complete."));
+    message.append(prompt, answer);
+    return message;
+  }));
+  priorTurnPanel.hidden = !chatTurns.length;
+}
+
+function showSavedTrace(run) {
+  viewingSavedTrace = true;
+  priorTurnPanel.replaceChildren();
+  priorTurnPanel.hidden = true;
+  chatControls.hidden = false;
+  chatContextNote.textContent = "Viewing a saved run. Your next message starts a new chat.";
+  renderTrace(run);
+}
+
+newChatButton.addEventListener("click", () => {
+  if (busy) return;
+  chatTurns = [];
+  viewingSavedTrace = false;
+  paintEarlierTurns();
+  chatControls.hidden = true;
+  chatContextNote.textContent = "";
+  activePrompt = null;
+  followingOutput = false;
+  document.querySelector("#workbench").classList.remove("has-answer");
+  form.elements.goal.value = "";
+  resizeInputs();
+  renderTrace(null);
+  updateConversationFollow();
+  form.elements.goal.focus();
+});
+
 function emptyState(title, detail) {
   const empty = element("div", "empty");
   empty.append(element("h3", "", title), element("p", "", detail));
@@ -1887,7 +1954,7 @@ function traceButton(run) {
   const button = element("button", "button button-secondary compact", "Open trace");
   button.type = "button";
   button.addEventListener("click", () => {
-    renderTrace(run);
+    showSavedTrace(run);
     navigate("workbench");
     document.querySelector("#trace-title").focus({ preventScroll: true });
     document.querySelector(".trace-panel").scrollIntoView({ block: "nearest" });
@@ -2203,10 +2270,13 @@ async function runExecution(compare) {
   let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
+  if (!compare && viewingSavedTrace) { chatTurns = []; viewingSavedTrace = false; }
+  const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const executeTask = async values => {
     const startedAt = performance.now();
     const result = await HaloTasks.execute({
-    ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot,
+    ...values, strategy, costLimit, priorTurns: conversation.priorTurns,
+    models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot).filter(model => !conversation.pinned || model.id === conversation.pinned.id),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
@@ -2244,6 +2314,12 @@ async function runExecution(compare) {
   busy = true;
   usageProgress = null;
   if (!compare) {
+    paintEarlierTurns();
+    chatControls.hidden = false;
+    newChatButton.disabled = true;
+    chatContextNote.textContent = conversation.pinned
+      ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
+      : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     activePrompt = { goal: goalText };
     followingOutput = true;
     lastOutputScroll = window.scrollY;
@@ -2293,9 +2369,14 @@ async function runExecution(compare) {
       }
       mergeRuns([...comparison].reverse());
       renderComparison();
-      if (comparison.length) renderTrace(comparison[0]);
+      if (comparison.length) showSavedTrace(comparison[0]);
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
+      const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
+      chatTurns = [...chatTurns, { goal: goalText, answer: result.result || "", scope: conversation.scope,
+        recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
+      if (!chatContextNote.textContent && chatTurns.at(-1).recipient)
+        chatContextNote.textContent = "Follow-ups can share up to three recent turns with this model only.";
       renderTrace(result);
       await persistRunToLocalServer(result);
       mergeRuns([result]);
@@ -2321,6 +2402,7 @@ async function runExecution(compare) {
     for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = false;
     if (!compare) {
       activePrompt = null;
+      newChatButton.disabled = false;
       delete runButton.dataset.state;
       runButton.removeAttribute("aria-busy");
       runButton.setAttribute("aria-label", "Send request");
@@ -2336,10 +2418,13 @@ function openPreflight() {
   try {
     const policy=form.elements.policy.value;
     const costField=document.querySelector("#cost-limit");
+    const models=taskModels(policy);
+    const conversation=chatRoute(models,policy);
     const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
       strategy:document.querySelector("#task-strategy").value,budget:form.elements.budget.valueAsNumber,
       costLimit:costField.value===""?null:costField.valueAsNumber,
-      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,models:taskModels(policy),
+      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,
+      models:models.filter(model=>!conversation.pinned || model.id===conversation.pinned.id), priorTurns:conversation.priorTurns,
       eligibleModel:strictZeroCostControl.checked?allowsStrictModel:undefined,
       routeBlock:(entry,attempts)=>HaloRoutingPreferences.routeBlock(entry,routingPrefs.get(),attempts)});
     const callRange=estimate.baseCallsMin===estimate.baseCallsMax?count(estimate.baseCallsMin):[estimate.baseCallsMin,estimate.baseCallsMax].map(count).join("–");

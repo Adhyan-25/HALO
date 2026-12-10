@@ -228,3 +228,22 @@ test("a failed Ollama greeting stops without switching to DeepSeek or cloud",asy
   assert.equal(r.status,"failed");
   assert.equal(r.error,"Local request timed out.");
 });
+test("prior turns fit the estimated and actual allowance but are not copied into the recorded stage prompt", async () => {
+  const priorTurns = [{user:"Previous private fixture",assistant:"Previous answer fixture"}];
+  const config = options({models:[models[0]], priorTurns, call:async(entry,prompt,stage) => {
+    assert.equal(entry.id,"cheap");
+    assert.deepEqual(JSON.parse(prompt.split("\n")[1]).prior_turns,priorTurns);
+    return reply(stage==="assess" ? judge : answer("Current answer"));
+  }});
+  const standalone = H.preflight({...config,priorTurns:[]}).routes[0];
+  const followup = H.preflight(config).routes[0];
+  assert.ok(followup.reservedTokens > standalone.reservedTokens);
+  let attempted = false;
+  const blocked = await H.execute({...config,budget:standalone.reservedTokens,call:async()=>{attempted=true}});
+  assert.equal(blocked.status,"failed");
+  assert.equal(attempted,false);
+  const run = await H.execute(config);
+  assert.equal(run.status,"completed");
+  assert.ok(run.steps.every(step => !step.prompt?.includes("Previous private fixture")));
+  await assert.rejects(() => H.execute({...config,models}), /requires one eligible model/);
+});
