@@ -1,0 +1,183 @@
+"""Exercise HALO chat controls against its actual loopback SQLite server.
+
+Ollama inference and its inventory are fixtures; no credentials, real models,
+or external network requests are used.
+"""
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+from unittest.mock import patch
+from urllib import request, error
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app
+from playwright.sync_api import sync_playwright
+
+MODEL = "fixture:latest"
+DIGEST = "sha256:" + "a" * 64
+SETTINGS = {"local_model": MODEL, "local_models": [MODEL], "local_model_versions": {MODEL: DIGEST}}
+PRIVATE_TOKEN = "private-fixture-83bf"
+
+
+def fake_relay(provider, model, prompt, max_tokens, stage, key, strict, **kwargs):
+    if stage == "assess":
+        body = {"passed": True, "explanation": "Fixture pass.", "issues": []}
+    else:
+        body = {"answer": "Fixture reply.", "handoff": "Fixture."}
+    return {"model": model, "text": json.dumps(body), "input_tokens": 12, "output_tokens": 8,
+            "model_version": DIGEST, "verified_inference_ms": 9}
+
+
+def db_rows():
+    with app.database() as con:
+        return [json.loads(p[0]) for p in con.execute("SELECT payload FROM runs ORDER BY seq")]
+
+
+def test_page(browser, base, width):
+    page = browser.new_page(viewport={"width": width, "height": 850}, has_touch=width < 600)
+    page.route("**/*", lambda route: route.continue_()
+               if route.request.url.startswith(base + "/") else route.abort())
+    outbound = []
+    page.on("request", lambda req: outbound.append((req.url, req.post_data)) if req.method == "POST" else None)
+    page.goto(base + "/workbench")
+    page.wait_for_function("historyBackendReady && runtimeInfo.runtime === 'local'")
+    def configure():
+        page.evaluate("""() => {
+          routingPool['ollama:fixture:latest'] = {enabled:true};
+          selectedSlots.primary = 'ollama:fixture:latest';
+          form.elements.policy.value = 'local';
+          routingPrefs.save({...routingPrefs.get(), learn:true});
+          renderSlotControls();syncForm();
+        }""")
+    configure()
+
+    def send(text=None, edit=False):
+        if text is not None:
+            page.locator("#goal").fill(text)
+        last = page.evaluate("selectedRun?.id")
+        page.get_by_role("button", name="Send edited prompt" if edit else "Send request", exact=True).click()
+        page.wait_for_function("last => !busy && selectedRun?.id !== last && selectedRun?.status === 'completed'", arg=last)
+
+    send("First fixture question")
+    send("Second fixture question")
+    original = db_rows()
+    assert len(original) == 2 and original[-1]["conversation_id"] == original[0]["conversation_id"]
+    page.locator("#goal").fill("unsent draft")
+    page.locator("#previous-turns").get_by_role("button", name="Edit prompt", exact=True).click()
+    assert page.locator("#goal").input_value() == "First fixture question"
+    assert db_rows() == original
+    page.get_by_role("button", name="Cancel edit").click()
+    assert page.locator("#goal").input_value() == "unsent draft"
+    page.locator("#conversation-prompt").get_by_role("button", name="Edit prompt", exact=True).click()
+    page.locator("#goal").fill("Second edited fixture question")
+    send(edit=True)
+    after_edit = db_rows()
+    assert after_edit[:2] == original
+    assert after_edit[2]["conversation_id"] != original[0]["conversation_id"]
+    assert "chat_prefix_ids" not in after_edit[2] and "conversation_title" not in after_edit[2]
+    assert page.evaluate("runs[0].chat_prefix_ids") == [original[0]["id"]]
+    relay_inputs = [json.loads(data) for url, data in outbound if url.endswith("/api/relay") and data]
+    assert any("First fixture question" in body["prompt"] and "Second edited fixture question" in body["prompt"] for body in relay_inputs)
+    assert not any("Second fixture question" in body["prompt"] and "Second edited fixture question" in body["prompt"] for body in relay_inputs)
+
+    if width < 760:
+        page.get_by_role("button", name="Open Workbench menu").click()
+    delete = page.get_by_role("button", name="Delete chat: First fixture question")
+    delete.click()
+    dialog = page.get_by_role("dialog", name="Delete this chat?")
+    dialog.get_by_role("button", name="Cancel").click()
+    assert db_rows() == after_edit
+    delete.click()
+    dialog.get_by_role("button", name="Delete", exact=True).click()
+    dialog.wait_for(state="hidden")
+    assert db_rows() == after_edit[2:]
+    assert page.evaluate("runs.every(run => run.goal !== 'First fixture question')")
+    if width < 760:
+        page.get_by_role("button", name="Close Workbench menu").click()
+
+    page.locator("#composer-tools > summary").click()
+    page.get_by_role("button", name="Incognito", exact=True).click()
+    assert page.locator("#private-chat-note").is_visible()
+    assert "Cloud models still receive" in page.locator("#private-chat-note").inner_text()
+    db_before = db_rows()
+    persistent_state = page.evaluate("""() => ({
+        local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage),
+        observations: JSON.stringify(routingPrefs.samples()),
+        evidence: JSON.stringify([...workbenchContractEvidence.entries()]),
+    })""")
+    out_before = len(outbound)
+    send("First " + PRIVATE_TOKEN)
+    send("Second " + PRIVATE_TOKEN)
+    assert page.evaluate("activeChatId === null && activeChatTitle === ''")
+    assert page.locator("#previous-turns").get_by_text("First " + PRIVATE_TOKEN).is_visible()
+    assert db_rows() == db_before
+    private_requests = outbound[out_before:]
+    assert private_requests and all(url.endswith("/api/relay") for url, _ in private_requests)
+    assert any(PRIVATE_TOKEN in (data or "") for _, data in private_requests)
+    assert page.evaluate("""() => ({
+        local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage),
+        observations: JSON.stringify(routingPrefs.samples()),
+        evidence: JSON.stringify([...workbenchContractEvidence.entries()]),
+    })""") == persistent_state
+    page.locator("#private-chat-exit").click()
+    assert page.locator("#private-chat-note").is_hidden()
+    assert not page.get_by_text("Second " + PRIVATE_TOKEN, exact=True).count()
+    page.locator("#composer-tools > summary").click()
+    page.get_by_role("button", name="Incognito", exact=True).click()
+    send("Third " + PRIVATE_TOKEN)
+    page.locator("#goal").fill("Unsent " + PRIVATE_TOKEN)
+    page.reload()
+    page.wait_for_function("historyBackendReady")
+    assert page.locator("#private-chat-note").is_hidden()
+    assert page.locator("#goal").input_value() == ""
+    assert page.evaluate("(token) => !JSON.stringify(runs).includes(token)", PRIVATE_TOKEN)
+    assert db_rows() == db_before
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.close()
+    print(f"PASS {width}px: edit branch, exact deletion, incognito storage and SQLite unchanged")
+
+
+def test_endpoint(base):
+    def delete(data, origin=None):
+        headers = {"Content-Type": "application/json"}
+        if origin:
+            headers["Origin"] = origin
+        try:
+            res = request.urlopen(request.Request(base + "/api/history/delete",
+                                  data=json.dumps(data).encode(), headers=headers))
+            return res.status
+        except error.HTTPError as exc:
+            return exc.code
+    with app.database() as con:
+        con.execute("DELETE FROM runs")
+        for rid, cid in (("legacy", None), ("first", "target"), ("older", "target"),
+                         ("unrelated", "untouched"), ("other", None)):
+            con.execute("INSERT INTO runs(payload) VALUES (?)", (json.dumps({"id": rid, "conversation_id": cid}),))
+    message = {"conversation_id": "target", "run_ids": ["first", "legacy", "unrelated"]}
+    assert delete(message) == 403
+    assert delete(message, "https://example.test") == 403
+    assert delete({"conversation_id": "", "run_ids": []}, base) == 400
+    assert delete(message, base) == 200
+    assert [row["id"] for row in db_rows()] == ["unrelated", "other"]
+    print("PASS local delete requires same origin; removes matching archived and legacy rows only")
+
+
+if __name__ == "__main__":
+    for w in (320, 1440):
+        with TemporaryDirectory(prefix="halo-chat-fixture-") as directory, \
+                patch.object(app, "DATA", Path(directory)), patch.object(app, "discover_local_model"), \
+                patch.object(app, "settings", return_value=SETTINGS), patch.object(app, "server_providers", return_value={}), \
+                patch.object(app, "relay_stage", side_effect=fake_relay), patch.object(app.Handler, "log_message"):
+            with app.create_server(0) as server, sync_playwright() as playwright:
+                Thread(target=server.serve_forever, daemon=True).start()
+                base = f"http://127.0.0.1:{server.server_port}"
+                browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))
+                try:
+                    test_page(browser, base, w)
+                    test_endpoint(base)
+                finally:
+                    browser.close()
+                    server.shutdown()

@@ -156,11 +156,16 @@
           <p id="chat-context-note" class="field-note" role="status"></p>
           <button type="button" id="new-chat" class="chip-button" aria-label="New chat">+ New chat</button>
         </div>
+        <div id="private-chat-note" class="private-chat-notice" hidden><p class="field-note" role="status">Incognito. HALO won’t save this chat on this device or in its database. Cloud models still receive what you send. Exiting or reloading clears this chat.</p><button id="private-chat-exit" class="chip-button" type="button">Exit incognito</button></div>
+        <div id="edit-prompt-controls" class="prompt-edit-controls" hidden>
+          <span id="edit-prompt-note"></span>
+          <button type="button" class="chip-button" id="cancel-prompt-edit">Cancel edit</button>
+        </div>
         <form id="task-form">
           <div class="prompt-composer">
             <label class="field goal-field" for="goal">
               <span class="field-title sr-only">Your question</span>
-              <textarea name="goal" id="goal" rows="1" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
+              <textarea name="goal" id="goal" rows="1" autocomplete="off" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
             </label>
             <div class="composer-rail">
               <details class="composer-tools" id="composer-tools">
@@ -170,6 +175,7 @@
                 </summary>
                 <div class="composer-tools-panel">
                   <div data-halo-task-templates data-template-inline></div>
+                  <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">Incognito</button>
                   <button class="text-button composer-estimate" id="preflight-open" type="button" aria-haspopup="dialog">
                     Check cost and context
                   </button>

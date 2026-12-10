@@ -371,6 +371,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, local_models.PULLS.start(str(body.get("model", "")) if isinstance(body, dict) else ""))
             except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
+        if self.path == "/api/history/delete":
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Delete history from the local HALO Workbench."})
+            try:
+                body = self._read_json(12000)
+                if not isinstance(body, dict) or set(body) != {"conversation_id", "run_ids"}:
+                    raise ValueError()
+                conversation_id, run_ids = body["conversation_id"], body["run_ids"]
+                def valid_id(value):
+                    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9-]{1,120}", value)
+                if ((conversation_id is not None and not valid_id(conversation_id))
+                        or not isinstance(run_ids, list) or not 1 <= len(run_ids) <= 50
+                        or not all(valid_id(value) for value in run_ids)):
+                    raise ValueError()
+                marks = ",".join("?" for _ in run_ids)
+                with database() as db:
+                    db.execute("PRAGMA secure_delete=ON")
+                    # Explicit IDs cover older runs without conversation metadata.
+                    # Never delete a run assigned to a different known conversation.
+                    db.execute(f"""
+                        DELETE FROM runs
+                        WHERE CASE WHEN json_valid(payload) THEN (
+                            json_extract(payload, '$.conversation_id') = ?
+                            OR (json_extract(payload, '$.id') IN ({marks})
+                                AND json_extract(payload, '$.conversation_id') IS NULL)
+                        ) ELSE 0 END
+                    """, (conversation_id, *run_ids))
+                return self.respond(200, {"ok": True})
+            except (ValueError, UnicodeError):
+                return self.respond(400, {"error": "Invalid history delete target."})
+            except sqlite3.Error:
+                return self.respond(500, {"error": "Could not delete local history."})
         if self.path == "/api/record":
             try:
                 run = self._read_json(3000000)

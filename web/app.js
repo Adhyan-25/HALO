@@ -1516,7 +1516,7 @@ async function readLocalRelayEvents(response, progress) {
   }
 }
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateRun = false) {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1554,7 +1554,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     throw err;
   }
   progress("checking");
-  const note = HaloHarness.recordWorkbenchAnswer({
+  const note = !privateRun && HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
   });
@@ -1705,10 +1705,17 @@ function renderAssistantMarkdown(target, text) {
   }
 }
 
-function renderUserMessage(prompt) {
+function renderUserMessage(prompt, editIndex = null) {
   if (!prompt?.goal) return null;
   const message = element("div", "conversation-user-message");
   message.append(element("p", "", prompt.goal));
+  if (editIndex !== null) {
+    const edit = element("button", "prompt-edit-button", "Edit");
+    edit.type = "button";
+    edit.setAttribute("aria-label", "Edit prompt");
+    edit.addEventListener("click", () => beginPromptEdit(editIndex));
+    message.append(edit);
+  }
   return message;
 }
 
@@ -1720,8 +1727,69 @@ const newChatButton = document.querySelector("#new-chat");
 const sidebarNewChat = document.querySelector("#sidebar-new-chat");
 const chatSidebar = document.querySelector("#chat-sidebar");
 const chatList = document.querySelector("#chat-list");
+const privateChatToggle = document.querySelector("#private-chat-toggle");
+const privateChatNote = document.querySelector("#private-chat-note");
+const editPromptControls = document.querySelector("#edit-prompt-controls");
+const editPromptNote = document.querySelector("#edit-prompt-note");
+let privateChat = false;
+let historyBackendReady = false;
+let pendingPromptEdit = null;
+
+function updateChatModeControls() {
+  privateChatToggle.textContent = privateChat ? "Exit incognito" : "Incognito";
+  privateChatToggle.setAttribute("aria-pressed", String(privateChat));
+  privateChatToggle.disabled = busy;
+  document.querySelector("#private-chat-exit").disabled = busy;
+  privateChatNote.hidden = !privateChat;
+  editPromptControls.hidden = !pendingPromptEdit;
+  if (pendingPromptEdit) editPromptNote.textContent = privateChat
+    ? "Editing an earlier prompt. Nothing in this incognito chat is saved."
+    : "Editing an earlier prompt. Sending starts a new branch; the saved chat stays unchanged.";
+  if (!busy) {
+    runButton.setAttribute("aria-label", pendingPromptEdit ? "Send edited prompt" : "Send request");
+    runButton.title = pendingPromptEdit ? "Send edited prompt" : "Send · Enter";
+  }
+}
+
+function cancelPromptEdit(restore = true) {
+  if (!pendingPromptEdit) return;
+  if (restore) form.elements.goal.value = pendingPromptEdit.draft;
+  pendingPromptEdit = null;
+  if (restore) resizeInputs();
+  updateChatModeControls();
+}
+
+function beginPromptEdit(index) {
+  if (busy || viewingSavedTrace || !chatTurns[index]) return;
+  pendingPromptEdit = { index, draft: pendingPromptEdit?.draft ?? form.elements.goal.value };
+  form.elements.goal.value = chatTurns[index].goal;
+  form.elements.goal.setCustomValidity("");
+  updateChatModeControls();
+  resizeInputs();
+  form.elements.goal.focus();
+}
+
+document.querySelector("#cancel-prompt-edit").addEventListener("click", () => {
+  cancelPromptEdit();
+  form.elements.goal.focus();
+});
+
+function togglePrivateChat() {
+  if (busy) return;
+  privateChat = !privateChat;
+  document.querySelector("#composer-tools").open = false;
+  startNewChat();
+  updateChatModeControls();
+}
+privateChatToggle.addEventListener("click", togglePrivateChat);
+document.querySelector("#private-chat-exit").addEventListener("click", togglePrivateChat);
+// Do not let browser page restoration retain an unsent private draft.
+window.addEventListener("pagehide", () => {
+  if (privateChat) form.elements.goal.value = "";
+});
 let activeChatId = null;
 let activeChatTitle = "";
+let activeChatPrefix = [];
 let activeChatResult = null;
 let unseenActiveResult = false;
 let activeChatNote = "";
@@ -1749,10 +1817,10 @@ function chatRoute(models, policy) {
 }
 
 function paintEarlierTurns(turns = chatTurns) {
-  priorTurnPanel.replaceChildren(...turns.map(turn => {
+  priorTurnPanel.replaceChildren(...turns.map((turn, index) => {
     const message = element("article", "previous-turn");
     const prompt = element("div", "conversation-prompt");
-    prompt.append(renderUserMessage({ goal: turn.goal }));
+    prompt.append(renderUserMessage({ goal: turn.goal }, viewingSavedTrace ? null : index));
     const answer = element("div", "assistant-content");
     if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
     else answer.append(element("p", "step-error", "This request did not complete."));
@@ -1775,7 +1843,7 @@ function savedChatGroups() {
 }
 
 function activeChatKey() {
-  return activeChatId ? "chat:" + activeChatId : null;
+  return !privateChat && activeChatId ? "chat:" + activeChatId : null;
 }
 
 function showActiveChat() {
@@ -1857,16 +1925,94 @@ function renameSavedChat(group, trigger) {
   input.select();
 }
 
+function deleteSavedChat(group, trigger) {
+  if (busy || !historyBackendReady || !group.turns?.length) return;
+  const dialog = element("dialog", "chat-rename-dialog");
+  dialog.setAttribute("aria-labelledby", "delete-chat-heading");
+  const heading = element("h2", "", group.recorded ? "Delete this chat?" : "Delete this run?");
+  heading.id = "delete-chat-heading";
+  const warning = element("p", "", "This removes it from HALO history on this device. It does not delete anything held by a model provider.");
+  const feedback = element("p", "field-note");
+  feedback.setAttribute("role", "status");
+  const actions = element("div", "chat-rename-actions");
+  const cancel = element("button", "chip-button", "Cancel");
+  cancel.type = "button";
+  cancel.autofocus = true;
+  const confirm = element("button", "chip-button chat-delete-confirm", "Delete");
+  confirm.type = "button";
+  actions.append(cancel, confirm);
+  dialog.append(heading, warning, feedback, actions);
+  document.body.append(dialog);
+  let deleting = false;
+  let deleted = false;
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => { if (deleting) event.preventDefault(); });
+  confirm.addEventListener("click", async () => {
+    if (busy || deleting) return;
+    const id = group.recorded ? group.recent?.conversation_id : null;
+    const matches = run => id ? run?.conversation_id === id : run?.id === group.recent.id;
+    const targets = runs.filter(matches);
+    if (!targets.length) { dialog.close(); return; }
+    deleting = true;
+    cancel.disabled = true;
+    confirm.disabled = true;
+    feedback.textContent = "";
+    try {
+      if (runtimeInfo.runtime === "local") {
+        const response = await fetch("/api/history/delete", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversation_id: id, run_ids: targets.map(run => run.id) }),
+        });
+        if (!response.ok || (await response.json()).ok !== true) throw new Error("Couldn’t delete this chat from local history.");
+      }
+      const updated = runs.filter(run => !matches(run));
+      if (!saveLocalRuns(updated)) throw new Error("Couldn’t update browser history on this device.");
+      runs = updated;
+      deleted = true;
+      if (activeChatKey() === group.key) startNewChat();
+      else if (displayedChatKey === group.key) {
+        if (activeChatResult || activePrompt) showActiveChat();
+        else startNewChat();
+      }
+      renderHistory();
+      dialog.close();
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      deleting = false;
+      cancel.disabled = false;
+      confirm.disabled = false;
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    (deleted ? (sidebarNewChat.getClientRects().length ? sidebarNewChat : form.elements.goal) : trigger)
+      .focus({ preventScroll: true });
+  }, { once: true });
+  dialog.showModal();
+}
+
 function chatSidebarItem(group, row) {
-  if (!group.recorded || !group.turns?.length) return row;
+  if (!group.turns?.length) return row;
   const item = element("div", "saved-chat-item");
-  const rename = element("button", "chat-rename-button", "Rename");
-  rename.type = "button";
-  rename.dataset.renameChatKey = group.key;
-  rename.setAttribute("aria-label", "Rename chat: " + row.title);
-  rename.setAttribute("aria-haspopup", "dialog");
-  rename.addEventListener("click", () => renameSavedChat(group, rename));
-  item.append(row, rename);
+  const actions = element("div", "saved-chat-actions");
+  if (group.recorded) {
+    const rename = element("button", "chat-rename-button", "Rename");
+    rename.type = "button";
+    rename.dataset.renameChatKey = group.key;
+    rename.setAttribute("aria-label", "Rename chat: " + row.title);
+    rename.setAttribute("aria-haspopup", "dialog");
+    rename.addEventListener("click", () => renameSavedChat(group, rename));
+    actions.append(rename);
+  }
+  const del = element("button", "chat-rename-button", "Delete");
+  del.type = "button";
+  del.disabled = busy || !historyBackendReady;
+  del.setAttribute("aria-label", (group.recorded ? "Delete chat: " : "Delete run: ") + row.title);
+  del.setAttribute("aria-haspopup", "dialog");
+  del.addEventListener("click", () => deleteSavedChat(group, del));
+  actions.append(del);
+  item.append(row, actions);
   return item;
 }
 
@@ -1897,7 +2043,11 @@ function renderChatSidebar() {
         document.querySelector("#workbench-menu").close();
         navigate("workbench");
         if (group.key === activeChatKey() && (activePrompt || activeChatResult)) showActiveChat();
-        else if (group.recent) showSavedTrace(group.recent, group.turns.slice(1).reverse(), group.key);
+        else if (group.recent) {
+          const prefix = (Array.isArray(group.recent.chat_prefix_ids) ? group.recent.chat_prefix_ids : []).slice(0, 20)
+            .map(id => runs.find(run => run.id === id)).filter(Boolean);
+          showSavedTrace(group.recent, [...prefix, ...group.turns.slice(1).reverse()], group.key);
+        }
         document.querySelector("#trace-title").focus({ preventScroll: true });
         document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
       });
@@ -1908,6 +2058,8 @@ function renderChatSidebar() {
 }
 
 function showSavedTrace(run, earlier = [], key) {
+  if (privateChat) { showNotice("Exit incognito before opening a saved chat."); return; }
+  cancelPromptEdit();
   viewingSavedTrace = true;
   displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
   paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result })));
@@ -1923,10 +2075,12 @@ function showSavedTrace(run, earlier = [], key) {
 
 function startNewChat() {
   if (busy) return;
+  cancelPromptEdit(false);
   document.querySelector("#workbench-menu").close();
   navigate("workbench");
   activeChatId = null;
   activeChatTitle = "";
+  activeChatPrefix = [];
   activeChatResult = null;
   unseenActiveResult = false;
   activeChatNote = "";
@@ -1937,9 +2091,11 @@ function startNewChat() {
   chatControls.hidden = true;
   chatContextNote.textContent = "";
   activePrompt = null;
+  usageProgress = null;
   followingOutput = false;
   document.querySelector("#workbench").classList.remove("has-answer");
   form.elements.goal.value = "";
+  updateChatModeControls();
   resizeInputs();
   renderTrace(null);
   renderChatSidebar();
@@ -1970,7 +2126,9 @@ function renderTrace(run) {
   if (run || busy) document.querySelector("#workbench").classList.add("has-answer");
   if (run) renderWorkflowSteps(run.steps || [], run.status, run.policy);
   const prompt = run ? { goal: run.goal } : activePrompt;
-  const userMessage = renderUserMessage(prompt);
+  const editIndex = !viewingSavedTrace && run?.status && run.status !== "running"
+    && chatTurns.at(-1)?.goal === run.goal ? chatTurns.length - 1 : null;
+  const userMessage = renderUserMessage(prompt, editIndex);
   const promptPanel = document.querySelector("#conversation-prompt");
   promptPanel.replaceChildren();
   if (userMessage) promptPanel.append(userMessage);
@@ -2273,7 +2431,7 @@ function renderComparison() {
 
 function mergeRuns(incoming) {
   const tags = new Map(runs.filter(run => run?.conversation_id).map(run => [run.id,
-    { conversation_id: run.conversation_id, conversation_title: run.conversation_title }]));
+    { conversation_id: run.conversation_id, conversation_title: run.conversation_title, chat_prefix_ids: run.chat_prefix_ids }]));
   const byId = new Map();
   for (const run of [...incoming, ...runs]) {
     if (run && run.id && !byId.has(run.id)) byId.set(run.id, tags.has(run.id) ? { ...run, ...tags.get(run.id) } : run);
@@ -2410,6 +2568,11 @@ function openAllowanceSettings() {
 
 async function runExecution(compare) {
   if (busy) return;
+  const privateRun = privateChat;
+  if (compare && (privateRun || pendingPromptEdit)) {
+    showNotice(privateRun ? "Comparisons are unavailable during incognito." : "Send or cancel the edited prompt before comparing.");
+    return;
+  }
   if (HaloUpdates.isInstalling()) { showNotice("HALO is updating. You can start a new task after it restarts."); return; }
   if (settingsDialog.open) settingsDialog.close();
   const goal = form.elements.goal;
@@ -2440,8 +2603,18 @@ async function runExecution(compare) {
   let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
+  const useLearning = prefs.learn && !compare && !privateRun;
+  if (!compare && pendingPromptEdit) {
+    // Keep the old saved chat and edit only the in-memory continuation on Send.
+    chatTurns = chatTurns.slice(0, pendingPromptEdit.index);
+    activeChatPrefix = privateRun ? [] : chatTurns.map(turn => turn.id).filter(Boolean).slice(-20);
+    activeChatId = null;
+    activeChatTitle = "";
+    activeChatResult = null;
+    cancelPromptEdit(false);
+  }
   if (!compare && viewingSavedTrace) {
-    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatResult = null; displayedChatKey = null;
+    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatPrefix = []; activeChatResult = null; displayedChatKey = null;
   }
   const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const executeTask = async values => {
@@ -2450,16 +2623,16 @@ async function runExecution(compare) {
     ...values, strategy, costLimit, priorTurns: conversation.priorTurns,
     models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot).filter(model => !conversation.pinned || model.id === conversation.pinned.id),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
-    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
+    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },privateRun ? [] : routingPrefs.samples(),useLearning ? prefs : {...prefs,learn:false},price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
     call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit,
-      strictZeroCost, prefs.learn && !compare, prefs.effort, phase => {
+      strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
         if (!attempt || attempt.request_phases?.includes(phase)) return;
         (attempt.request_phases ??= []).push(phase);
         if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
-      }),
+      }, privateRun),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;
@@ -2473,7 +2646,7 @@ async function runExecution(compare) {
     }
     });
     observedRunTimes.set(result, performance.now() - startedAt);
-    if (prefs.learn && !compare) {
+    if (useLearning) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }
     for (const step of result.steps || []) {
@@ -2485,6 +2658,7 @@ async function runExecution(compare) {
   };
   showNotice();
   busy = true;
+  updateChatModeControls();
   usageProgress = null;
   if (!compare) {
     paintEarlierTurns();
@@ -2494,7 +2668,7 @@ async function runExecution(compare) {
       ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
       : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     chatContextNote.textContent = activeChatNote;
-    if (!activeChatId) {
+    if (!privateRun && !activeChatId) {
       activeChatId = globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2);
       activeChatTitle = goalText.replace(/\s+/g, " ").slice(0, 100);
     }
@@ -2528,7 +2702,7 @@ async function runExecution(compare) {
   }
 
   try {
-    if (prefs.learn && runtimeInfo.runtime === "local" && !compare) {
+    if (useLearning && runtimeInfo.runtime === "local") {
       // Never apply historical evidence to a tag whose current digest is unknown.
       let versions = {};
       try {
@@ -2555,7 +2729,7 @@ async function runExecution(compare) {
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
-      chatTurns = [...chatTurns, { goal: goalText, answer: result.result || "", scope: conversation.scope,
+      chatTurns = [...chatTurns, { id: result.id, goal: goalText, answer: result.result || "", scope: conversation.scope,
         recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;
@@ -2565,8 +2739,13 @@ async function runExecution(compare) {
         chatContextNote.textContent = activeChatNote;
         renderTrace(result);
       }
-      mergeRuns([{ ...result, conversation_id: activeChatId, conversation_title: activeChatTitle }]);
-      await persistRunToLocalServer(result);
+      if (!privateRun) {
+        const saved = { ...result, conversation_id: activeChatId, conversation_title: activeChatTitle,
+          ...(activeChatPrefix.length ? { chat_prefix_ids: activeChatPrefix } : {}) };
+        mergeRuns([saved]);
+        // Desktop only needs the grouping ID for scoped history deletion. Titles and branch links stay in this browser.
+        await persistRunToLocalServer({ ...result, conversation_id: activeChatId });
+      }
     }
   } catch (error) {
     showNotice(error.message);
@@ -2584,6 +2763,7 @@ async function runExecution(compare) {
     }
   } finally {
     busy = false;
+    updateChatModeControls();
     if (!compare && viewingSavedTrace && activePrompt) {
       chatContextNote.textContent = "Saved chat · read-only. Sending a message starts a new chat.";
     }
@@ -2890,6 +3070,9 @@ async function bootstrap() {
     }
   }
 
+  historyBackendReady = runtimeInfo.runtime === "local" || !["localhost", "127.0.0.1"].includes(location.hostname)
+    || ["hosted", "web"].includes(relayRes.value?.runtime);
+  renderChatSidebar();
   if (runtimeInfo.desktop) {
     try {
       const response = await fetch("/api/provider-credentials", { cache: "no-store" });
