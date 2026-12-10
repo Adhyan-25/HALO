@@ -2,7 +2,7 @@
 
 [Open HALO](https://halo-adhyan-25.vercel.app) · [Download HALO for Windows](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe) · [Setup guide](https://halo-adhyan-25.vercel.app/guide)
 
-**HALO (Hybrid Adaptive Local-first Orchestration)** brings local and cloud AI models into one Workbench. Pick one model for a direct answer, or let Smart routing choose among your connected models and show what it did. HALO can use local models, but it is not forced to start locally on every request.
+**HALO (Hybrid Adaptive Local-first Orchestration)** is a general-purpose AI assistant for coding help, learning, writing, and everyday questions. Chat in one Workbench with local or cloud models. Pick a model for a direct answer, or let **Smart routing** choose among your connected and eligible models and show what it used. Documents are optional: attach them when you want answers grounded in your own material.
 
 This README describes the current repository. [HALO Desktop releases](https://github.com/Adhyan-25/HALO/releases) list published installers; the hosted website may be on an earlier build. The [CLI smart router and coding plugins](#roadmap-cli-smart-router-and-coding-plugins) are planned, not available to install yet.
 
@@ -10,7 +10,7 @@ This README describes the current repository. [HALO Desktop releases](https://gi
 
 1. **On the web:** Open [Workbench](https://halo-adhyan-25.vercel.app/workbench), choose **Add models → Connect a provider**, and enter your API key. The hosted site cannot use Ollama installed on your computer.
 2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. Install Ollama only if you want to run models on your PC. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
-3. **Send a first message:** Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
+3. **Send a first message:** Ask why a Python loop skips the last item, make a study plan, or draft an email. Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
 
 The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Gemini, Groq, or OpenRouter, or add a supported model by ID. The composer lists configured choices rather than the whole catalogue. A cloud API account, subscription, free tier, and available quota are separate; confirm pricing with the provider before sending a request.
 
@@ -54,7 +54,7 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 
 ## Roadmap: CLI smart router and coding plugins
 
-**Planned.** HALO can route prompts in Workbench today, and the repository has [an offline routing simulator](tools/routing_what_if.py). A live terminal router and HALO plugins for Codex and Claude Code are not shipped. The proposed order is:
+**Planned.** HALO can route prompts in Workbench today, and the repository has [an offline routing simulator](tools/routing_what_if.py). A live terminal router, a Pi-based coding integration, and HALO plugins for Codex and Claude Code are not shipped. Workbench can help with code you share, but it does not autonomously edit or run your project. The proposed order is:
 
 1. **Build the CLI router first.** Let developers request a single model or let HALO route an explicit task among configured local and cloud models. Respect privacy, model availability and spending limits. Show which model was selected and why, and report time and usage when the provider supplies them.
 2. **Add focused project context.** Start with read-only search in a user-approved folder. Send relevant excerpts and source references instead of the whole repository, and keep cloud sharing opt-in.
