@@ -80,3 +80,15 @@ test("recent Workbench evidence contains only a verdict, exact identity and obse
   assert.equal(recordWorkbenchAnswer({...input, selection:alias, returnedModel:alias.model}), null);
   assert.equal(recordWorkbenchAnswer({...input, response:"malformed"}).state, "failed");
 });
+
+test("offline sample separates the answer format from the expected value", () => {
+  const { checkManualTrial } = require("../web/harness-capabilities.js");
+  assert.deepEqual(checkManualTrial('{"answer":"blue","handoff":"The tile is blue."}'),
+    { state: "passed", issue: null, answer: "match" });
+  assert.deepEqual(checkManualTrial('{"answer":"green","handoff":"Different color."}'),
+    { state: "passed", issue: null, answer: "mismatch" });
+  assert.deepEqual(checkManualTrial('{"answer":"blue"}'),
+    { state: "failed", issue: "answer-or-handoff", answer: "not-checked" });
+  assert.deepEqual(checkManualTrial("x".repeat(64001)),
+    { state: "failed", issue: "response-size", answer: "not-checked" });
+});

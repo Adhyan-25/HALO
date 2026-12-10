@@ -63,7 +63,19 @@
         <button class="button button-primary" type="submit" disabled>Check sample</button>
       </form>
       <p class="harness-fixture-result" id="harness-fixture-result" role="status"></p>
-      <noscript><p>JavaScript is needed to check a built-in sample.</p></noscript>
+      <details class="harness-custom">
+        <summary>Check a reply from another model</summary>
+        <p>Run this prompt in a model of your choice, then paste its raw JSON reply here. HALO checks the format and the answer separately, without sending the reply or adding it to model evidence.</p>
+        <blockquote>The sample tile is blue. What color is it? Reply with one JSON object with two text fields: "answer" with the color in one word, and "handoff" with a one-sentence note for the next step. Do not use Markdown.</blockquote>
+        <form id="harness-manual-trial" method="post">
+          <label for="harness-manual-reply">Model reply
+            <textarea id="harness-manual-reply" rows="4" maxlength="64000" autocomplete="off" spellcheck="false" required></textarea>
+          </label>
+          <button class="button button-secondary" type="submit" disabled>Check reply offline</button>
+        </form>
+        <p class="harness-fixture-result" id="harness-manual-result" role="status"></p>
+      </details>
+      <noscript><p>JavaScript is needed for the offline checks.</p></noscript>
     </section>
     <section class="harness-panel" aria-labelledby="controller-demo-title">
       <h2 id="controller-demo-title">Try the controller loop</h2>

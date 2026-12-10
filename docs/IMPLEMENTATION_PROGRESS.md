@@ -159,3 +159,7 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 - Settings exposes Low, Medium, and High for only the two exact GPT-OSS models on Groq’s [Chat Completions API](https://console.groq.com/docs/api-reference). An override excludes incompatible routes rather than silently downgrading it. Strict Zero Cost and Local Only retain their existing restrictions.
 - Default sends no browser override and preserves each transport’s previous behavior: the hosted relay sends Low for GPT-OSS; the local relay leaves it unset.
 - Web and local adapter tests inspect mocked provider requests; no live Groq API or physical Windows run was used. Non-Groq effort settings are not implemented.
+
+### Manual format check
+
+The Harness page provides a fixed sample prompt to try outside HALO. Paste its raw reply to check the structured format and expected answer separately in the browser. Nothing is submitted or saved, and manual results do not become provider observations or alter routing. This is a one-question check, not evidence of tool use.
