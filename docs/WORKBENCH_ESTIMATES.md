@@ -1,6 +1,6 @@
 # What Workbench Estimate uses
 
-In **Workbench**, enter a task and open **Tools → Estimate**. HALO estimates the first model call without sending your prompt. Later steps, repairs and fallbacks can add usage; the estimate is not a quote or a provider-enforced billing cap.
+In **Workbench**, enter a task and open **Tools → Check cost and context**. HALO estimates the first model call without sending your prompt. Later steps, repairs and fallbacks can add usage; the estimate is not a quote or a provider-enforced billing cap.
 
 | Route | When HALO has a first-call API cost estimate |
 | --- | --- |
@@ -12,7 +12,7 @@ In **Workbench**, enter a task and open **Tools → Estimate**. HALO estimates t
 
 ## If the estimate says “unknown”
 
-- In **Settings → Routing pool**, enter the provider's input and output prices per million tokens and the context limit for that exact cloud model. Cloud context stays unknown until configured; “unknown” doesn't mean unlimited or incompatible.
+- In **Settings → Routing pool**, enter the provider's input and output prices per million tokens and the context limit for that exact cloud model. Use a conservative context allowance for the exact model; HALO compares estimated input plus reserved output, not the provider’s separate input and output ceilings. Cloud context stays unknown until configured; “unknown” doesn't mean unlimited or incompatible.
 - A run with a dollar allowance won't start on a route whose cost is unknown. Without a dollar allowance, an unknown price can still be eligible under your other settings. Keep the allowance if unestimated spend is unacceptable.
 - **My account provides this model free** is your confirmation. It makes this estimate $0; it doesn't validate billing or refresh quotas. It also doesn't make a model eligible for **Strict Zero Cost** on its own.
 - Estimates do not confirm that a key works or that enough quota remains. Provider account data, invoices, and actual usage are separate.
