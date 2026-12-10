@@ -76,6 +76,7 @@
       <h2 id="workbench-menu-title">HALO menu</h2>
       <form method="dialog"><button type="submit" aria-label="Close Workbench menu" autofocus>&times;</button></form>
     </header>
+    <div data-workbench-menu-chats></div>
     <nav data-workbench-menu-destinations aria-label="Workspace"></nav>
     <div class="workbench-menu-site">
       <p>HALO website</p>
@@ -86,6 +87,9 @@
 
   <main class="wrap workspace-main" id="main">
     <aside class="workspace-sidebar" aria-label="Workbench">
+      <button class="workspace-nav-icon chat-sidebar-toggle" id="chat-sidebar-toggle" type="button" aria-label="Toggle chats sidebar" aria-controls="chat-sidebar" aria-expanded="true" data-tooltip="Chats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
       <a class="workspace-nav-icon" href="#workbench" data-view="workbench" data-tooltip="Workbench" aria-label="Workbench" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M9 20v-6h6v6"/></svg><span class="workspace-nav-label" aria-hidden="true">Workbench</span>
       </a>
@@ -118,6 +122,13 @@
         </div>
       </details>
     </aside>
+    <aside class="chat-sidebar" id="chat-sidebar" aria-labelledby="chat-list-title">
+      <button id="sidebar-new-chat" class="chat-new-button" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
+      </button>
+      <h2 id="chat-list-title">Chats</h2>
+      <nav id="chat-list" aria-label="Saved chats"></nav>
+    </aside>
     <div class="workspace-content">
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
@@ -143,7 +154,7 @@
         <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
         <div id="chat-controls" hidden>
           <p id="chat-context-note" class="field-note" role="status"></p>
-          <button type="button" id="new-chat" class="chip-button">New chat</button>
+          <button type="button" id="new-chat" class="chip-button" aria-label="New chat">+ New chat</button>
         </div>
         <form id="task-form">
           <div class="prompt-composer">
@@ -287,10 +298,18 @@
         <p class="field-note">History, preferences, and remembered connections are kept. Session-only API keys need to be entered again after restart.</p>
       </section>
       <section class="settings-section" aria-labelledby="allowance-title">
-        <h3 id="allowance-title">Usage &amp; limits</h3>
+        <h3 id="allowance-title">Usage</h3>
+        <p class="field-note">HALO manages chat memory and reply length automatically. You can change the limits in Advanced settings.</p>
         <label class="storage-toggle"><input type="checkbox" id="strict-zero-cost"> Strict Zero Cost</label>
         <p class="field-note">Allow local models and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
 
+      </section>
+      <section class="settings-section" aria-labelledby="connections-title">
+        <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Connect or remove a model provider.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
+        <span id="runtime-pill" class="runtime-pill">Web Studio</span>
+      </section>
+      <details class="settings-section pipeline-details" id="advanced-settings">
+        <summary>Advanced settings</summary>
         <details class="allowance-settings" id="budget-control">
           <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong></summary>
           <div class="allowance-fields">
@@ -301,7 +320,6 @@
             <p class="field-note">Each request and comparison policy gets its own allowance. Admission is estimated; actual provider usage can differ. This is separate from provider account quotas and billing.</p>
           </div>
         </details>
-      </section>
       <section class="settings-section" aria-labelledby="routing-title">
         <h3 id="routing-title">Routing</h3>
         <label class="field" for="task-strategy"><span class="field-title">Task breakdown</span><select id="task-strategy" form="task-form"><option value="auto">Automatic · Plan complex requests</option><option value="direct">Direct answer</option><option value="planned">Plan steps · Up to five</option></select></label>
@@ -313,11 +331,11 @@
         <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Choose fallback</span><span class="trigger-tag" id="cloud-tag" hidden></span></button>
         <p class="field-note">Adaptive routing uses the enabled models below, starting with the lowest estimated cost that fits. Every cloud request counts toward the token allowance, including free-tier calls.</p>
       </section>
-      <section class="settings-section" aria-labelledby="connections-title">
+      <section class="settings-section" aria-labelledby="pool-title">
         <h3 id="pool-title">Routing pool</h3>
         <p class="field-note">Enable models HALO may use automatically, including for paid escalation. Local models come first, then account-confirmed free models, then estimated API cost. Unknown prices come last. HALO only routes to models that are connected.</p>
         <div id="routing-pool"></div>
-        <p class="field-note">Prices are USD per million tokens. Catalog values are approximate, not account billing. Set the rates and context limit for your model. Local models have no API charge but use your hardware.</p>
+        <p class="field-note">Prices are USD per million tokens. Published model limits and prices are estimates. Leave context and reply fields blank to use Automatic. Local models have no API charge but use your hardware.</p>
         <details class="custom-model"><summary>Add an API model by identifier</summary><div class="custom-model-fields">
           <label class="field">Provider<select id="custom-provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></label>
           <label class="field">Model identifier<input id="custom-model" maxlength="120" placeholder="API model identifier"></label>
@@ -325,9 +343,8 @@
           <p class="field-note" id="custom-model-status" role="status"></p>
         </div></details>
         <button type="button" class="text-button" id="refresh-models">Refresh installed Ollama models</button>
-        <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Link or remove provider API keys.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
-        <span id="runtime-pill" class="runtime-pill">Web Studio</span>
       </section>
+      </details>
       <section class="settings-section community-inventory" id="community-inventory" aria-labelledby="community-inventory-title" hidden>
         <h3 id="community-inventory-title">Community models on desktop</h3>
         <p class="field-note">Review entries reported by your Ollama installation. This list does not download models, run them, or change routing.</p>

@@ -20,7 +20,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def verify(browser, base, provider, model, width, reduced_motion, fail=False, effort=None, elapsed=2400):
+def verify(browser, base, provider, model, width, reduced_motion, fail=False, effort=None, elapsed=2400,
+           theme="light", reject_first=False):
     page = browser.new_page(
         viewport={"width": width, "height": 800},
         has_touch=width <= 390,
@@ -28,7 +29,8 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     )
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
     fixtures = """
-    ({id, provider}) => {
+    ({id, provider, theme}) => {
+      localStorage.setItem("halo-theme", theme);
       localStorage.setItem('halo.routing.pool.v1', JSON.stringify({[id]:{enabled:true}}));
       window.pendingCalls = [];
       window.fixtureClock = 1000;
@@ -49,7 +51,7 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
       };
     }
     """
-    fixture_config = json.dumps({"id": f"{provider}:{model}", "provider": provider})
+    fixture_config = json.dumps({"id": f"{provider}:{model}", "provider": provider, "theme": theme})
     page.add_init_script(f"({fixtures})({fixture_config});")
     page.goto(f"{base}/workbench.html")
     # First-party browser-state fixture only; no real credentials or provider calls.
@@ -59,6 +61,7 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     )
     if effort:
         page.locator("#settings-open").evaluate("el => el.click()")
+        page.locator("#advanced-settings > summary").click()
         page.get_by_label("Reasoning effort").select_option(effort)
         page.get_by_role("button", name="Close settings").click()
     page.locator("#goal").fill("Hi")
@@ -100,10 +103,20 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
         assert page.locator(".workflow-step").first.get_attribute("data-state") == "ok"
         page.evaluate("(ms) => { window.fixtureClock += ms; }", elapsed)
         page.evaluate(
-            """model => pendingCalls[1].finish({model,input_tokens:16,output_tokens:10,
-                text:JSON.stringify({passed:true,explanation:'Greeting fits.',issues:[]})})""", model)
+            """({model, reject}) => pendingCalls[1].finish({model,input_tokens:16,output_tokens:10,
+                text:JSON.stringify({passed:!reject,explanation:reject?'Missing greeting.':'Greeting fits.',
+                    issues:reject?['Missing greeting.']:[]})})""", {"model": model, "reject": reject_first})
+        if reject_first:
+            page.wait_for_function("pendingCalls.length === 3")
+            page.evaluate(
+                """model => pendingCalls[2].finish({model,input_tokens:15,output_tokens:12,
+                    text:JSON.stringify({answer:'Hi! How can I help?',handoff:'Greeting'})})""", model)
+            page.wait_for_function("pendingCalls.length === 4")
+            page.evaluate(
+                """model => pendingCalls[3].finish({model,input_tokens:16,output_tokens:10,
+                    text:JSON.stringify({passed:true,explanation:'Greeting fits.',issues:[]})})""", model)
         page.locator(".assistant-content").get_by_text("Hi! How can I help?").wait_for()
-        assert page.evaluate("pendingCalls.length") == 2
+        assert page.evaluate("pendingCalls.length") == (4 if reject_first else 2)
 
     assert not page.locator("#crt-rail").is_visible()
     details = page.locator(".run-explanation")
@@ -123,10 +136,36 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     assert details.get_attribute("open") is None
     summary.press("Enter")
     assert details.get_attribute("open") is not None
-    assert details.get_by_text("Solve", exact=True).first.is_visible()
+    label = "Draft attempt failed" if fail else "Drafted the answer"
+    assert details.get_by_text(label, exact=True).first.is_visible()
     if not fail:
-        assert details.get_by_text("Assess", exact=True).is_visible()
+        assert details.get_by_text("Checked the draft", exact=True).is_visible()
+    assert details.locator(".trace-step[open]").count() == 0
+    assert details.locator(".run-diagnostics[open]").count() == 0
+    assert details.locator(".trace-step").first.evaluate(
+        "el => getComputedStyle(el).borderTopWidth === '0px' && getComputedStyle(el).boxShadow === 'none'"
+    )
+    assert not details.get_by_text("Inspect raw JSON output", exact=True).count()
+    assert not details.get_by_text("Inspect model prompt", exact=True).count()
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    assert page.locator("html").get_attribute("data-theme") == theme
+    if reject_first:
+        rejected = details.locator(".trace-step[data-state=rejected]")
+        assert rejected.count() == 2
+        assert rejected.get_by_text("Draft did not pass the check", exact=True).is_visible()
+        assert not rejected.get_by_text("Missing greeting.", exact=True).is_visible()
+        rejected.get_by_text("Draft did not pass the check", exact=True).click()
+        assert rejected.get_by_text("Missing greeting.", exact=True).is_visible()
+    if fail:
+        assert page.locator(".result-ticket .step-error").inner_text().strip()
+        failure = details.locator(".trace-step[data-state=failed]").first
+        failure.locator(":scope > summary").click()
+        assert "Fixture provider unavailable." in failure.locator(".step-info").inner_text()
+    if theme == "dark":
+        page.evaluate("showSavedTrace({...selectedRun,id:selectedRun.id + '-archived'})")
+        assert details.locator(":scope > summary").inner_text() == "How this ran"
+        assert details.get_attribute("open") is None
+        assert details.evaluate("el => el.previousElementSibling.matches('.result-ticket')")
     if provider == "groq" and not fail:
         page.evaluate("navigate('models')")
         page.get_by_role("link", name="Check harness compatibility").click()
@@ -213,6 +252,8 @@ if __name__ == "__main__":
                 verify(browser, base, "gemini", "gemini-2.5-flash-lite", 320, True)
                 verify(browser, base, "groq", "openai/gpt-oss-20b", 390, True, effort="high")
                 verify(browser, base, "openrouter", "openrouter/free", 390, True, fail=True)
+                verify(browser, base, "gemini", "gemini-2.5-flash-lite", 390, False, theme="dark", reject_first=True)
+                verify(browser, base, "openrouter", "openrouter/free", 320, True, fail=True, theme="dark")
                 verify_local_request_events(browser, base, fail=False)
                 verify_local_request_events(browser, base, fail=True)
                 print("PASS local progress milestones and connection failure")

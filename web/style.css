@@ -136,45 +136,52 @@ button:disabled { cursor: wait; opacity: .65; }
 .metrics dd { margin: 3px 0 0; font: 700 13px/1.25 var(--mono); overflow-wrap: anywhere; }
 .usage-note { margin: -4px 0 10px; }
 
-.trace-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.trace-step {
-  border: 1px solid #a8997c;
-  background: #fcf6e8;
-}
-.trace-step.is-handoff { border-color: var(--rust); box-shadow: 3px 3px 0 #c98f79; }
-.trace-step summary {
+.trace-list { margin: 0; padding: 0; list-style: none; }
+.trace-step > summary {
   cursor: pointer;
   display: grid;
-  grid-template-columns: 16px 1fr auto;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 11px;
-  font-size: 13px;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 9px;
+  min-height: 36px;
+  padding: 8px 4px;
+  border-radius: 5px;
+  color: var(--muted);
+  font: 13px/1.4 var(--sans);
 }
-.trace-step summary:hover { background: var(--paper-ticket); }
-.trace-step summary::before { content: "›"; font: 700 17px/1 var(--mono); color: var(--rust); transition: transform .15s; }
-.trace-step[open] summary::before { transform: rotate(90deg); }
-.trace-step summary::-webkit-details-marker { display: none; }
-.trace-step small { display: block; color: var(--muted); font: 11px/1.35 var(--mono); overflow-wrap: anywhere; }
-.step-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-
+.trace-step > summary:hover { background: var(--paper-band); }
+.trace-step > summary::before {
+  content: "";
+  justify-self: center;
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.trace-step[open] > summary::before { transform: rotate(45deg); }
+.trace-step > summary::-webkit-details-marker { display: none; }
+.trace-step-title, .trace-step-model { overflow-wrap: anywhere; }
+.trace-step-title { color: var(--ink); }
+.trace-step[data-state="failed"] .trace-step-title,
+.trace-step[data-state="rejected"] .trace-step-title { color: var(--fail); }
+.trace-step-model, .trace-step-handoff { font-size: 11px; }
+.trace-step-model { max-width: 16em; text-align: end; }
+.trace-step-model:empty { display: none; }
+.trace-step-handoff { margin-inline-start: 8px; color: var(--muted); }
+@media (max-width: 480px) {
+  .trace-step > summary { grid-template-columns: 9px minmax(0, 1fr); }
+  .trace-step-model { grid-column: 2; max-width: none; text-align: start; }
+}
 .step-info {
-  margin: 0 11px 11px;
-  padding: 9px 0 0 24px;
-  border-top: 1px dashed var(--line);
+  margin: 0 0 6px 20px;
+  padding: 0 0 3px 10px;
+  border-inline-start: 1px solid var(--line-soft);
+  color: var(--muted);
   font-size: 12px;
 }
-.step-info p { margin: 0 0 7px; overflow-wrap: anywhere; }
+.step-info p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .step-error { color: var(--fail); font-weight: 600; }
-.step-info details { margin-top: 7px; }
-.step-info details summary { display: revert; padding: 0; font: 700 11px/1.4 var(--mono); color: var(--rust); }
-.step-info details summary::before { content: none; }
 
 pre {
   margin: 6px 0 0;
@@ -433,10 +440,10 @@ textarea::placeholder { color: #766b58; opacity: 1; }
 .run-explanation > summary { padding: 14px 0; cursor: pointer; font-size: 13px; color: var(--muted); }
 .explanation-body { padding-top: 7px; }
 .worked-duration { border-top: 0; margin-bottom: 8px; }
-.worked-duration > summary { width: fit-content; min-height: 44px; padding: 12px 8px; }
-.run-diagnostics { margin: 10px 0 0; }
-.run-diagnostics > summary { cursor: pointer; color: var(--muted); padding: 8px 0; }
-.worked-duration > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.worked-duration > summary { width: fit-content; min-height: 44px; padding: 12px 0; }
+.run-diagnostics { margin: 3px 0 0; }
+.run-diagnostics > summary { cursor: pointer; color: var(--muted); padding: 8px 0; font-size: 12px; }
+:is(.worked-duration, .trace-step, .run-diagnostics) > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* History and comparisons are available without expanding the main composer. */
 .list-panel { max-width: 1100px; margin-inline: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #faf4e5; }

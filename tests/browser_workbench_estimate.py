@@ -59,10 +59,11 @@ def check(browser, origin, width, height, scenario):
         if scenario == "context":
             # Exercise the actual form change event, not a prefilled routing value.
             page.locator("#settings-open").evaluate("el => el.click()")
+            page.locator("#advanced-settings > summary").click()
             row = page.locator("#routing-pool details").filter(
                 has=page.get_by_text("Gemini 2.5 Flash-Lite", exact=True))
             row.locator("summary").click()
-            field = row.get_by_label("Context tokens")
+            field = row.get_by_label("Context window (tokens)")
             field.fill("1048576")
             field.press("Tab")
             assert field.evaluate("el => el.validity.valid"), "Model-sized allowance rejected by form"

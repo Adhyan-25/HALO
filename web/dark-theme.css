@@ -159,7 +159,7 @@ html[data-theme="dark"] .budget-example-labels,
 html[data-theme="dark"] .budget-example .ticket-note { color: #d8c7a4; }
 
 /* Workbench: paper controls become walnut panels; the CRT stays olive and gold. */
-html[data-theme="dark"] :is(.composer-panel, .budget-popover, .list-panel, .trace-step, .result-ticket, dialog, .provider-detail, .desktop-updates) {
+html[data-theme="dark"] :is(.composer-panel, .budget-popover, .list-panel, .result-ticket, dialog, .provider-detail, .desktop-updates) {
   color: var(--ink);
   border-color: var(--line);
   background: #24231d;
@@ -181,8 +181,6 @@ html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field inp
   background: #1d1c17;
 }
 html[data-theme="dark"] :is(textarea, input, select)::placeholder { color: #9e947f; }
-html[data-theme="dark"] .trace-step { background: #201f1a; }
-html[data-theme="dark"] .trace-step summary:hover,
 html[data-theme="dark"] .budget-control > summary:hover,
 html[data-theme="dark"] .budget-control[open] > summary,
 html[data-theme="dark"] .chip-button:hover { background: #302d24; }
