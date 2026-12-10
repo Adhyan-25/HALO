@@ -6,6 +6,8 @@
 
 This README describes the current repository. [HALO Desktop releases](https://github.com/Adhyan-25/HALO/releases) list published installers; the hosted website may be on an earlier build. The [CLI smart router and coding plugins](#roadmap-cli-smart-router-and-coding-plugins) are planned, not available to install yet.
 
+**Contributing with your own GitHub or Claude Code?** Start at [CLAUDE.md](CLAUDE.md) and the [handoff and release matrix](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
+
 ## Get started
 
 1. **On the web:** Open [Workbench](https://halo-adhyan-25.vercel.app/workbench), choose **Add models → Connect a provider**, and enter your API key. The hosted site cannot use Ollama installed on your computer.
@@ -69,11 +71,13 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## Run or build from source
 
-The local service requires Python 3.10 or newer:
+The local service requires Python 3.10 or newer. To test searchable PDFs, use Node 22 and stage the pinned PDF worker:
 
 ```sh
 git clone https://github.com/Adhyan-25/HALO.git
 cd HALO
+npm ci --ignore-scripts
+npm run stage:pdf
 python app.py
 ```
 

@@ -1,7 +1,15 @@
-# HALO delivery
+# HALO repository instructions
 
-For HALO changes, the owner expects delivery to both the production website and the Windows desktop app unless the current request says otherwise. Ship both from the same source commit on `main`. The Windows workflow publishes a versioned GitHub Release with `HALO.exe`, its checksum, and third-party notices. Confirm both release outcomes before reporting them as complete.
+[CLAUDE.md](CLAUDE.md) is the onboarding entry point, with setup and test commands for all contributors. [Current implementation status](docs/IMPLEMENTATION_PROGRESS.md#current-handoff) records what is shipped, what is partially implemented, how it was verified, and what comes next. Update that log with behavior-changing PRs; keep product usage in the [README](README.md) and longer-term plans in the [roadmap](docs/HALO_FEATURE_ROADMAP.md).
 
-## Before editing code
+## Keep changes focused
 
-Use the `ponytail` skill if it is available to identify the smallest complete change. Otherwise, apply the same principle: inspect what the change touches, reuse existing code where it fits, and avoid unrelated refactors or dependencies. Keep necessary tests, validation, accessibility, and security checks.
+- HALO is a general-purpose assistant. Keep everyday chat and model choice clear; place experiments and advanced controls out of the default path.
+- Use the `ponytail` skill if available. Otherwise, inspect what the change touches, reuse existing code, and avoid unrelated refactors or dependencies. Keep necessary tests, validation, accessibility, and security checks.
+- Use a feature branch and synthetic prompts, files, and provider fixtures. Never commit credentials, local user data, or private machine paths. Preserve Incognito, explicit cloud selection, Strict Zero Cost, and approval for document edits.
+
+## Verify and deliver
+
+- Start from current `main`. Verify the changed feature and relevant regressions before opening or merging a pull request. Record gaps such as a missing live provider check instead of inferring success from fixtures.
+- For product changes, the normal delivery targets are the hosted app and Windows desktop, unless the maintainer narrows the scope. When releasing both together, use the same reviewed source commit. Do not publish, deploy, or change access without maintainer approval.
+- Check the exact GitHub source, hosted deployment, Pages preview, and Windows artifact separately. Pages is a preview, not the hosted app. Check the versioned Windows release’s `HALO.exe`, SHA-256, and third-party notices; that does not substitute for a physical Windows smoke test. Documentation-only PRs do not require a manual deployment.
