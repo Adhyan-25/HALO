@@ -115,31 +115,51 @@ const policyOptions = Array.from(policyMenu.querySelectorAll('[role="option"]'))
 const dispatch = document.querySelector("#dispatch");
 const output = document.querySelector(".screen-output");
 const stages = new Map(Array.from(consolePanel.querySelectorAll("[data-stage]"), row => [row.dataset.stage, row]));
-const introLines = [consolePanel.querySelector(".screen-task"), ...stages.values(), output];
+const consoleScreen = consolePanel.querySelector(".screen");
 let entranceObserver;
-let entranceTimers = [];
 let dispatching = false;
-function showDemoLine(line) {
-  line.dataset.demoLine = "shown";
-}
+
 function finishDemoEntrance() {
   entranceObserver?.disconnect();
-  entranceTimers.forEach(timer => window.clearTimeout(timer));
-  entranceTimers = [];
-  introLines.forEach(showDemoLine);
+  delete consoleScreen.dataset.demoIntro;
 }
 
 if (!motion.matches && "IntersectionObserver" in window) {
-  introLines.forEach(line => { line.dataset.demoLine = "pending"; });
+  // Opacity lets the real text reserve its final space and remain accessible.
+  // Splitting only at spaces keeps each word intact when a narrow line wraps.
+  const introLines = [
+    [consoleScreen.querySelector(".screen-task")],
+    ...Array.from(stages.values(), row => Array.from(row.querySelectorAll("span"))),
+    [output]
+  ];
+  let delay = 180;
+  for (const line of introLines) {
+    for (const element of line) {
+      for (const node of [...element.childNodes]) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+        node.replaceWith(...node.textContent.split(/(\s+)/).filter(Boolean).map(word => {
+          if (!word.trim()) return document.createTextNode(word);
+          const token = document.createElement("span");
+          token.className = "demo-token";
+          token.style.setProperty("--demo-token-delay", delay + "ms");
+          token.textContent = word;
+          delay += 38;
+          return token;
+        }));
+      }
+    }
+    delay += 65;
+  }
+
+  consoleScreen.dataset.demoIntro = "waiting";
   entranceObserver = new IntersectionObserver(entries => {
-    if (!entries.some(entry => entry.isIntersecting)) return;
+    if (!entries.some(entry => entry.intersectionRatio >= .5)) return;
     entranceObserver.disconnect();
-    entranceTimers = introLines.map((line, index) =>
-      window.setTimeout(() => showDemoLine(line), 260 + index * 145));
-  }, { threshold: .18 });
-  entranceObserver.observe(consolePanel.querySelector(".screen"));
-  motion.addEventListener?.("change", event => {
-    if (event.matches && !dispatching) finishDemoEntrance();
+    consoleScreen.dataset.demoIntro = "typing";
+  }, { threshold: .5 });
+  entranceObserver.observe(consoleScreen);
+  motion.addEventListener("change", event => {
+    if (event.matches) finishDemoEntrance();
   });
 }
 
@@ -172,7 +192,7 @@ function setStage(name, state, status) {
   const row = stages.get(name);
   row.dataset.state = state;
   row.querySelector("b").textContent = status;
-  showDemoLine(row);
+  row.dataset.demoLine = "shown";
 }
 
 function wait(ms) {
