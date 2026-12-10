@@ -66,6 +66,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/guide.js": ("guide.js", "text/javascript"),
           "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
           "/desktop-updates.js": ("desktop-updates.js", "text/javascript"),
+          "/desktop-updates.css": ("desktop-updates.css", "text/css"),
           "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
           "/halo-wordmark.svg": ("halo-wordmark.svg", "image/svg+xml"),
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
@@ -184,10 +185,20 @@ class Handler(BaseHTTPRequestHandler):
                 # Mark as hidden in the first document, not after runtime bootstrap.
                 content = content.replace(b"<a data-halo-install ", b"<a hidden data-halo-install ")
                 if filename != "workbench.html" and getattr(self.server, "updater", None) is not None:
-                    # Workbench already owns the native updater control and dialog.
+                    # Public pages use the same in-place updater as the Workbench.
                     nav = b'<div class="halo-nav-actions">'
-                    link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
-                    content = content.replace(nav, nav + link, 1)
+                    button = (b'<button type="button" id="updates-open" class="updates-nav" '
+                              b'data-public-desktop-updates aria-haspopup="dialog" aria-controls="desktop-updates-dialog">'
+                              b'Update</button>')
+                    if nav in content:
+                        content = content.replace(nav, nav + button, 1)
+                    elif filename in ("effort.html", "harness.html"):
+                        theme = b'<button class="theme-toggle"' if filename == "harness.html" else b'<button type="button" class="theme-toggle"'
+                        content = content.replace(theme, button + theme, 1)
+                    if button in content:
+                        assets = (b'<link rel="stylesheet" href="/desktop-updates.css">'
+                                  b'<script defer src="/desktop-updates.js"></script>')
+                        content = content.replace(b"</head>", assets + b"</head>", 1)
             self.respond(200, content, mime)
         else:
             self.respond(404, {"error": "Unknown route."})

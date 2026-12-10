@@ -22,6 +22,7 @@
   <script defer src="/task-routing-ui.js"></script>
   <script defer src="/provider-key-store.js"></script>
   <link rel="stylesheet" href="/task-routing.css">
+  <link rel="stylesheet" href="/desktop-updates.css">
   <script defer src="/desktop-updates.js"></script>
   <script defer src="/routing-preferences.js"></script>
   <script defer src="/vendor/markdown-it-15.0.3.min.js"></script>
@@ -73,7 +74,7 @@
       <div class="halo-nav-actions">
         <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
         <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
-        <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" aria-controls="settings" hidden>Updates</button>
+        <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" aria-controls="desktop-updates-dialog" hidden>Update</button>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
       </div>
     </div>
@@ -334,13 +335,6 @@
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <header class="dialog-head"><div><h2 id="settings-title">Settings</h2></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
-      <section class="settings-section desktop-updates" id="desktop-updates" aria-labelledby="updates-title" hidden>
-        <div class="updates-summary"><h3 id="updates-title">App updates</h3><span id="installed-version" class="badge"></span></div>
-        <p id="update-status" class="update-status" role="status" aria-live="polite">Checking for updates…</p>
-        <p id="update-detail" class="field-note">HALO checks when it opens. You choose when to install.</p>
-        <div class="settings-actions"><button id="update-check" type="button" class="button button-secondary compact">Check for updates</button><button id="update-install" type="button" class="button button-primary compact" hidden>Update &amp; restart</button></div>
-        <p class="field-note">History, preferences, and remembered connections are kept. Session-only API keys need to be entered again after restart.</p>
-      </section>
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage</h3>
         <p class="field-note">HALO manages chat memory and reply length automatically. You can change the limits in Advanced settings.</p>

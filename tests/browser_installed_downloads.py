@@ -33,32 +33,71 @@ def verify(browser, server, target, width):
             download = page.locator(INSTALLER)
             assert download.count() >= 1, path
             assert all(download.nth(i).is_visible() != desktop for i in range(download.count())), (target, path, width)
-            if path in ("/", "/guide"):
-                update = page.get_by_role("link", name="Updates", exact=True)
-                assert update.is_visible() == desktop
-                if desktop:
-                    expect(update).to_have_attribute("href", "/workbench#updates")
+            if path in ("/", "/guide", "/why-halo", "/account", "/admin"):
+                update = page.get_by_role("button", name="Update", exact=True)
+                assert update.is_visible() == desktop, (target, path, width)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (target, path, width)
     if desktop:
         with browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce") as context:
             page = context.new_page()
             page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/") else route.abort())
-            page.goto(origin + "/")
-            page.get_by_role("link", name="Updates", exact=True).click()
-            expect(page.get_by_role("button", name="Check for updates", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Check for updates", exact=True).click()
-            expect(page.locator("#update-status")).to_have_text("Up to date")
-            assert server.updater.check.call_count == 1
+            for path in PAGES + ("/plan-comparison.html", "/effort.html", "/harness.html"):
+                page.goto(origin + path)
+                update = page.get_by_role("button", name="Update", exact=True)
+                expect(update).to_be_visible()
+                update.focus()
+                page.keyboard.press("Enter")
+                dialog = page.get_by_role("dialog", name="App updates")
+                expect(dialog).to_be_visible()
+                expect(dialog.locator("#update-status")).to_have_text("Up to date")
+                assert page.url == origin + path
+                expect(dialog.get_by_role("button", name="Close updates")).to_be_focused()
+                page.keyboard.press("Escape")
+                expect(dialog).to_be_hidden()
+                expect(update).to_be_focused()
+                update.click()
+                checked = server.updater.check.call_count
+                with page.expect_response(lambda response: response.url == origin + "/api/updates/check"):
+                    dialog.get_by_role("button", name="Check for updates", exact=True).click()
+                expect(dialog.locator("#update-status")).to_have_text("Up to date")
+                assert server.updater.check.call_count == checked + 1
+                expect(update).to_have_text("Update")
+                dialog.get_by_role("button", name="Close updates").click()
+                assert page.url == origin + path
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            assert server.updater.check.call_count == len(PAGES) + 3
+            assert server.updater.install.call_count == 0
             server.updater.check.reset_mock()
             updater = server.updater
-            if width < 500:
-                page.get_by_role("button", name="Close settings").click()
-                page.get_by_role("button", name="Open Workbench menu").click()
-                expect(page.locator(INSTALLER)).to_be_hidden()
+            available = dict(updater.snapshot.return_value, state="available", latest_version="0.3.99")
+            installing = dict(available, state="installing")
+            ready = updater.snapshot.return_value
+            updater.check.return_value = available
+            page.goto(origin + "/guide#updates")
+            expect(page.locator("#desktop-updates-dialog")).to_have_count(1)
+            expect(page.get_by_role("dialog", name="App updates")).to_be_hidden()
+            page.get_by_role("button", name="Update", exact=True).click()
+            page.get_by_role("button", name="Check for updates").click()
+            install = page.get_by_role("button", name="Update & restart")
+            expect(install).to_be_visible()
+            with app.RUN_LOCK:
+                with page.expect_response(lambda res: res.url == origin + "/api/updates/install") as blocked:
+                    install.click()
+                assert blocked.value.status == 409
+                expect(page.locator("#update-detail")).to_contain_text("Wait for the current task")
+                assert updater.install.call_count == 0
+            updater.install.return_value = installing
+            updater.snapshot.return_value = installing
+            install.click()
+            expect(page.locator("#update-status")).to_contain_text("Restarting HALO")
+            assert updater.install.call_count == 1
+            updater.install.reset_mock()
+            updater.check.reset_mock()
+            updater.snapshot.return_value = updater.check.return_value = ready
             try:
                 server.updater = None
                 page.goto(origin + "/")
-                expect(page.get_by_role("link", name="Updates", exact=True)).to_be_hidden()
+                expect(page.get_by_role("button", name="Update", exact=True)).to_be_hidden()
                 page.goto(origin + "/workbench")
                 expect(page.locator("#runtime-pill")).to_have_text("HALO Desktop")
                 expect(page.locator("#updates-open")).to_be_hidden()

@@ -38,7 +38,7 @@ class UpdateRouteTests(unittest.TestCase):
         client.close()
         return result
 
-    def test_update_link_in_landing_and_guide_nav_only_on_desktop(self):
+    def test_update_button_and_assets_on_desktop_pages_only(self):
         def get_page(path):
             client = http.client.HTTPConnection('127.0.0.1', self.server.server_port)
             try:
@@ -49,14 +49,24 @@ class UpdateRouteTests(unittest.TestCase):
             finally:
                 client.close()
 
-        link = b'href="/workbench#updates"'
-        for path in ('/', '/guide', '/why-halo'):
+        marker = b'data-public-desktop-updates'
+        script = b'<script defer src="/desktop-updates.js"></script>'
+        for path in ('/', '/guide', '/why-halo', '/account', '/admin',
+                     '/effort.html', '/harness.html', '/plan-comparison.html'):
             with self.subTest(path=path):
                 self.server.desktop = False
-                self.assertNotIn(link, get_page(path))
+                content = get_page(path)
+                self.assertNotIn(marker, content)
+                self.assertNotIn(script, content)
                 self.server.desktop = True
-                self.assertEqual(get_page(path).count(link), 1)
-        self.assertNotIn(link, get_page('/workbench'))
+                content = get_page(path)
+                self.assertEqual(content.count(marker), 1)
+                self.assertEqual(content.count(script), 1)
+                self.assertIn(b'aria-controls="desktop-updates-dialog">Update</button>', content)
+                self.assertNotIn(b'href="/workbench#updates"', content)
+        content = get_page('/workbench')
+        self.assertNotIn(marker, content)
+        self.assertEqual(content.count(script), 1)
 
     def test_reports_current_status(self):
         code, payload = self.request('GET', '/api/updates')
