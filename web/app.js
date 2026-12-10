@@ -2076,6 +2076,50 @@ function deleteSavedChat(group) {
   dialog.showModal();
 }
 
+let openSavedChatActions = null;
+
+function positionSavedChatActions() {
+  const open = openSavedChatActions;
+  if (!open?.menu.isConnected || !open.menu.open) return;
+  const anchor = open.summary.getBoundingClientRect();
+  const viewport = document.documentElement;
+  const scrollArea = window.matchMedia("(max-width: 760px)").matches
+    ? chatSidebar : chatSidebar.querySelector(".chat-sidebar-scroll");
+  const visible = scrollArea.getBoundingClientRect();
+  if (!anchor.height || anchor.bottom <= visible.top || anchor.top >= visible.bottom) {
+    open.menu.open = false;
+    return;
+  }
+  const { width, height } = open.actions.getBoundingClientRect();
+  const gap = 5, edge = 8;
+  const right = viewport.clientWidth - edge;
+  const bottom = viewport.clientHeight - edge;
+  const x = Math.max(edge, Math.min(anchor.right - width, right - width));
+  const preferredY = anchor.bottom + gap;
+  const y = preferredY + height <= bottom || preferredY < (viewport.clientHeight / 2)
+    ? preferredY : anchor.top - height - gap;
+  open.actions.style.left = `${x}px`;
+  open.actions.style.top = `${Math.max(edge, Math.min(y, bottom - height))}px`;
+}
+
+function chatActionIcon(kind) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const paths = {
+    pin: "M15 3l6 6-3 1-3 4v3l-3 1-6-6 1-3h3l4-3 1-3zM9 15l-5 5",
+    unpin: "M15 3l6 6-3 1-2 3M6 12l1-3h2l8 8-3 1-8-6zM9 15l-5 5M3 3l18 18",
+    rename: "M4 20l4-.9L20 7l-3-3L5 16l-1 4zM14.5 6.5l3 3",
+    delete: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+  };
+  const path = document.createElementNS(namespace, "path");
+  path.setAttribute("d", paths[kind]);
+  icon.append(path);
+  return icon;
+}
+
 function chatSidebarItem(group, row) {
   if (!group.turns?.length) return row;
   const item = element("div", "saved-chat-item");
@@ -2084,32 +2128,60 @@ function chatSidebarItem(group, row) {
   const summary = element("summary", "", "⋯");
   summary.setAttribute("aria-label", "Chat actions: " + row.title);
   const actions = element("div", "saved-chat-action-panel");
-  const add = (label, visibleName, action, dialog = false) => {
-    const control = element("button", "chat-rename-button", visibleName);
+  if (typeof actions.showPopover === "function") actions.setAttribute("popover", "manual");
+  const add = (label, visibleName, icon, action, dialog = false) => {
+    const control = element("button", "chat-rename-button" + (icon === "delete" ? " chat-action-destructive" : ""));
+    control.append(chatActionIcon(icon), element("span", "", visibleName));
     control.type = "button";
     control.setAttribute("aria-label", label + ": " + row.title);
     if (dialog) control.setAttribute("aria-haspopup", "dialog");
-    control.addEventListener("click", () => { menu.open = false; action(); });
+    control.addEventListener("click", () => {
+      if (actions.hasAttribute("popover") && actions.matches(":popover-open")) actions.hidePopover();
+      menu.open = false;
+      action();
+    });
     actions.append(control);
     return control;
   };
   if (group.recorded) {
     if (!privateChat) {
       const pinned = pinnedChatKeys.has(group.key);
-      add(pinned ? "Unpin chat" : "Pin chat", pinned ? "Unpin" : "Pin", () => toggleSavedChatPin(group));
+      add(pinned ? "Unpin chat" : "Pin chat", pinned ? "Unpin" : "Pin", pinned ? "unpin" : "pin", () => toggleSavedChatPin(group));
     }
   }
-  add("Rename chat", "Rename", () => renameSavedChat(group), true);
-  const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", () => deleteSavedChat(group), true);
+  add("Rename chat", "Rename", "rename", () => renameSavedChat(group), true);
+  const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", "delete", () => deleteSavedChat(group), true);
   del.disabled = !canDeleteSavedChat(group);
   if (del.disabled) {
     del.title = historyBackendReady ? "Wait until this chat finishes working." : "History is still connecting.";
     actions.append(element("small", "saved-chat-action-note", del.title));
   }
   menu.append(summary, actions);
-  menu.addEventListener("toggle", () => {
-    if (menu.open) actions.scrollIntoView({ block: "nearest", inline: "nearest" });
+  function syncActions() {
+    if (!menu.open) {
+      if (actions.hasAttribute("popover") && actions.matches(":popover-open")) actions.hidePopover();
+      if (openSavedChatActions?.menu === menu) openSavedChatActions = null;
+      return;
+    }
+    if (actions.hasAttribute("popover")) {
+      try {
+        if (!actions.matches(":popover-open")) actions.showPopover();
+        openSavedChatActions = { menu, summary, actions };
+        positionSavedChatActions();
+        return;
+      } catch { actions.removeAttribute("popover"); }
+    }
+    // Older engines keep the accessible in-flow disclosure instead of clipping.
+    actions.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  // Include the actions in tab order immediately, even if a keyboard user
+  // presses Tab before the details element dispatches its queued toggle event.
+  summary.addEventListener("click", event => {
+    event.preventDefault();
+    menu.open = !menu.open;
+    syncActions();
   });
+  menu.addEventListener("toggle", syncActions);
   item.append(row, menu);
   return item;
 }
@@ -2120,6 +2192,7 @@ function renderChatSidebar() {
   const pending = busy && activePrompt && activeKey && !activeChatResult;
   if (pending && !groups.some(group => group.key === activeKey))
     groups.unshift({ key: activeKey, recorded: true, title: activeChatTitle, recent: null, turns: [] });
+  openSavedChatActions = null;
   chatList.replaceChildren();
   if (!groups.length) chatList.append(element("p", "", "No saved chats yet."));
   const pinned = groups.filter(group => group.recorded && pinnedChatKeys.has(group.key));
@@ -3140,11 +3213,19 @@ document.addEventListener("pointerdown", event => {
     if (menu.open && !menu.matches(".saved-chat-actions") && !menu.contains(event.target)) menu.open = false;
   }
 });
-// Close a chat's in-flow actions only after the clicked target handles the event.
+// Allow the clicked target to handle the event, then dismiss other chat actions.
 document.addEventListener("click", event => {
   for (const menu of chatList.querySelectorAll(".saved-chat-actions[open]")) {
     if (!menu.contains(event.target)) menu.open = false;
   }
+});
+document.addEventListener("scroll", event => {
+  if (openSavedChatActions && !openSavedChatActions.actions.contains(event.target))
+    positionSavedChatActions();
+}, true);
+window.addEventListener("resize", positionSavedChatActions);
+document.querySelector("#workbench-menu").addEventListener("close", () => {
+  if (openSavedChatActions?.menu) openSavedChatActions.menu.open = false;
 });
 document.addEventListener("toggle", event => {
   const menu = event.target;

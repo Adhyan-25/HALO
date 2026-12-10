@@ -57,7 +57,7 @@
   background: transparent;
   cursor: pointer;
 }
-.chat-new-button { gap: .5rem; padding: .4rem .65rem; border-color: transparent; background: transparent; font-weight: 600; }
+.chat-new-button { gap: .5rem; padding: .4rem .65rem; border-color: transparent; background: transparent; font-size: .875rem; font-weight: 600; }
 .chat-new-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .chat-sidebar h2 { margin: 1rem .6rem .3rem; color: var(--muted); font-size: .78rem; font-weight: 650; }
 #chat-list > :is(p, h3) { margin: .65rem .6rem .25rem; color: var(--muted); font-size: .76rem; }
@@ -121,19 +121,19 @@
 }
 
 /* Separate chat navigation from its actions without clipping a popup to the scroll pane. */
-.saved-chat-item { position: relative; display: grid; min-width: 0; margin-block-end: 2px; }
-.saved-chat-item > .saved-chat-row { width: calc(100% - 46px); }
-.chat-rename-button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: .3rem .35rem;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font: .73rem var(--sans);
-  cursor: pointer;
+.saved-chat-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin-block-end: 2px;
+  border-radius: 11px;
 }
+.saved-chat-item:is(:hover, :focus-within, :has([aria-current="true"], .saved-chat-actions[open])) {
+  background: var(--paper-band);
+}
+.chat-sidebar .saved-chat-item > .saved-chat-row:is(:hover, [aria-current="true"]) { background: transparent; }
+.saved-chat-item > .saved-chat-row { width: calc(100% - 46px); }
 .chat-rename-dialog {
   box-sizing: border-box;
   width: min(24rem, calc(100vw - 2rem));
@@ -171,19 +171,55 @@
 .saved-chat-actions > summary::-webkit-details-marker { display: none; }
 .saved-chat-actions > summary:hover, .saved-chat-actions[open] > summary { background: var(--paper-band); }
 .saved-chat-actions > summary:focus-visible { outline: 2px solid var(--rust); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .saved-chat-item:not(:hover, :focus-within, :has([aria-current="true"], .saved-chat-actions[open]))
+    .saved-chat-actions > summary { opacity: 0; }
+}
 .saved-chat-action-panel {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  box-sizing: border-box;
+  display: grid;
   gap: 2px;
-  margin: 2px 0 6px;
-  padding: 3px;
+  width: min(10rem, calc(100vw - 1rem));
+  margin: 2px .15rem 6px auto;
+  padding: 4px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  color: var(--ink);
   background: var(--paper-input);
+  box-shadow: 0 6px 20px #23180d32;
 }
-.saved-chat-action-note { flex-basis: 100%; padding: 0 .4rem .35rem; color: var(--muted); font-size: .72rem; text-align: end; }
-.saved-chat-action-panel .chat-rename-button { text-align: start; padding-inline: 10px; }
+.saved-chat-action-panel[popover] { position: fixed; inset: auto; margin: 0; max-height: calc(100dvh - 1rem); overflow: auto; }
+.saved-chat-action-panel[popover]:not(:popover-open) { display: none; }
+.saved-chat-action-panel .chat-rename-button {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: .25rem .55rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: .84rem var(--sans);
+  text-align: start;
+  cursor: pointer;
+}
+.saved-chat-action-panel button svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.saved-chat-action-panel .chat-action-destructive { color: var(--fail); }
+.saved-chat-action-panel .chat-action-destructive:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fail) 11%, var(--paper-input));
+}
+.saved-chat-action-note { padding: 0 .55rem .3rem; color: var(--muted); font-size: .72rem; }
 .saved-chat-row small { flex: none; }
 @media (min-width: 761px) and (max-width: 900px) {
   .saved-chat-row small { display: none; }
