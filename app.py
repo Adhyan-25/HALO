@@ -245,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                 opened = False
             if not opened:
                 return self.respond(503, {"error": "Could not open your web browser."})
-            return self.respond(200, {"message": "Continue in your web browser."})
+            return self.respond(200, {"message": "Continue in your browser. Signing in there does not sign in this app."})
         if self.path in ("/api/provider-credentials", "/api/provider-credentials/delete"):
             try:
                 body = self._read_json(4096)

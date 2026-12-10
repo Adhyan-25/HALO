@@ -193,7 +193,7 @@
   async function load() {
     const availability = await request();
     if (availability.state === "external") {
-      view("Sign in to HALO", "Sign in or create an account in your system browser. The desktop app does not receive your password or browser session.", false);
+      view("Sign in to HALO", "Sign in or create an account in your system browser. This signs you in on the website only. This app stays in guest mode.", false);
       links(button("Open sign-in in browser", () => void perform(async () => {
         status.textContent = (await request("open")).message;
       })));

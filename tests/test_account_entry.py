@@ -62,6 +62,7 @@ class AccountEntryTests(unittest.TestCase):
             open_browser.assert_not_called()
             with self.post({"action": "open"}, self.origin) as response:
                 self.assertEqual(response.status, 200)
+                self.assertIn("does not sign in this app", json.load(response)["message"])
             open_browser.assert_called_once_with("https://halo-adhyan-25.vercel.app/account", new=2)
 
     def test_desktop_owner_can_disable_browser_sign_in(self):
