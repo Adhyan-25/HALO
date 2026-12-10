@@ -1988,7 +1988,7 @@ function renderTrace(run) {
   const elapsed = observedRunTimes.get(run);
   const measured = Number.isFinite(elapsed) && elapsed >= 0;
   const explanation = element("details", measured ? "run-explanation worked-duration" : "run-explanation");
-  explanation.open = measured;
+  explanation.open = measured && run.status !== "completed";
   explanation.append(element("summary", "", measured
     ? `${run.status === "completed" ? "Worked for" : "Stopped after"} ${workedDuration(elapsed)}`
     : "How this ran"));

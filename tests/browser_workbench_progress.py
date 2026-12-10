@@ -129,9 +129,12 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     assert details.count() == 1
     assert details.evaluate("el => el.nextElementSibling.matches('.result-ticket')")
     assert details.locator(".trace-step").count() == page.evaluate("selectedRun.steps.length")
-    assert details.get_attribute("open") is not None
-    assert details.locator(".trace-step").first.is_visible()
+    assert (details.get_attribute("open") is not None) is fail
+    assert details.locator(".trace-step").first.is_visible() is fail
     summary.focus()
+    if not fail:
+        summary.press("Enter")
+        assert details.get_attribute("open") is not None
     summary.press("Enter")
     assert details.get_attribute("open") is None
     summary.press("Enter")
@@ -231,7 +234,11 @@ def verify_local_request_events(browser, base, fail):
           fixtureEvent({result:{model:"qwen3:4b",text:JSON.stringify({answer:"Hello!",handoff:"Greeting"})}});
         }""")
         page.locator(".assistant-content").get_by_text("Hello!", exact=True).wait_for()
-    trace = page.locator(".run-explanation .trace-step").first
+    details = page.locator(".run-explanation")
+    assert (details.get_attribute("open") is not None) is fail
+    if not fail:
+        details.locator(":scope > summary").click()
+    trace = details.locator(".trace-step").first
     trace.locator(":scope > summary").click()
     trace.get_by_text("Connecting to Ollama", exact=True).wait_for()
     assert bool(trace.get_by_text("Connected to Ollama", exact=True).count()) is not fail
