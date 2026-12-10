@@ -63,3 +63,34 @@ test("offline document example rejects invalid input and does not hallucinate on
   assert.equal((await runPastedDocumentTrial({ query: "", document: "Attendance is 75%." })).state, "invalid-input");
   assert.equal((await runPastedDocumentTrial({ query: "x", document: "a".repeat(24001) })).state, "invalid-input");
 });
+
+const { checkActionReplay } = require("../web/harness-controller.js");
+const validReplay = [
+  { type: "search", query: "opening" },
+  { type: "read", id: "desk-hours" },
+  { type: "answer", text: "9:00 AM", citations: ["desk-hours"] },
+];
+
+test("pasted fixture trace verifies the action chain separately from the answer", async () => {
+  const run = await checkActionReplay(JSON.stringify(validReplay));
+  assert.deepEqual(run, { state: "passed", answer: "match" });
+  const wrong = validReplay.map((action, i) => i === 2 ? { ...action, text: "8:00 AM" } : action);
+  assert.deepEqual(await checkActionReplay(JSON.stringify(wrong)), { state: "passed", answer: "mismatch" });
+});
+
+test("pasted fixture trace rejects malformed, out-of-order, oversized, or non-fixture actions", async () => {
+  for (const raw of ["not JSON", " ".repeat(8501), "{}", JSON.stringify([...validReplay, validReplay[0]])]) {
+    assert.equal((await checkActionReplay(raw)).issue, "input");
+  }
+  for (const actions of [
+    [validReplay[1], validReplay[0], validReplay[2]],
+    [validReplay[0], { type: "read", id: "unapproved" }, validReplay[2]],
+    [validReplay[0], { type: "read", id: "desk-hours", extra: true }, validReplay[2]],
+    [validReplay[0], validReplay[1], { ...validReplay[2], citations: ["desk-hours", "unopened"] }],
+    [validReplay[0], validReplay[1], { ...validReplay[2], citations: ["desk-hours", "desk-hours"] }],
+  ]) {
+    assert.deepEqual(await checkActionReplay(JSON.stringify(actions)), { state: "failed", issue: "actions" });
+  }
+  const miss = [{ type: "search", query: "nothing relevant" }, ...validReplay.slice(1)];
+  assert.deepEqual(await checkActionReplay(JSON.stringify(miss)), { state: "failed", issue: "search" });
+});

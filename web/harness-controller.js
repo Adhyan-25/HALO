@@ -93,7 +93,39 @@
       ? terminal("no-match", run.trace) : run;
   }
 
-  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial };
+  async function checkActionReplay(raw) {
+    const fail = issue => ({ state: "failed", issue });
+    if (!text(raw, 8500)) return fail("input");
+    let supplied;
+    try { supplied = JSON.parse(raw); } catch { return fail("input"); }
+    if (!Array.isArray(supplied) || supplied.length !== 3) return fail("input");
+    const [search, read, answer] = supplied.map((action) =>
+      typeof action === "object" && action !== null ? parseAction(action) : null);
+    const desk = "desk-hours";
+    if (search?.type !== "search" || read?.type !== "read" || read.id !== desk ||
+        answer?.type !== "answer" || answer.citations.length !== 1 || answer.citations[0] !== desk) {
+      return fail("actions");
+    }
+    let missed = false;
+    const replay = await runDocumentHarness({
+      question: "What time does the fictional help desk open?",
+      sources: [{ id: desk, text: "Help desk opening time: 9:00 AM." }],
+      maxTurns: 3,
+      controller: ({ observations }) => {
+        if (!observations.length) return search;
+        if (!observations[0].hits.includes(desk)) {
+          missed = true;
+          throw new Error("Fixture source not found");
+        }
+        return observations.length === 1 ? read : answer;
+      },
+    });
+    if (missed) return fail("search");
+    if (replay.state !== "completed") return fail("actions");
+    return { state: "passed", answer: replay.answer.trim().toUpperCase() === "9:00 AM" ? "match" : "mismatch" };
+  }
+
+  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial, checkActionReplay };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.HaloDocumentHarness = api;
 })();
