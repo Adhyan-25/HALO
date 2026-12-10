@@ -48,7 +48,8 @@ const PROVIDERS = {
     freeTier: true,
     docsUrl: "https://aistudio.google.com/apikey",
     keyPlaceholder: "AIza...",
-    defaultModel: "gemini-2.5-flash"
+    defaultModel: "gemini-3.5-flash-lite",
+    desktopRestoreModel: "gemini-2.5-flash"
   },
   openrouter: {
     id: "openrouter",
@@ -123,13 +124,26 @@ const MODELS = [
     slots: ["cloud", "primary"]
   },
   {
+    id: "gemini:gemini-3.5-flash-lite",
+    group: "Cloud providers · Key required",
+    label: "Gemini 3.5 Flash-Lite",
+    provider: "gemini",
+    model: "gemini-3.5-flash-lite",
+    exactModel: true,
+    sub: "Google AI Studio · Recommended for text chat",
+    tag: "Recommended · Free tier eligible",
+    isCloud: true,
+    rates: { in: 0.3, out: 2.5 },
+    slots: ["primary", "cloud"]
+  },
+  {
     id: "gemini:gemini-2.5-flash-lite",
     group: "Cloud providers · Key required",
     label: "Gemini 2.5 Flash-Lite",
     provider: "gemini",
     model: "gemini-2.5-flash-lite",
-    sub: "Google AI Studio · Fast, low-cost tasks",
-    tag: "Free tier eligible",
+    sub: "Google AI Studio · Requires prior Gemini 2.5 access",
+    tag: "Legacy access",
     isCloud: true,
     rates: { in: 0.1, out: 0.4 },
     slots: ["primary", "cloud"]
@@ -140,8 +154,8 @@ const MODELS = [
     label: "Gemini 2.5 Flash",
     provider: "gemini",
     model: "gemini-2.5-flash",
-    sub: "Google AI Studio · Balanced speed and reasoning",
-    tag: "Free tier eligible",
+    sub: "Google now routes this legacy ID to Gemini 3.5 Flash-Lite",
+    tag: "Retired model",
     isCloud: true,
     rates: { in: 0.3, out: 2.5 },
     slots: ["cloud", "primary"]
@@ -3752,8 +3766,9 @@ async function bootstrap() {
         const result = await response.json();
         for (const [provider, key] of Object.entries(result.keys || {})) {
           if (typeof key === "string" && key && providerKeyStore.set(provider, key)) {
-            const defaultModel = PROVIDERS[provider]?.defaultModel;
-            noteDirectModel(getModelById(provider + ":" + defaultModel));
+            const config = PROVIDERS[provider];
+            const restoredModel = config?.desktopRestoreModel || config?.defaultModel;
+            noteDirectModel(getModelById(provider + ":" + restoredModel));
           }
         }
       }

@@ -1,0 +1,57 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const current = "gemini-3.5-flash-lite";
+const pinned = "gemini-2.5-flash";
+const prompt = "Return a JSON greeting.";
+const answer = '{"answer":"Hi!"}';
+const apiKey = "fake-test-key";
+
+test("Gemini text uses the exact selected model and the corresponding request contract", async t => {
+  const {POST} = await import("../api/relay.mjs");
+  const fetch = t.mock.method(globalThis, "fetch", async (url, request) => {
+    const isCurrent = url.includes(current);
+    assert.equal(url, `https://generativelanguage.googleapis.com/v1beta/models/${isCurrent ? current : pinned}:generateContent`);
+    assert.equal(request.headers["x-goog-api-key"], apiKey);
+    assert.deepEqual(JSON.parse(request.body), {
+      contents: [{role:"user",parts:[{text:prompt}]}],
+      generationConfig: {maxOutputTokens:128, responseMimeType:"application/json", ...(!isCurrent ? {temperature:0} : {})},
+    });
+    return Response.json({candidates:[{content:{parts:[{text:answer}]}}]});
+  });
+  const post = (model, strict_zero_cost) => POST(new Request("https://halo.example/api/relay", {
+    method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({
+      provider:"gemini", model, stage:"solve", max_output_tokens:128, prompt, api_key:apiKey, strict_zero_cost,
+    }),
+  }));
+  assert.equal((await post(current, true)).status, 400);
+  assert.equal(fetch.mock.callCount(), 0);
+  for (const id of [current, pinned]) {
+    const response = await post(id, false);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.text, answer);
+    assert.equal(result.model, id);
+  }
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("Gemini setup and model list recommend the current exact model but keep existing Windows selection", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8");
+  const start = source.indexOf("const PROVIDERS =");
+  const end = source.indexOf("const HISTORY_STORAGE_KEY", start);
+  const {PROVIDERS, MODELS} = vm.runInNewContext(source.slice(start,end) + "\n({PROVIDERS,MODELS});");
+  assert.equal(PROVIDERS.gemini.defaultModel, current);
+  assert.equal(PROVIDERS.gemini.desktopRestoreModel, pinned);
+  for (const id of [current, pinned, "gemini-2.5-flash-lite"]) {
+    assert.equal(MODELS.find(entry => entry.id === "gemini:" + id)?.model, id);
+  }
+  const currentEntry = MODELS.find(entry => entry.model === current);
+  assert.equal(currentEntry.label, "Gemini 3.5 Flash-Lite");
+  assert.equal(currentEntry.exactModel, true);
+  assert.match(currentEntry.tag, /recommended/i);
+  assert.match(MODELS.find(entry => entry.model === pinned).tag, /retired/i);
+});
