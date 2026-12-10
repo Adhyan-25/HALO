@@ -1,0 +1,77 @@
+"""Opt-in local bridge for reviewing one unsaved Pi document edit."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parent / "tools" / "pi-harness"
+SCRIPT = ROOT / "edit-document.mjs"
+FIELDS = {"provider", "model", "name", "text", "request", "consent",
+          "strict_zero_cost", "local_only", "api_key"}
+
+
+class EditError(ValueError):
+    """Ready-to-display error without document or credential data."""
+
+
+def _node_executable():
+    if getattr(sys, "frozen", False):
+        bundled = ROOT / "node.exe"
+        # A standard package never accepts an external executable or installed Pi.
+        return str(bundled) if bundled.is_file() else None
+    return shutil.which("node")
+
+
+def available():
+    return (os.environ.get("HALO_PI_DOCUMENT_PREVIEW") == "1" and bool(_node_executable())
+            and SCRIPT.is_file()
+            and (ROOT / "node_modules" / "@earendil-works" / "pi-agent-core").is_dir())
+
+
+def _valid_text(value, limit):
+    return (isinstance(value, str) and value.strip() and len(value.encode("utf-8")) <= limit
+            and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", value))
+
+
+def _run(payload):
+    node = _node_executable()
+    if not node:
+        raise EditError("The Pi document preview is not configured.")
+    env = {name: os.environ[name] for name in ("SystemRoot", "WINDIR", "TEMP", "TMP") if name in os.environ}
+    try:
+        result = subprocess.run([node, str(SCRIPT)], cwd=ROOT, env=env, check=True, timeout=140,
+                                input=json.dumps(payload).encode("utf-8"), capture_output=True,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError, UnicodeError):
+        raise EditError("Pi could not finish the document edit. The original was not changed.") from None
+
+
+def edit(body, *, runner=None):
+    if not isinstance(body, dict) or set(body) - FIELDS:
+        raise EditError("Invalid document edit.")
+    if not (_valid_text(body.get("request"), 4000) and _valid_text(body.get("text"), 2000)
+            and _valid_text(body.get("name"), 240) and _valid_text(body.get("model"), 120)):
+        raise EditError("Choose a text or Markdown document up to 2 KB and enter an edit request.")
+    if body.get("provider") == "gemini":
+        if (body["model"] != "gemini-3.5-flash-lite" or body.get("consent") is not True
+                or body.get("strict_zero_cost") is True or body.get("local_only") is True
+                or not _valid_text(body.get("api_key"), 400)):
+            raise EditError("Gemini needs a connected Flash model, cloud permission and approval to send the attachment.")
+    elif body.get("provider") != "ollama" or "api_key" in body:
+        raise EditError("Choose a supported local model or Gemini 3.5 Flash-Lite.")
+    result = (runner or _run)(body)
+    if not isinstance(result, dict):
+        raise EditError("The selected model did not provide an edit.")
+    if result.get("status") == "unavailable":
+        raise EditError("Pi could not use the selected model. Make sure it is connected and supports tools.")
+    proposed = result.get("documentEdit")
+    if (result.get("status") != "document-edit-ready" or not isinstance(proposed, dict)
+            or proposed.get("name") != body["name"] or proposed.get("before") != body["text"]
+            or proposed.get("saved") is not False or not _valid_text(proposed.get("after"),2400)):
+        raise EditError("The selected model did not return an edit. The original was not changed.")
+    return {"text": proposed["after"], **({"method": "guided-local"} if result.get("method") == "guided-local" else {})}

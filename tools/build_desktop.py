@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import re
 import runpy
+import shutil
 import struct
 import subprocess
 import sys
@@ -57,7 +58,30 @@ def make_icon():
     return path
 
 
-def write_notices():
+def pi_preview_args():
+    if os.environ.get("HALO_BUILD_PI_PREVIEW") != "1":
+        return [], []
+    source = ROOT / "tools" / "pi-harness"
+    modules = source / "node_modules"
+    node = shutil.which("node.exe")
+    if not node or not (modules / "@earendil-works" / "pi-agent-core" / "package.json").is_file():
+        raise SystemExit("The Pi preview needs the locked Pi installation and Windows Node.js.")
+    node = Path(node).resolve()
+    node_license = node.parent / "LICENSE"
+    if not node_license.is_file():
+        raise SystemExit("Cannot bundle Node without its distribution license.")
+    args = ["--add-binary", f"{node};tools/pi-harness",
+            "--add-data", f"{modules};tools/pi-harness/node_modules"]
+    for filename in ("edit-document.mjs", "preview.mjs", "ollama.mjs", "gemini.mjs"):
+        args.extend(("--add-data", f"{source / filename};tools/pi-harness"))
+    notices = ["\nNode.js runtime\n", node_license.read_text(encoding="utf-8", errors="replace")]
+    for file in sorted(modules.rglob("*")):
+        if file.is_file() and file.name.lower().startswith(("license", "copying", "notice")):
+            notices.extend((f"\n{file.relative_to(modules)}\n", file.read_text(encoding="utf-8", errors="replace")))
+    return args, notices
+
+
+def write_notices(pi_notices=()):
     parts = ["HALO Desktop — third-party notices\n"]
     parts.append((ROOT / "web" / "vendor" / "Notices.txt").read_text(encoding="utf-8"))
     pdf_license = ROOT / "web" / "vendor" / "halo-pdf" / "LICENSE"
@@ -75,6 +99,7 @@ def write_notices():
             path = distribution.locate_file(file)
             if path.is_file() and path.suffix.lower() not in (".py", ".pyc", ".dll"):
                 parts.append(path.read_text(encoding="utf-8", errors="replace"))
+    parts.extend(pi_notices)
     path = DIST / "Third-Party-Notices.txt"
     path.write_text("\n".join(parts), encoding="utf-8")
     return path
@@ -90,7 +115,8 @@ def main():
     icon = make_icon()
     version_info = write_version_info()
     version_hook = write_version_runtime_hook()
-    notices = write_notices()
+    pi_args, pi_notices = pi_preview_args()
+    notices = write_notices(pi_notices)
     subprocess.run(
         [
             sys.executable, "-m", "PyInstaller",
@@ -103,6 +129,7 @@ def main():
             "--distpath", str(DIST),
             "--add-data", f"{ROOT / 'web'};web",
             "--add-data", f"{notices};.",
+            *pi_args,
             "--exclude-module", "PyQt5",
             "--exclude-module", "PyQt6",
             "--exclude-module", "PySide2",
