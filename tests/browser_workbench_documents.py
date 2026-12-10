@@ -40,7 +40,8 @@ def verify(browser, host, width):
     page.wait_for_function("!busy && runs.length===1")
     baseline = page.evaluate("[calls.length, recorded.length, localStorage.getItem(HISTORY_STORAGE_KEY)]")
     page.locator("#composer-tools > summary").press("Enter")
-    assert page.get_by_role("button",name="Attach document (.txt or .md)").is_visible()
+    assert not page.get_by_role("button",name="Attach document (.txt or .md)").is_visible()
+    # Exercise retained document behavior directly; the composer no longer exposes it.
     contents=b"Introduction.\r\n\r\nLaunch schedule: Friday.\r\n<script>INERT_TEXT</script>\r\n"
     page.locator("#attach-document-file").set_input_files({"name":"brief.md","mimeType":"text/markdown","buffer":contents})
     assert page.get_by_role("radio",name="Source mode").is_checked()
