@@ -8,12 +8,16 @@
   position: relative;
   padding: 10px 11px 9px;
   border: 1px solid var(--line-soft);
-  border-radius: 18px;
-  background: var(--paper-input);
+  border-radius: 24px;
+  background: linear-gradient(165deg, var(--paper-input), var(--paper-soft));
   color: var(--ink);
-  transition: border-color .2s ease;
+  box-shadow: 0 8px 25px #17130912, inset 0 1px 0 color-mix(in srgb, white 12%, transparent);
+  transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
 }
-.prompt-composer:focus-within { border-color: var(--line); }
+.prompt-composer:focus-within {
+  border-color: var(--rust);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rust) 23%, transparent), 0 8px 25px #17130912;
+}
 .workbench .goal-field { margin: 0; }
 #workbench #goal {
   display: block;
@@ -46,7 +50,9 @@
   padding: 0 8px;
   min-height: 44px;
   list-style: none;
+  border: 1px solid var(--line-soft);
   border-radius: 22px;
+  background: var(--paper-soft);
   color: var(--ink);
   cursor: pointer;
   font-size: 12px;
@@ -72,7 +78,7 @@
   overflow: auto;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: 18px;
   background: var(--paper-input);
   color: var(--ink);
   box-shadow: 0 8px 24px #17130929;
@@ -114,11 +120,10 @@
   color: var(--ink);
   font-size: 12px;
   font-weight: 550;
-  transition: background-color .18s ease, transform .18s ease;
+  transition: background-color 140ms ease-out;
 }
 #workbench .composer-model:hover,
 #workbench .composer-model[aria-expanded="true"] { background: var(--paper-band); }
-#workbench .composer-model:hover { transform: scale(1.025); }
 #workbench .composer-model:focus-visible { outline: 2px solid var(--rust); outline-offset: -2px; background: var(--paper-band); }
 .workbench .composer-model > span[id$="-label"] { min-width: 0; }
 .workbench .composer-model .trigger-tag { display: none; }
@@ -133,7 +138,7 @@
   border-radius: 50%;
   background: var(--amber);
   color: #2b281d;
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 #fff4, 0 2px 5px #281e1322;
   cursor: pointer;
 }
 .composer-send .send-glyph {
@@ -146,7 +151,32 @@
   stroke-linejoin: round;
 }
 .workbench .composer-send:hover { background: color-mix(in srgb, var(--amber) 86%, var(--ink)); }
-.workbench .composer-send:active { transform: scale(.96); }
+#workbench :is(.composer-send, .composer-model, .composer-tools > summary) {
+  touch-action: manipulation;
+}
+#workbench :is(.composer-send, .composer-model, .composer-tools > summary):not(:disabled):active {
+  background-color: color-mix(in srgb, var(--amber) 24%, var(--paper-band));
+}
+#workbench .composer-send:not(:disabled):active { background-color: color-mix(in srgb, var(--amber) 76%, var(--paper-band)); }
+#workbench .composer-send:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #workbench :is(.composer-send, .composer-model, .composer-tools > summary) {
+    transition: transform 140ms cubic-bezier(.2, .65, .3, 1), background-color 140ms ease-out;
+  }
+  #workbench :is(.composer-send, .composer-model, .composer-tools > summary):not(:disabled):active {
+    transform: scale(.965);
+    transition-duration: 55ms;
+  }
+}
+@supports (backdrop-filter: blur(8px)) {
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
+    #workbench .composer-tools-panel {
+      background: color-mix(in srgb, var(--paper-input) 90%, transparent);
+      backdrop-filter: blur(8px);
+    }
+  }
+}
 .workbench .composer-send:disabled { opacity: .55; }
 .workbench .live-note { color: var(--muted); margin: 11px 4px 0; }
 
@@ -158,7 +188,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .prompt-composer { transition: none; }
-  .workbench .composer-send { transition: none; }
+  #workbench :is(.composer-send, .composer-model, .composer-tools > summary) { transition: none; }
 }
 
 #workbench.workbench:not([hidden]) {
@@ -181,6 +211,14 @@
 }
 #workbench.has-answer .under-composer { display: none; }
 #workbench.has-answer .crt-rail { margin-top: 12px; }
+#workbench #rail-mode {
+  padding: 2px 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--paper-soft);
+  color: var(--muted);
+  line-height: 1.4;
+}
 #workbench .result-ticket { background: transparent; box-shadow: none; }
 #workbench .workflow-step-note {
   grid-column: 2 / -1;
