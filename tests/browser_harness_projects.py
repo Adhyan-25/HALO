@@ -1,4 +1,5 @@
 """Optional Chromium integration: offline controller and loopback-only Projects."""
+import csv
 import os
 import sys
 from pathlib import Path
@@ -80,6 +81,16 @@ def verify(browser, base, width, theme):
     expect(benchmark.get_by_text("Synthetic replay.", exact=True)).to_be_visible()
     expect(benchmark.get_by_role("row", name="Cloud calls 4 13")).to_be_visible()
     expect(benchmark.get_by_role("row", name="Exact citations 7/10 9/10")).to_be_visible()
+    api_before_download = list(api_requests)
+    with page.expect_download() as event:
+        benchmark.get_by_role("link", name="Download synthetic results (CSV)").click()
+    download = event.value
+    assert download.suggested_filename == "halo-synthetic-routing-benchmark.csv"
+    with download.path().open(encoding="utf-8", newline="") as file:
+        exported = list(csv.DictReader(file))
+    assert len(exported) == 10 and all(row["evidence"] == "synthetic_replay" for row in exported)
+    assert api_requests == api_before_download
+
     api_before = len(api_requests)
     page.get_by_label("Cloud call limit", exact=True).fill("0")
     page.get_by_role("button", name="Compare policies offline").click()
