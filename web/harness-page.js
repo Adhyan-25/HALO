@@ -173,27 +173,62 @@
           try {
             const contents = await getProject("/api/projects/files", { project: row.id });
             if (opened !== projectRequest) return;
-            const listed = Array.isArray(contents.files) ? contents.files : [];
+            const listed = Array.isArray(contents.files) ? contents.files.filter(item => typeof item?.path === "string") : [];
             projectStatus.textContent = listed.length ? "Select a file to preview locally." : "No readable project files found.";
+            if (!listed.length) return;
+            const label = make("label", "Filter filenames", files);
+            label.htmlFor = "harness-project-filter";
+            const filter = make("input", "", label);
+            filter.id = "harness-project-filter";
+            filter.type = "search";
+            filter.autocomplete = "off";
+            filter.spellcheck = false;
+            filter.maxLength = 256;
+            const count = make("p", "", files);
+            count.id = "harness-project-count";
+            count.setAttribute("role", "status");
             const list = make("ul", "", files);
+            list.className = "project-file-list";
+            const title = make("h3", "", files);
+            title.className = "project-preview-title";
+            title.hidden = true;
             const preview = make("pre", "", files);
+            const filenameKey = value => value.normalize("NFC").toLowerCase();
+            const names = [];
             for (const item of listed) {
-              const itemButton = make("button", item.path, make("li", "", list));
+              const li = make("li", "", list);
+              names.push({ li, key: filenameKey(item.path) });
+              const itemButton = make("button", item.path, li);
               itemButton.type = "button";
               itemButton.addEventListener("click", async () => {
                 const current = ++projectRequest;
+                title.hidden = true;
                 preview.textContent = "";
                 projectStatus.textContent = "Opening the local text preview…";
                 try {
                   const file = await getProject("/api/projects/read", { project: row.id, path: item.path });
                   if (current !== projectRequest) return;
-                  preview.textContent = typeof file.text === "string" ? file.text : "";
+                  title.textContent = "Preview: " + item.path;
+                  title.hidden = false;
+                  preview.textContent = typeof file.text === "string" ? file.text || "(Empty file)" : "";
                   projectStatus.textContent = "Local preview. No content sent to a model.";
                 } catch {
                   if (current === projectRequest) projectStatus.textContent = "This file cannot be previewed.";
                 }
               });
             }
+            function applyFilter() {
+              const term = filenameKey(filter.value.trim());
+              let shown = 0;
+              for (const { li, key } of names) {
+                const matches = key.includes(term);
+                li.hidden = !matches;
+                if (matches) shown++;
+              }
+              count.textContent = shown ? `${shown} of ${listed.length} files shown.` : "No matching files.";
+            }
+            filter.addEventListener("input", applyFilter);
+            applyFilter();
           } catch {
             if (opened === projectRequest) projectStatus.textContent = "Could not list this approved folder.";
           }
