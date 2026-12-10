@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const origin = "https://halo.example";
 const owner = "00000000-0000-4000-8000-000000000001";
 const member = "00000000-0000-4000-8000-000000000002";
+const admin = "00000000-0000-4000-8000-000000000003";
 const env = {
   HALO_AUTH_ORIGINS: origin,
   SUPABASE_URL: "https://supabase.example",
@@ -19,12 +20,12 @@ function mockService() {
     calls.push({ url: parsed, options });
     if (parsed.pathname === "/auth/v1/user") {
       const token = options.headers?.Authorization?.replace(/^Bearer /, "");
-      const id = token === "owner-session" ? owner : token === "member-session" ? member : null;
+      const id = token === "owner-session" ? owner : token === "member-session" ? member : token === "admin-session" ? admin : null;
       return Response.json(id ? { id, email_confirmed_at: "verified", is_anonymous: false, user_metadata: { role: "owner" } } : {}, { status: id ? 200 : 401 });
     }
     if (parsed.pathname === "/rest/v1/halo_user_roles") {
       const id = parsed.searchParams.get("user_id")?.slice(3);
-      return Response.json(id === owner ? [{ role: "owner" }] : []);
+      return Response.json(id === owner ? [{ role: "owner" }] : id === admin ? [{ role: "admin" }] : []);
     }
     if (parsed.pathname === "/rest/v1/halo_admin_audit") return Response.json([
       { id: 1, action: "owner_bootstrapped", actor_user_id: owner, target_user_id: owner, details: { note: "safe" }, created_at: "2026-12-08T00:00:00Z", provider_api_key: "leak", prompt: "private" },
@@ -50,6 +51,26 @@ test("anonymous visitors and regular accounts are denied regardless of editable 
   assert.equal((await handler(request())).status, 401);
   assert.equal((await handler(request("GET", "member-session"))).status, 403);
   assert.equal(service.calls.some(call => call.url.pathname === "/auth/v1/admin/users"), false);
+});
+
+test("nav capability allows only verified admin or owner without loading dashboard data", async () => {
+  const { createAdminHandler } = await import("../api/admin.mjs");
+  const service = mockService();
+  const handler = createAdminHandler({ env, fetcher: service.fetcher });
+  const probe = token => handler(new Request(origin + "/api/admin?capability=nav", {
+    headers: token ? { cookie: `__Host-halo-access=${token}` } : {},
+  }));
+  for (const [token, code] of [["", 401], ["expired-session", 503], ["member-session", 403]]) {
+    assert.equal((await probe(token)).status, code);
+  }
+  for (const token of ["owner-session", "admin-session"]) {
+    const response = await probe(token);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    assert.deepEqual(await response.json(), { can_admin: true });
+  }
+  assert.equal(service.calls.some(call => call.url.pathname.includes("/admin/users") ||
+                                        call.url.pathname.includes("halo_admin_audit")), false);
 });
 
 test("owner dashboard returns only aggregate counts and sanitized audit/provider metadata", async () => {
