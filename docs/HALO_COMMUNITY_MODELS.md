@@ -6,6 +6,8 @@ To record an uncensored label, review the publisher's model card yourself and us
 
 The inventory presents unknown RAM/VRAM requirements explicitly. **Model size** is not a memory estimate. For this inventory, license/source come from operator-entered review notes; the inventory does not call Ollama model details or expose arbitrary provider metadata. Remove a label in the inventory; local storage keeps at most 32 labels.
 
+The standard Desktop model picker uses friendly publisher labels for two reviewed, exact tag and full manifest matches: [Dolphin Phi 2.6](https://ollama.com/library/dolphin-phi:2.7b-v2.6) and [Huihui Qwen3 1.7B v2](https://ollama.com/huihui_ai/qwen3-abliterated:1.7b-v2). It distinguishes an identified publisher release from a reviewed local rebuild. Unrecognized versions and aliases keep their ordinary tag names. These labels are display-only: they do not install models, change routing, certify safety or prove offline execution. Incognito behavior is unchanged.
+
 ## Proposed requirements for future execution approval
 
 | Field | Evidence and display rule |

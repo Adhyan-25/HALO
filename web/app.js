@@ -1140,7 +1140,9 @@ function renderModelResults() {
     button.disabled = composer && busy;
     button.setAttribute("aria-pressed", String(selected));
     button.append(element("span", "model-option-name", model.label));
-    button.append(element("span", "model-option-provider", model.provider === "ollama" ? "Local" : PROVIDERS[model.provider].name));
+    button.append(element("span", "model-option-provider", model.provider === "ollama"
+      ? model.community ? "Community · Ollama" : "Local" : PROVIDERS[model.provider].name));
+    if (model.community) button.title = model.sub;
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
     button.append(mark);
