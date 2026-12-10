@@ -204,3 +204,27 @@ test("a valid assessment that flagged the prior result explains its repair",asyn
   assert.match(H.describeRoute(cloud).summary,/Cloud fallback.*assessment flagged issues/);
   assert.equal(calls,6);
 });
+
+const localGreetings = [
+  {id:"qwen",model:"qwen3:4b",label:"Qwen",provider:"ollama",isCloud:false,connected:true},
+  {id:"deepseek",model:"deepseek-r1:latest",label:"DeepSeek",provider:"ollama",isCloud:false,connected:true},
+];
+test("a short Ollama greeting uses one real generation with no assessment",async()=>{
+  const calls=[];
+  const settings=options({goal:" Hi! ",models:[...localGreetings,...models],primaryId:"qwen",
+    call:async(m,p,s,c,l)=>{calls.push([m.id,s,c.quickGreeting,l]);return reply(answer("Hello there!"));}});
+  const r=await H.execute(settings);
+  assert.deepEqual(calls,[["qwen","solve",true,96]]);
+  assert.equal(r.status,"completed");
+  assert.equal(r.result,"Hello there!");
+  assert.equal(r.metrics.cloud_calls,0);
+  assert.equal(H.preflight(settings).maxAttempts,1);
+});
+test("a failed Ollama greeting stops without switching to DeepSeek or cloud",async()=>{
+  const calls=[];
+  const r=await H.execute(options({goal:"hi",models:[...localGreetings,...models],
+    call:async m=>{calls.push(m.id);throw new Error("Local request timed out.");}}));
+  assert.deepEqual(calls,["qwen"]);
+  assert.equal(r.status,"failed");
+  assert.equal(r.error,"Local request timed out.");
+});

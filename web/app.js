@@ -1439,14 +1439,20 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   const localServerProvider = runtimeInfo.runtime === "local" &&
     (entry.provider === "ollama" || runtimeInfo.server_providers?.[entry.provider]);
   if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
+  const quickGreeting = context?.quickGreeting === true && entry.provider === "ollama";
   const res = await fetch("/api/relay", {
+    signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
-      max_output_tokens: maxOutput, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
+      max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
       reasoning_effort: effort === "default" ? undefined : effort,
       api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
       expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
         ? entry.verifiedVersion || undefined : undefined })
+  }).catch(error => {
+    if (quickGreeting && error.name === "TimeoutError")
+      throw new Error("The local model timed out. Try again once it has finished loading.");
+    throw error;
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data || data.error) {
