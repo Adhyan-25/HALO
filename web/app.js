@@ -1830,6 +1830,43 @@ function paintEarlierTurns(turns = chatTurns) {
   priorTurnPanel.hidden = !turns.length;
 }
 
+const CHAT_PINS_KEY = "halo.workbench.chat-pins.v1";
+const PIN_LIMIT = 20;
+let pinnedChatKeys = new Set();
+try {
+  const keys = JSON.parse(localStorage.getItem(CHAT_PINS_KEY) || "[]");
+  if (Array.isArray(keys)) pinnedChatKeys = new Set(keys.filter(key => typeof key === "string"
+    && /^chat:[A-Za-z0-9-]{1,120}$/.test(key)).slice(0, PIN_LIMIT));
+} catch { /* Pinning is optional. */ }
+
+function writeChatPins(next) {
+  try {
+    localStorage.setItem(CHAT_PINS_KEY, JSON.stringify([...next]));
+    pinnedChatKeys = next;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function focusChatActions(key) {
+  const trigger = [...chatList.querySelectorAll(".saved-chat-actions > summary")]
+    .find(summary => summary.parentElement.dataset.chatActionsKey === key);
+  trigger?.focus({ preventScroll: true });
+}
+
+function toggleSavedChatPin(group) {
+  if (privateChat || !group.recorded || !group.turns?.length) return;
+  const next = new Set(pinnedChatKeys);
+  if (!next.delete(group.key)) {
+    if (next.size >= PIN_LIMIT) { showNotice("Unpin a chat before pinning another."); return; }
+    next.add(group.key);
+  }
+  if (!writeChatPins(next)) { showNotice("Couldn’t update pinned chats on this device."); return; }
+  renderChatSidebar();
+  focusChatActions(group.key);
+}
+
 function savedChatGroups() {
   const groups = new Map();
   for (const run of runs) {
@@ -1864,7 +1901,7 @@ function showActiveChat() {
   renderChatSidebar();
 }
 
-function renameSavedChat(group, trigger) {
+function renameSavedChat(group) {
   const id = group.recent?.conversation_id;
   if (!id || !runs.some(run => run?.conversation_id === id)) return;
   const dialog = element("dialog", "chat-rename-dialog");
@@ -1917,15 +1954,13 @@ function renameSavedChat(group, trigger) {
   });
   dialog.addEventListener("close", () => {
     dialog.remove();
-    const restored = Array.from(chatList.querySelectorAll(".chat-rename-button"))
-      .find(button => button.dataset.renameChatKey === group.key);
-    (restored || trigger).focus({ preventScroll: true });
+    focusChatActions(group.key);
   }, { once: true });
   dialog.showModal();
   input.select();
 }
 
-function deleteSavedChat(group, trigger) {
+function deleteSavedChat(group) {
   if (busy || !historyBackendReady || !group.turns?.length) return;
   const dialog = element("dialog", "chat-rename-dialog");
   dialog.setAttribute("aria-labelledby", "delete-chat-heading");
@@ -1968,6 +2003,11 @@ function deleteSavedChat(group, trigger) {
       const updated = runs.filter(run => !matches(run));
       if (!saveLocalRuns(updated)) throw new Error("Couldn’t update browser history on this device.");
       runs = updated;
+      if (pinnedChatKeys.has(group.key)) {
+        const next = new Set(pinnedChatKeys);
+        next.delete(group.key);
+        if (!writeChatPins(next)) pinnedChatKeys = next; // The deleted chat must not stay pinned onscreen.
+      }
       deleted = true;
       if (activeChatKey() === group.key) startNewChat();
       else if (displayedChatKey === group.key) {
@@ -1986,8 +2026,9 @@ function deleteSavedChat(group, trigger) {
   });
   dialog.addEventListener("close", () => {
     dialog.remove();
-    (deleted ? (sidebarNewChat.getClientRects().length ? sidebarNewChat : form.elements.goal) : trigger)
+    if (deleted) (sidebarNewChat.getClientRects().length ? sidebarNewChat : form.elements.goal)
       .focus({ preventScroll: true });
+    else focusChatActions(group.key);
   }, { once: true });
   dialog.showModal();
 }
@@ -1995,24 +2036,31 @@ function deleteSavedChat(group, trigger) {
 function chatSidebarItem(group, row) {
   if (!group.turns?.length) return row;
   const item = element("div", "saved-chat-item");
-  const actions = element("div", "saved-chat-actions");
+  const menu = element("details", "saved-chat-actions");
+  menu.dataset.chatActionsKey = group.key;
+  const summary = element("summary", "", "⋯");
+  summary.setAttribute("aria-label", "Chat actions: " + row.title);
+  const actions = element("div", "saved-chat-action-panel");
+  const add = (label, visibleName, action, dialog = false) => {
+    const control = element("button", "chat-rename-button", visibleName);
+    control.type = "button";
+    control.setAttribute("aria-label", label + ": " + row.title);
+    if (dialog) control.setAttribute("aria-haspopup", "dialog");
+    control.addEventListener("click", () => { menu.open = false; action(); });
+    actions.append(control);
+    return control;
+  };
   if (group.recorded) {
-    const rename = element("button", "chat-rename-button", "Rename");
-    rename.type = "button";
-    rename.dataset.renameChatKey = group.key;
-    rename.setAttribute("aria-label", "Rename chat: " + row.title);
-    rename.setAttribute("aria-haspopup", "dialog");
-    rename.addEventListener("click", () => renameSavedChat(group, rename));
-    actions.append(rename);
+    if (!privateChat) {
+      const pinned = pinnedChatKeys.has(group.key);
+      add(pinned ? "Unpin chat" : "Pin chat", pinned ? "Unpin" : "Pin", () => toggleSavedChatPin(group));
+    }
+    add("Rename chat", "Rename", () => renameSavedChat(group), true);
   }
-  const del = element("button", "chat-rename-button", "Delete");
-  del.type = "button";
+  const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", () => deleteSavedChat(group), true);
   del.disabled = busy || !historyBackendReady;
-  del.setAttribute("aria-label", (group.recorded ? "Delete chat: " : "Delete run: ") + row.title);
-  del.setAttribute("aria-haspopup", "dialog");
-  del.addEventListener("click", () => deleteSavedChat(group, del));
-  actions.append(del);
-  item.append(row, actions);
+  menu.append(summary, actions);
+  item.append(row, menu);
   return item;
 }
 
@@ -2024,7 +2072,9 @@ function renderChatSidebar() {
     groups.unshift({ key: activeKey, recorded: true, title: activeChatTitle, recent: null, turns: [] });
   chatList.replaceChildren();
   if (!groups.length) chatList.append(element("p", "", "No saved chats yet."));
-  for (const [heading, rows] of [["", groups.filter(group => group.recorded)],
+  const pinned = groups.filter(group => group.recorded && pinnedChatKeys.has(group.key));
+  const standard = groups.filter(group => group.recorded && !pinnedChatKeys.has(group.key));
+  for (const [heading, rows] of [["Pinned", pinned], [pinned.length ? "Recent" : "", standard],
     ["Earlier individual runs", groups.filter(group => !group.recorded)]]) {
     if (heading && rows.length) chatList.append(element("h3", "", heading));
     for (const group of rows) {
@@ -2950,7 +3000,7 @@ form.elements.goal.addEventListener("keydown", event => {
 });
 // Transient disclosures are menus; routing explanations stay open while users
 // interact elsewhere.
-const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help')];
+const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help, .saved-chat-actions')];
 document.addEventListener("pointerdown", event => {
   for (const menu of transientMenus()) {
     if (menu.open && !menu.contains(event.target)) menu.open = false;

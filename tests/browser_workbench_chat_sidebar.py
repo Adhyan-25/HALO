@@ -72,6 +72,9 @@ def verify(browser, base, width):
     assert page.locator("#chat-list .saved-chat-row").count() == 1
 
     # Rename is an independent keyboard action, not a click on the archived chat.
+    summary = page.locator(".saved-chat-actions > summary", has_text="⋯")
+    summary.focus()
+    page.keyboard.press("Enter")
     rename = page.get_by_role("button",name="Rename chat: Hi")
     rename.focus()
     page.keyboard.press("Enter")
@@ -88,8 +91,9 @@ def verify(browser, base, width):
     label = "Project <alpha> & notes"
     assert page.locator("#chat-list .saved-chat-row > span").all_inner_texts() == [label]
     assert page.locator("#chat-list alpha").count() == 0
+    page.wait_for_function("label => document.activeElement?.getAttribute('aria-label') === label", arg=f"Chat actions: {label}")
+    page.keyboard.press("Enter")
     rename = page.get_by_role("button",name=f"Rename chat: {label}")
-    page.wait_for_function("label => document.activeElement?.getAttribute('aria-label') === label", arg=f"Rename chat: {label}")
     rename.press("Enter")
     name.fill("Discard me")
     name.press("Escape")

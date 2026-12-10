@@ -85,15 +85,36 @@ def test_page(browser, base, width):
 
     if width < 760:
         page.get_by_role("button", name="Open Workbench menu").click()
+    summary = page.locator('summary[aria-label="Chat actions: First fixture question"]')
+    summary.focus()
+    page.keyboard.press("Enter")
+    page.get_by_role("button", name="Pin chat: First fixture question").click()
+    assert page.locator("#chat-list").get_by_role("heading", name="Pinned").is_visible()
+    assert page.locator("#chat-list .saved-chat-row").first.inner_text().startswith("First fixture question")
+    assert db_rows() == after_edit
+    page.reload()
+    page.wait_for_function("historyBackendReady")
+    configure()
+    if width < 760:
+        page.get_by_role("button", name="Open Workbench menu").click()
+    assert page.locator("#chat-list .saved-chat-row").first.inner_text().startswith("First fixture question")
+    summary.click()
+    page.get_by_role("button", name="Unpin chat: First fixture question").click()
+    assert page.locator("#chat-list .saved-chat-row").first.inner_text().startswith("Second edited fixture question")
+    summary.click()
+    page.get_by_role("button", name="Pin chat: First fixture question").click()
+    summary.click()
     delete = page.get_by_role("button", name="Delete chat: First fixture question")
     delete.click()
     dialog = page.get_by_role("dialog", name="Delete this chat?")
     dialog.get_by_role("button", name="Cancel").click()
     assert db_rows() == after_edit
+    summary.click()
     delete.click()
     dialog.get_by_role("button", name="Delete", exact=True).click()
     dialog.wait_for(state="hidden")
     assert db_rows() == after_edit[2:]
+    assert page.evaluate("JSON.parse(localStorage.getItem(CHAT_PINS_KEY)).length") == 0
     assert page.evaluate("runs.every(run => run.goal !== 'First fixture question')")
     if width < 760:
         page.get_by_role("button", name="Close Workbench menu").click()
