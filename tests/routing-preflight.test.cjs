@@ -33,3 +33,37 @@ test("cloud admission estimate uses the same first-stage reservation as executio
  assert.equal(run.status,"completed");
  assert.equal(run.steps[0].reserved_cloud_tokens,estimate.reservedTokens);
 });
+
+test("Workbench does not treat a catalogue listing or free-tier label as configured admission data",()=>{
+ const fs=require("node:fs");
+ const vm=require("node:vm");
+ const models=[
+  {...local,provider:"ollama"},
+  {...cloud,provider:"openrouter",rates:null,catalogue:{contextTokens:64000,prices:{prompt:0,completion:0}}},
+  {...cloud,id:"groq",provider:"groq",tag:"Free tier eligible",rates:null},
+  {...cloud,id:"bundled",provider:"gemini"}
+ ];
+ const context=vm.createContext({MODELS:models,selectedSlots:{primary:local.id,cloud:cloud.id},
+  routingPool:Object.fromEntries(models.map(model=>[model.id,{enabled:true}])),
+  runtimeInfo:{runtime:"local"},isModelReady:()=>true,
+  HaloRoutingPreferences:{ollamaVersion:()=>null,adapterEfforts:()=>[]}});
+ vm.runInContext(fs.readFileSync(require.resolve("../web/task-routing-ui.js"),"utf8"),context);
+ const estimate=()=>Object.fromEntries(preflight({...options,costLimit:1,models:context.taskModels("adaptive")}).routes.map(row=>[row.id,row]));
+ const initial=estimate();
+ assert.equal(initial.local.costHigh,0);
+ assert.equal(initial.bundled.contextLimit,null);
+ assert.ok(initial.bundled.costHigh>0);
+ for(const id of ["cloud","groq"]){
+  assert.equal(initial[id].contextLimit,null);
+  assert.equal(initial[id].costHigh,null);
+  assert.match(initial[id].blocked,/Prices are unknown/);
+ }
+ Object.assign(context.routingPool.cloud,{input:"0.5",output:"",context:"8192"});
+ const partial=estimate().cloud;
+ assert.equal(partial.contextLimit,8192);
+ assert.match(partial.blocked,/Prices are unknown/);
+ context.routingPool.cloud.output="1";
+ const configured=estimate().cloud;
+ assert.ok(configured.costHigh>0);
+ assert.equal(configured.blocked,null);
+});

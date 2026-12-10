@@ -18,7 +18,7 @@ In Workbench settings, enable models in the routing pool and connect provider AP
 3. Each planned step uses a suitable low-cost model first. HALO checks the response against the task, retries when useful, and may escalate if issues remain.
 4. HALO combines step results and records the trace and usage in local history.
 
-Price and token allowances are estimates, not provider billing caps. OpenRouter catalogue prices describe OpenRouter endpoints only; they do not represent direct-provider prices or consumer subscriptions. Local inference has no API charge but uses your computer's resources.
+Price and token allowances are estimates, not provider billing caps. OpenRouter catalogue prices describe OpenRouter endpoints only; they do not represent direct-provider prices or consumer subscriptions. Local inference has no API charge but uses your computer's resources. See [what Workbench Estimate can and cannot tell you](docs/WORKBENCH_ESTIMATES.md).
 
 ## Models and connections
 
