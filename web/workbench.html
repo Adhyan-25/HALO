@@ -76,6 +76,7 @@
       <h2 id="workbench-menu-title">HALO menu</h2>
       <form method="dialog"><button type="submit" aria-label="Close Workbench menu" autofocus>&times;</button></form>
     </header>
+    <div data-workbench-menu-chats></div>
     <nav data-workbench-menu-destinations aria-label="Workspace"></nav>
     <div class="workbench-menu-site">
       <p>HALO website</p>
@@ -86,6 +87,9 @@
 
   <main class="wrap workspace-main" id="main">
     <aside class="workspace-sidebar" aria-label="Workbench">
+      <button class="workspace-nav-icon chat-sidebar-toggle" id="chat-sidebar-toggle" type="button" aria-label="Toggle chats sidebar" aria-controls="chat-sidebar" aria-expanded="true" data-tooltip="Chats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
       <a class="workspace-nav-icon" href="#workbench" data-view="workbench" data-tooltip="Workbench" aria-label="Workbench" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M9 20v-6h6v6"/></svg><span class="workspace-nav-label" aria-hidden="true">Workbench</span>
       </a>
@@ -118,6 +122,13 @@
         </div>
       </details>
     </aside>
+    <aside class="chat-sidebar" id="chat-sidebar" aria-labelledby="chat-list-title">
+      <button id="sidebar-new-chat" class="chat-new-button" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
+      </button>
+      <h2 id="chat-list-title">Chats</h2>
+      <nav id="chat-list" aria-label="Saved chats"></nav>
+    </aside>
     <div class="workspace-content">
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
@@ -143,7 +154,7 @@
         <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
         <div id="chat-controls" hidden>
           <p id="chat-context-note" class="field-note" role="status"></p>
-          <button type="button" id="new-chat" class="chip-button">New chat</button>
+          <button type="button" id="new-chat" class="chip-button" aria-label="New chat">+ New chat</button>
         </div>
         <form id="task-form">
           <div class="prompt-composer">

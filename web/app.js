@@ -1719,6 +1719,12 @@ const priorTurnPanel = document.querySelector("#previous-turns");
 const chatControls = document.querySelector("#chat-controls");
 const chatContextNote = document.querySelector("#chat-context-note");
 const newChatButton = document.querySelector("#new-chat");
+const sidebarNewChat = document.querySelector("#sidebar-new-chat");
+const chatSidebar = document.querySelector("#chat-sidebar");
+const chatList = document.querySelector("#chat-list");
+let activeChatId = null;
+let activeChatTitle = "";
+let displayedChatKey = null;
 let chatTurns = [];
 let viewingSavedTrace = false;
 
@@ -1741,8 +1747,8 @@ function chatRoute(models, policy) {
   return { scope, pinned: priorTurns.length ? pinned : null, priorTurns };
 }
 
-function paintEarlierTurns() {
-  priorTurnPanel.replaceChildren(...chatTurns.map(turn => {
+function paintEarlierTurns(turns = chatTurns) {
+  priorTurnPanel.replaceChildren(...turns.map(turn => {
     const message = element("article", "previous-turn");
     const prompt = element("div", "conversation-prompt");
     prompt.append(renderUserMessage({ goal: turn.goal }));
@@ -1752,20 +1758,70 @@ function paintEarlierTurns() {
     message.append(prompt, answer);
     return message;
   }));
-  priorTurnPanel.hidden = !chatTurns.length;
+  priorTurnPanel.hidden = !turns.length;
 }
 
-function showSavedTrace(run) {
+function savedChatGroups() {
+  const groups = new Map();
+  for (const run of runs) {
+    if (!run?.id) continue;
+    const recorded = typeof run.conversation_id === "string" && Boolean(run.conversation_id);
+    const key = recorded ? "chat:" + run.conversation_id : "run:" + run.id;
+    if (!groups.has(key)) groups.set(key, { key, recorded, title: run.conversation_title || run.goal, recent: run, turns: [] });
+    groups.get(key).turns.push(run);
+  }
+  return [...groups.values()];
+}
+
+function renderChatSidebar() {
+  const groups = savedChatGroups();
+  chatList.replaceChildren();
+  if (!groups.length) chatList.append(element("p", "", "No saved chats yet."));
+  for (const [heading, rows] of [["", groups.filter(group => group.recorded)],
+    ["Earlier individual runs", groups.filter(group => !group.recorded)]]) {
+    if (heading && rows.length) chatList.append(element("h3", "", heading));
+    for (const group of rows) {
+      const row = element("button", "saved-chat-row");
+      row.type = "button";
+      row.disabled = busy;
+      row.title = group.title || "Untitled chat";
+      row.append(element("span", "", row.title));
+      const date = new Date(group.recent.created_at);
+      if (Number.isFinite(date.getTime())) row.append(element("small", "",
+        date.toLocaleDateString(undefined, { month: "short", day: "numeric" })));
+      if (group.key === displayedChatKey) row.setAttribute("aria-current", "true");
+      row.addEventListener("click", () => {
+        if (busy) return;
+        document.querySelector("#workbench-menu").close();
+        navigate("workbench");
+        showSavedTrace(group.recent, group.turns.slice(1).reverse(), group.key);
+        document.querySelector("#trace-title").focus({ preventScroll: true });
+        document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
+      });
+      chatList.append(row);
+    }
+  }
+  sidebarNewChat.disabled = busy;
+}
+
+function showSavedTrace(run, earlier = [], key) {
   viewingSavedTrace = true;
-  priorTurnPanel.replaceChildren();
-  priorTurnPanel.hidden = true;
+  displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
+  paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result })));
   chatControls.hidden = false;
-  chatContextNote.textContent = "Viewing a saved run. Your next message starts a new chat.";
+  chatContextNote.textContent = key ? "Saved chat · read-only. Sending a message starts a new chat."
+    : "Viewing a saved run. Your next message starts a new chat.";
   renderTrace(run);
+  renderChatSidebar();
 }
 
-newChatButton.addEventListener("click", () => {
+function startNewChat() {
   if (busy) return;
+  document.querySelector("#workbench-menu").close();
+  navigate("workbench");
+  activeChatId = null;
+  activeChatTitle = "";
+  displayedChatKey = null;
   chatTurns = [];
   viewingSavedTrace = false;
   paintEarlierTurns();
@@ -1777,9 +1833,12 @@ newChatButton.addEventListener("click", () => {
   form.elements.goal.value = "";
   resizeInputs();
   renderTrace(null);
+  renderChatSidebar();
   updateConversationFollow();
   form.elements.goal.focus();
-});
+}
+newChatButton.addEventListener("click", startNewChat);
+sidebarNewChat.addEventListener("click", startNewChat);
 
 function emptyState(title, detail) {
   const empty = element("div", "empty");
@@ -2062,6 +2121,7 @@ allowanceCheckButton.addEventListener("click", async () => {
 
 function renderHistory() {
   renderUsageHistory();
+  renderChatSidebar();
   const container = document.querySelector("#history-content");
   document.querySelector("#history-count").textContent = `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
   if (!runs.length) {
@@ -2105,9 +2165,11 @@ function renderComparison() {
 }
 
 function mergeRuns(incoming) {
+  const tags = new Map(runs.filter(run => run?.conversation_id).map(run => [run.id,
+    { conversation_id: run.conversation_id, conversation_title: run.conversation_title }]));
   const byId = new Map();
   for (const run of [...incoming, ...runs]) {
-    if (run && run.id && !byId.has(run.id)) byId.set(run.id, run);
+    if (run && run.id && !byId.has(run.id)) byId.set(run.id, tags.has(run.id) ? { ...run, ...tags.get(run.id) } : run);
   }
   runs = [...byId.values()].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "")).slice(0, 50);
   saveLocalRuns();
@@ -2270,7 +2332,9 @@ async function runExecution(compare) {
   let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
-  if (!compare && viewingSavedTrace) { chatTurns = []; viewingSavedTrace = false; }
+  if (!compare && viewingSavedTrace) {
+    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; displayedChatKey = null;
+  }
   const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const executeTask = async values => {
     const startedAt = performance.now();
@@ -2312,6 +2376,7 @@ async function runExecution(compare) {
   };
   showNotice();
   busy = true;
+  renderChatSidebar();
   usageProgress = null;
   if (!compare) {
     paintEarlierTurns();
@@ -2379,7 +2444,9 @@ async function runExecution(compare) {
         chatContextNote.textContent = "Follow-ups can share up to three recent turns with this model only.";
       renderTrace(result);
       await persistRunToLocalServer(result);
-      mergeRuns([result]);
+      if (!activeChatId) { activeChatId = result.id; activeChatTitle = goalText.replace(/\s+/g, " ").slice(0, 100); }
+      displayedChatKey = "chat:" + activeChatId;
+      mergeRuns([{ ...result, conversation_id: activeChatId, conversation_title: activeChatTitle }]);
     }
   } catch (error) {
     showNotice(error.message);
@@ -2397,6 +2464,7 @@ async function runExecution(compare) {
     }
   } finally {
     busy = false;
+    renderChatSidebar();
     renderCloudUsage();
     busyPanel.setAttribute("aria-busy", "false");
     for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = false;
@@ -2485,7 +2553,10 @@ function initializeWorkbenchDrawer() {
   const trigger = document.querySelector("#workbench-menu-open");
   if (!drawer || !trigger || typeof drawer.showModal !== "function") return;
   const narrow = window.matchMedia("(max-width: 760px)");
+  const sidebarToggle = document.querySelector("#chat-sidebar-toggle");
+  let desktopChatsOpen = true;
   const moves = [
+    [chatSidebar, drawer.querySelector("[data-workbench-menu-chats]")],
     [document.querySelector(".workspace-sidebar"), drawer.querySelector("[data-workbench-menu-destinations]")],
     [document.querySelector(".halo-nav > .nav"), drawer.querySelector("[data-workbench-menu-site]")],
     ...Array.from(document.querySelectorAll(".halo-nav-actions :is(.repo-star, .nav-download)"))
@@ -2503,8 +2574,14 @@ function initializeWorkbenchDrawer() {
     }
     document.body.toggleAttribute("data-workbench-drawer", narrow.matches);
     trigger.hidden = !narrow.matches;
+    chatSidebar.hidden = !narrow.matches && !desktopChatsOpen;
+    sidebarToggle.setAttribute("aria-expanded", String(narrow.matches || desktopChatsOpen));
     if (!busy) resizeInputs();
   };
+  sidebarToggle.addEventListener("click", () => {
+    desktopChatsOpen = !desktopChatsOpen;
+    update();
+  });
   trigger.addEventListener("click", () => {
     if (!drawer.open) drawer.showModal();
   });
