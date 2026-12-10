@@ -46,9 +46,9 @@ function modelRunLimits(model, cfg) {
     maxOutputTokens:manualOutput!==null ? Math.min(manualOutput,publishedOutput ?? Infinity) : publishedOutput,
   };
 }
-function taskModels(policy=form.elements.policy.value) {
+function taskModels(policy=form.elements.policy.value, pinnedId=selectedSlots.primary) {
   return MODELS.filter(m => {
-    if(policy==="local")return m.id===selectedSlots.primary;
+    if(policy==="local")return m.id===pinnedId;
     if(policy==="strong")return m.id===selectedSlots.cloud;
     return routingPool[m.id]?.enabled ?? [selectedSlots.primary,selectedSlots.cloud].includes(m.id);
   }).map(m => {

@@ -291,6 +291,7 @@ const savedModelSlots = readTaskStorage(SLOT_STORAGE_KEY, {});
 HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
   [savedModelSlots.primary, savedModelSlots.cloud, ...Object.keys(routingPool)]);
 let selectedSlots = { primary: null, cloud: null };
+let composerPinnedId = null;
 
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
@@ -663,6 +664,7 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
 }
 
 function activeModeTag() {
+  if (composerPinnedId) return getModelById(composerPinnedId)?.label || "Pinned model";
   const p = getModelById(selectedSlots.primary);
   const c = getModelById(selectedSlots.cloud);
   const selected = [p, c].filter(Boolean);
@@ -677,6 +679,35 @@ function configuredPickerModels(slot) {
   )).sort((a, b) => Number(b.id === selectedSlots[slot]) - Number(a.id === selectedSlots[slot])
     || Number(b.provider === "ollama") - Number(a.provider === "ollama")
     || a.label.localeCompare(b.label));
+}
+
+function configuredComposerModels() {
+  return [...new Map(["primary", "cloud"].flatMap(configuredPickerModels).map(model => [model.id, model])).values()];
+}
+
+function isConcreteComposerModel(entry) {
+  const model = entry && resolvedModelName(entry);
+  return Boolean(model && model !== "auto" && !["openrouter/free", "openrouter/auto"].includes(model));
+}
+
+function pickComposerRoute(modelId) {
+  const entry = modelId && configuredComposerModels().find(model => model.id === modelId);
+  if (modelId && (!entry || !isConcreteComposerModel(entry) ||
+      (strictZeroCostControl.checked && !allowsStrictModel(entry)))) return;
+  composerPinnedId = modelId || null;
+  form.elements.policy.value = modelId ? "local" : "adaptive";
+  if (entry?.slots.includes("primary")) selectSlotModel("primary", entry.id);
+  modelPicker.close();
+  savePreferences();
+  renderSlotControls();
+  syncForm();
+}
+
+function workbenchModelRoute(compare) {
+  const pinnedId = compare ? null : composerPinnedId;
+  const policy = pinnedId ? "local" : form.elements.policy.value;
+  const models = taskModels(policy, pinnedId || selectedSlots.primary);
+  return { pinnedId, policy, models };
 }
 
 const workbenchContractEvidence = new Map();
@@ -718,12 +749,17 @@ function renderConfiguredTriggers() {
       entry = null;
     }
     const trigger = document.querySelector("#" + slot + "-trigger");
-    const hasChoices = configuredPickerModels(slot).length > 0;
+    const hasChoices = slot === "primary"
+      ? configuredComposerModels().length > 0 || Boolean(composerPinnedId)
+      : configuredPickerModels(slot).length > 0;
+    const activeEntry = (slot === "primary" && composerPinnedId) ? getModelById(composerPinnedId) : entry;
     const chooseLabel = slot === "primary" ? "Choose a model" : "Choose fallback";
-    const label = hasChoices ? entry?.label || chooseLabel : "Add models";
+    const label = !hasChoices ? "Add models" : slot === "cloud" ? entry?.label || chooseLabel
+      : composerPinnedId ? getModelById(composerPinnedId)?.label || "Pinned model"
+      : form.elements.policy.value === "adaptive" ? "Smart routing" : policyName(form.elements.policy.value);
     document.querySelector("#" + slot + "-label").textContent = label;
     trigger.dataset.empty = String(!hasChoices);
-    trigger.setAttribute("aria-label", hasChoices && entry ? chooseLabel + ", current: " + entry.label : label);
+    trigger.setAttribute("aria-label", hasChoices ? chooseLabel + ", current: " + label : label);
     if (hasChoices) trigger.setAttribute("aria-haspopup", "dialog");
     else {
       trigger.removeAttribute("aria-haspopup");
@@ -734,7 +770,7 @@ function renderConfiguredTriggers() {
     tag.hidden = !entry || (slot === "primary" && entry.provider === "ollama");
     const dot = trigger.querySelector(".trigger-dot");
     dot.hidden = !hasChoices;
-    dot.dataset.kind = entry?.isCloud ? "cloud" : "local";
+    dot.dataset.kind = activeEntry?.isCloud ? "cloud" : "local";
   }
 }
 
@@ -966,15 +1002,29 @@ function renderModelLibrary({ focusNext = false } = {}) {
 
 function renderModelResults() {
   const list = document.querySelector("#model-results");
-  const models = configuredPickerModels(pickerSlot);
-  if (!models.length && modelPicker.open) {
+  const composer = pickerSlot === "primary";
+  const models = composer ? configuredComposerModels().filter(isConcreteComposerModel) : configuredPickerModels(pickerSlot);
+  if (!models.length && modelPicker.open && !composer) {
     modelPicker.close();
     return;
   }
   const focusedModel = list.contains(document.activeElement) ? document.activeElement.dataset.modelId : null;
   list.replaceChildren();
+  if (composer) {
+    const smart = element("button", "model-option");
+    smart.type = "button";
+    smart.dataset.modelId = "smart-routing";
+    const selected = !composerPinnedId && form.elements.policy.value === "adaptive";
+    smart.setAttribute("aria-pressed", String(selected));
+    const mark = element("span", "model-option-mark", selected ? "✓" : "");
+    mark.setAttribute("aria-hidden", "true");
+    smart.append(element("span", "model-option-name", "Smart routing"),
+      element("span", "model-option-provider", "Adaptive"), mark);
+    smart.addEventListener("click", () => pickComposerRoute(null));
+    list.append(smart);
+  }
   for (const model of models) {
-    const selected = model.id === selectedSlots[pickerSlot];
+    const selected = model.id === (composer ? composerPinnedId : selectedSlots[pickerSlot]);
     const button = element("button", "model-option");
     button.type = "button";
     button.dataset.modelId = model.id;
@@ -984,14 +1034,20 @@ function renderModelResults() {
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
     button.append(mark);
-    button.addEventListener("click", () => choosePickerModel(model));
+    if (composer && strictZeroCostControl.checked && !allowsStrictModel(model)) {
+      button.disabled = true;
+      button.setAttribute("aria-label", model.label + " · unavailable with Strict Zero Cost");
+    }
+    button.addEventListener("click", () => composer ? pickComposerRoute(model.id) : choosePickerModel(model));
     list.append(button);
   }
   if (focusedModel) {
     const option = Array.from(list.children).find(button => button.dataset.modelId === focusedModel);
     (option || document.querySelector("#browse-models")).focus({ preventScroll: true });
   }
-  document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " configured model" : " configured models");
+  document.querySelector("#model-count").textContent = composer
+    ? "Smart can switch models. Picking a model sends one request to it only."
+    : models.length + (models.length === 1 ? " configured model" : " configured models");
 }
 
 async function refreshCatalogue(force = false) {
@@ -1011,19 +1067,20 @@ async function refreshCatalogue(force = false) {
 }
 
 function toggleMenu(slot) {
-  if (!configuredPickerModels(slot).length) {
+  const choices = slot === "primary" ? configuredComposerModels() : configuredPickerModels(slot);
+  if (!choices.length && !(slot === "primary" && composerPinnedId)) {
     openAddModels(slot);
     return;
   }
   pickerSlot = slot;
-  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Your models" : "Your fallback models";
+  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose how to answer" : "Your fallback models";
   renderModelResults();
   const trigger = document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger");
   if (!modelPicker.open) modelPicker.showModal();
   trigger.setAttribute("aria-expanded", "true");
   positionModelPicker(trigger);
   const list = document.querySelector("#model-results");
-  const initialOption = list.querySelector('[aria-pressed="true"]') || list.querySelector("button");
+  const initialOption = list.querySelector('[aria-pressed="true"]:not(:disabled)') || list.querySelector("button:not(:disabled)");
   initialOption?.focus();
 }
 
@@ -2226,14 +2283,17 @@ function resizeInputs() {
 
 function syncForm() {
   resizeInputs();
-  const policy = form.elements.policy.value;
-  const usesLiveModels = taskModels().some(model => model.connected);
-  const usesLiveCloud = taskCloudActive(policy);
+  const route = workbenchModelRoute(false);
+  const { policy } = route;
+  const usesLiveModels = route.models.some(model => model.connected);
+  const usesLiveCloud = route.models.some(model => model.connected && model.isCloud);
   const budgetVal = form.elements.budget.valueAsNumber;
 
   document.querySelector("#task-strategy").disabled = false;
   document.querySelector("#cost-limit").disabled = false;
-  document.querySelector("#policy-note").textContent = policy === "adaptive"
+  document.querySelector("#policy-note").textContent = route.pinnedId
+    ? "Pinned from the composer. One call to the chosen model, without routing or assessment."
+    : policy === "adaptive"
     ? "Uses enabled, connected models in cost order. Retry or escalate only the stage that needs it. Select a single-model policy to pin a model." : POLICIES[policy].help;
   document.querySelector("#budget-readout").textContent = Number.isFinite(budgetVal)
     ? `${integer.format(budgetVal)} tokens`
@@ -2259,8 +2319,8 @@ function syncForm() {
 
 function renderCloudUsage() {
   const control = document.querySelector("#cloud-usage");
-  const policy = form.elements.policy.value;
-  const cloudActive = taskCloudActive(policy);
+  const { policy, models, pinnedId } = workbenchModelRoute(false);
+  const cloudActive = models.some(model => model.connected && model.isCloud);
   for (const id of ["usage-percent", "profile-usage-track", "usage-note"]) {
     document.getElementById(id).hidden = !cloudActive;
   }
@@ -2269,7 +2329,7 @@ function renderCloudUsage() {
     return;
   }
   const candidate = busy ? usageProgress : selectedRun;
-  const run = candidate?.primary_model_id === selectedSlots.primary
+  const run = candidate?.primary_model_id === (pinnedId || selectedSlots.primary)
     && candidate?.cloud_model_id === selectedSlots.cloud && (busy || candidate?.policy === policy) ? candidate : null;
   const tokens = run ? run.metrics?.cloud_tokens : 0;
   const budget = run ? run.budget : form.elements.budget.valueAsNumber;
@@ -2312,20 +2372,22 @@ async function runExecution(compare) {
 
   const budget = Math.max(0, Math.min(100000, Math.trunc(budgetInput.valueAsNumber || 0)));
   const goalText = goal.value.trim();
-  const primaryId = selectedSlots.primary;
+  const route = workbenchModelRoute(compare);
+  const primaryId = route.pinnedId || selectedSlots.primary;
   const cloudId = selectedSlots.cloud;
-  const policy = form.elements.policy.value;
+  const policy = route.policy;
   const strategy = document.querySelector("#task-strategy").value;
   const costField = document.querySelector("#cost-limit");
   const costLimit = costField.value === "" ? null : costField.valueAsNumber;
-  const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : taskModels(policy);
+  const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : route.models;
   if (!requiredModels.some(model => model.connected)) {
-    showNotice("Choose a connected model to start. Select a provider model to connect it, or use an installed Ollama model.");
+    showNotice(route.pinnedId ? "The pinned model is not connected. Reconnect it or select Smart routing."
+      : "Choose a connected model to start. Select a provider model to connect it, or use an installed Ollama model.");
     navigate("workbench");
     return;
   }
   let poolSnapshot = taskModels("adaptive");
-  let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
+  let pinnedSnapshot = route.pinnedId ? route.models : [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
   if (!compare && viewingSavedTrace) {
@@ -2335,7 +2397,7 @@ async function runExecution(compare) {
   const executeTask = async values => {
     const startedAt = performance.now();
     const result = await HaloTasks.execute({
-    ...values, strategy, costLimit, priorTurns: conversation.priorTurns,
+    ...values, strategy, costLimit, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
     models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot).filter(model => !conversation.pinned || model.id === conversation.pinned.id),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
@@ -2480,14 +2542,14 @@ function openPreflight() {
   const add=(value,style="field-note")=>element("p",style,value);
   content.replaceChildren();
   try {
-    const policy=form.elements.policy.value;
+    const route=workbenchModelRoute(false);
+    const { policy, models }=route;
     const costField=document.querySelector("#cost-limit");
-    const models=taskModels(policy);
     const conversation=chatRoute(models,policy);
     const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
       strategy:document.querySelector("#task-strategy").value,budget:form.elements.budget.valueAsNumber,
       costLimit:costField.value===""?null:costField.valueAsNumber,
-      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,
+      primaryId:route.pinnedId || selectedSlots.primary,cloudId:selectedSlots.cloud,pinnedDirect:Boolean(route.pinnedId),
       models:models.filter(model=>!conversation.pinned || model.id===conversation.pinned.id), priorTurns:conversation.priorTurns,
       eligibleModel:strictZeroCostControl.checked?allowsStrictModel:undefined,
       routeBlock:(entry,attempts)=>HaloRoutingPreferences.routeBlock(entry,routingPrefs.get(),attempts)});
@@ -2495,7 +2557,8 @@ function openPreflight() {
     const dollarLimit=estimate.costLimit===null?"no dollar allowance":cost(estimate.costLimit)+" estimated dollar allowance";
     const stage=estimate.planned?"Planning":"Drafting";
     content.append(add(policyName(policy)+" · "+stage+" first · "+count(estimate.budget)+" cloud tokens · "+dollarLimit),
-      add(callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),
+      add(route.pinnedId ? "One model call. No planning, assessment, retry, or fallback."
+        : callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),
       add("First call only: the actual route, tokenization, prices, follow-up stages and retry costs can differ. No request is sent by this check."));
     if(!estimate.routes.length) content.append(add("Choose a model or enable a connected model in Settings → Routing pool."));
     else if(!estimate.routes.some(route=>!route.blocked)) content.append(add("No model can start under the current settings."));
@@ -2849,6 +2912,8 @@ function restorePreferences() {
   try {
     const preferences = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
     if (Object.hasOwn(POLICIES, preferences.policy)) form.elements.policy.value = preferences.policy;
+    if (preferences.policy === "local" && typeof preferences.composerPinnedId === "string")
+      composerPinnedId = preferences.composerPinnedId;
     if (["auto","direct","planned"].includes(preferences.strategy)) document.querySelector("#task-strategy").value = preferences.strategy;
     if (preferences.costLimit === null || (Number.isFinite(preferences.costLimit) && preferences.costLimit >= 0)) document.querySelector("#cost-limit").value = preferences.costLimit ?? "";
     if (Number.isInteger(preferences.budget) && preferences.budget >= 0 && preferences.budget <= 100000) {
@@ -2863,6 +2928,7 @@ function savePreferences() {
   try {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       policy: form.elements.policy.value,
+      composerPinnedId,
       strategy: document.querySelector("#task-strategy").value,
       costLimit: document.querySelector("#cost-limit").value === "" ? null : document.querySelector("#cost-limit").valueAsNumber,
       budget: form.elements.budget.valueAsNumber
@@ -2875,6 +2941,11 @@ function savePreferences() {
 initTaskControls();
 restorePreferences();
 form.addEventListener("change", savePreferences);
-document.querySelector("#policy").addEventListener("change", savePreferences);
+document.querySelector("#policy").addEventListener("change", () => {
+  composerPinnedId = null;
+  savePreferences();
+  renderConfiguredTriggers();
+  syncForm();
+});
 document.querySelector("#budget-slider").addEventListener("change", savePreferences);
 bootstrap().finally(() => { window.haloReady = true; window.dispatchEvent(new Event("halo:ready")); });

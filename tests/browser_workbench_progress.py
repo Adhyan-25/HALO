@@ -72,7 +72,7 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     assert page.evaluate("pendingCalls[0].request.stage") == "solve"
     assert page.evaluate("pendingCalls[0].request.reasoning_effort ?? null") == effort
     assert page.get_by_text("Draft the answer", exact=True).is_visible()
-    assert page.get_by_text("Smart routing", exact=True).is_visible()
+    assert page.locator("#crt-rail").get_by_text("Smart routing", exact=True).is_visible()
     assert model in page.locator('[aria-current="step"] .workflow-step-note').inner_text()
     assert page.locator(".workflow-step:visible").count() == 1
     assert page.locator(".worked-duration").count() == 0
