@@ -93,10 +93,11 @@ def recent(limit=40):
         return [json.loads(row[0]) for row in rows]
 
 
-def hosted_account_url():
-    """The desktop opens the owner-configured account page in the system browser."""
+def hosted_account_url(*, desktop=False):
+    """Open the official or owner-configured account page in the system browser."""
+    default_origin = "https://halo-adhyan-25.vercel.app" if desktop else ""
     try:
-        origin = urlsplit(os.environ.get("HALO_ACCOUNT_ORIGIN", "").strip())
+        origin = urlsplit(os.environ.get("HALO_ACCOUNT_ORIGIN", default_origin).strip())
         if (origin.scheme == "https" and origin.hostname and origin.username is None
                 and origin.password is None and origin.path in ("", "/")
                 and not origin.query and not origin.fragment
@@ -139,7 +140,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.partition("?")[0] in ("/api/projects","/api/projects/files","/api/projects/read"):
             return self.project_response()
         if self.path == "/api/account":
-            self.respond(200, {"state": "external" if hosted_account_url() else "unavailable"})
+            url = hosted_account_url(desktop=getattr(self.server, "desktop", False))
+            self.respond(200, {"state": "external" if url else "unavailable"})
         elif self.path == "/api/admin":
             self.respond(503, {"state": "unavailable", "error": "Admin tools are available only on the authenticated HALO website."})
         elif self.path == "/api/provider-credentials":
@@ -221,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/account":
             if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
                 return self.respond(403, {"error": "Open the account page from HALO."})
-            url = hosted_account_url()
+            url = hosted_account_url(desktop=getattr(self.server, "desktop", False))
             if not url:
                 return self.respond(503, {"error": "HALO accounts are unavailable here. You can continue as a guest."})
             try:
