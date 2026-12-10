@@ -2232,54 +2232,46 @@ function renderTrace(run) {
   const explanationBody = element("div", "explanation-body");
   explanation.append(explanationBody);
   const metrics = run.metrics || {};
-  const used = Number.isFinite(metrics.cloud_tokens) ? metrics.cloud_tokens : (metrics.cloud_tokens_known || 0);
-  const cap = Number.isFinite(run.budget) ? run.budget : 0;
-  const pct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : (used > 0 ? 100 : 0);
-
-  const crtBox = element("div", "run-crt-summary");
-  const crtTop = element("div", "run-crt-top");
-  const leftTags = element("div", "preset-group");
-  leftTags.append(
-    badge(run.mode, run.mode === "demo" ? "Archived demo" : "Connected models"),
-    badge(run.policy, policyName(run.policy))
-  );
-  crtTop.append(leftTags, badge(run.status));
-  crtBox.append(crtTop);
-  if (!measured) crtBox.append(element("p", "run-crt-goal", run.goal));
-  const configured = [
-    run.primary_label && `Selected: ${run.primary_label}`,
-    run.cloud_label && `Fallback setting: ${run.cloud_label}`
-  ].filter(Boolean);
-  if (configured.length) crtBox.append(element("p", "run-route-line", configured.join(" · ")));
-
-  const meter = element("div", "budget-meter");
-  const meterHead = element("div", "budget-meter-head");
-  meterHead.append(
-    element("span", "", `Cloud budget: ${count(used)} / ${count(cap)} tokens`),
-    element("span", "", `Reserved peak: ${count(metrics.cloud_tokens_reserved || 0)}`)
-  );
-  const track = element("div", "budget-track");
-  const fill = element("div", `budget-fill${used > cap ? " over" : ""}`);
-  fill.style.width = `${pct}%`;
-  track.append(fill);
-  meter.append(meterHead, track);
-  crtBox.append(meter);
   const diagnostics = element("details", "run-diagnostics");
   diagnostics.append(element("summary", "", "Run metrics and settings"));
-  diagnostics.append(crtBox);
-
-  const metricGrid = element("dl", "metrics");
-  for (const [label, value] of [
-    ["Total latency", time(metrics.latency_ms)],
+  const rows = (entries, className) => {
+    const list = element("dl", className);
+    for (const [label, value] of entries) {
+      if (value == null || value === "") continue;
+      const row = element("div");
+      row.append(element("dt", "", label), element("dd", "", value));
+      list.append(row);
+    }
+    return list;
+  };
+  const model = run.primary_label || run.steps?.find(step => step.model)?.model;
+  const steps = run.steps || [];
+  const finalStep = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
+    || steps.findLast(step => step.stage === "solve" && step.status === "ok");
+  const answeredWith = run.result ? finalStep?.model : null;
+  diagnostics.append(rows([
+    [answeredWith ? "Answered with" : "Selected model", answeredWith || model],
+    ["Status", humanize(run.status)],
+    ["Total time", time(metrics.latency_ms)],
     ["Cloud tokens", count(metrics.cloud_tokens)],
-    ["Est. cloud spend", run.mode === "demo" ? "Unknown" : cost(metrics.cloud_cost_usd)],
-    ["Rejections", count(metrics.validation_rejections)]
-  ]) {
-    const cell = element("div");
-    cell.append(element("dt", "", label), element("dd", "", value));
-    metricGrid.append(cell);
-  }
-  diagnostics.append(metricGrid);
+    ["Estimated spend", run.mode === "demo" ? "Unknown" : cost(metrics.cloud_cost_usd)],
+  ], "run-metric-values"));
+
+  const advanced = element("details", "run-advanced-settings");
+  advanced.append(element("summary", "", "Advanced settings"));
+  const used = Number.isFinite(metrics.cloud_tokens) ? count(metrics.cloud_tokens)
+    : Number.isFinite(metrics.cloud_tokens_known) ? count(metrics.cloud_tokens_known) + " reported (partial)" : "Unknown";
+  advanced.append(rows([
+    ["Run type", run.mode === "demo" ? "Archived demo" : "Connected models"],
+    ["Routing", policyName(run.policy)],
+    ["Selected model", answeredWith && model !== answeredWith ? model : null],
+    ["Fallback setting", run.cloud_label],
+    ["Cloud budget", Number.isFinite(run.budget) ? `${used} / ${count(run.budget)} tokens` : "Unknown"],
+    ["Cloud tokens reserved", count(metrics.cloud_tokens_reserved)],
+    ["Rejected drafts", count(metrics.validation_rejections)],
+  ], "run-metric-values"));
+  renderTaskDetails(run, advanced);
+  diagnostics.append(advanced);
 
   const stepList = element("ol", "trace-list");
   const attempts = run.steps || [];
@@ -2296,7 +2288,6 @@ function renderTrace(run) {
       element("p", "step-error", run.error || "No response was produced."));
   }
 
-  renderTaskDetails(run, diagnostics);
   explanationBody.append(diagnostics);
   if (measured) trace.append(explanation);
   trace.append(resultBox);
