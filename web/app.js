@@ -549,6 +549,7 @@ let followingOutput = false;
 let lastOutputScroll = window.scrollY;
 const workflowLabels = {
   plan: "Plan the work", solve: "Draft the answer", assess: "Check the draft",
+  reply: "Answer your question",
   synthesize: "Combine the results"
 };
 
@@ -1794,6 +1795,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
 
 const finishedStageLabels = Object.freeze({
   plan: ["Planned the work", "Planning failed", "Plan rejected", "Planning skipped"],
+  reply: ["Answered directly", "Request failed", "No usable reply", "Request skipped"],
   solve: ["Drafted the answer", "Draft attempt failed", "Draft rejected", "Draft attempt skipped"],
   assess: ["Checked the draft", "Draft check failed", "Draft did not pass the check", "Draft check skipped"],
   synthesize: ["Combined the results", "Combining results failed", "Combined result rejected", "Combining results skipped"],
@@ -2535,7 +2537,7 @@ function renderTrace(run, { reveal = false } = {}) {
   const model = run.primary_label || run.steps?.find(step => step.model)?.model;
   const steps = run.steps || [];
   const finalStep = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
-    || steps.findLast(step => step.stage === "solve" && step.status === "ok");
+    || steps.findLast(step => ["reply", "solve"].includes(step.stage) && step.status === "ok");
   const answeredWith = run.result ? finalStep?.model : null;
   diagnostics.append(rows([
     [answeredWith ? "Answered with" : "Selected model", answeredWith || model],

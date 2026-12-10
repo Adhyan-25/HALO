@@ -193,8 +193,10 @@ function geminiOutputTokens(usage) {
   return candidates === null ? null : candidates + thinking;
 }
 
-async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart }) {
-  const systemPrompt = "Return only a single valid JSON object with no markdown fences or extra text.";
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart, plainReply }) {
+  const systemPrompt = plainReply ? "Answer directly in text or Markdown."
+    : "Return only a single valid JSON object with no markdown fences or extra text.";
+  const cleanText = plainReply ? value => value.trim() : stripJsonFence;
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 
   if (provider === "anthropic") {
@@ -223,7 +225,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
       ? data.content.filter((part) => part?.type === "text").map((part) => part.text || "").join("")
       : "";
     return {
-      text: stripJsonFence(text),
+      text: cleanText(text),
       input_tokens: safeTokenCount(data?.usage?.input_tokens),
       output_tokens: safeTokenCount(data?.usage?.output_tokens),
       model: data?.model || model,
@@ -246,7 +248,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
           // Gemini 3.5 Flash-Lite deprecates sampling parameters.
           ...(model !== "gemini-3.5-flash-lite" && { temperature: 0 }),
           maxOutputTokens,
-          responseMimeType: "application/json",
+          responseMimeType: plainReply ? "text/plain" : "application/json",
         },
       }),
     });
@@ -258,7 +260,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     const parts = data?.candidates?.[0]?.content?.parts;
     const text = Array.isArray(parts) ? parts.map((part) => part?.text || "").join("") : "";
     return {
-      text: stripJsonFence(text),
+      text: cleanText(text),
       input_tokens: safeTokenCount(data?.usageMetadata?.promptTokenCount),
       output_tokens: geminiOutputTokens(data?.usageMetadata),
       model: data?.modelVersion || model,
@@ -288,18 +290,18 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   };
   if (provider === "openai") {
     body.max_completion_tokens = maxOutputTokens;
-    body.response_format = { type: "json_object" };
+    if (!plainReply) body.response_format = { type: "json_object" };
   } else if (provider === "groq") {
     body.max_completion_tokens = maxOutputTokens;
     body.temperature = 0;
     if (reasoningEffort !== undefined || model.startsWith("openai/gpt-oss-")) {
       body.reasoning_effort = reasoningEffort ?? "low";
     }
-    body.response_format = { type: "json_object" };
+    if (!plainReply) body.response_format = { type: "json_object" };
   } else {
     body.max_tokens = maxOutputTokens;
     body.temperature = 0;
-    if (model === "openrouter/free") body.response_format = { type: "json_object" };
+    if (!plainReply && model === "openrouter/free") body.response_format = { type: "json_object" };
   }
 
   if (guarded) {
@@ -321,7 +323,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   const content = data?.choices?.[0]?.message?.content;
   const text = typeof content === "string" ? content : "";
   return {
-    text: stripJsonFence(text),
+    text: cleanText(text),
     input_tokens: safeTokenCount(data?.usage?.prompt_tokens),
     output_tokens: safeTokenCount(data?.usage?.completion_tokens),
     model: data?.model || model,
@@ -444,7 +446,7 @@ export async function POST(request) {
     if (!resolvedKey) return jsonResponse({ error: `No saved ${PROVIDER_LABELS[provider]} connection was found.`, code: "KEY_REQUIRED" }, 401);
   }
   try {
-    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart });
+    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart, plainReply: body.stage === "reply" });
     return jsonResponse({
       ...result,
       auth_source: useSavedConnection ? "account" : "byok",

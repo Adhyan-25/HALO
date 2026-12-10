@@ -25,7 +25,7 @@ FIXTURE = """
     const reply = request.stage === 'assess'
       ? {passed:true, explanation:'Fixture passes.',issues:[]}
       : {answer:request.provider==='gemini'?'Cloud answer':request.prompt.includes('Who are you?')?'Follow-up answer':'First answer', handoff:'Fixture handoff'};
-    return Promise.resolve(json({model:request.model, input_tokens:20, output_tokens:10,text:JSON.stringify(reply)}));
+    return Promise.resolve(json({model:request.model, input_tokens:20, output_tokens:10,text:request.stage==='reply' ? reply.answer : JSON.stringify(reply)}));
   };
 }
 """

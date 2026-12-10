@@ -32,6 +32,24 @@ class TaskProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[3]["model"], "tiny:latest")
         self.assertEqual(result["output_tokens"], 12)
 
+    def test_pinned_ollama_reply_is_not_forced_to_json_and_keeps_fences(self):
+        text = "```json\n{\"requested\":true}\n```"
+        response = {"message": {"content": text, "thinking": "not returned"},
+                    "prompt_eval_count": 10, "eval_count": 12}
+        for model in ("dolphin-phi:2.7b-v2.6", "qwen3:4b", "deepseek-r1:7b"):
+            with self.subTest(model=model), patch.object(providers, "_relay_request", return_value=response) as upstream:
+                result = providers.relay_stage("ollama", model, "Show JSON as a code block", 420, "reply",
+                                               strict_zero_cost=True, local_context=4096)
+                body = upstream.call_args.args[3]
+                self.assertEqual(body["model"], model)
+                self.assertNotIn("format", body)
+                self.assertEqual(body["options"], {"num_predict":420, "temperature":0, "num_ctx":4096})
+                self.assertEqual(result["text"], text)
+                self.assertEqual(result["output_tokens"], 12)
+                self.assertNotIn("thinking", result)
+                if model.startswith(("qwen3:", "deepseek-r1:")):
+                    self.assertIs(body["think"], False)
+
     def test_quick_qwen_greeting_bounds_generation(self):
         with patch.object(providers, "_relay_request", return_value={}) as request:
             providers.relay_stage("ollama", "qwen3:4b", "Hello!", 1000, "solve", quick_greeting=True)

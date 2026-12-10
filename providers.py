@@ -410,6 +410,8 @@ def relay_stage(
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
     model = model.strip()
+    plain_reply = stage == "reply"
+    clean_text = str.strip if plain_reply else _strip_json_fence
     image_part = None
     if image is not None:
         if strict_zero_cost or provider != "gemini" or model not in GEMINI_IMAGE_MODELS or stage != "solve":
@@ -450,7 +452,8 @@ def relay_stage(
             "messages": _messages(prompt),
             "options": {"num_predict": limit, "temperature": 0},
         }
-        body["format"] = "json"
+        if not plain_reply:
+            body["format"] = "json"
         if os.environ.get("RELAY_OLLAMA_CPU") == "1":
             body["options"].update(num_gpu=0, num_ctx=4096)
         if local_context is not None:
@@ -459,7 +462,7 @@ def relay_stage(
         controlled_thinking = (
             re.match(r"^qwen3(?:[.:-]|$)", resolved.lower())
             or re.fullmatch(r"deepseek-r1(?::[a-z0-9._-]+)?", resolved.lower())
-        ) and stage in _OLLAMA_STAGE_CONTRACTS
+        ) and (plain_reply or stage in _OLLAMA_STAGE_CONTRACTS)
         if quick_greeting:
             timeout = 30
             body["options"].update(num_predict=min(limit, 96), num_ctx=min(local_context or 2048, 2048))
@@ -470,7 +473,7 @@ def relay_stage(
                             'Return JSON only. Example: {"answer":"Hi! What can I help you with?",'
                             '"handoff":"Greeted the user."}'),
             })
-        elif controlled_thinking:
+        elif controlled_thinking and not plain_reply:
             # Thinking can consume the output limit before a chat answer has been emitted.
             body["format"] = _OLLAMA_STAGE_CONTRACTS[stage]
             body["messages"].insert(0, {
@@ -486,7 +489,7 @@ def relay_stage(
         inference_ms = round((time.monotonic() - started) * 1000)
         text = payload.get("message", {}).get("content", "")
         result = {
-            "text": _strip_json_fence(text if isinstance(text, str) else ""),
+            "text": clean_text(text if isinstance(text, str) else ""),
             "input_tokens": payload.get("prompt_eval_count"),
             "output_tokens": payload.get("eval_count"),
             "model": payload.get("model", resolved),
@@ -511,7 +514,8 @@ def relay_stage(
     if guarded and not _verified_free_model(model):
         raise ValueError(ZERO_COST_ERROR)
 
-    system_prompt = "Return only a single valid JSON object with no markdown fences or extra text."
+    system_prompt = ("Answer directly in text or Markdown." if plain_reply
+                     else "Return only a single valid JSON object with no markdown fences or extra text.")
     if provider == "anthropic":
         payload = _relay_request(
             provider,
@@ -534,7 +538,7 @@ def relay_stage(
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
         usage = payload.get("usage") or {}
         return {
-            "text": _strip_json_fence(text),
+            "text": clean_text(text),
             "input_tokens": usage.get("input_tokens"),
             "output_tokens": usage.get("output_tokens"),
             "model": payload.get("model", model),
@@ -543,7 +547,7 @@ def relay_stage(
 
     if provider == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='')}:generateContent"
-        generation_config = {"maxOutputTokens": limit, "responseMimeType": "application/json"}
+        generation_config = {"maxOutputTokens": limit, "responseMimeType": "text/plain" if plain_reply else "application/json"}
         if model != "gemini-3.5-flash-lite":
             generation_config["temperature"] = 0
         payload = _relay_request(
@@ -561,7 +565,7 @@ def relay_stage(
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
         usage = payload.get("usageMetadata") or {}
         return {
-            "text": _strip_json_fence(text),
+            "text": clean_text(text),
             "input_tokens": usage.get("promptTokenCount"),
             "output_tokens": usage.get("candidatesTokenCount"),
             "model": payload.get("modelVersion", model),
@@ -575,11 +579,13 @@ def relay_stage(
     }
     if provider == "openai":
         compat_body["max_completion_tokens"] = limit
-        compat_body["response_format"] = {"type": "json_object"}
+        if not plain_reply:
+            compat_body["response_format"] = {"type": "json_object"}
     elif provider == "groq":
         compat_body["max_tokens"] = limit
         compat_body["temperature"] = 0
-        compat_body["response_format"] = {"type": "json_object"}
+        if not plain_reply:
+            compat_body["response_format"] = {"type": "json_object"}
         if reasoning_effort is not None:
             compat_body["reasoning_effort"] = reasoning_effort
     else:
@@ -588,7 +594,7 @@ def relay_stage(
         compat_body["max_tokens"] = limit
         compat_body["temperature"] = 0
 
-    if provider == "openrouter" and model == "openrouter/free":
+    if (provider == "openrouter" and model == "openrouter/free") and not plain_reply:
         compat_body["response_format"] = {"type": "json_object"}
     if guarded:
         compat_body["provider"] = {
@@ -608,7 +614,7 @@ def relay_stage(
     content = choices[0].get("message", {}).get("content", "") if choices else ""
     usage = payload.get("usage") or {}
     return {
-        "text": _strip_json_fence(content if isinstance(content, str) else ""),
+        "text": clean_text(content if isinstance(content, str) else ""),
         "input_tokens": usage.get("prompt_tokens"),
         "output_tokens": usage.get("completion_tokens"),
         "model": payload.get("model", model),

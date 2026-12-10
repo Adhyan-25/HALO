@@ -265,22 +265,22 @@ test("prior turns fit the estimated and actual allowance but are not copied into
 test("an exact pinned cloud model skips planning, assessment, retry and fallback", async () => {
   const config=options({strategy:"planned",primaryId:"strong",pinnedDirect:true});
   const estimate=H.preflight(config);
-  assert.equal(estimate.stage,"solve");
+  assert.equal(estimate.stage,"reply");
   assert.equal(estimate.baseCallsMin,1);
   assert.equal(estimate.baseCallsMax,1);
   const calls=[];
   const direct=await H.execute({...config,call:async(model,prompt,stage)=> {
     calls.push([model.id,stage]);
-    return reply(answer("Pinned answer"));
+    return {text:"Pinned answer",input_tokens:20,output_tokens:20};
   }});
   assert.equal(direct.result,"Pinned answer");
-  assert.deepEqual(calls.splice(0),[["strong","solve"]]);
+  assert.deepEqual(calls.splice(0),[["strong","reply"]]);
   const failed=await H.execute({...config,call:async(model,prompt,stage)=> {
     calls.push([model.id,stage]);
     throw new Error("Pinned service failed");
   }});
   assert.equal(failed.status,"failed");
-  assert.deepEqual(calls.splice(0),[["strong","solve"]]);
+  assert.deepEqual(calls.splice(0),[["strong","reply"]]);
   const blocked=await H.execute({...config,eligibleModel:model=>model.id!=="strong",
     call:async()=>assert.fail("Pinned route fails closed")});
   assert.equal(blocked.status,"failed");
@@ -305,4 +305,39 @@ test("attachment analysis makes one budgeted call and treats the document as bou
   await assert.rejects(()=>H.analyzeDocument({...input,budget:0,call:()=>assert.fail("No over-budget call")}),/cloud token allowance/);
   await assert.rejects(()=>H.analyzeDocument({...input,document:"z".repeat(24577),call:()=>assert.fail("No oversized call")}),/attach a document/);
   await assert.rejects(()=>H.analyzeDocument({...input,call:async()=>reply({bad:"shape"})}),/usable document analysis/);
+});
+
+test("pinned Dolphin can answer with ordinary Markdown while Smart routing still validates handoffs", async () => {
+  const model = { id:"dolphin", model:"dolphin-phi:2.7b-v2.6", provider:"ollama", isCloud:false, connected:true };
+  const markdown = "```python\nprint('hello')\n```";
+  const priorTurns = [{user:"Private context fixture",assistant:"Earlier answer"}];
+  const calls = [];
+  const opts = options({goal:"Write a Python hello-world example.",models:[model],primaryId:model.id,
+    pinnedDirect:true, priorTurns, call:async (entry, prompt, stage, context, limit)=>{
+      calls.push({entry,prompt,stage,context,limit});
+      return {text:markdown,input_tokens:24,output_tokens:8};
+    }});
+  const run = await H.execute(opts);
+  assert.equal(run.status,"completed",run.error);
+  assert.equal(run.result,markdown);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].stage,"reply");
+  assert.match(calls[0].prompt,/Private context fixture/);
+  assert.doesNotMatch(run.steps[0].prompt,/Private context fixture/);
+  assert.ok(H.preflight(opts).routes[0].reservedTokens >= calls[0].limit);
+  const routed = await H.execute({...opts,pinnedDirect:false,priorTurns:[]});
+  assert.equal(routed.status,"failed");
+  assert.notEqual(routed.result,markdown);
+  assert.ok(calls.slice(1).every(call=>call.stage === "solve"));
+});
+
+test("pinned direct rejects a blank answer without another request", async () => {
+  let attempts=0;
+  const result=await H.execute(options({pinnedDirect:true,primaryId:"cheap",call:async()=>{
+    attempts++;
+    return {text:"  ", input_tokens:5, output_tokens:0};
+  }}));
+  assert.equal(attempts,1);
+  assert.equal(result.status,"failed");
+  assert.match(result.error,/did not send a reply/);
 });
