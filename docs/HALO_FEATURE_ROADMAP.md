@@ -1,16 +1,12 @@
 # HALO feature roadmap
 
-This is the list of things left to build or improve. Fully implemented features already present on [`main` at `b63f048`](https://github.com/Adhyan-25/HALO/tree/b63f048633a9d1679e0dffaca8a68d11c2c8cf2b) are not listed as new work. Where a feature is partly built, the item below describes only the remaining gap. See the [README](../README.md) for current capabilities and the [implementation notes](IMPLEMENTATION_PROGRESS.md) for previous checks.
+Use the [current handoff](IMPLEMENTATION_PROGRESS.md#current-handoff) to see what is shipped, tested only, or blocked. This roadmap describes remaining work, not a release assertion. The [README](../README.md) is the user-facing guide.
 
-## Latest verified baseline
+## Start here
 
-[Web production](https://halo-adhyan-25.vercel.app/) and [Windows v0.3.61](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.61) were verified against [the same main commit](https://github.com/Adhyan-25/HALO/commit/2b511348f98e7b92ab7968311c445c36d9471b02). This confirms deployment and packaging, not a physical Windows run or live provider integration.
-
-## Start here: integrate and verify
-
-1. Inventory the intended PRs, branches, and unpushed Codex work. In particular, locate existing work on the reasoning-effort explorer and API/subscription comparison before rebuilding either.
-2. Review and merge the intended changes into `main`, then verify that Vercel deployed that exact commit to production. Smoke-test the changed web and Windows flows and record the commit, checks and gaps. Coordinate with the maintainer because pushes to `main` also trigger the Windows release workflow.
-3. Recheck features previously marked complete against their original acceptance criteria on the current release. If a required behavior or platform has not been verified, record that gap. A green test suite is not a production check.
+1. Verify the current Windows artifact and live web application separately, including guest chat, the local document editor and the reported OpenRouter rate-limit behavior. Record exact SHAs and what was only fixture-tested.
+2. Claim one remaining task, branch from current upstream `main`, and test it through the actual entrypoint before opening a PR.
+3. Keep coding help, writing, study and everyday questions as the primary experience. Advanced tools should support that experience, not replace it. Expand Pi or project permissions only with an explicit, reviewed scope.
 
 ## Next features
 

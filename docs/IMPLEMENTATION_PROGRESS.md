@@ -1,9 +1,49 @@
 # HALO implementation progress
 
-## Current product direction
+## Current handoff
 
-HALO is a cost-aware intelligent model router for general tasks. The Workbench uses one task input, plans complex work into steps, routes those steps among enabled local and connected cloud models, assesses results, and retries or escalates when useful. Historical notes below record earlier implementation and verification work; current behavior is described in the product docs and source.
+**Product direction:** HALO is an everyday AI assistant with direct local or cloud chat, Smart routing and visible model choices. Coding help, learning, writing and everyday questions are primary; attachments, usage controls and developer diagnostics are optional. The Windows document editor is not a general repo-editing agent.
 
+### Know what shipped
+
+| Surface | Verified baseline | What still needs checking |
+| --- | --- | --- |
+| GitHub `main` | [`ebe1f5d`](https://github.com/Adhyan-25/HALO/commit/ebe1f5d348a3512eeb0c058594593951e10252e1) includes [#110 OpenRouter rate-limit help](https://github.com/Adhyan-25/HALO/pull/110) and [#111 product audit cleanup](https://github.com/Adhyan-25/HALO/pull/111). | Check the tip before branching. Merge, green fixtures, and a downloadable build are separate evidence. |
+| Windows installer | [v0.3.92](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.92) is the latest feature package verified for this handoff. It includes #111 at [`ebe1f5d`](https://github.com/Adhyan-25/HALO/commit/ebe1f5d348a3512eeb0c058594593951e10252e1), built by [Windows CI](https://github.com/Adhyan-25/HALO/actions/runs/48570578485). Earlier v0.3.91 shipped OpenRouter guidance and [v0.3.90 / #109](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.90) introduced the Windows document editor. | A downloadable package is not a physical laptop test. Verify later releases against their tag, checksum, source and notices. |
+| GitHub Pages | The [preview workflow](../.github/workflows/pages-preview.yml) succeeded for #111 ([`ebe1f5d` run](https://github.com/Adhyan-25/HALO/actions/runs/48570578429)). It is not the full app. | Verify the workflow run/SHA. Pages has no production relay, auth, vault, admin or native services. Do not use it to infer production state. |
+| Vercel production | [Public app](https://halo-adhyan-25.vercel.app/) is separate from GitHub and Windows; source presence does not verify production. | Maintainer checks the deployment SHA, promotes only the intended build, then smoke-tests guest Workbench and any changed live services. No production parity is inferred here. |
+
+### Feature status and evidence
+
+| Scope | Status | Verification and limits |
+| --- | --- | --- |
+| Workbench chat, model picker, routing and usage | **Implemented** in the release-baseline source. | A pinned model answers directly; Smart routing uses eligible configured models and reports what ran. Favorites switch the next reply, not an active request, and do not start a new chat. Tests: [model mode](../tests/browser_workbench_model_mode.py), [configured picker](../tests/browser_configured_model_picker.py), [usage report](../tests/browser_usage_report.py). These do not establish live provider performance, charges, or external quotas. |
+| Chat history, editing and Incognito | **Implemented**, with fixture proof. | Saved chat pin/rename/delete, active-prompt edit branching and explicit bulk deletion are distinct. [Browser privacy test](../tests/browser_workbench_chat_privacy.py) checks a temporary SQLite database and browser storage. Incognito prevents HALO history, not a cloud provider's retention; deployment permissions are unchanged. |
+| Attachments | **Implemented**, with setup and provider bounds. | [Source mode](HALO_SOURCE_ATTACHMENTS.md): up to six TXT/Markdown/searchable PDFs, matching excerpts with citations; no model call or OCR. Files are not required for chat. Single TXT/MD analysis may use an explicitly selected model; image questions require an eligible connected Gemini model and confirmation. [Text/browser tests](../tests/browser_workbench_documents.py) and the [real PDF worker fixture](../tests/browser_workbench_pdf_source.py) use synthetic files. |
+| Windows document editing (#109) | **Shipped** in v0.3.90; physical hardware validation open. | One UTF-8 TXT or Markdown attachment, **up to 2 KB**, explicit edit and explicit download of a new copy. No overwrite, chat history, or Windows cloud-model path. Eligible local models use bounded Pi tools; exact Qwen3 4B uses a guided local edit, **not** verified native Pi tool calling. Browser-to-worker [endpoint fixture](../tests/browser_pi_document_endpoint.py) checks the reviewed edit with simulated Ollama. There is no claim that a live model completed the shipped flow. |
+| OpenRouter limit guidance (#110) | **Shipped on Windows v0.3.91** and fixture-tested; hosted deployment parity unverified. | Shows a rate-limit notice and wait information if OpenRouter sends a usable value. Existing eligible local choices remain explicit. No automatic retry around the limit, key rotation, paid fallback, or Strict Zero Cost exception. Evidence: [server](../tests/test_openrouter_throttle.py), [hosted adapter](../tests/openrouter-throttle.test.cjs), [browser](../tests/browser_openrouter_throttle.py). |
+| General-assistant cleanup (#111) | **Shipped on Windows v0.3.92** and fixture-tested; hosted production parity unverified. | Removed illustrative budget/benchmark marketing and repeated routing copy. The TV simulator opens on demand or by deep link. Real budget/usage and comparison tools remain; compatibility is an optional developer tool. Evidence: [product focus](../tests/browser_product_focus.py), [mobile fold](../tests/browser_mobile_home_fold.py), [TV animation](../tests/browser_console_stream.py), [general-chat entrypoints](../tests/browser_general_assistant_positioning.py); 20 phone/desktop fixture cases. |
+| Local model discovery and publisher labels | **Partly implemented**. | Starter-model recommendations/downloads and the read-only exact-tag inventory are separate. User-recorded labels are not a verification, download, or Smart-routing opt-in. See [community model boundaries](HALO_COMMUNITY_MODELS.md) and [inventory tests](../tests/test_local_model_inventory.py). |
+| Project editing, Pi adapters and plugins | **Preview / planned**, not a full shipped feature. | [Approved POSIX Project roots](HALO_PROJECTS.md) are read-only. [Pi harness fixtures](../tools/pi-harness/README.md) exercise a bounded tool loop. [Patch replay](HALO_PATCH_REPLAY.md) needs explicit operator approval of an exact diff and stages it only in a separate scratch tree. General Git writes, a named-test sandbox, Windows native folder editing, cross-model agent handoffs, terminal router, and Codex/Claude Code plugins are not shipped. |
+| Hosted accounts and desktop key access | **Partly implemented**, live setup and validation are separate. | Hosted signup, recovery, roles and an encrypted vault have versioned source; the maintainer must verify current deployed configuration and recipient delivery. Windows Credential Manager is separate from the hosted vault. Native account-to-vault authorization and copying saved account keys are not part of this baseline. See [account setup](ACCOUNT_SETUP.md). |
+
+### Start and verify
+
+- Workbench and shared UI: [web/workbench.html](../web/workbench.html), [web/app.js](../web/app.js), [web/general-workflow.js](../web/general-workflow.js). Local server/provider transport: [app.py](../app.py), [providers.py](../providers.py). Hosted relay: [api/relay.mjs](../api/relay.mjs). Check the relevant counterparts before changing an API, provider or privacy boundary.
+- Python 3.10+, Node 22, and Git: install locked deps with `npm ci --ignore-scripts`, stage the browser PDF worker with `npm run stage:pdf`, and run `python app.py --port 8765`. Use the optional `RELAY_DATA_DIR` setting and a separate browser profile for isolated fixtures. No provider secrets are needed to start the UI or run synthetic tests. See [README run/build instructions](../README.md#run-or-build-from-source).
+- Core QA: from the root run `python -m unittest discover -s tests -p 'test_*.py'` and `node --test tests/*.test.cjs`. For browser suites use `python -m pip install playwright` and `python -m playwright install chromium` in a virtual environment. If a fixture assumes the repository root or a free port, follow its docstring; do not stop a real service for a test.
+- Pi tests: `npm ci --prefix tools/pi-harness --ignore-scripts`, then `npm test --prefix tools/pi-harness`. The optional full endpoint test binds a local Ollama fixture; run it only in a disposable environment where port 11434 is clear. The production [Windows workflow](../.github/workflows/desktop.yml) packages the Pi runtime; a basic local build and a published release are not interchangeable.
+- Check work on a feature branch from fresh upstream `main`. Use your own GitHub login and a fork if allowed, or an approved branch. Before review, fetch upstream, resolve conflicts in your branch, rerun the affected local/browser tests, and report the tested commit and any limitations. Submit a PR with evidence; a maintainer handles main merges and release permissions. [CLAUDE.md](../CLAUDE.md) is the Claude Code entrypoint; credentials and a user's Claude sessions are not carried by Git.
+
+### Next actions and owners
+
+1. **Windows tester + maintainer:** On an installed published release, test one small disposable Markdown edit with a supported local model. Verify no overwrite or history, correct model label and an intentional download. Separately check the guided Qwen path and in-app updater. Report platform, version, exact model/tag and result, not file contents.
+2. **Maintainer:** Confirm the Windows artifact and Vercel production deployment against their SHAs and independently check the GitHub Pages preview. Verify guest chat, manual free-route rate-limit behavior, and hosted account/signup/recovery only with approved non-personal test data; use [account setup](ACCOUNT_SETUP.md), not copied production credentials.
+3. **Feature contributor (claim in a PR):** Take one item from the [remaining roadmap](HALO_FEATURE_ROADMAP.md). Prioritize safe, reviewed project edits and honest direct model support over unattended automation. Keep approval/diff review, incognito persistence, Strict Zero Cost and local-only boundaries intact.
+
+## Historical implementation notes
+
+The older entries below document work as it was tested at the time; they do not describe the current release, live service configuration, or repository rules.
 
 ## Task 01 — Dynamic model catalogue and free-cloud discovery
 
@@ -77,9 +117,9 @@ A real account is only needed to use OpenRouter. OAuth/PKCE and HALO sign-in and
 
 ### Pending owner setup
 
-See [ACCOUNT_SETUP.md](ACCOUNT_SETUP.md) for the service comparison, checklist and exact environment settings. On December 8, 2026, a Supabase project named HALO was created in the confirmed organization on the Free plan, region `ap-south-1` (project ref `ooelbprgtepfwxozffua`). The profile migration was applied and verified in migration history as `20261208152525`; the `halo_profiles` table has RLS enabled and the Supabase security advisor returned no lints. The Vercel HALO project now has `HALO_AUTH_ORIGINS`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` set for Production only. Values were checked without decrypting the sensitive key.
+See [ACCOUNT_SETUP.md](ACCOUNT_SETUP.md) for the service comparison, checklist and exact environment settings. On December 8, 2026, a Supabase project named HALO was created in the confirmed organization on the Free plan, region `ap-south-1`. The profile migration was applied and verified in migration history as `20261208152525`; the `halo_profiles` table has RLS enabled and the Supabase security advisor returned no lints. The Vercel HALO project now has `HALO_AUTH_ORIGINS`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` set for Production only. Values were checked without decrypting the sensitive key.
 
-Custom SMTP, email templates, and the Auth email/redirect/security settings remain pending because Supabase's SMTP requires a mail-provider credential and the available connector cannot manage those Auth settings. The user's Gmail address is not an SMTP credential; the user must create an app password and enter it directly in Supabase. `SUPABASE_SECRET_KEY` is also not yet configured, so account deletion and the provider vault remain unavailable until the server-only key is added to Vercel. The account and 14A vault code are now deployed at the production domain; live email and hosted account tests remain pending. The local Docker daemon was inactive. Nothing was released, committed or pushed.
+Custom SMTP, email templates, and the Auth email/redirect/security settings remain pending because Supabase's SMTP requires a mail-provider credential and the available connector cannot manage those Auth settings. Enter mail-provider credentials only through the approved Supabase setup. `SUPABASE_SECRET_KEY` is also not yet configured, so account deletion and the provider vault remain unavailable until the server-only key is added to Vercel. The account and 14A vault code are now deployed at the production domain; live email and hosted account tests remain pending. The local Docker daemon was inactive. Nothing was released, committed or pushed.
 
 ## Task 14A — Encrypted provider-key vault
 
@@ -115,7 +155,7 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 
 - `node --test tests/*.test.cjs` passed all 74 tests after both features were implemented; `python -m unittest discover -s tests -p 'test_*.py'` passed all 50 tests. Syntax checks, Python compilation, Vercel JSON parsing, and `git diff --check` passed.
 - The admin migration remains local and the admin page/API are not part of the published 14A deployment. No owner account was created or promoted, and no live model request ran. Admin release requires its reviewed migration to be applied and an owner account to be configured.
-- The 14A production deployment is live; 14B has not been deployed. No Git commit or push was made. The user-shared provider credential was not read from the desktop, copied, stored, or used; it should be rotated because it was included in chat.
+- The 14A production deployment is live; 14B has not been deployed. No Git commit or push was made.
 
 ### Current-turn update
 
