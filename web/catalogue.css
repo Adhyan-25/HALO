@@ -75,6 +75,14 @@
   align-items: end;
 }
 .model-library-controls .field { margin: 0; }
+.model-library-controls.model-library-browse {
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
+  margin-block-start: 1rem;
+}
+#library-access { min-height: 44px; }
+@media (max-width: 470px) {
+  .model-library-controls.model-library-browse { grid-template-columns: 1fr; }
+}
 .model-library-controls :is(input, select) {
   width: 100%;
   margin: 0;
