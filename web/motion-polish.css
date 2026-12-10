@@ -149,10 +149,8 @@ body > .halo-header.site-header {
       backdrop-filter: blur(15px) saturate(1.2);
     }
     :root[data-theme="dark"] body > .halo-header.site-header {
-      background: linear-gradient(180deg,
-        color-mix(in srgb, color-mix(in srgb, var(--paper) 98%, white) 95%, transparent),
-        color-mix(in srgb, var(--paper) 90%, transparent));
-      box-shadow: inset 0 1px color-mix(in srgb, white 11%, transparent), 0 3px 16px #0003;
+      background: color-mix(in srgb, var(--paper) 98%, transparent);
+      box-shadow: none;
     }
   }
 }

@@ -181,6 +181,7 @@ class Handler(BaseHTTPRequestHandler):
             filename, mime = ASSETS[self.path]
             content = (WEB / filename).read_bytes()
             if mime == "text/html" and getattr(self.server, "desktop", False):
+                content = content.replace(b"<html ", b"<html data-halo-desktop ", 1)
                 # Mark as hidden in the first document, not after runtime bootstrap.
                 content = content.replace(b"<a data-halo-install ", b"<a hidden data-halo-install ")
                 if filename != "workbench.html" and getattr(self.server, "updater", None) is not None:
@@ -258,6 +259,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path == "/api/desktop-appearance":
+            appearance = getattr(self.server, "desktop_appearance", None)
+            if not getattr(self.server, "desktop", False) or appearance is None:
+                return self.respond(404, {"applied": False})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"applied": False})
+            try:
+                body = self._read_json(64)
+                if not isinstance(body, dict) or set(body) != {"theme"} or body["theme"] not in ("light", "dark"):
+                    return self.respond(400, {"applied": False})
+                return self.respond(200, {"applied": appearance(body["theme"])})
+            except (ValueError, UnicodeError, TypeError):
+                return self.respond(400, {"applied": False})
         if self.path == "/api/desktop-hardware":
             if not getattr(self.server, "desktop", False):
                 return self.respond(404, {"error": "Hardware scan is available in HALO Desktop."})
