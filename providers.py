@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import http.client
+import math
+from email.utils import parsedate_to_datetime
 import base64
 import binascii
 import json
@@ -196,6 +198,39 @@ def _local_ollama_with_progress(body: dict[str, Any], model: str, timeout: int,
         conn.close()
 
 
+def _openrouter_throttle(exc: urllib.error.HTTPError) -> dict[str, Any]:
+    source = None
+    try:
+        raw = exc.read(65_537)
+        if len(raw) <= 65_536:
+            source = json.loads(raw)["error"]["metadata"]["limit_source"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    scope = ("account" if source == "openrouter_free_tier_per_minute" else
+             "upstream" if source == "upstream_provider_shared_pool" else "unknown")
+    now = time.time()
+    retry = exc.headers.get("Retry-After", "") if exc.headers else ""
+    reset = exc.headers.get("X-RateLimit-Reset", "") if exc.headers else ""
+    delays = []
+    if re.fullmatch(r"[0-9]{1,6}", retry):
+        delays.append(int(retry))
+    elif re.match(r"^[A-Za-z]{3}, ", retry):
+        try:
+            delays.append(math.ceil(parsedate_to_datetime(retry).timestamp() - now))
+        except (TypeError, ValueError, OSError, OverflowError):
+            pass
+    if scope == "account" and re.fullmatch(r"[0-9]{13}", reset):
+        delays.append(math.ceil(int(reset) / 1000 - now))
+    seconds = max((n for n in delays if 0 < n <= 604800), default=None)
+    message = {
+        "account": "Your OpenRouter free request limit was reached (HTTP 429). Other free OpenRouter models share this limit.",
+        "upstream": "The provider serving this OpenRouter model is temporarily rate-limited (HTTP 429).",
+        "unknown": "OpenRouter returned HTTP 429 without identifying which limit was reached.",
+    }[scope]
+    return {"code": "OPENROUTER_THROTTLED", "rate_limit_scope": scope, "retry_after_seconds": seconds,
+            "error": message + (f" Wait at least {seconds} seconds before retrying." if seconds else " Try again later.")}
+
+
 def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[str, Any],
                    model: str, timeout: int = 45) -> dict[str, Any]:
     request = urllib.request.Request(
@@ -212,6 +247,12 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         with open_request(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
+        if provider == "openrouter" and exc.code == 429:
+            throttle = _openrouter_throttle(exc)
+            err = ProviderError(throttle["error"], model=model)
+            err.http_status = 429
+            err.throttle = throttle
+            raise err from None
         message = (f"{('OpenRouter' if provider == 'openrouter' else 'Gemini')} request failed (HTTP {exc.code})."
                    if provider == "openrouter" or image_request else _http_error_detail(provider, exc))
         err = ProviderError(message, model=model)
@@ -607,7 +648,7 @@ def relay_stage(
     try:
         payload = _relay_request(provider, OPENAI_COMPAT_URLS[provider], headers, compat_body, model)
     except ProviderError as exc:
-        if guarded:
+        if guarded and not getattr(exc, "throttle", None):
             exc.args = (f"{exc} Free cloud could not complete this request. Try another verified free model or a local model.",)
         raise
     choices = payload.get("choices") or []

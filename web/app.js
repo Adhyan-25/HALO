@@ -792,6 +792,50 @@ document.querySelector("#open-harness-compatibility").addEventListener("click", 
   } catch { /* The public reference still works without storage. */ }
 });
 
+const openRouterThrottledRuns = new WeakMap();
+
+function openRouterRateLimitActions(run, scope) {
+  const failed = run.steps?.findLast(step => step.provider === "openrouter" && step.status === "failed");
+  const actions = element("div", "response-actions");
+  const localCandidate = model => model.provider === "ollama" && isConcreteComposerModel(model) &&
+    !/[:/-]cloud(?:$|[:/-])/i.test(resolvedModelName(model));
+  const select = (model, label) => {
+    const button = element("button", "button button-secondary compact", label);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      if (busy || privateChat || !isModelReady(model) ||
+          !(localCandidate(model) || compatibleFreeModel(model))) return;
+      noteDirectModel(model);
+      pickComposerRoute(model.id);
+      if (composerPinnedId !== model.id) return;
+      if (!form.elements.goal.value && activeChatResult === run && !viewingSavedTrace) {
+        form.elements.goal.value = run.goal;
+        resizeInputs();
+      }
+      form.elements.goal.focus();
+    });
+    return button;
+  };
+  const local = configuredComposerModels().find(localCandidate);
+  if (local) actions.append(select(local, `Use local model: ${local.label}`));
+  else {
+    const browse = element("button", "button button-secondary compact", "See local models");
+    browse.type = "button";
+    browse.addEventListener("click", () => {
+      libraryAccess.value = "offline";
+      libraryProvider.value = libraryCompany.value = librarySearch.value = "";
+      libraryLimit = libraryPageSize;
+      openAddModels("primary");
+    });
+    actions.append(browse);
+  }
+  if (scope === "upstream") {
+    const alternative = MODELS.find(model => model.id !== failed?.model_id && compatibleFreeModel(model) && isModelReady(model));
+    if (alternative) actions.append(select(alternative, `Use verified free model: ${alternative.label}`));
+  }
+  return actions;
+}
+
 function openAddModels(slot) {
   modelLibrarySlot = slot;
   if (modelPicker.open) modelPicker.close();
@@ -1774,6 +1818,9 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   if (!res.ok || !data || data.error) {
     const err = new Error(data?.error || `Provider request failed (${res.status}).`);
     err.code = data?.code;
+    if (entry.provider === "openrouter" && res.status === 429 && err.code === "OPENROUTER_THROTTLED") {
+      err.rateLimitScope = ["account", "upstream"].includes(data.rate_limit_scope) ? data.rate_limit_scope : "unknown";
+    }
     err.input_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
     err.output_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
     throw err;
@@ -2576,6 +2623,8 @@ function renderTrace(run, { reveal = false } = {}) {
   } else {
     resultBox.append(element("span", "answer-caption", "Run stopped"),
       element("p", "step-error", run.error || "No response was produced."));
+    const scope = openRouterThrottledRuns.get(run);
+    if (scope && !privateChat && !viewingSavedTrace) resultBox.append(openRouterRateLimitActions(run, scope));
   }
 
   explanationBody.append(diagnostics);
@@ -3200,6 +3249,10 @@ async function runExecution(compare) {
       renderWorkflowSteps(current.steps, current.status, current.policy);
     }
     });
+    if (result.openrouter_throttle) {
+      openRouterThrottledRuns.set(result, result.openrouter_throttle);
+      delete result.openrouter_throttle;
+    }
     observedRunTimes.set(result, performance.now() - startedAt);
     if (useLearning) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);

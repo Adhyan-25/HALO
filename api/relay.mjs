@@ -187,6 +187,30 @@ function parseProviderError(provider, status) {
   return label + " request failed (HTTP " + status + ").";
 }
 
+function openRouterThrottle(raw, headers) {
+  let source;
+  try { if (raw.length <= 65_536) source = JSON.parse(raw)?.error?.metadata?.limit_source; } catch {}
+  const scope = source === "openrouter_free_tier_per_minute" ? "account"
+    : source === "upstream_provider_shared_pool" ? "upstream" : "unknown";
+  const now = Date.now();
+  const retry = headers.get("Retry-After") || "";
+  const reset = headers.get("X-RateLimit-Reset") || "";
+  const delays = [];
+  if (/^[0-9]{1,6}$/.test(retry)) delays.push(Number(retry));
+  else if (/^[A-Za-z]{3}, /.test(retry)) delays.push(Math.ceil((Date.parse(retry) - now) / 1000));
+  if (scope === "account" && /^[0-9]{13}$/.test(reset)) delays.push(Math.ceil((Number(reset) - now) / 1000));
+  const seconds = Math.max(0, ...delays.filter(n => Number.isInteger(n) && n > 0 && n <= 604800));
+  const message = {
+    account: "Your OpenRouter free request limit was reached (HTTP 429). Other free OpenRouter models share this limit.",
+    upstream: "The provider serving this OpenRouter model is temporarily rate-limited (HTTP 429).",
+    unknown: "OpenRouter returned HTTP 429 without identifying which limit was reached.",
+  }[scope];
+  return {
+    code: "OPENROUTER_THROTTLED", rate_limit_scope: scope, retry_after_seconds: seconds || null,
+    error: message + (seconds ? ` Wait at least ${seconds} seconds before retrying.` : " Try again later."),
+  };
+}
+
 function geminiOutputTokens(usage) {
   const candidates = safeTokenCount(usage?.candidatesTokenCount);
   const thinking = safeTokenCount(usage?.thoughtsTokenCount) ?? 0;
@@ -317,6 +341,10 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   });
   const raw = await response.text();
   if (!response.ok) {
+    if (provider === "openrouter" && response.status === 429) {
+      throw Object.assign(new Error("OpenRouter throttled the request."), { status: 429,
+        throttle: openRouterThrottle(raw, response.headers) });
+    }
     throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
   }
   const data = JSON.parse(raw);
@@ -457,6 +485,7 @@ export async function POST(request) {
       ? `${PROVIDER_LABELS[provider]} timed out before returning a response.`
       : Number.isInteger(error?.status) ? error.message : "Upstream model request failed.";
     console.error(`[relay] provider=${provider} model=${model} status=${status}`);
+    if (error?.throttle) return jsonResponse(error.throttle, 429);
     const hint = guarded ? " Free cloud could not complete this request. Try another verified free model or a local model." : "";
     return jsonResponse({ error: message + hint }, status >= 400 && status < 600 ? status : 502);
   }
