@@ -64,6 +64,53 @@ def verify(browser, base, width):
     page.close()
 
 
+def verify_saved_openrouter(browser, base, width):
+    page = browser.new_page(viewport=dict(width=width, height=820), has_touch=width < 500,
+                            is_mobile=width < 500, reduced_motion="reduce")
+    page.set_default_timeout(3500)
+    writes = []
+
+    def route(req):
+        path = req.request.url.removeprefix(base)
+        method = req.request.method
+        if not req.request.url.startswith(base + "/"):
+            return req.abort()
+        if path.startswith("/api/") and method != "GET" and path != "/api/account":
+            writes.append((method, path))
+            return req.fulfill(status=403, json={})
+        if path == "/api/relay":
+            return req.fulfill(json={"runtime": "vercel", "server_providers": {}})
+        if path == "/api/account":
+            return req.fulfill(json={"state": "signed-in"})
+        if path == "/api/vault":
+            return req.fulfill(json={"connections": [{"provider": "openrouter", "masked": "••••test"}]})
+        if path.startswith("/api/"):
+            return req.fulfill(status=404, json={})
+        return req.continue_()
+
+    page.route("**/*", route)
+    try:
+        page.goto(base + "/workbench.html#models")
+        page.wait_for_function("Boolean(savedConnections.openrouter)")
+        page.get_by_role("button", name="Connect a provider", exact=True).click()
+        page.get_by_role("tab", name="OpenRouter", exact=True).click()
+        assert page.get_by_label("OpenRouter API key").input_value() == ""
+        page.get_by_role("button", name="Connect", exact=True).click()
+        assert page.get_by_text("Paste a valid OpenRouter API key.", exact=True).is_visible()
+        page.get_by_role("checkbox", name="Use saved key", exact=True).check()
+        page.get_by_role("button", name="Connect", exact=True).click()
+        tab = page.get_by_role("tab", name="✓ OpenRouter", exact=True)
+        tab.wait_for(timeout=2000)
+        assert page.get_by_text("Account key", exact=True).is_visible()
+        assert page.get_by_role("button", name="Use model", exact=True).evaluate(
+            "button => button === document.activeElement"
+        )
+        assert not writes, writes
+        print(f"PASS saved OpenRouter activation without provider requests at {width}px", flush=True)
+    finally:
+        page.close()
+
+
 if __name__ == "__main__":
     web = Path(__file__).resolve().parents[1] / "web"
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=web)) as server:
@@ -72,6 +119,7 @@ if __name__ == "__main__":
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM") or None, args=["--no-sandbox"])
             for width in (320, 390, 1280):
+                verify_saved_openrouter(browser, base, width)
                 verify(browser, base, width)
             browser.close()
         server.shutdown()

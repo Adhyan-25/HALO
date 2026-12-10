@@ -1143,6 +1143,11 @@ function renderOpenRouterConnection(panel, prefillModel) {
   });
   connect.addEventListener("click", async () => {
     const key = input.value.trim();
+    if (!key && saved && savedUse.checked && savedConnectionConsent.has("openrouter")) {
+      renderProviderDialog("openrouter", getModelById(modelChoice.value).model);
+      panel.querySelector("[data-use-openrouter]").focus();
+      return;
+    }
     if (!/^[!-~]{1,2048}$/.test(key)) {
       status.textContent = "Paste a valid OpenRouter API key.";
       input.focus();
