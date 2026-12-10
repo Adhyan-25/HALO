@@ -73,6 +73,9 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/dark-theme.css": ("dark-theme.css", "text/css"),
           "/theme.js": ("theme.js", "text/javascript"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
+ASSETS["/answer-markdown.js"] = ("answer-markdown.js", "text/javascript")
+ASSETS["/vendor/markdown-it-15.0.3.min.js"] = ("vendor/markdown-it-15.0.3.min.js", "text/javascript")
+ASSETS["/vendor/katex-0.19.1.min.js"] = ("vendor/katex-0.19.1.min.js", "text/javascript")
 ASSETS["/minimal.css"] = ("minimal.css", "text/css")
 ASSETS["/halo-orbit.js"] = ("halo-orbit.js", "text/javascript")
 

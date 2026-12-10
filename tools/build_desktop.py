@@ -59,6 +59,7 @@ def make_icon():
 
 def write_notices():
     parts = ["HALO Desktop — third-party notices\n"]
+    parts.append((ROOT / "web" / "vendor" / "Notices.txt").read_text(encoding="utf-8"))
     python_license = Path(sys.base_prefix) / "LICENSE.txt"
     if python_license.exists():
         parts.extend(["\nPython runtime\n", python_license.read_text(encoding="utf-8")])
