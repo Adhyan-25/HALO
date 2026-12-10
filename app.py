@@ -36,6 +36,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/account.css": ("account.css", "text/css"),
           "/admin": ("admin.html", "text/html"), "/admin/": ("admin.html", "text/html"),
           "/admin.html": ("admin.html", "text/html"),
+          "/admin-nav.js": ("admin-nav.js", "text/javascript"),
           "/admin.js": ("admin.js", "text/javascript"), "/admin.css": ("admin.css", "text/css"),
           "/model-catalogue.js": ("model-catalogue.js", "text/javascript"),
           "/model-history.js": ("model-history.js", "text/javascript"),

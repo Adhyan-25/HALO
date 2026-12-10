@@ -105,6 +105,7 @@
 
   function signIn(message, focus = true) {
     view("Sign in", message, focus);
+    window.dispatchEvent(new Event("halo:account-change"));
     authForm("Sign in", [emailField(), passwordField(false)], async values => profile(await request("sign-in", values)));
     const create = button("Create an account", signUp);
     create.classList.add("account-create");
@@ -155,6 +156,7 @@
   function profile(result, message = "", focus = true) {
     email = result.account.email;
     view("Account settings", message, focus);
+    window.dispatchEvent(new Event("halo:account-change"));
     const identity = element("p", email);
     identity.className = "account-identity";
     content.append(identity);

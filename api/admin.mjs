@@ -87,7 +87,8 @@ export function createAdminHandler({ env = process.env, fetcher = (...args) => f
     const send = (payload, status = 200) => Response.json(payload, { status, headers });
     const config = settings(request, env);
     if (!config) return send({ state: "unavailable" }, 503);
-    if (!new URL(request.url).pathname.endsWith("/admin")) return send({ error: "Unknown route." }, 404);
+    const url = new URL(request.url);
+    if (!url.pathname.endsWith("/admin")) return send({ error: "Unknown route." }, 404);
     if (request.method !== "GET" && request.method !== "POST") return send({ error: "Use GET or POST." }, 405);
     if (request.method === "POST" && request.headers.get("origin") !== config.origin) return send({ error: "Open HALO from its approved origin." }, 403);
     const access = cookie(request);
@@ -115,6 +116,8 @@ export function createAdminHandler({ env = process.env, fetcher = (...args) => f
         if (!body || body.action !== "demo-test" || Object.keys(body).length !== 1) return send({ error: "Only the isolated demo test is available here." }, 400);
         return send({ mode: "demo", live_inference: false, scenarios: DEMO_SCENARIOS });
       }
+
+      if (url.searchParams.get("capability") === "nav") return send({ can_admin: true });
 
       const [count, audit] = await Promise.all([userCount(config, fetcher), auditRows(config, fetcher)]);
       return send({
