@@ -359,11 +359,12 @@ function loadLocalRuns() {
   }
 }
 
-function saveLocalRuns() {
+function saveLocalRuns(localRuns = runs) {
   try {
-    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(runs.slice(0, 50)));
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(localRuns.slice(0, 50)));
+    return true;
   } catch {
-    /* ignore storage quota failures */
+    return false;
   }
 }
 
@@ -1721,6 +1722,9 @@ const chatSidebar = document.querySelector("#chat-sidebar");
 const chatList = document.querySelector("#chat-list");
 let activeChatId = null;
 let activeChatTitle = "";
+let activeChatResult = null;
+let unseenActiveResult = false;
+let activeChatNote = "";
 let displayedChatKey = null;
 let chatTurns = [];
 let viewingSavedTrace = false;
@@ -1770,8 +1774,108 @@ function savedChatGroups() {
   return [...groups.values()];
 }
 
+function activeChatKey() {
+  return activeChatId ? "chat:" + activeChatId : null;
+}
+
+function showActiveChat() {
+  viewingSavedTrace = false;
+  unseenActiveResult = false;
+  displayedChatKey = activeChatKey();
+  chatControls.hidden = false;
+  chatContextNote.textContent = activeChatNote;
+  followingOutput = true;
+  paintEarlierTurns(activeChatResult ? chatTurns.slice(0, -1) : chatTurns);
+  if (activeChatResult) renderTrace(activeChatResult);
+  else {
+    renderTrace(null);
+    renderWorkflowSteps(usageProgress?.steps || [], "running",
+      usageProgress?.policy || form.elements.policy.value);
+  }
+  trace.setAttribute("aria-busy", String(busy && !activeChatResult));
+  renderChatSidebar();
+}
+
+function renameSavedChat(group, trigger) {
+  const id = group.recent?.conversation_id;
+  if (!id || !runs.some(run => run?.conversation_id === id)) return;
+  const dialog = element("dialog", "chat-rename-dialog");
+  dialog.setAttribute("aria-labelledby", "chat-rename-heading");
+  const editor = element("form");
+  const title = element("h2", "", "Rename chat");
+  title.id = "chat-rename-heading";
+  const label = element("label", "", "Chat name");
+  const input = element("input");
+  input.type = "text";
+  input.maxLength = 100;
+  input.required = true;
+  input.value = group.title || "";
+  input.autofocus = true;
+  label.append(input);
+  const actions = element("div", "chat-rename-actions");
+  const cancel = element("button", "chip-button", "Cancel");
+  cancel.type = "button";
+  const save = element("button", "chip-button", "Save");
+  save.type = "submit";
+  const feedback = element("p", "field-note");
+  feedback.setAttribute("role", "status");
+  actions.append(cancel, save);
+  editor.append(title, label, feedback, actions);
+  dialog.append(editor);
+  document.body.append(dialog);
+
+  cancel.addEventListener("click", () => dialog.close());
+  input.addEventListener("input", () => {
+    input.setCustomValidity("");
+    feedback.textContent = "";
+  });
+  editor.addEventListener("submit", event => {
+    event.preventDefault();
+    const nextTitle = input.value.trim().replace(/\s+/g, " ");
+    if (!nextTitle || nextTitle.length > 100) {
+      input.setCustomValidity("Enter a chat name from 1 to 100 characters.");
+      input.reportValidity();
+      return;
+    }
+    const updated = runs.map(run => run?.conversation_id === id ? { ...run, conversation_title: nextTitle } : run);
+    if (!saveLocalRuns(updated)) {
+      feedback.textContent = "Couldn’t save the name on this device. The previous name is unchanged.";
+      return;
+    }
+    runs = updated;
+    if (activeChatId === id) activeChatTitle = nextTitle;
+    renderChatSidebar();
+    dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    const restored = Array.from(chatList.querySelectorAll(".chat-rename-button"))
+      .find(button => button.dataset.renameChatKey === group.key);
+    (restored || trigger).focus({ preventScroll: true });
+  }, { once: true });
+  dialog.showModal();
+  input.select();
+}
+
+function chatSidebarItem(group, row) {
+  if (!group.recorded || !group.turns?.length) return row;
+  const item = element("div", "saved-chat-item");
+  const rename = element("button", "chat-rename-button", "Rename");
+  rename.type = "button";
+  rename.dataset.renameChatKey = group.key;
+  rename.setAttribute("aria-label", "Rename chat: " + row.title);
+  rename.setAttribute("aria-haspopup", "dialog");
+  rename.addEventListener("click", () => renameSavedChat(group, rename));
+  item.append(row, rename);
+  return item;
+}
+
 function renderChatSidebar() {
   const groups = savedChatGroups();
+  const activeKey = activeChatKey();
+  const pending = busy && activePrompt && activeKey && !activeChatResult;
+  if (pending && !groups.some(group => group.key === activeKey))
+    groups.unshift({ key: activeKey, recorded: true, title: activeChatTitle, recent: null, turns: [] });
   chatList.replaceChildren();
   if (!groups.length) chatList.append(element("p", "", "No saved chats yet."));
   for (const [heading, rows] of [["", groups.filter(group => group.recorded)],
@@ -1780,22 +1884,24 @@ function renderChatSidebar() {
     for (const group of rows) {
       const row = element("button", "saved-chat-row");
       row.type = "button";
-      row.disabled = busy;
       row.title = group.title || "Untitled chat";
       row.append(element("span", "", row.title));
-      const date = new Date(group.recent.created_at);
-      if (Number.isFinite(date.getTime())) row.append(element("small", "",
+      const date = new Date(group.recent?.created_at);
+      if (pending && group.key === activeKey) row.append(element("small", "chat-running-label", "Working…"));
+      else if (unseenActiveResult && group.key === activeKey && activeChatResult)
+        row.append(element("small", "", activeChatResult.status === "completed" ? "Reply ready" : "Stopped"));
+      else if (Number.isFinite(date.getTime())) row.append(element("small", "",
         date.toLocaleDateString(undefined, { month: "short", day: "numeric" })));
       if (group.key === displayedChatKey) row.setAttribute("aria-current", "true");
       row.addEventListener("click", () => {
-        if (busy) return;
         document.querySelector("#workbench-menu").close();
         navigate("workbench");
-        showSavedTrace(group.recent, group.turns.slice(1).reverse(), group.key);
+        if (group.key === activeChatKey() && (activePrompt || activeChatResult)) showActiveChat();
+        else if (group.recent) showSavedTrace(group.recent, group.turns.slice(1).reverse(), group.key);
         document.querySelector("#trace-title").focus({ preventScroll: true });
         document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
       });
-      chatList.append(row);
+      chatList.append(chatSidebarItem(group, row));
     }
   }
   sidebarNewChat.disabled = busy;
@@ -1808,6 +1914,9 @@ function showSavedTrace(run, earlier = [], key) {
   chatControls.hidden = false;
   chatContextNote.textContent = key ? "Saved chat · read-only. Sending a message starts a new chat."
     : "Viewing a saved run. Your next message starts a new chat.";
+  if (busy && activePrompt) chatContextNote.textContent = "Another chat is still working. You can read this one in the meantime.";
+  trace.setAttribute("aria-busy", "false");
+  followingOutput = false;
   renderTrace(run);
   renderChatSidebar();
 }
@@ -1818,6 +1927,9 @@ function startNewChat() {
   navigate("workbench");
   activeChatId = null;
   activeChatTitle = "";
+  activeChatResult = null;
+  unseenActiveResult = false;
+  activeChatNote = "";
   displayedChatKey = null;
   chatTurns = [];
   viewingSavedTrace = false;
@@ -2329,7 +2441,7 @@ async function runExecution(compare) {
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
   if (!compare && viewingSavedTrace) {
-    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; displayedChatKey = null;
+    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatResult = null; displayedChatKey = null;
   }
   const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const executeTask = async values => {
@@ -2346,12 +2458,13 @@ async function runExecution(compare) {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
         if (!attempt || attempt.request_phases?.includes(phase)) return;
         (attempt.request_phases ??= []).push(phase);
-        if (!compare) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
+        if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
       }),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;
       renderCloudUsage();
+      if (viewingSavedTrace) return;
       if (current.status !== "running") {
         setRail(current.status === "completed" ? "Run complete. Your answer is ready." :
           "Run stopped before the answer was complete.", "HALO Router");
@@ -2372,15 +2485,22 @@ async function runExecution(compare) {
   };
   showNotice();
   busy = true;
-  renderChatSidebar();
   usageProgress = null;
   if (!compare) {
     paintEarlierTurns();
     chatControls.hidden = false;
     newChatButton.disabled = true;
-    chatContextNote.textContent = conversation.pinned
+    activeChatNote = conversation.pinned
       ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
       : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
+    chatContextNote.textContent = activeChatNote;
+    if (!activeChatId) {
+      activeChatId = globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2);
+      activeChatTitle = goalText.replace(/\s+/g, " ").slice(0, 100);
+    }
+    displayedChatKey = activeChatKey();
+    activeChatResult = null;
+    unseenActiveResult = false;
     activePrompt = { goal: goalText };
     followingOutput = true;
     lastOutputScroll = window.scrollY;
@@ -2391,6 +2511,7 @@ async function runExecution(compare) {
     runButton.setAttribute("aria-busy", "true");
     runButton.setAttribute("aria-label", "HALO is working on your request");
   }
+  renderChatSidebar();
   renderCloudUsage();
   for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = true;
   const busyPanel = document.querySelector(compare ? "#compare" : "#trace");
@@ -2436,17 +2557,20 @@ async function runExecution(compare) {
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
       chatTurns = [...chatTurns, { goal: goalText, answer: result.result || "", scope: conversation.scope,
         recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
-      if (!chatContextNote.textContent && chatTurns.at(-1).recipient)
-        chatContextNote.textContent = "Follow-ups can share up to three recent turns with this model only.";
-      renderTrace(result);
-      await persistRunToLocalServer(result);
-      if (!activeChatId) { activeChatId = result.id; activeChatTitle = goalText.replace(/\s+/g, " ").slice(0, 100); }
-      displayedChatKey = "chat:" + activeChatId;
+      activeChatResult = result;
+      unseenActiveResult = viewingSavedTrace;
+      if (!activeChatNote && chatTurns.at(-1).recipient)
+        activeChatNote = "Follow-ups can share up to three recent turns with this model only.";
+      if (!viewingSavedTrace) {
+        chatContextNote.textContent = activeChatNote;
+        renderTrace(result);
+      }
       mergeRuns([{ ...result, conversation_id: activeChatId, conversation_title: activeChatTitle }]);
+      await persistRunToLocalServer(result);
     }
   } catch (error) {
     showNotice(error.message);
-    if (!compare) {
+    if (!compare && !viewingSavedTrace) {
       trace.replaceChildren();
       const stopped = element("p", "step-error", error.message || "HALO could not complete this request.");
       stopped.setAttribute("role", "status");
@@ -2460,6 +2584,9 @@ async function runExecution(compare) {
     }
   } finally {
     busy = false;
+    if (!compare && viewingSavedTrace && activePrompt) {
+      chatContextNote.textContent = "Saved chat · read-only. Sending a message starts a new chat.";
+    }
     renderChatSidebar();
     renderCloudUsage();
     busyPanel.setAttribute("aria-busy", "false");

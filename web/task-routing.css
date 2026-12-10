@@ -84,3 +84,35 @@
     background: transparent;
   }
 }
+
+/* Separate open and rename actions so the chat remains one keyboard target. */
+.saved-chat-item { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; gap: 2px; }
+.chat-rename-button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: .3rem .35rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: .73rem var(--sans);
+  cursor: pointer;
+}
+.chat-rename-dialog {
+  box-sizing: border-box;
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.chat-rename-dialog::backdrop { background: #100d0a70; }
+.chat-rename-dialog h2 { margin: 0 0 .85rem; font: 600 1.18rem/1.2 var(--sans); }
+.chat-rename-dialog label { display: grid; gap: .35rem; color: var(--ink); }
+.chat-rename-dialog input { box-sizing: border-box; width: 100%; min-height: 44px; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-input); color: var(--ink); font: inherit; }
+.chat-rename-dialog :is(input, button):focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+.chat-rename-dialog p:empty { display: none; }
+.chat-rename-actions { display: flex; justify-content: flex-end; gap: .45rem; margin-top: .8rem; }
+.chat-rename-actions button { min-height: 44px; min-width: 60px; }
+.chat-rename-actions button[type="submit"] { background: var(--amber); color: #241b10; }
