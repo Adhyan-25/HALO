@@ -6,6 +6,12 @@ This is the list of things left to build or improve. Fully implemented features 
 
 [Web production](https://halo-adhyan-25.vercel.app/) and [Windows v0.3.61](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.61) were verified against [the same main commit](https://github.com/Adhyan-25/HALO/commit/2b511348f98e7b92ab7968311c445c36d9471b02). This confirms deployment and packaging, not a physical Windows run or live provider integration.
 
+## Progress snapshot — December 10, 2026
+
+Counting the numbered roadmap and the three Model harness and Projects areas, there are **18 outstanding items** after adding the Coding Router: **16 have a working foundation on main**, **1 has a draft prototype only** (Windows account pairing), and **1 is planned** (Coding Router). No row in this remaining-work list is closed end-to-end. This isn't a count of the whole product: the roadmap intentionally leaves out features that have already shipped.
+
+Recent Windows releases include the terminal-style **home demo** (not the Workbench trace yet), hardware scan, admin navigation gating, and the Qwen greeting fix. [Windows v0.3.72](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.72) corresponds to [`dd1af7e`](https://github.com/Adhyan-25/HALO/commit/dd1af7e4859411bc3fa9f8493c1f4187d2c0c79e); packaging and the installer checksum were verified. Do not assume that release is on Vercel production. The Workbench terminal trace ([#61](https://github.com/Adhyan-25/HALO/pull/61)), Apple-inspired polish ([#58](https://github.com/Adhyan-25/HALO/pull/58), [#60](https://github.com/Adhyan-25/HALO/pull/60)), saved OpenRouter reconnect ([#54](https://github.com/Adhyan-25/HALO/pull/54)), and Windows identity pairing ([#55](https://github.com/Adhyan-25/HALO/pull/55)) are not counted as shipped.
+
 ## Start here: integrate and verify
 
 1. Inventory the intended PRs, branches, and unpushed Codex work. In particular, locate existing work on the reasoning-effort explorer and API/subscription comparison before rebuilding either.
@@ -39,7 +45,8 @@ This is the list of things left to build or improve. Fully implemented features 
 | --- | --- | --- |
 | 12 | **Community local-model onboarding** | [Desktop inventory](HALO_COMMUNITY_MODELS.md) already lists installed Ollama tags and lets users record a publisher label, source link, and optional license against an exact digest. The inventory does not download models or change routing eligibility. Physical verification and any separate install or execution approval flow remain open. |
 | 13 | **Offline what-if simulator** | The [offline CLI](../tools/routing_what_if.py) already simulates quotas, failures and retries. The Harness page also compares hypothetical outcomes in the browser without touching actual quotas, history or provider connections. Real usage forecasting is out of scope. |
-| 14 | **Access a saved account connection from Windows** | [Proposed device authorization](windows-saved-connection-decision.md) is documented but not implemented. Hosted saved connections and Windows Credential Manager remain separate. Decide whether to pilot pairing before building it; never export provider keys. |
+| 14 | **Access a saved account connection from Windows** | [Draft identity-only prototype](https://github.com/Adhyan-25/HALO/pull/55) tests the pairing contract without enabling live sign-in. Hosted saved connections and Windows Credential Manager remain separate. Build and verify the hosted/native pairing flow separately from any provider grant. Never export provider keys. |
+| 15 | **HALO Coding Router for Codex and Claude Code** | Planned. Expose selective repository context and explicit per-step model routing through a portable skill and an opt-in, read-only local MCP tool. See the proposal below. |
 
 ## Model harness and Projects
 
@@ -48,6 +55,12 @@ This is the list of things left to build or improve. Fully implemented features 
 | Compatibility | Configured model names, catalogue declarations, recent exact-model answer-format evidence. | An explicit live capability probe with fixed benign input, clear provider and cost handling, and no silent fallback. Passing the answer format does not prove the model can use tools. |
 | Controller | Scripted, bounded search/read/answer examples, including offline lookup and a pasted JSON action-sequence replay against one fictional source. No model API is tested by these trials. | Verify eligible model adapters on the same bounded tool contract before allowing live multi-model handoffs. |
 | Projects and Git | Read-only text preview for an explicitly approved POSIX root; Git branch and HEAD metadata only. | Native Windows folder picker and equivalent safe file handling; verify both from the packaged app. No cloud upload, Git writes, or shell execution are enabled. |
+
+## Planned: HALO Coding Router
+
+- **Start with selective context.** Search the approved workspace by path or symbol, read bounded snippets, and keep source paths and line ranges in any handoff. Summaries should be reversible: retrieve the supporting excerpt when it matters. See [Headroom’s compression and retrieval](https://github.com/headroomlabs-ai/headroom/blob/main/docs/content/docs/mcp.mdx) for a reference; do not install a global proxy or send whole repositories by default.
+- **Route steps, not the whole session.** For an explicit coding task, select models for discovery, implementation, or review based on capabilities, measured quality, cost, and privacy. Use supported [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents), [Claude Code subagents](https://code.claude.com/docs/en/sub-agents), or a deliberately configured HALO provider. Keep the parent model unchanged, show the chosen model and reason, and never upload private code or silently switch paid providers.
+- **Pilot safely.** Start with the existing bounded read-only harness; no shell, writes, secrets, or external code uploads from the tool. Test on fixtures first, then compare task success, input tokens, latency, and cost against the same single-model and fallback-only baselines. [OmniRoute](https://github.com/cheaper-inference/OmniRoute) already supports routing, compression, and handoffs, so measure the value of visible, deliberate step-level routing rather than claiming exclusivity.
 
 ## Release checks, not new features
 
