@@ -764,6 +764,7 @@ const libraryMore = document.querySelector("#library-more");
 document.querySelector("#library-connect").addEventListener("click", () => openProviderDialog(activeDialogProvider));
 document.querySelector("#library-custom").addEventListener("click", () => {
   document.querySelector("#settings-open").click();
+  document.querySelector("#advanced-settings").open = true;
   document.querySelector("#custom-model").closest("details").open = true;
   document.querySelector("#custom-provider").focus();
 });
@@ -1531,7 +1532,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
     method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
-      max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
+      max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined,
+      local_context: localEvents ? context?.localContext : undefined, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
       reasoning_effort: effort === "default" ? undefined : effort,
       api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
       expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
@@ -2234,6 +2236,7 @@ function renderCloudUsage() {
 function openAllowanceSettings() {
   document.querySelector("#workspace-profile").open = false;
   if (!settingsDialog.open) settingsDialog.showModal();
+  document.querySelector("#advanced-settings").open = true;
   document.querySelector("#budget-control").open = true;
   form.elements.budget.focus();
 }

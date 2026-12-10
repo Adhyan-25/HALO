@@ -59,6 +59,7 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     )
     if effort:
         page.locator("#settings-open").evaluate("el => el.click()")
+        page.locator("#advanced-settings > summary").click()
         page.get_by_label("Reasoning effort").select_option(effort)
         page.get_by_role("button", name="Close settings").click()
     page.locator("#goal").fill("Hi")

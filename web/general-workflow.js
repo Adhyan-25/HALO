@@ -70,11 +70,16 @@
     const entry = ranked.find(m => m.id === primaryId && !m.isCloud) || ranked[0];
     return entry?.provider === "ollama" && !entry.isCloud ? entry : null;
   }
-  function admissionFor(entry,prompt,stage,limit=LIMITS[stage]) {
-    const input=bytes(prompt)+384, reserve=input+limit, rates=ratesFor(entry);
-    const contextLimit=Number.isFinite(entry.contextTokens) && entry.contextTokens>0 ? entry.contextTokens : null;
+  function admissionFor(entry,prompt,stage,desired=LIMITS[stage]) {
+    const input=bytes(prompt)+384, rates=ratesFor(entry);
+    let contextLimit=Number.isSafeInteger(entry.contextTokens) && entry.contextTokens>0 ? entry.contextTokens : null;
+    if (entry.provider==="ollama" && !entry.isCloud && desired===GREETING_LIMIT)
+      contextLimit=Math.min(2048,contextLimit ?? 2048);
+    const cap=Number.isSafeInteger(entry.maxOutputTokens) && entry.maxOutputTokens>=32 ? entry.maxOutputTokens : desired;
+    const remaining=contextLimit===null?desired:contextLimit-input;
+    const limit=Math.max(32,Math.min(desired,cap,remaining)), reserve=input+limit;
     return {limit,input,reserve,rates,contextLimit,
-      contextBlocked:prompt.length>50000 || (contextLimit!==null && reserve>contextLimit),
+      contextBlocked:prompt.length>50000 || (contextLimit!==null && remaining<32),
       dollars:rates ? (reserve*rates.in+limit*rates.out)/1e6 : null};
   }
   function describeRoute(step) {
@@ -198,7 +203,7 @@
           const routeError=routeBlock(entry,run.metrics.cloud_calls);
           if(routeError) { lastError=step.error=routeError; break; }
           if(contextBlocked) {
-            lastError=step.error="Context exceeds this model's configured limit."; continue;
+            lastError=step.error="That request is too long for this model. Shorten it or choose a model that can handle more."; continue;
           }
           if(entry.isCloud) {
             if(unknownUsage) { lastError=step.error="Cloud usage is unknown; further cloud calls stopped."; break; }
@@ -218,7 +223,8 @@
           emit();
           const start=now(); let result=null;
           try {
-            const response=await call(entry,prompt,stage,quick?{...context,goal,quickGreeting:true}:{...context,goal},limit);
+            const localContext=entry.provider==="ollama" && !entry.isCloud ? contextLimit ?? undefined : undefined;
+            const response=await call(entry,prompt,stage,{...context,goal,localContext,quickGreeting:quick?true:undefined},limit);
             step.model=response.model||entry.model;
             // Only the local server's verified, exact identity is learnable.
             if (!entry.isCloud && entry.provider === 'ollama' && response.auth_source === 'local'
@@ -231,7 +237,13 @@
             step.input_tokens=tokenCount(response.input_tokens); step.output_tokens=tokenCount(response.output_tokens);
             step.raw_text=response.text||"";
             try { result=validate(JSON.parse(step.raw_text)); step.status="ok"; }
-            catch(err) { step.status="rejected"; step.error=err.message; run.metrics.validation_rejections++; }
+            catch(err) {
+              step.status="rejected";
+              step.error=err instanceof SyntaxError
+                ? (step.raw_text.trim()?"The model returned an incomplete or unreadable reply.":"The model did not send a reply.")
+                : err.message;
+              run.metrics.validation_rejections++;
+            }
           } catch(err) {
             step.status="failed"; step.error=err.message||"Provider request failed.";
             step.input_tokens=tokenCount(err.input_tokens); step.output_tokens=tokenCount(err.output_tokens);

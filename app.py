@@ -335,8 +335,13 @@ class Handler(BaseHTTPRequestHandler):
                     if body["quick_greeting"] is not True or provider != "ollama" or body.get("stage") != "solve":
                         raise ValueError("Quick greetings require a local Ollama solve request.")
                     effort["quick_greeting"] = True
+                if "local_context" in body:
+                    context_limit = body["local_context"]
+                    if provider != "ollama" or type(context_limit) is not int or not 1024 <= context_limit <= 32768:
+                        raise ValueError("Local context must be between 1,024 and 32,768 tokens for Ollama.")
+                    effort["local_context"] = context_limit
                 digest = body.get("expected_local_digest")
-                fields_for_local = {"expected_local_digest", "quick_greeting"} if provider == "ollama" else set()
+                fields_for_local = {"expected_local_digest", "quick_greeting", "local_context"} if provider == "ollama" else set()
                 if digest is not None and (provider != "ollama" or not isinstance(digest, str)
                                            or re.fullmatch(r"sha256:[a-f0-9]{64}", digest) is None):
                     raise ValueError("Expected a verified local Ollama digest.")

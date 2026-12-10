@@ -35,6 +35,19 @@ class TaskProviderTests(unittest.TestCase):
         self.assertEqual(body["options"]["num_predict"], 96)
         self.assertEqual(request.call_args.args[5], 30)
 
+    def test_qwen_followup_contract_and_hardware_safe_context(self):
+        response = {"message": {"content": '{"answer":"I am HALO.","handoff":"Identified HALO."}'}}
+        with patch.object(providers, "_relay_request", return_value=response) as request:
+            result = providers.relay_stage("ollama", "qwen3:4b", "whats your name", 420, "solve", local_context=4096)
+            body = request.call_args.args[3]
+            self.assertIs(body["think"], False)
+            self.assertEqual(body["format"]["required"], ["answer", "handoff"])
+            self.assertEqual(body["options"], {"num_predict":420,"temperature":0,"num_ctx":4096})
+            self.assertEqual(json.loads(result["text"])["answer"], "I am HALO.")
+            providers.relay_stage("ollama", "qwen3:4b", "Check the reply", 200, "assess")
+            self.assertEqual(request.call_args.args[3]["format"]["required"], ["passed", "explanation", "issues"])
+            self.assertEqual(request.call_count, 2)
+
     def test_openrouter_alias_passes_through_without_changing_other_providers(self):
         model = "~team/model:free"
         response = {"choices": [{"message": {"content": '{"answer":"Mocked"}'}}]}

@@ -287,10 +287,18 @@
         <p class="field-note">History, preferences, and remembered connections are kept. Session-only API keys need to be entered again after restart.</p>
       </section>
       <section class="settings-section" aria-labelledby="allowance-title">
-        <h3 id="allowance-title">Usage &amp; limits</h3>
+        <h3 id="allowance-title">Usage</h3>
+        <p class="field-note">HALO manages chat memory and reply length automatically. You can change the limits in Advanced settings.</p>
         <label class="storage-toggle"><input type="checkbox" id="strict-zero-cost"> Strict Zero Cost</label>
         <p class="field-note">Allow local models and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
 
+      </section>
+      <section class="settings-section" aria-labelledby="connections-title">
+        <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Connect or remove a model provider.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
+        <span id="runtime-pill" class="runtime-pill">Web Studio</span>
+      </section>
+      <details class="settings-section pipeline-details" id="advanced-settings">
+        <summary>Advanced settings</summary>
         <details class="allowance-settings" id="budget-control">
           <summary><span>Custom allowance</span><strong id="budget-readout">5,000 tokens</strong></summary>
           <div class="allowance-fields">
@@ -301,7 +309,6 @@
             <p class="field-note">Each request and comparison policy gets its own allowance. Admission is estimated; actual provider usage can differ. This is separate from provider account quotas and billing.</p>
           </div>
         </details>
-      </section>
       <section class="settings-section" aria-labelledby="routing-title">
         <h3 id="routing-title">Routing</h3>
         <label class="field" for="task-strategy"><span class="field-title">Task breakdown</span><select id="task-strategy" form="task-form"><option value="auto">Automatic · Plan complex requests</option><option value="direct">Direct answer</option><option value="planned">Plan steps · Up to five</option></select></label>
@@ -313,11 +320,11 @@
         <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Choose fallback</span><span class="trigger-tag" id="cloud-tag" hidden></span></button>
         <p class="field-note">Adaptive routing uses the enabled models below, starting with the lowest estimated cost that fits. Every cloud request counts toward the token allowance, including free-tier calls.</p>
       </section>
-      <section class="settings-section" aria-labelledby="connections-title">
+      <section class="settings-section" aria-labelledby="pool-title">
         <h3 id="pool-title">Routing pool</h3>
         <p class="field-note">Enable models HALO may use automatically, including for paid escalation. Local models come first, then account-confirmed free models, then estimated API cost. Unknown prices come last. HALO only routes to models that are connected.</p>
         <div id="routing-pool"></div>
-        <p class="field-note">Prices are USD per million tokens. Catalog values are approximate, not account billing. Set the rates and context limit for your model. Local models have no API charge but use your hardware.</p>
+        <p class="field-note">Prices are USD per million tokens. Published model limits and prices are estimates. Leave context and reply fields blank to use Automatic. Local models have no API charge but use your hardware.</p>
         <details class="custom-model"><summary>Add an API model by identifier</summary><div class="custom-model-fields">
           <label class="field">Provider<select id="custom-provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></label>
           <label class="field">Model identifier<input id="custom-model" maxlength="120" placeholder="API model identifier"></label>
@@ -325,9 +332,8 @@
           <p class="field-note" id="custom-model-status" role="status"></p>
         </div></details>
         <button type="button" class="text-button" id="refresh-models">Refresh installed Ollama models</button>
-        <div class="setting-row"><div><h3 id="connections-title">Model connections</h3><p class="field-note">Link or remove provider API keys.</p></div><button type="button" class="button button-secondary compact" id="providers-open"><span class="provider-dot" aria-hidden="true"></span><span id="key-pill-label">Manage keys</span></button></div>
-        <span id="runtime-pill" class="runtime-pill">Web Studio</span>
       </section>
+      </details>
       <section class="settings-section community-inventory" id="community-inventory" aria-labelledby="community-inventory-title" hidden>
         <h3 id="community-inventory-title">Community models on desktop</h3>
         <p class="field-note">Review entries reported by your Ollama installation. This list does not download models, run them, or change routing.</p>

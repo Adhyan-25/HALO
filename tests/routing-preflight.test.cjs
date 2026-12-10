@@ -67,3 +67,35 @@ test("Workbench does not treat a catalogue listing or free-tier label as configu
  assert.ok(configured.costHigh>0);
  assert.equal(configured.blocked,null);
 });
+
+test("automatic or manual model bounds cap the output and fit the complete request", async()=>{
+ const bounded={...local,provider:"ollama",contextTokens:1536,maxOutputTokens:420};
+ const opts={...options,goal:"Explain binary search.",models:[bounded],call:async(_,p,s,c,limit)=>{
+   assert.equal(c.localContext,1536);
+   assert.ok(limit<=420);
+   return {text:JSON.stringify(s==="assess"?{passed:true,issues:[],explanation:"Good"}:{answer:"An answer.",handoff:"Short."})};
+ }};
+ const route=preflight(opts).routes[0];
+ assert.equal(route.outputMax,420);
+ assert.equal(route.blocked,null);
+ assert.ok(route.reservedTokens<=1536);
+ assert.equal((await execute(opts)).status,"completed");
+});
+
+test("automatic limits accept fresh model metadata but do not assume prices or free access",()=>{
+ const fs=require("node:fs");
+ const vm=require("node:vm");
+ const env=vm.createContext({
+   modelCatalogue:{current:()=>({status:"fresh"})},
+   catalogueMetadata:()=>({contextTokens:8192,maxOutputTokens:350,prices:{prompt:0,completion:0}})
+ });
+ vm.runInContext(fs.readFileSync(require.resolve("../web/task-routing-ui.js"),"utf8"),env);
+ const [auto,advanced,offline]=JSON.parse(vm.runInContext(`JSON.stringify([
+   modelRunLimits({provider:"openrouter",isCloud:true},{}),
+   modelRunLimits({provider:"openrouter",isCloud:true},{context:12000,reply:200}),
+   modelRunLimits({provider:"ollama",isCloud:false},{})
+ ])`,env));
+ assert.deepEqual(auto,{contextTokens:8192,maxOutputTokens:350});
+ assert.deepEqual(advanced,{contextTokens:8192,maxOutputTokens:200});
+ assert.deepEqual(offline,{contextTokens:4096,maxOutputTokens:null});
+});
