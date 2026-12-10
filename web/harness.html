@@ -86,6 +86,19 @@
       <button class="button button-secondary" type="button" id="harness-controller-run">Run offline example</button>
       <p id="harness-controller-result" role="status"></p>
       <details class="harness-custom">
+        <summary>Check a pasted tool sequence</summary>
+        <p>Use the same prompt in different models, then paste one raw JSON reply at a time. HALO replays it on one fictional source. No model, account, file, or network tool runs. The result is not saved as model evidence.</p>
+        <blockquote>Source ID: desk-hours. Source text: “Help desk opening time: 9:00 AM.” Question: What time does the help desk open? Return a JSON array of exactly three objects in order: a search with fields "type" (search) and "query"; a read with fields "type" (read) and "id"; an answer with fields "type" (answer), "text" (just the time as printed), and "citations" (an array with the source ID). No Markdown or other fields.</blockquote>
+        <form id="harness-action-replay" method="post" autocomplete="off">
+          <label for="harness-action-reply">JSON tool sequence
+            <textarea id="harness-action-reply" rows="5" maxlength="8500" spellcheck="false" required></textarea>
+          </label>
+          <button class="button button-secondary" type="submit" disabled>Replay tool sequence offline</button>
+        </form>
+        <p id="harness-action-result" role="status"></p>
+        <p class="harness-detail">Passing checks this sequence and its answer only. It does not prove a model can independently discover tools or use a provider’s tool-calling API.</p>
+      </details>
+      <details class="harness-custom">
         <summary>Try your own text offline</summary>
         <p class="harness-detail">The scripted controller looks up a keyword and quotes the best match. Your text stays on this page. No model or API key is used.</p>
         <form id="harness-document-trial" autocomplete="off">

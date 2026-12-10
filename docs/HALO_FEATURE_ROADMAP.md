@@ -42,7 +42,7 @@ This is the list of things left to build or improve. Fully implemented features 
 | Area | Already shipped | Remaining |
 | --- | --- | --- |
 | Compatibility | Configured model names, catalogue declarations, recent exact-model answer-format evidence. | An explicit live capability probe with fixed benign input, clear provider and cost handling, and no silent fallback. Passing the answer format does not prove the model can use tools. |
-| Controller | Scripted, bounded search/read/answer examples, including an offline pasted-text trial. | Verify eligible model adapters on the same bounded tool contract before allowing live multi-model handoffs. |
+| Controller | Scripted, bounded search/read/answer examples, including offline lookup and a pasted JSON action-sequence replay against one fictional source. No model API is tested by these trials. | Verify eligible model adapters on the same bounded tool contract before allowing live multi-model handoffs. |
 | Projects and Git | Read-only text preview for an explicitly approved POSIX root; Git branch and HEAD metadata only. | Native Windows folder picker and equivalent safe file handling; verify both from the packaged app. No cloud upload, Git writes, or shell execution are enabled. |
 
 ## Release checks, not new features

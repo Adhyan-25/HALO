@@ -82,6 +82,31 @@
       : "The fixture stopped: " + sample.state + ".";
   });
 
+  const replayForm = document.querySelector("#harness-action-replay");
+  const replayReply = document.querySelector("#harness-action-reply");
+  const replayResult = document.querySelector("#harness-action-result");
+  const replayIssues = {
+    input: "Paste a raw JSON array with exactly three actions.",
+    actions: "Expected Search, then Read, then Answer with only the sample citation.",
+    search: "The search did not find the sample source.",
+  };
+  let replayRevision = 0;
+  replayForm.querySelector("button").disabled = false;
+  replayReply.addEventListener("input", () => {
+    ++replayRevision;
+    replayResult.textContent = "";
+  });
+  replayForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const revision = ++replayRevision;
+    const checked = await HaloDocumentHarness.checkActionReplay(replayReply.value);
+    if (revision !== replayRevision) return;
+    replayResult.textContent = checked.state === "passed"
+      ? "Tool sequence passed. " + (checked.answer === "match"
+          ? "Answer matches the sample." : "Answer does not match the sample.")
+      : "Tool sequence failed. " + replayIssues[checked.issue];
+  });
+
   const trialForm = document.querySelector("#harness-document-trial");
   const trialStatus = document.querySelector("#harness-document-status");
   const trialEvidence = document.querySelector("#harness-document-evidence");
