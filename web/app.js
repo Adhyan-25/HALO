@@ -2720,6 +2720,69 @@ function initializeWorkbenchDrawer() {
   update();
 }
 initializeWorkbenchDrawer();
+
+function initializeChatSidebarResize() {
+  const grip = document.querySelector("#chat-sidebar-resizer");
+  const workspace = grip?.closest(".workspace-main");
+  if (!workspace || !chatSidebar) return;
+  const key = "halo.chat-sidebar-width";
+  const defaultWidth = 248;
+  const minimum = 180;
+  const maximum = () => Math.min(420, Math.floor(window.innerWidth * .42));
+  let preferred = defaultWidth;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && /^\d{3}$/.test(saved)) preferred = Math.max(minimum, Math.min(420, Number(saved)));
+  } catch { /* Local layout preferences are optional. */ }
+  let activePointer;
+  let startX;
+  let startWidth;
+  let current;
+  const apply = (requested, save = false) => {
+    current = Math.max(minimum, Math.min(maximum(), Math.round(requested)));
+    workspace.style.setProperty("--chat-sidebar-width", `${current}px`);
+    grip.setAttribute("aria-valuemax", String(maximum()));
+    grip.setAttribute("aria-valuenow", String(current));
+    if (save) {
+      preferred = current;
+      try { localStorage.setItem(key, String(preferred)); } catch { /* Layout still works. */ }
+    }
+  };
+  const rtl = () => getComputedStyle(chatSidebar).direction === "rtl";
+  apply(preferred);
+  window.addEventListener("resize", () => apply(preferred));
+  grip.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    activePointer = event.pointerId;
+    startX = event.clientX;
+    startWidth = current;
+    grip.focus({ preventScroll: true });
+    grip.setPointerCapture(activePointer);
+    grip.setAttribute("data-dragging", "");
+  });
+  grip.addEventListener("pointermove", event => {
+    if (event.pointerId !== activePointer) return;
+    apply(startWidth + (event.clientX - startX) * (rtl() ? -1 : 1));
+  });
+  const stop = event => {
+    if (event.pointerId !== activePointer) return;
+    activePointer = undefined;
+    grip.removeAttribute("data-dragging");
+    apply(event.type === "pointerup" ? current : preferred, event.type === "pointerup");
+  };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => grip.addEventListener(type, stop));
+  grip.addEventListener("dblclick", () => apply(defaultWidth, true));
+  grip.addEventListener("keydown", event => {
+    const step = rtl() ? -16 : 16;
+    const values = { ArrowLeft: current - step, ArrowRight: current + step,
+      Home: minimum, End: maximum(), Enter: defaultWidth };
+    if (!Object.hasOwn(values, event.key)) return;
+    event.preventDefault();
+    apply(values[event.key], true);
+  });
+}
+initializeChatSidebarResize();
+
 document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
 for (const link of document.querySelectorAll(".workspace-sidebar a[data-view]")) {
   link.addEventListener("click", event => {

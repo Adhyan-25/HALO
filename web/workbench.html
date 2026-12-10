@@ -123,11 +123,17 @@
       </details>
     </aside>
     <aside class="chat-sidebar" id="chat-sidebar" aria-labelledby="chat-list-title">
-      <button id="sidebar-new-chat" class="chat-new-button" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
-      </button>
-      <h2 id="chat-list-title">Chats</h2>
-      <nav id="chat-list" aria-label="Saved chats"></nav>
+      <div class="chat-sidebar-scroll">
+        <button id="sidebar-new-chat" class="chat-new-button" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
+        </button>
+        <h2 id="chat-list-title">Chats</h2>
+        <nav id="chat-list" aria-label="Saved chats"></nav>
+      </div>
+      <div id="chat-sidebar-resizer" class="chat-sidebar-resizer" role="separator" tabindex="0"
+        aria-label="Resize chat sidebar" aria-controls="chat-sidebar" aria-orientation="vertical"
+        aria-valuemin="180" aria-valuenow="248" aria-valuemax="420"
+        title="Drag or use arrow keys to resize. Enter resets."></div>
     </aside>
     <div class="workspace-content">
     <div id="notice" class="notice" role="status" hidden></div>

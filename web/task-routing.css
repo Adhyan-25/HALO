@@ -31,7 +31,7 @@
 /* One chat navigation list: sidebar on desktop, existing drawer on mobile. */
 .workbench-page .chat-sidebar[hidden] { display: none; }
 .workbench-page .workspace-main:has(> .chat-sidebar:not([hidden])) {
-  grid-template-columns: 60px minmax(180px, 248px) minmax(0, 1fr);
+  grid-template-columns: 60px var(--chat-sidebar-width, 248px) minmax(0, 1fr);
 }
 .chat-sidebar {
   position: sticky;
@@ -67,7 +67,42 @@
 .chat-sidebar button:is(:hover, [aria-current="true"]):not(:disabled) { background: var(--paper-band); }
 .chat-sidebar button:focus-visible { outline: 2px solid var(--rust); outline-offset: -2px; }
 .chat-sidebar button:disabled { cursor: wait; opacity: .65; }
+.chat-sidebar-resizer { display: none; }
 @media (min-width: 761px) {
+  .workbench-page .workspace-main > .chat-sidebar {
+    overflow: visible;
+    padding: 0;
+  }
+  .chat-sidebar-scroll {
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .75rem .65rem 1rem;
+  }
+  .chat-sidebar-resizer {
+    position: absolute;
+    z-index: 2;
+    inset-block: 0;
+    inset-inline-end: -6px;
+    display: block;
+    inline-size: 12px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .chat-sidebar-resizer::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 12px) calc(50% - 1px);
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .chat-sidebar-resizer:is(:hover, :focus-visible, [data-dragging]) {
+    background: color-mix(in srgb, var(--rust) 22%, transparent);
+  }
+  .chat-sidebar-resizer:focus-visible {
+    outline: 2px solid var(--rust);
+    outline-offset: -2px;
+  }
   .workbench-page .workspace-main:has(> .chat-sidebar:not([hidden])) #new-chat { display: none; }
 }
 @media (max-width: 760px) {
