@@ -1,0 +1,119 @@
+import { createAssistantMessageEventStream, getCurrentTools, getCurrentSystemPrompt } from "@earendil-works/pi-ai";
+
+const endpoint = "http://127.0.0.1:11434";
+const noCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const cloudAka = /(?:^|[-:./])cloud(?:$|[-:./])/i;
+const remoteHint = entry => [entry, entry?.details].some(row =>
+  row && (row.remote_model || row.remote_host));
+const tokens = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+
+async function readBoundedJson(response, max) {
+  if (!response.ok || !response.body) throw new Error("The Ollama request did not succeed.");
+  const reader = response.body.getReader();
+  let size = 0;
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  let text = "";
+  try {
+    for (;;) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) throw new Error("The Ollama response was too large.");
+      text += decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(text + decoder.decode());
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+function serialize(context) {
+  const system = getCurrentSystemPrompt(context.messages);
+  const messages = system ? [{role:"system",content:system}] : [];
+  const text = blocks => blocks.filter(x=>x.type==="text").map(x=>x.text).join("\n");
+  for (const item of context.messages) {
+    if (item.role === "system") continue;
+    if (item.role === "user") {
+      messages.push({role:"user",content:typeof item.content==="string" ? item.content : text(item.content)});
+    } else if (item.role === "assistant") {
+      const calls = item.content.filter(x=>x.type==="toolCall").map(({name,arguments:args},index)=>({
+        type:"function",function:{index,name,arguments:args},
+      }));
+      messages.push({role:"assistant",content:text(item.content),...(calls.length ? {tool_calls:calls} : {})});
+    } else if (item.role === "toolResult") {
+      messages.push({role:"tool",tool_name:item.toolName,content:text(item.content)});
+    } else throw new Error("Unexpected message for the Ollama bridge.");
+  }
+  return messages;
+}
+
+export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
+  if (typeof modelId!=="string" || modelId.length>120 ||
+      !/^(?:[\w.-]+\/)?[\w.-]+:[\w.-]+$/.test(modelId) || cloudAka.test(modelId)) {
+    throw new TypeError("Choose an exact local Ollama model tag; cloud models are unavailable in this bridge.");
+  }
+
+  async function request(path, payload, signal, max=512*1024) {
+    const deadline=AbortSignal.timeout(payload?.stream===false ? 120000 : 5000);
+    const response=await fetcher(endpoint+path,{
+      method:payload===undefined ? "GET" : "POST", redirect:"error",
+      signal:signal ? AbortSignal.any([signal,deadline]) : deadline,
+      ...(payload===undefined ? {} : {headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),
+    });
+    return readBoundedJson(response,max);
+  }
+
+  async function installedDigest(signal) {
+    const inventory = await request("/api/tags",undefined,signal);
+    const matches = inventory.models?.filter(row=>(row?.name || row?.model)===modelId);
+    const entry = matches?.length===1 && matches[0];
+    const value = typeof entry?.digest==="string" && entry.digest.replace(/^sha256:/,"").toLowerCase();
+    if (!value || !/^[a-f\d]{64}$/.test(value) || !Number.isSafeInteger(entry.size) || entry.size<1 || remoteHint(entry)) {
+      throw new Error("Ollama model is not verified locally.");
+    }
+    return value;
+  }
+  const digest=await installedDigest();
+  const metadata=await request("/api/show",{model:modelId,verbose:false});
+  if (remoteHint(metadata) || !Array.isArray(metadata.capabilities) || !metadata.capabilities.includes("tools")) {
+    throw new Error("This installed model does not report local tool support.");
+  }
+  const model={id:modelId,name:modelId,api:"openai-completions",provider:"ollama",baseUrl:endpoint,
+    input:["text"],reasoning:false,cost:noCost,contextWindow:4096,maxTokens:900};
+  let sequence=0;
+  return {model,streamFn:async (selected,context,{signal,maxTokens}={})=>{
+    if (selected.id!==modelId || selected.provider!=="ollama" || await installedDigest(signal)!==digest) {
+      throw new Error("Local model selection changed.");
+    }
+    const payload={model:modelId,messages:serialize(context),stream:false,
+      tools:getCurrentTools(context.messages).map(({name,description,parameters})=>({type:"function",function:{name,description,parameters}})),
+      options:{num_ctx:4096,num_predict:Math.min(Number.isInteger(maxTokens)&&maxTokens>0 ? maxTokens : 900,900)},
+    };
+    if (/^qwen3(?:[.:/]|$)/i.test(modelId)) payload.think=false;
+    const out=await request("/api/chat",payload,signal,256*1024);
+    const row=out.message;
+    if (out.model!==modelId || out.done!==true || row?.role!=="assistant" ||
+        typeof row.content!=="string" || row.content.length>16000 ||
+        (row.tool_calls!==undefined && (!Array.isArray(row.tool_calls) || row.tool_calls.length>8))) {
+      throw new Error("Unexpected local model response.");
+    }
+    const content=row.content ? [{type:"text",text:row.content}] : [];
+    for (const {function:fn} of row.tool_calls || []) {
+      if (typeof fn?.name!=="string" || !/^[\w-]{1,64}$/.test(fn.name) || !fn.arguments ||
+          typeof fn.arguments!=="object" || Array.isArray(fn.arguments) ||
+          Buffer.byteLength(JSON.stringify(fn.arguments),"utf8")>13000) {
+        throw new Error("The model returned an invalid tool call.");
+      }
+      content.push({type:"toolCall",id:"ollama-"+ ++sequence,name:fn.name,arguments:fn.arguments});
+    }
+    const input=tokens(out.prompt_eval_count), output=tokens(out.eval_count);
+    const stopReason=row.tool_calls?.length ? "toolUse" : out.done_reason==="length" ? "length" : "stop";
+    const message={role:"assistant",content,api:model.api,provider:model.provider,model:modelId,
+      usage:{input,output,cacheRead:0,cacheWrite:0,totalTokens:input+output,cost:{...noCost,total:0}},
+      stopReason,timestamp:Date.now()};
+    const stream=createAssistantMessageEventStream();
+    stream.push({type:"start",partial:message});
+    stream.push({type:"done",reason:stopReason,message});
+    return stream;
+  }};
+}

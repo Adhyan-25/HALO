@@ -1,0 +1,36 @@
+# HALO Pi harness preview
+
+This developer-only preview uses [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent) for the model and tool loop. Dependencies are pinned to 1.9.0. Pi's MIT license applies to Pi; this does not change HALO's licensing.
+
+HALO supplies a model/transport interface, an allowlist of approved excerpts and a small tool registry. The Pi loop pairs each tool call with its result. The only registered tools read an explicitly approved excerpt by ID or return a unified diff for review. The model cannot create an approval, apply edits, run shell commands or access arbitrary project files. HALO caps model calls, context bytes, tool calls and proposal size. The preview does not load Pi's normal CLI configuration, built-in tools, skills, extensions or account credentials.
+
+The offline fixture demonstrates this path:
+
+1. An injected fixture model asks Pi for an approved excerpt, then returns a draft diff.
+2. The operator saves the exact proposed diff and runs the [HALO patch preview](../../docs/HALO_PATCH_REPLAY.md).
+3. Only an explicit approval of that exact preview lets HALO stage the patch in a separate scratch Git working tree.
+
+From this directory, with Node 22.19+:
+
+```sh
+npm ci --ignore-scripts
+npm test
+```
+
+The full offline approval fixture also needs POSIX, Git and Python 3.10+. This is not connected to the public Workbench or Windows EXE. A live provider bridge, consent-aware model handoffs, image/document support and a sandboxed named-test runner are separate work. No credentials, provider calls, or production setup are needed for these tests.
+
+## Opt-in document-edit Workbench
+
+The source-checkout preview handles **one UTF-8 TXT or Markdown attachment up to 2 KB**. It sends the attachment only to the model you pick, shows the original and proposed text, and downloads an edited copy only when you click. It does not overwrite the file, retain the edit in HALO history, or edit PDFs, Word documents or images.
+
+1. From the repository root: `npm ci --prefix tools/pi-harness --ignore-scripts` (Node 22.19+).
+2. Start the local source app with `HALO_PI_DOCUMENT_PREVIEW=1 python app.py`. In PowerShell, set `$env:HALO_PI_DOCUMENT_PREVIEW="1"` first, then run `python app.py`.
+3. Pick an installed Ollama model with verified tool support from the normal chat model menu. You may instead select Gemini 3.5 Flash-Lite with a connected key, cloud use allowed and explicit consent before sending. If HALO has not yet listed this Gemini model, add its exact identifier `gemini-3.5-flash-lite` from Advanced model settings. Choose **+ → Attach files**, pick **Edit document**, and describe the change.
+4. Check the preview, then choose **Download edited copy**.
+
+The Python host passes only this task, attachment, and selected provider to Pi over private standard input. Ollama uses the [native tool protocol](https://docs.ollama.com/capabilities/tool-calling) on loopback, with an exact local model tag, tools capability and stable digest. Gemini uses the [native function-calling protocol](https://ai.google.dev/gemini-api/docs/function-calling) with explicit consent, never as fallback. No Windows EXE or hosted Workbench feature is enabled by this preview.
+
+Verification:
+- `npm test --prefix tools/pi-harness` exercises the actual Pi agent and wire fixtures for Ollama and Gemini, including the same attached Markdown edit.
+- `PYTHONPATH=. python tests/browser_pi_document_endpoint.py` checks the complete Workbench → Python → Pi process → simulated Ollama → edited download path. Use this only when the test machine's port 11434 is free; do not stop a real Ollama instance for this test.
+- No live Gemini API call is made by the tests.
