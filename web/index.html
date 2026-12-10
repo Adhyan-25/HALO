@@ -29,11 +29,12 @@
   <script defer src="/scroll-reveal.js"></script>
   <script defer src="/home.js"></script>
   <script defer src="./halo-loader.js"></script>
+  <script defer src="/halo-orbit.js"></script>
   <script defer src="./theme.js"></script>
   <script defer src="/admin-nav.js"></script>
 </head>
 <body class="home-page">
-<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark gold-orbit" aria-hidden="true"></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
+<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark gold-orbit" aria-hidden="true"><canvas></canvas></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header halo-header">
     <div class="halo-nav">
@@ -56,7 +57,7 @@
     <section class="wrap hero home-hero-compact" aria-labelledby="hero-title">
       <div class="hero-copy">
         <div class="home-halo-anchor" aria-hidden="true">
-          <div class="minimal-orbit gold-orbit" id="home-travelling-halo"></div>
+          <div class="minimal-orbit gold-orbit" id="home-travelling-halo"><canvas></canvas></div>
         </div>
         <h1 id="hero-title">Give each task<br>the <em>right model.</em></h1>
         <div class="hero-actions">

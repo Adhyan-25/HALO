@@ -21,10 +21,13 @@
   pointer-events: none;
   background: url("./halo-logo.svg") center / 100% auto no-repeat !important;
 }
-.halo-loading-mark.gold-orbit {
-  background: url("./halo-wordmark.svg") center / 78% auto no-repeat !important;
-  animation: none;
+.gold-orbit canvas { position: absolute; inset: 0 auto auto 0; width: 100%; height: calc(100% + 220px); visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .gold-orbit.is-drawn:not([data-docked="true"]) { background-image: none !important; }
+  .gold-orbit.is-drawn:not([data-docked="true"]) canvas { visibility: visible; }
 }
+.account-page .account-orbit.gold-orbit { width: 3.9rem; height: 1.25rem; }
+.account-orbit.gold-orbit canvas { height: 100%; }
 
 .minimal-hero > :is(h1, .minimal-actions) { position: relative; }
 
@@ -131,11 +134,13 @@ body.home-page .home-halo-travel {
   transform-origin: top left;
   pointer-events: none;
 }
+body.home-page .home-halo-travel:is([data-docked="true"], [data-position="download"]) { overflow: hidden; }
 body.home-page .home-halo-travel[data-docked="true"] {
   background-image: url("./halo-wordmark.svg") !important;
   background-size: contain !important;
 }
-.show-halo-loading:has(#halo-loading) .home-halo-travel { visibility: hidden; }
+.show-halo-loading:has(#halo-loading) .home-halo-travel,
+.show-halo-loading:has(#halo-loading) .home-halo-travel canvas { visibility: hidden !important; }
 @media (max-width: 760px) {
   body.home-page .home-halo-anchor { width: min(78vw, 18rem); height: 78px; }
 }

@@ -1,18 +1,6 @@
 (() => {
   if (typeof ResizeObserver !== "function" || typeof IntersectionObserver !== "function") return;
-  // The small header mark and the large hero use the same particle geometry.
-  if (!document.body.classList.contains("home-page")) {
-    for (const brand of document.querySelectorAll("a.halo-nav-brand")) {
-      const orbit = document.createElement("span");
-      const canvas = document.createElement("canvas");
-      if (!canvas.getContext("2d")) continue; // Keep the CSS artwork where canvas is unavailable.
-      orbit.className = "gold-orbit nav-brand-orbit";
-      orbit.setAttribute("aria-hidden", "true");
-      orbit.append(canvas);
-      brand.prepend(orbit);
-      brand.classList.add("has-animated-halo");
-    }
-  }
+  // Paint decorative rings only. The small wordmark always uses its still SVG.
   document.querySelectorAll(".gold-orbit").forEach((orbit) => {
   const canvas = orbit.querySelector("canvas");
   const ctx = canvas?.getContext("2d");
@@ -26,7 +14,7 @@
   const amberLight = "#e5a441";
   const paleLight = "#fff8e8";
   const compactLight = ["#814309", "#ab6118", "#d48329"];
-  const compactMark = () => orbit.classList.contains("nav-brand-orbit") || orbit.dataset.docked === "true";
+  const compactMark = () => orbit.classList.contains("account-orbit");
 
   // Stable particle identities prevent flashes on resize or theme change.
   let seed = 13579;
@@ -195,7 +183,7 @@
     const splash = document.querySelector("#halo-loading");
     const splashActive = theme.classList.contains("show-halo-loading") && splash && !splash.classList.contains("is-ready");
     const onScreen = visible || orbit.classList.contains("home-halo-travel");
-    const running = onScreen && !document.hidden && !motion.matches
+    const running = orbit.isConnected && onScreen && orbit.dataset.docked !== "true" && !document.hidden && !motion.matches
       && (!splashActive || orbit.closest("#halo-loading"));
     if (running && !frame) frame = requestAnimationFrame(tick);
     if (!running) {
@@ -206,11 +194,9 @@
   }
 
   function resize() {
-    const canvasWidth = canvas.clientWidth;
-    const compactScale = orbit.dataset.docked === "true" && canvasWidth ? Math.min(1, 48 / canvasWidth) : 1;
-    width = canvasWidth * compactScale;
-    height = canvas.clientHeight * compactScale;
-    orbitHeight = orbit.clientHeight * compactScale;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    orbitHeight = orbit.clientHeight;
     const pixelRatio = Math.min(1.75, devicePixelRatio || 1);
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
@@ -233,7 +219,7 @@
     attributes: true,
     attributeFilter: ["data-theme"],
   });
-  orbit.addEventListener("halo:dock-change", () => { resize(); update(); });
+  orbit.addEventListener("halo:dock-change", update);
   motion.addEventListener("change", update);
   document.addEventListener("visibilitychange", update);
   document.addEventListener("halo:loader-hidden", update);
