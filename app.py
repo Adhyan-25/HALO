@@ -8,6 +8,7 @@ import socket
 import sqlite3
 import threading
 import webbrowser
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -88,8 +89,15 @@ ASSETS["/harness-page.js"] = ("harness-page.js", "text/javascript")
 ASSETS["/routing-what-if.js"] = ("routing-what-if.js", "text/javascript")
 
 
+@contextmanager
 def database():
-    return sqlite3.connect(DATA / "runs.sqlite3", timeout=8)
+    # sqlite3's `with` only commits; close too, or the file stays locked on Windows until GC runs.
+    db = sqlite3.connect(DATA / "runs.sqlite3", timeout=8)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 def recent(limit=40):
