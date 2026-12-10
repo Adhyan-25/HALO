@@ -314,7 +314,11 @@
       <p class="model-library-status" id="library-status" role="status"></p>
       <div id="library-results" class="model-library-results"></div>
       <button id="library-more" class="button button-secondary model-library-more" type="button" hidden>Show more models</button>
-      <p class="field-note"><a id="open-harness-compatibility" class="text-link" href="/harness.html">Check harness compatibility</a></p>
+      <details class="model-library-advanced">
+        <summary>Developer diagnostics</summary>
+        <p class="field-note">Inspect structured-output compatibility for your connected models. This does not run a model.</p>
+        <p><a id="open-harness-compatibility" class="text-link" href="/harness.html">Check harness compatibility</a></p>
+      </details>
     </section>
 
     <section id="history" class="view panel list-panel halo-card" aria-labelledby="history-title" hidden>
@@ -408,7 +412,7 @@
       </section>
       <section class="settings-section" aria-labelledby="pool-title">
         <h3 id="pool-title">Routing pool</h3>
-        <p class="field-note">Enable models HALO may use automatically, including for paid escalation. Local models come first, then account-confirmed free models, then estimated API cost. Unknown prices come last. HALO only routes to models that are connected.</p>
+        <p class="field-note">Enable models HALO may use automatically, including for paid escalation. HALO considers only connected models that fit your request, privacy choices and budget. Unknown prices come last.</p>
         <div id="routing-pool"></div>
         <p class="field-note">Prices are USD per million tokens. Published model limits and prices are estimates. Leave context and reply fields blank to use Automatic. Local models have no API charge but use your hardware.</p>
         <details class="custom-model"><summary>Add an API model by identifier</summary><div class="custom-model-fields">
@@ -444,16 +448,15 @@
         </div>
       </section>
       <section class="settings-section">
-        <h3>Explore and compare</h3>
+        <h3>Compare models and usage</h3>
         <p class="field-note">Compare Adaptive, selected-model-only, and fallback-model-only policies on your current request. Live comparisons can incur charges.</p>
         <div class="settings-actions"><button type="button" id="compare-button" class="button button-secondary"><span>Compare policies</span></button><button type="button" id="open-benchmark" class="text-button">View comparison →</button></div>
       </section>
       <section class="settings-section">
         <h3>Help &amp; project</h3>
         <p class="field-note">Get set up with graphical or command-line instructions, connect a model, and troubleshoot the desktop app.</p>
-        <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/halo-adaptive-runtime" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
+        <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/HALO" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
-      <details class="pipeline-details"><summary>Understand the pipeline</summary><p class="field-note">The Workbench shows task planning, model choices, assessments, usage, and fallback attempts while each request runs.</p></details>
     </div>
   </dialog>
 

@@ -1,5 +1,13 @@
 "use strict";
 
+const routingDemo = document.querySelector("#routing-demo");
+function openLinkedRoutingDemo() {
+  if (location.hash !== "#routing-demo" || !routingDemo) return;
+  routingDemo.open = true;
+}
+openLinkedRoutingDemo();
+window.addEventListener("hashchange", openLinkedRoutingDemo);
+
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const homeHeader = document.querySelector(".home-page > .site-header");
 if (homeHeader) {

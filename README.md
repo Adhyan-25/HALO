@@ -50,10 +50,10 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 
 Choose a supported local Ollama model, attach one text or Markdown file (up to 2 KB), and choose **Edit document**. HALO shows the proposed text and lets you download an edited copy. It does not overwrite the original or save the edit to chat history. Compatible models can use Pi's bounded document tools; Qwen3 4B uses a separate guided local edit. The hosted Workbench and cloud models do not offer this editing mode.
 
-## Model compatibility and Projects
+## Developer diagnostics and Projects
 
-- **Compatibility checks:** Use **Add models → Check harness compatibility** after configuring models. This shows available provider-declared structured-output support and any verified evidence from that Workbench session. The offline controller example uses a sample with bounded mock search and read tools. This is not a live multi-model agent: the checks do not grant shell, Git, write, or file-upload access to a model.
-- **Offline reference tools:** The same compatibility page has a routing what-if simulator and workflow replay based on synthetic data, not live quality, usage, or prices. The [reasoning effort explorer](web/effort.html) and [plans and API costs comparison](web/plan-comparison.html) show documented settings and a dated pricing snapshot.
+- **Compatibility checks:** Use **Add models → Developer diagnostics → Check harness compatibility** after configuring models. This shows available provider-declared structured-output support and any verified evidence from that Workbench session. The offline controller example uses a sample with bounded mock search and read tools. This is not a live multi-model agent: the checks do not grant shell, Git, write, or file-upload access to a model.
+- **Optional comparisons:** [Compare models and usage](https://halo-adhyan-25.vercel.app/workbench#compare) in Workbench (live requests can incur charges). The compatibility page also offers an offline simulator and synthetic workflow replay; neither measures live quality, usage, or prices. The [reasoning effort explorer](web/effort.html) and [plans and API costs comparison](web/plan-comparison.html) show documented settings and a dated pricing snapshot.
 - **Projects:** The [read-only Projects preview](docs/HALO_PROJECTS.md) can show approved text files and local Git branch/commit metadata on supported POSIX systems started with `--project-root`. It does not run Git, write files, or upload your folder. Hosted HALO and the Windows EXE do not offer native folder access.
 
 ## Roadmap: CLI smart router and coding plugins

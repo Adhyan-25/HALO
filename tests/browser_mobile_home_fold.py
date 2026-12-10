@@ -25,7 +25,7 @@ if __name__ == "__main__":
                                         has_touch=True, is_mobile=True, reduced_motion="reduce")
                 page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
                 page.goto(base + "/")
-                page.get_by_role("heading", name="Give each task the right model.").wait_for()
+                page.get_by_role("heading", name="An AI assistant. Your choice of models.").wait_for()
                 boxes = page.evaluate("""() => ({
                     fold: innerHeight, strip: document.querySelector('.receipt-strip').getBoundingClientRect().top,
                     actions: document.querySelector('.hero-actions').getBoundingClientRect().bottom,

@@ -28,6 +28,8 @@ def verify(browser, server, width, reduced=False):
         page.goto(origin + "/")
         # Avoid the unrelated splash obscuring the test window while it checks the TV.
         page.wait_for_function("!document.querySelector('#halo-loading:not([hidden])')")
+        # Preserve the word entrance when the optional simulator is opened away from the viewport.
+        page.locator("#routing-demo").evaluate("details => details.open = true")
         screen = page.locator("#console .screen")
         task = screen.locator(".screen-task")
         expect(task).to_have_text(">_ Plan how to troubleshoot a slow checkout.")

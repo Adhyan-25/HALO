@@ -52,7 +52,7 @@
   </header>
   <main id="main" class="minimal-main">
     <h1 class="minimal-title">Setup guide</h1>
-    <div class="minimal-actions guide-download"><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest/download/HALO.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
+    <div class="minimal-actions guide-download"><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
     <section class="minimal-list" aria-label="Setup topics">
     <details class="minimal-disclosure halo-card" id="topic-first-run">
       <summary>Install HALO</summary>
@@ -63,12 +63,12 @@
 <input type="radio" name="setup-path" id="path-click" checked><input type="radio" name="setup-path" id="path-cli">
 <div class="tab-list"><label for="path-click">Click through</label><label for="path-cli">Advanced: Command line</label></div>
 <section class="tab-panel click-panel"><ol class="setup-steps">
-<li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO.exe</code>.</p></div></li>
+<li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO.exe</code>.</p></div></li>
 <li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Double-click HALO.exe to open the app. You don’t need to install Python or use the command line.</p></div></li>
 <li><span class="step-number">03</span><div><h3>Choose a model</h3><p>In Workbench, choose a model. If the list is empty, select Add models.</p></div></li>
 <li><span class="step-number">04</span><div><h3>Run your request</h3><p>Type a question and press Send. If you pick one model, only that model answers. Choose Smart routing to let HALO pick.</p></div></li></ol></section>
 <section class="tab-panel cli-panel"><ol class="setup-steps">
-<li><span class="step-number">01</span><div><h3>Download the preview</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download --repo Adhyan-25/halo-adaptive-runtime --pattern HALO.exe</code></pre></div></li>
+<li><span class="step-number">01</span><div><h3>Download the release</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download --repo Adhyan-25/HALO --pattern HALO.exe</code></pre></div></li>
 <li><span class="step-number">02</span><div><h3>Launch it</h3><p>Start the app from PowerShell:</p><pre><code>Start-Process .\HALO.exe</code></pre><p>The bundled runtime starts the server and opens the Workbench window. Python is not required.</p></div></li>
 <li><span class="step-number">03</span><div><h3>Connect a model</h3><p>Choose a cloud provider and add your own API key, or install Ollama to use a local model.</p></div></li></ol></section>
 </fieldset>
@@ -134,14 +134,14 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
       <div class="minimal-detail">
 <section class="privacy-band" id="privacy" aria-labelledby="privacy-title"><div class="wrap guide-section">
 <div class="guide-section-heading split-heading"><div><h2 id="privacy-title" class="sr-only">Files and privacy</h2></div><p>The desktop server is local-only and bound to loopback on port 18765. The hosted service uses a separate stateless proxy path for cloud requests.</p></div>
-<div class="file-grid"><div class="file-chip halo-card"><code>%LOCALAPPDATA%\Relay\WebView</code><span>Desktop browser profile and local web data</span></div><div class="file-chip halo-card"><code>~\.relay-workbench\runs.sqlite3</code><span>Run history database</span></div><div class="file-chip halo-card"><code>%LOCALAPPDATA%\Relay\desktop.log</code><span>Desktop app log</span></div></div><p class="privacy-foot">Cloud requests from the desktop app go from its local service directly to the selected provider. The hosted app uses a stateless proxy. API keys are excluded from traces. When you run a cloud model, HALO sends your task to that provider.</p>
+<details><summary>Advanced: where HALO Desktop keeps its files</summary><div class="file-grid"><div class="file-chip halo-card"><code>%LOCALAPPDATA%\Relay\WebView</code><span>Desktop browser profile and local web data</span></div><div class="file-chip halo-card"><code>~\.relay-workbench\runs.sqlite3</code><span>Run history database</span></div><div class="file-chip halo-card"><code>%LOCALAPPDATA%\Relay\desktop.log</code><span>Desktop app log</span></div></div></details><p class="privacy-foot">Cloud requests from the desktop app go from its local service directly to the selected provider. The hosted app uses a stateless proxy. API keys are excluded from traces. When you run a cloud model, HALO sends your task to that provider.</p>
 </div></section>
       </div>
     </details>
     <details class="minimal-disclosure halo-card" id="topic-updates">
       <summary>Updates</summary>
       <div class="minimal-detail">
-<section class="wrap guide-section" id="updates" aria-labelledby="update-title"><div class="update-card halo-card"><h2 id="update-title" class="sr-only">Updates</h2><p>HALO checks for updates whenever it opens. Choose <strong>Update</strong> to see your installed version and whether you are <strong>Up to date</strong>. Use <strong>Check for updates</strong> at any time, then <strong>Update &amp; restart</strong> when a new version is available. Your history, preferences, and saved connections stay on this computer. Versions before 0.3.0 need one manual download to receive the updater.</p><a class="text-link" href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases" target="_blank" rel="noopener noreferrer">Check releases <span aria-hidden="true">↗</span></a></div></section>
+<section class="wrap guide-section" id="updates" aria-labelledby="update-title"><div class="update-card halo-card"><h2 id="update-title" class="sr-only">Updates</h2><p>HALO checks for updates whenever it opens. Choose <strong>Update</strong> to see your installed version and whether you are <strong>Up to date</strong>. Use <strong>Check for updates</strong> at any time, then <strong>Update &amp; restart</strong> when a new version is available. Your history, preferences, and saved connections stay on this computer. If your older build has no Update button, download the latest Windows release.</p><a class="text-link" href="https://github.com/Adhyan-25/HALO/releases" target="_blank" rel="noopener noreferrer">Check releases <span aria-hidden="true">↗</span></a></div></section>
       </div>
     </details>
     <details class="minimal-disclosure halo-card" id="topic-help">

@@ -1062,3 +1062,12 @@ body.home-page .home-hero-compact .hero-actions {
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Keep the routing simulator optional instead of taking over the main page. */
+.home-routing-tools > details { margin-block-start: 1rem; }
+.home-routing-tools > details > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+#routing-demo { scroll-margin-top: calc(var(--home-header-height, 88px) + 12px); }
