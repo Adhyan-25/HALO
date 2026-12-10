@@ -79,7 +79,7 @@ function renderRoutingPool() {
       for(const [key,title,base] of [["input","Input $ / 1M",model.rates?.in],["output","Output $ / 1M",model.rates?.out],["context","Context tokens",undefined]]) {
         const wrapper=element("label","pool-field",title);
         const input=element("input");input.type="number";input.min=key==="context"?"512":"0";
-        input.max=key==="context"?"1000000":"100000";input.step=key==="context"?"1":"0.001";
+        input.max=key==="context"?"2000000":"100000";input.step=key==="context"?"1":"0.001";
         input.placeholder=key==="context"?"Provider limit":"Unknown";
         input.value=cfg[key] ?? base ?? "";
         input.addEventListener("change",()=>{
