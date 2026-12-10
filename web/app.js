@@ -256,6 +256,7 @@ const railStatus = document.querySelector("#rail-status");
 const railMode = document.querySelector("#rail-mode");
 let activePrompt = null;
 let renderedFinalRunId = null;
+const observedRunTimes = new WeakMap();
 
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const currency = new Intl.NumberFormat(undefined, {
@@ -325,6 +326,13 @@ function time(value) {
   if (!Number.isFinite(value)) return "Unknown";
   if (value < 1000) return `${integer.format(value)} ms`;
   return `${(value / 1000).toFixed(2)} s`;
+}
+
+function workedDuration(ms) {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 1) return "less than 1 sec";
+  if (seconds < 60) return `${seconds} sec`;
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
 }
 
 function cost(value) {
@@ -554,6 +562,38 @@ followOutput.addEventListener("click", () => {
   form.elements.goal.focus({ preventScroll: true });
 });
 
+const requestPhaseText = Object.freeze({
+  dispatch: "Sending the request to HALO",
+  accepted: "HALO accepted the request",
+  connecting: "Connecting to Ollama",
+  connected: "Connected to Ollama",
+  sending: "Sending the request to Ollama",
+  waiting: "Waiting for Ollama’s response",
+  receiving: "Receiving Ollama’s response",
+  checking: "Checking the model response"
+});
+
+function requestPhaseLabels(step) {
+  const phases = Array.isArray(step?.request_phases) ? step.request_phases.slice(0, 8) : [];
+  return phases.filter(phase => typeof phase === "string" && Object.hasOwn(requestPhaseText, phase))
+    .map(phase => requestPhaseText[phase]);
+}
+
+function renderRequestPhases(list, step) {
+  const labels = requestPhaseLabels(step);
+  if (list.childElementCount === labels.length) return;
+  for (const label of labels.slice(list.childElementCount)) {
+    const row = element("li", "workflow-request-phase");
+    for (const [i, word] of label.split(" ").entries()) {
+      if (i) row.append(document.createTextNode(" "));
+      const token = element("span", "workflow-terminal-word", word);
+      token.style.setProperty("--terminal-delay", `${i * 26}ms`);
+      row.append(token);
+    }
+    list.append(row);
+  }
+}
+
 function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
   readOutputScroll();
   workflowRail.hidden = status !== "running";
@@ -564,41 +604,60 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
     return;
   }
 
-  const step = steps.findLast(attempt => attempt.status === "running");
-  const previous = steps.at(-1);
   const labels = policy === "adaptive" ? "Smart routing" : "Selected model";
   workflowHeading.textContent = labels;
-  let title = "Preparing request";
-  let note = "Checking eligible models and your run limits.";
-  if (step) {
-    const label = workflowLabels[step.stage] || humanize(step.stage);
-    title = step.task_title && !["answer", "final"].includes(step.task_id) ? `${label} · ${step.task_title}` : label;
-    const provider = PROVIDERS[step.provider]?.name || "Connected model";
-    const route = HaloTasks.describeRoute(step);
-    const choice = route.summary || (policy === "adaptive" ? "Eligible routing-pool candidate." : "Using your selected model.");
-    const uncertainty = step.route?.price === "unknown" ? "API pricing unavailable." :
-      step.route?.context === "unknown" ? "Context limit not configured." : "";
-    note = [`${provider} · ${step.model}.`, choice, uncertainty].filter(Boolean).join(" ");
-  } else if (previous) {
-    title = "Preparing next step";
-    note = previous.status === "ok"
-      ? "The latest model call has returned."
-      : "The latest attempt did not complete successfully.";
+  const current = steps.findLastIndex(attempt => attempt.status === "running");
+  const last = steps.at(-1);
+  let announcement = "Preparing request. Checking eligible models and your run limits.";
+  const statuses = {
+    running: ["Working", ""], ok: ["Done", "✓"], failed: ["Failed", "!"],
+    rejected: ["Rejected", "!"], skipped: ["Skipped", "·"]
+  };
+  const rows = steps.length ? steps : [null];
+  for (const [index, step] of rows.entries()) {
+    const stage = step && (workflowLabels[step.stage] || humanize(step.stage));
+    const title = !step ? "Preparing request"
+      : step.task_title && !["answer", "final"].includes(step.task_id) ? `${stage} · ${step.task_title}` : stage;
+    const provider = step && (PROVIDERS[step.provider]?.name || "Connected model");
+    const route = step && HaloTasks.describeRoute(step);
+    const note = !step ? "Checking eligible models and your run limits." :
+      [`${provider} · ${step.model}.`, route.summary, ...route.details].filter(Boolean).join(" ");
+    let item = workflowSteps.children[index];
+    if (!item) {
+      item = element("li", "workflow-step");
+      const icon = element("span", "workflow-step-icon");
+      icon.setAttribute("aria-hidden", "true");
+      item.append(icon, element("span", "workflow-step-title"), element("span", "workflow-step-status"),
+        element("span", "workflow-step-note"), element("ol", "workflow-request-phases"));
+      workflowSteps.append(item);
+    }
+    const state = step?.status || "running";
+    item.dataset.state = state;
+    if (index === current || !steps.length) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+    const [caption, glyph] = statuses[state] || ["Recorded", "·"];
+    item.children[0].textContent = glyph;
+    item.children[1].textContent = title;
+    item.children[2].textContent = caption;
+    const line = item.children[3];
+    if (line.textContent !== note) {
+      line.replaceChildren();
+      for (const [wordIndex, word] of note.split(" ").entries()) {
+        if (wordIndex) line.append(document.createTextNode(" "));
+        const token = element("span", "workflow-terminal-word", word);
+        token.style.setProperty("--terminal-delay", `${Math.min(wordIndex * 32, 650)}ms`);
+        line.append(token);
+      }
+    }
+    const phaseList = item.children[4];
+    // Row zero is reused when the initial placeholder becomes the first real attempt.
+    renderRequestPhases(phaseList, step);
+    const latestPhase = requestPhaseLabels(step).at(-1);
+    if (index === current || (current < 0 && index === rows.length - 1))
+      announcement = `${title}. ${caption}. ${latestPhase || note}`;
   }
-  let item = workflowSteps.firstElementChild;
-  if (!item) {
-    item = element("li", "workflow-step");
-    const icon = element("span", "workflow-step-icon");
-    icon.setAttribute("aria-hidden", "true");
-    item.setAttribute("aria-current", "step");
-    item.append(icon, element("span", "workflow-step-title"), element("span", "workflow-step-status", "Working"),
-      element("span", "workflow-step-note"));
-    workflowSteps.append(item);
-  }
-  item.dataset.state = "running";
-  item.children[1].textContent = title;
-  item.children[3].textContent = note;
-  setRail(`${labels}: ${title}. ${note}`, step ? (PROVIDERS[step.provider]?.name || "HALO Router") : "HALO Router");
+  while (workflowSteps.children.length > rows.length) workflowSteps.lastElementChild.remove();
+  setRail(`${labels}: ${announcement}`, last ? (PROVIDERS[last.provider]?.name || "HALO Router") : "HALO Router");
   if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
   updateConversationFollow();
 }
@@ -1429,7 +1488,33 @@ providerDialog.addEventListener("close", () => {
   document.querySelector("#provider-panel").replaceChildren();
 });
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default") {
+async function readLocalRelayEvents(response, progress) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("HALO did not provide the local model response.");
+  const decoder = new TextDecoder();
+  let buffer = "", total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 2_500_000) throw new Error("The local model response exceeded the size limit.");
+      buffer += decoder.decode(value, {stream:true});
+      for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
+        const event = JSON.parse(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
+        else if (event.result) return event.result;
+        else if (typeof event.error === "string") return { error: event.error };
+      }
+    }
+    throw new Error("The HALO connection closed before a model response arrived.");
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}) {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1440,9 +1525,11 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     (entry.provider === "ollama" || runtimeInfo.server_providers?.[entry.provider]);
   if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const quickGreeting = context?.quickGreeting === true && entry.provider === "ollama";
+  const localEvents = localServerProvider && entry.provider === "ollama";
+  progress("dispatch");
   const res = await fetch("/api/relay", {
     signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
       max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
       reasoning_effort: effort === "default" ? undefined : effort,
@@ -1452,9 +1539,10 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   }).catch(error => {
     if (quickGreeting && error.name === "TimeoutError")
       throw new Error("The local model timed out. Try again once it has finished loading.");
-    throw error;
+    throw new Error("Could not reach HALO to send this model request.");
   });
-  const data = await res.json().catch(() => null);
+  const streamed = res.ok && localEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
+  const data = streamed ? await readLocalRelayEvents(res, progress) : await res.json().catch(() => null);
   if (!res.ok || !data || data.error) {
     const err = new Error(data?.error || `Provider request failed (${res.status}).`);
     err.code = data?.code;
@@ -1462,6 +1550,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     err.output_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
     throw err;
   }
+  progress("checking");
   const note = HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
@@ -1498,6 +1587,12 @@ function renderStep(step) {
   if (typeof step.reason === "string" && step.reason && (step.route || !step.reason.startsWith("Lowest estimated API cost")))
     info.append(element("p", "", step.reason));
   if (step.error) info.append(element("p", "step-error", step.error));
+  const phases = requestPhaseLabels(step);
+  if (phases.length) {
+    const list = element("ol", "workflow-request-phases");
+    for (const phase of phases) list.append(element("li", "workflow-request-phase", phase));
+    info.append(list);
+  }
   if (step.task_title) info.append(element("p", "", "Task: " + step.task_title));
   if (step.check_method) info.append(element("p", "", step.check_method + ": " + step.assessment.explanation));
   if (step.tier !== "builtin" && step.status !== "skipped") {
@@ -1619,6 +1714,73 @@ function renderUserMessage(prompt) {
   return message;
 }
 
+// Conversation memory is scoped to this tab and is not written to run history.
+const priorTurnPanel = document.querySelector("#previous-turns");
+const chatControls = document.querySelector("#chat-controls");
+const chatContextNote = document.querySelector("#chat-context-note");
+const newChatButton = document.querySelector("#new-chat");
+let chatTurns = [];
+let viewingSavedTrace = false;
+
+function chatRoute(models, policy) {
+  const eligible = models.filter(model => model.connected && (!strictZeroCostControl.checked || allowsStrictModel(model)));
+  const scope = JSON.stringify([runtimeInfo.runtime, policy, selectedSlots.primary, selectedSlots.cloud,
+    strictZeroCostControl.checked,
+    eligible.map(model => [model.id, model.provider, resolvedModelName(model), model.verifiedVersion, model.isCloud, providerUnlockSource(model.provider)]).sort()]);
+  const last = chatTurns.at(-1);
+  const pinned = !viewingSavedTrace && last?.scope === scope && eligible.find(model => model.id === last.recipient);
+  const priorTurns = [];
+  if (pinned) {
+    for (const turn of chatTurns.slice(-3).reverse()) {
+      if (turn.scope !== scope || turn.recipient !== pinned.id) break;
+      const previous = { user: turn.goal.slice(0, 550), assistant: turn.answer.slice(0, 850) };
+      if (JSON.stringify([previous, ...priorTurns]).length > 2400) break;
+      priorTurns.unshift(previous);
+    }
+  }
+  return { scope, pinned: priorTurns.length ? pinned : null, priorTurns };
+}
+
+function paintEarlierTurns() {
+  priorTurnPanel.replaceChildren(...chatTurns.map(turn => {
+    const message = element("article", "previous-turn");
+    const prompt = element("div", "conversation-prompt");
+    prompt.append(renderUserMessage({ goal: turn.goal }));
+    const answer = element("div", "assistant-content");
+    if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
+    else answer.append(element("p", "step-error", "This request did not complete."));
+    message.append(prompt, answer);
+    return message;
+  }));
+  priorTurnPanel.hidden = !chatTurns.length;
+}
+
+function showSavedTrace(run) {
+  viewingSavedTrace = true;
+  priorTurnPanel.replaceChildren();
+  priorTurnPanel.hidden = true;
+  chatControls.hidden = false;
+  chatContextNote.textContent = "Viewing a saved run. Your next message starts a new chat.";
+  renderTrace(run);
+}
+
+newChatButton.addEventListener("click", () => {
+  if (busy) return;
+  chatTurns = [];
+  viewingSavedTrace = false;
+  paintEarlierTurns();
+  chatControls.hidden = true;
+  chatContextNote.textContent = "";
+  activePrompt = null;
+  followingOutput = false;
+  document.querySelector("#workbench").classList.remove("has-answer");
+  form.elements.goal.value = "";
+  resizeInputs();
+  renderTrace(null);
+  updateConversationFollow();
+  form.elements.goal.focus();
+});
+
 function emptyState(title, detail) {
   const empty = element("div", "empty");
   empty.append(element("h3", "", title), element("p", "", detail));
@@ -1655,9 +1817,13 @@ function renderTrace(run) {
   traceState.dataset.status = run.status;
   if (run.status === "running") return;
 
-  const explanation = element("details", "run-explanation");
-  explanation.open = false;
-  explanation.append(element("summary", "", "How this ran"));
+  const elapsed = observedRunTimes.get(run);
+  const measured = Number.isFinite(elapsed) && elapsed >= 0 && Boolean(run.steps?.length);
+  const explanation = element("details", measured ? "run-explanation worked-duration" : "run-explanation");
+  explanation.open = measured;
+  explanation.append(element("summary", "", measured
+    ? `${run.status === "completed" ? "Worked for" : "Stopped after"} ${workedDuration(elapsed)}`
+    : "How this ran"));
   const explanationBody = element("div", "explanation-body");
   explanation.append(explanationBody);
   const metrics = run.metrics || {};
@@ -1674,7 +1840,7 @@ function renderTrace(run) {
   );
   crtTop.append(leftTags, badge(run.status));
   crtBox.append(crtTop);
-  crtBox.append(element("p", "run-crt-goal", run.goal));
+  if (!measured) crtBox.append(element("p", "run-crt-goal", run.goal));
   const configured = [
     run.primary_label && `Selected: ${run.primary_label}`,
     run.cloud_label && `Fallback setting: ${run.cloud_label}`
@@ -1693,7 +1859,9 @@ function renderTrace(run) {
   track.append(fill);
   meter.append(meterHead, track);
   crtBox.append(meter);
-  explanationBody.append(crtBox);
+  const diagnostics = measured ? element("details", "run-diagnostics") : explanationBody;
+  if (measured) diagnostics.append(element("summary", "", "Run metrics and settings"));
+  diagnostics.append(crtBox);
 
   const metricGrid = element("dl", "metrics");
   for (const [label, value] of [
@@ -1706,7 +1874,7 @@ function renderTrace(run) {
     cell.append(element("dt", "", label), element("dd", "", value));
     metricGrid.append(cell);
   }
-  explanationBody.append(metricGrid);
+  diagnostics.append(metricGrid);
 
   const stepList = element("ol", "trace-list");
   const attempts = run.steps || [];
@@ -1747,10 +1915,14 @@ function renderTrace(run) {
     resultBox.append(element("p", "step-error", run.error || "No response was produced."));
   }
 
+  renderTaskDetails(run, diagnostics);
+  if (measured) {
+    explanationBody.append(diagnostics);
+    trace.append(explanation);
+  }
   trace.append(resultBox);
   if (answer) renderAssistantMarkdown(answer, run.result);
-  renderTaskDetails(run, explanationBody);
-  trace.append(explanation);
+  if (!measured) trace.append(explanation);
   if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
   updateConversationFollow();
 }
@@ -1782,7 +1954,7 @@ function traceButton(run) {
   const button = element("button", "button button-secondary compact", "Open trace");
   button.type = "button";
   button.addEventListener("click", () => {
-    renderTrace(run);
+    showSavedTrace(run);
     navigate("workbench");
     document.querySelector("#trace-title").focus({ preventScroll: true });
     document.querySelector(".trace-panel").scrollIntoView({ block: "nearest" });
@@ -2098,14 +2270,24 @@ async function runExecution(compare) {
   let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
+  if (!compare && viewingSavedTrace) { chatTurns = []; viewingSavedTrace = false; }
+  const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const executeTask = async values => {
+    const startedAt = performance.now();
     const result = await HaloTasks.execute({
-    ...values, strategy, costLimit, models: values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot,
+    ...values, strategy, costLimit, priorTurns: conversation.priorTurns,
+    models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot).filter(model => !conversation.pinned || model.id === conversation.pinned.id),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost, prefs.learn && !compare, prefs.effort),
+    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit,
+      strictZeroCost, prefs.learn && !compare, prefs.effort, phase => {
+        const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
+        if (!attempt || attempt.request_phases?.includes(phase)) return;
+        (attempt.request_phases ??= []).push(phase);
+        if (!compare) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
+      }),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;
@@ -2117,6 +2299,7 @@ async function runExecution(compare) {
       renderWorkflowSteps(current.steps, current.status, current.policy);
     }
     });
+    observedRunTimes.set(result, performance.now() - startedAt);
     if (prefs.learn && !compare) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }
@@ -2131,6 +2314,12 @@ async function runExecution(compare) {
   busy = true;
   usageProgress = null;
   if (!compare) {
+    paintEarlierTurns();
+    chatControls.hidden = false;
+    newChatButton.disabled = true;
+    chatContextNote.textContent = conversation.pinned
+      ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
+      : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     activePrompt = { goal: goalText };
     followingOutput = true;
     lastOutputScroll = window.scrollY;
@@ -2180,9 +2369,14 @@ async function runExecution(compare) {
       }
       mergeRuns([...comparison].reverse());
       renderComparison();
-      if (comparison.length) renderTrace(comparison[0]);
+      if (comparison.length) showSavedTrace(comparison[0]);
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
+      const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
+      chatTurns = [...chatTurns, { goal: goalText, answer: result.result || "", scope: conversation.scope,
+        recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
+      if (!chatContextNote.textContent && chatTurns.at(-1).recipient)
+        chatContextNote.textContent = "Follow-ups can share up to three recent turns with this model only.";
       renderTrace(result);
       await persistRunToLocalServer(result);
       mergeRuns([result]);
@@ -2208,6 +2402,7 @@ async function runExecution(compare) {
     for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = false;
     if (!compare) {
       activePrompt = null;
+      newChatButton.disabled = false;
       delete runButton.dataset.state;
       runButton.removeAttribute("aria-busy");
       runButton.setAttribute("aria-label", "Send request");
@@ -2223,10 +2418,13 @@ function openPreflight() {
   try {
     const policy=form.elements.policy.value;
     const costField=document.querySelector("#cost-limit");
+    const models=taskModels(policy);
+    const conversation=chatRoute(models,policy);
     const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
       strategy:document.querySelector("#task-strategy").value,budget:form.elements.budget.valueAsNumber,
       costLimit:costField.value===""?null:costField.valueAsNumber,
-      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,models:taskModels(policy),
+      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,
+      models:models.filter(model=>!conversation.pinned || model.id===conversation.pinned.id), priorTurns:conversation.priorTurns,
       eligibleModel:strictZeroCostControl.checked?allowsStrictModel:undefined,
       routeBlock:(entry,attempts)=>HaloRoutingPreferences.routeBlock(entry,routingPrefs.get(),attempts)});
     const callRange=estimate.baseCallsMin===estimate.baseCallsMax?count(estimate.baseCallsMin):[estimate.baseCallsMin,estimate.baseCallsMax].map(count).join("–");

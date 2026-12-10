@@ -19,3 +19,11 @@
 .workbench .composer-model:hover { background:#565745; }
 @media(max-width:540px) { .pool-model > summary { align-items:flex-start; flex-direction:column; gap:2px; } }
 
+
+/* Earlier turns share the current conversation layout, without duplicating run controls. */
+#previous-turns { display: grid; gap: 1.25rem; margin-bottom: 1.25rem; }
+#previous-turns[hidden], #chat-controls[hidden] { display: none; }
+.previous-turn { min-width: 0; border-bottom: 1px solid var(--line-soft); }
+#chat-controls { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .3rem; }
+#chat-controls p { margin: 0; overflow-wrap: anywhere; }
+#new-chat { flex: none; min-height: 44px; }

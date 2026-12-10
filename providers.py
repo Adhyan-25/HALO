@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -9,7 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, Callable
 
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
@@ -140,6 +141,56 @@ def _http_error_detail(provider: str, exc: urllib.error.HTTPError) -> str:
     if exc.code == 429:
         return f"{label} rate-limited this request (HTTP 429).{suffix}"
     return f"{label} request failed (HTTP {exc.code}).{suffix}"
+
+
+def _local_ollama_with_progress(body: dict[str, Any], model: str, timeout: int,
+                                progress: Callable[[str], None]) -> dict[str, Any]:
+    # Fixed, local upstream only. No redirects, proxy, credentials or event payloads.
+    target = urllib.parse.urlsplit(OLLAMA_URL)
+    if target.scheme != "http" or target.hostname not in ("localhost", "127.0.0.1"):
+        raise ValueError("Ollama progress is available only with a local model server.")
+    conn = http.client.HTTPConnection(target.hostname, target.port or 11434, timeout=timeout)
+    phase = "connecting"
+    def report(value: str):
+        nonlocal phase
+        phase = value
+        progress(value)
+    try:
+        report("connecting")
+        conn.connect()
+        report("connected")
+        report("sending")
+        conn.request("POST", target.path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        report("waiting")
+        response = conn.getresponse()
+        if not 200 <= response.status < 300:
+            err = ProviderError(f"Ollama rejected the request (HTTP {response.status}).", model=model)
+            err.http_status = response.status if 400 <= response.status < 600 else 502
+            raise err
+        report("receiving")
+        raw = response.read(2_000_001)
+        if len(raw) > 2_000_000:
+            raise ValueError("Ollama response exceeded the size limit.")
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("message"), dict):
+            raise ValueError("Ollama response was not a chat message.")
+        return parsed
+    except (OSError, http.client.HTTPException) as exc:
+        message = {
+            "connecting": "Could not connect to Ollama. Check that the local Ollama service is running.",
+            "sending": "Connected to Ollama, but could not send the request.",
+            "waiting": "Connected to Ollama and sent the request, but no response arrived.",
+            "receiving": "The connection closed or timed out while reading Ollama’s response.",
+        }.get(phase, "The local Ollama connection failed.")
+        err = ProviderError(message, model=model)
+        err.http_status = 504 if isinstance(exc, TimeoutError) else 502
+        raise err from None
+    except (ValueError, UnicodeError):
+        err = ProviderError("Ollama returned an invalid response.", model=model)
+        err.http_status = 502
+        raise err from None
+    finally:
+        conn.close()
 
 
 def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[str, Any],
@@ -303,6 +354,7 @@ def relay_stage(
     strict_zero_cost: bool = False,
     expected_local_digest: str | None = None,
     *, reasoning_effort: str | None = None, quick_greeting: bool = False,
+    progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
@@ -363,7 +415,8 @@ def relay_stage(
                 body["think"] = False
         before = _ollama_tags().get(resolved) if expected_local_digest else None
         started = time.monotonic()
-        payload = _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout)
+        payload = (_local_ollama_with_progress(body, resolved, timeout, progress) if progress is not None
+                   else _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout))
         inference_ms = round((time.monotonic() - started) * 1000)
         text = payload.get("message", {}).get("content", "")
         result = {
