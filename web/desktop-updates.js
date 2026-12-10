@@ -40,10 +40,16 @@
     let timer;
     let requesting = false;
     nav.hidden = false;
-    nav.addEventListener("click", () => {
+    function openUpdates() {
       if (!settings.open) settings.showModal();
       section.scrollIntoView({ block: "nearest" });
-    });
+    }
+    nav.addEventListener("click", openUpdates);
+    function followUpdateLink() {
+      if (root.location?.hash === "#updates") openUpdates();
+    }
+    root.addEventListener?.("hashchange", followUpdateLink);
+    followUpdateLink();
 
     function lockWorkflows(active) {
       if (updating === active) return;
