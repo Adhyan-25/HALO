@@ -32,6 +32,52 @@
     return { state: excerpts.length ? "completed" : "insufficient-evidence", excerpts };
   }
 
+  const documentCollectionLimits = Object.freeze({ files: 6, fileBytes: 24576, totalBytes: 98304 });
+
+  function extractDocumentCollectionNotes({ query = "", documents } = {}) {
+    const invalid = { state: "invalid-input" };
+    if (!Array.isArray(documents) || !documents.length || documents.length > documentCollectionLimits.files ||
+        typeof query !== "string" || query.length > 4000) return invalid;
+    let total = 0;
+    const encoder = new TextEncoder();
+    const matches = [];
+    for (const [index, entry] of documents.entries()) {
+      if (!text(entry?.name, 255) || /[\p{Cc}\p{Cf}]/u.test(entry.name)) return invalid;
+      const pages = entry.pages;
+      if (pages !== undefined && (!Array.isArray(pages) || !pages.length || pages.length > 20 || entry.contents !== undefined))
+        return invalid;
+      const sections = pages === undefined ? [{ contents: entry.contents }] : pages;
+      const fileMatches = [];
+      let fileBytes = 0, previousPage = 0;
+      for (const section of sections) {
+        if (!text(section?.contents, documentCollectionLimits.fileBytes) ||
+            (pages && (!Number.isInteger(section.page) || section.page <= previousPage || section.page > 20))) return invalid;
+        previousPage = section.page;
+        const bytes = encoder.encode(section.contents).byteLength;
+        fileBytes += bytes;
+        total += bytes;
+        if (fileBytes > documentCollectionLimits.fileBytes || total > documentCollectionLimits.totalBytes) return invalid;
+        const result = extractDocumentNotes({ query, document: section.contents });
+        if (fileMatches.length < 6) {
+          for (const excerpt of result.excerpts) {
+            fileMatches.push({ name: entry.name, source: index + 1, ...(pages ? { page: section.page } : {}), ...excerpt });
+            if (fileMatches.length === 6) break;
+          }
+        }
+      }
+      matches.push(fileMatches);
+    }
+    const excerpts = [];
+    // Give every matching attachment a turn before showing more from an earlier one.
+    for (let rank = 0; rank < 6 && excerpts.length < 6; rank++) {
+      for (const result of matches) {
+        if (result[rank]) excerpts.push(result[rank]);
+        if (excerpts.length === 6) break;
+      }
+    }
+    return { state: excerpts.length ? "completed" : "insufficient-evidence", excerpts };
+  }
+
   function parseAction(raw) {
     if (typeof raw === "string") {
       if (raw.length > 8500) return null;
@@ -149,7 +195,7 @@
     return { state: "passed", answer: replay.answer.trim().toUpperCase() === "9:00 AM" ? "match" : "mismatch" };
   }
 
-  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial, checkActionReplay, extractDocumentNotes };
+  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial, checkActionReplay, extractDocumentNotes, extractDocumentCollectionNotes, documentCollectionLimits };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.HaloDocumentHarness = api;
 })();

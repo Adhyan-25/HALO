@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import http.client
+import base64
+import binascii
 import json
 import os
 import re
@@ -203,13 +205,15 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         method="POST",
     )
     try:
+        image_request = provider == "gemini" and any(
+            "inlineData" in part for part in body["contents"][0]["parts"])
         open_request = (urllib.request.build_opener(_NoRedirect()).open
-                        if provider == "openrouter" else urllib.request.urlopen)
+                        if provider == "openrouter" or image_request else urllib.request.urlopen)
         with open_request(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        message = (f"OpenRouter request failed (HTTP {exc.code})." if provider == "openrouter"
-                   else _http_error_detail(provider, exc))
+        message = (f"{('OpenRouter' if provider == 'openrouter' else 'Gemini')} request failed (HTTP {exc.code})."
+                   if provider == "openrouter" or image_request else _http_error_detail(provider, exc))
         err = ProviderError(message, model=model)
         err.http_status = exc.code if 400 <= exc.code < 600 else 502  # type: ignore[attr-defined]
         raise err from None
@@ -365,6 +369,30 @@ _OLLAMA_STAGE_CONTRACTS = {"solve": _ANSWER_SCHEMA, "synthesize": _ANSWER_SCHEMA
                    "assess": _ASSESS_SCHEMA, "plan": _PLAN_SCHEMA}
 
 
+IMAGE_MAX_BYTES = 2 * 1024 * 1024
+GEMINI_IMAGE_MODELS = frozenset(("gemini-2.5-flash", "gemini-2.5-flash-lite"))
+
+
+def _gemini_image_part(image: Any) -> dict[str, Any]:
+    if not isinstance(image, dict) or set(image) != {"data", "mime_type"}:
+        raise ValueError("Attach one valid PNG, JPEG or WebP image up to 2 MiB.")
+    data, mime = image["data"], image["mime_type"]
+    if not isinstance(data, str) or not data or len(data) > 4 * ((IMAGE_MAX_BYTES + 2) // 3):
+        raise ValueError("Attach one valid PNG, JPEG or WebP image up to 2 MiB.")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("Attach one valid PNG, JPEG or WebP image up to 2 MiB.") from None
+    png = len(raw) >= 45 and raw.startswith(bytes.fromhex("89504e470d0a1a0a0000000d49484452")) and raw.endswith(bytes.fromhex("0000000049454e44ae426082"))
+    jpeg = len(raw) >= 10 and raw.startswith(bytes.fromhex("ffd8ff")) and raw.endswith(bytes.fromhex("ffd9"))
+    webp = (len(raw) >= 20 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+            and raw[12:16] in (b"VP8 ", b"VP8L", b"VP8X") and int.from_bytes(raw[4:8], "little") == len(raw) - 8)
+    if (not raw or len(raw) > IMAGE_MAX_BYTES or base64.b64encode(raw).decode("ascii") != data
+            or not (mime == "image/png" and png or mime == "image/jpeg" and jpeg or mime == "image/webp" and webp)):
+        raise ValueError("Attach one valid PNG, JPEG or WebP image up to 2 MiB.")
+    return {"inlineData": {"mimeType": mime, "data": data}}
+
+
 def relay_stage(
     provider: str,
     model: str,
@@ -377,10 +405,16 @@ def relay_stage(
     *, reasoning_effort: str | None = None, quick_greeting: bool = False,
     progress: Callable[[str], None] | None = None,
     local_context: int | None = None,
+    image: Any = None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
     model = model.strip()
+    image_part = None
+    if image is not None:
+        if strict_zero_cost or provider != "gemini" or model not in GEMINI_IMAGE_MODELS or stage != "solve":
+            raise ValueError("Images require one selected Gemini 2.5 Flash or Flash-Lite model. No fallback was used.")
+        image_part = _gemini_image_part(image)
     alias = provider == "openrouter" and len(model) <= 120 and re.fullmatch(
         r"~[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+", model
     )
@@ -514,7 +548,7 @@ def relay_stage(
             url,
             {"Content-Type": "application/json", "x-goog-api-key": key},
             {
-                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "contents": [{"role": "user", "parts": [{"text": prompt}] + ([image_part] if image_part else [])}],
                 "generationConfig": {"temperature": 0, "maxOutputTokens": limit, "responseMimeType": "application/json"},
             },
             model,

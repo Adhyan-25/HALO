@@ -12,6 +12,49 @@ const PROVIDER_LABELS = {
 const GROQ_EFFORT_MODELS = new Set(["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
 const GROQ_EFFORTS = new Set(["low", "medium", "high"]);
 const MAX_PROMPT_CHARS = 50000;
+const IMAGE_BYTES = 2 * 1024 * 1024;
+const IMAGE_JSON_BYTES = 3_050_000;
+const GEMINI_IMAGE_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+const IMAGE_FIELDS = new Set(["provider", "model", "prompt", "stage", "max_output_tokens",
+  "strict_zero_cost", "image", "image_cloud_consent", "api_key", "use_saved_connection"]);
+
+function geminiImagePart(image) {
+  if (!image || typeof image !== "object" || Array.isArray(image) ||
+      Object.keys(image).sort().join() !== "data,mime_type") return null;
+  const {mime_type: mimeType, data} = image;
+  if (typeof data !== "string" || !data || data.length > 4 * Math.ceil(IMAGE_BYTES / 3) ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+  const bytes = Buffer.from(data, "base64");
+  if (!bytes.length || bytes.length > IMAGE_BYTES || bytes.toString("base64") !== data) return null;
+  const png = bytes.length >= 45 && bytes.subarray(0, 16).toString("hex") === "89504e470d0a1a0a0000000d49484452" &&
+    bytes.subarray(-12).toString("hex") === "0000000049454e44ae426082";
+  const jpeg = bytes.length >= 10 && bytes.subarray(0, 3).toString("hex") === "ffd8ff" &&
+    bytes.subarray(-2).toString("hex") === "ffd9";
+  const webp = bytes.length >= 20 && bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(bytes.toString("ascii", 12, 16)) &&
+    bytes.readUInt32LE(4) === bytes.length - 8;
+  if (!(mimeType === "image/png" && png || mimeType === "image/jpeg" && jpeg || mimeType === "image/webp" && webp)) return null;
+  return {inlineData: {mimeType, data}};
+}
+
+async function boundedRelayJson(request, limit) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new SyntaxError("Missing body.");
+  const chunks = [];
+  let count = 0;
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      count += value.byteLength;
+      if (count > limit) return undefined;
+      chunks.push(Buffer.from(value));
+    }
+    return JSON.parse(Buffer.concat(chunks, count).toString("utf8"));
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
 const REQUEST_TIMEOUT_MS = 45000;
 const OPENROUTER_API = "https://openrouter.ai/api/v1";
 const ZERO_COST_ERROR = "Strict Zero Cost could not verify a free text route. Try Auto Free, a listed verified free model, or a local model.";
@@ -150,7 +193,7 @@ function geminiOutputTokens(usage) {
   return candidates === null ? null : candidates + thinking;
 }
 
-async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort }) {
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart }) {
   const systemPrompt = "Return only a single valid JSON object with no markdown fences or extra text.";
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
 
@@ -192,12 +235,13 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     const response = await fetch(url, {
       method: "POST",
       signal,
+      ...(imagePart ? {redirect: "error"} : {}),
       headers: {
         "content-type": "application/json",
         "x-goog-api-key": apiKey,
       },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: [{ role: "user", parts: imagePart ? [{text: prompt}, imagePart] : [{text: prompt}] }],
         generationConfig: {
           temperature: 0,
           maxOutputTokens,
@@ -292,19 +336,29 @@ export async function POST(request) {
   if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     return jsonResponse({ error: "Send a JSON request body." }, 415);
   }
-  if (Number(request.headers.get("content-length")) > 210000) {
+  const imageRequest = request.headers.get("x-halo-image") === "1";
+  const limit = imageRequest ? IMAGE_JSON_BYTES : 210000;
+  if (Number(request.headers.get("content-length")) > limit) {
     return jsonResponse({ error: "The request is too large." }, 413);
   }
   let body;
   try {
-    const raw = await request.text();
-    if (raw.length > 210000) return jsonResponse({ error: "The request is too large." }, 413);
-    body = JSON.parse(raw);
+    body = await boundedRelayJson(request, limit);
+    if (body === undefined) return jsonResponse({ error: "The request is too large." }, 413);
   } catch {
     return jsonResponse({ error: "Expected a valid JSON request body." }, 400);
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonResponse({ error: "Expected a JSON object." }, 400);
+  }
+  if (!imageRequest && ("image" in body || "image_cloud_consent" in body)) {
+    return jsonResponse({error: "Use HALO’s image attachment send flow."}, 400);
+  }
+  if (imageRequest && request.headers.get("origin") !== new URL(request.url).origin) {
+    return jsonResponse({error: "Send the image from HALO Workbench."}, 403);
+  }
+  if (imageRequest && Object.keys(body).some(field => !IMAGE_FIELDS.has(field))) {
+    return jsonResponse({error: "An image request accepts one model and no add-ons or fallbacks."}, 400);
   }
   if (body.action === "validate_openrouter_key") return openRouterKeyStatus(body.api_key);
   if (body.action === "check_openrouter_allowance") return openRouterAllowance(request, body);
@@ -322,6 +376,16 @@ export async function POST(request) {
     /^~[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/.test(model);
   if (!alias && !/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) {
     return jsonResponse({ error: "Enter a valid model identifier." }, 400);
+  }
+
+  let imagePart;
+  if (imageRequest) {
+    if (strict || provider !== "gemini" || !GEMINI_IMAGE_MODELS.has(model) || body.stage !== "solve" ||
+        body.image_cloud_consent !== true) {
+      return jsonResponse({error: "Images require one selected Gemini 2.5 Flash or Flash-Lite model and consent to send to Google. No fallback was used."}, 400);
+    }
+    imagePart = geminiImagePart(body.image);
+    if (!imagePart) return jsonResponse({error: "Attach one valid PNG, JPEG or WebP image up to 2 MiB."}, 400);
   }
 
   const reasoningEffort = body.reasoning_effort;
@@ -379,7 +443,7 @@ export async function POST(request) {
     if (!resolvedKey) return jsonResponse({ error: `No saved ${PROVIDER_LABELS[provider]} connection was found.`, code: "KEY_REQUIRED" }, 401);
   }
   try {
-    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort });
+    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart });
     return jsonResponse({
       ...result,
       auth_source: useSavedConnection ? "account" : "byok",

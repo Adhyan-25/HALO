@@ -4,13 +4,13 @@
 
 **HALO (Hybrid Adaptive Local-first Orchestration)** brings local and cloud AI models into one Workbench. Pick one model for a direct answer, or let Smart routing choose among your connected models and show what it did. HALO can use local models, but it is not forced to start locally on every request.
 
-This README covers the current repository and [HALO Desktop v0.3.83](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.83). The hosted website may be on an earlier build. The [CLI smart router and coding plugins](#roadmap-cli-smart-router-and-coding-plugins) are planned, not available to install yet.
+This README describes the current repository. [HALO Desktop releases](https://github.com/Adhyan-25/HALO/releases) list published installers; the hosted website may be on an earlier build. The [CLI smart router and coding plugins](#roadmap-cli-smart-router-and-coding-plugins) are planned, not available to install yet.
 
 ## Get started
 
 1. **On the web:** Open [Workbench](https://halo-adhyan-25.vercel.app/workbench), choose **Add models → Connect a provider**, and enter your API key. The hosted site cannot use Ollama installed on your computer.
 2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. Install Ollama only if you want to run models on your PC. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
-3. **Send a first message:** Choose **Smart routing** or one connected model next to the composer. **Tools** holds **Task templates**, **Check cost and context**, **Attach document**, and **Incognito**. On phones, the menu opens your chat list and Workbench controls.
+3. **Send a first message:** Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
 
 The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Gemini, Groq, or OpenRouter, or add a supported model by ID. The composer lists configured choices rather than the whole catalogue. A cloud API account, subscription, free tier, and available quota are separate; confirm pricing with the provider before sending a request.
 
@@ -34,9 +34,9 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 
 ## Documents and usage
 
-- **Attach a document:** Use **Tools → Attach document** for one nonempty UTF-8 `.txt` or `.md` file up to 24 KB. PDFs and Word files are not supported.
-- **Source mode** is the default. It quotes matching lines and shows line references in the browser. It does not call a model, search the web, or use earlier chat context. When the file does not contain matching evidence, it says so.
-- **Document analysis** sends one request to the model you select, with no fallback. Sending a file to a cloud model requires your explicit confirmation. Analysis is not saved to normal history. Use **Remove attachment** when you're done.
+- **Ask about notes:** Choose **+ → Attach files** and select up to six text, Markdown, or searchable PDF files. **Source mode** quotes matching passages with file, page, or line references. It does not call a model, use your chat history, or upload your notes. Scanned PDFs need text recognition first. See [file limits and tips](docs/HALO_SOURCE_ATTACHMENTS.md).
+- **Document analysis** is available for a single text or Markdown file. Pick the model yourself and confirm before sending to the cloud. There is no fallback or saved analysis.
+- **Ask about an image:** Paste or attach one PNG, JPEG, or WebP up to 2 MB. A removable preview appears above the message box. Select a connected Gemini 2.5 Flash or Flash-Lite model and confirm before sending the image and question to Google. HALO won’t silently switch models, send earlier messages, or save the image or answer to chat history.
 - **Usage** shows recent cloud attempts (including retries) and reported tokens from saved runs, not your provider's bill or balance. **History** offers date ranges and a daily CSV with totals, not prompts or keys. The OpenRouter allowance check reports limits exposed for the connected session or device key; it sends no prompt and does not infer account credits or query a web-vault key. Incognito chats and document analysis are excluded from these saved-run reports.
 
 ## Local models, accounts, and updates
@@ -94,6 +94,8 @@ python tests/browser_public_release.py
 python tests/browser_workbench_chat_privacy.py
 python tests/browser_workbench_clear_history.py
 python tests/browser_workbench_documents.py
+npm run stage:pdf
+PYTHONPATH=. python tests/browser_workbench_pdf_source.py
 python tests/browser_workbench_reply_reveal.py
 python tests/browser_workbench_metrics.py
 ```

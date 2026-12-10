@@ -60,6 +60,9 @@ def make_icon():
 def write_notices():
     parts = ["HALO Desktop — third-party notices\n"]
     parts.append((ROOT / "web" / "vendor" / "Notices.txt").read_text(encoding="utf-8"))
+    pdf_license = ROOT / "web" / "vendor" / "halo-pdf" / "LICENSE"
+    if pdf_license.is_file():
+        parts.extend(["\nMozilla PDF.js (Apache-2.0)\n", pdf_license.read_text(encoding="utf-8")])
     python_license = Path(sys.base_prefix) / "LICENSE.txt"
     if python_license.exists():
         parts.extend(["\nPython runtime\n", python_license.read_text(encoding="utf-8")])
@@ -80,6 +83,8 @@ def write_notices():
 def main():
     if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64") or struct.calcsize("P") != 8:
         raise SystemExit("Build this package using 64-bit Python on Windows x64.")
+    # Bundle PDF.js from the existing locked npm install, not from the internet.
+    subprocess.run(["node", str(ROOT / "scripts" / "stage-pdf-assets.mjs")], cwd=ROOT, check=True)
     BUILD.mkdir(parents=True, exist_ok=True)
     DIST.mkdir(exist_ok=True)
     icon = make_icon()
