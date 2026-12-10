@@ -300,8 +300,12 @@ class Handler(BaseHTTPRequestHandler):
                     if not isinstance(body["reasoning_effort"], str):
                         raise ValueError("Reasoning effort must be low, medium, or high.")
                     effort["reasoning_effort"] = body["reasoning_effort"]
+                if "quick_greeting" in body:
+                    if body["quick_greeting"] is not True or provider != "ollama" or body.get("stage") != "solve":
+                        raise ValueError("Quick greetings require a local Ollama solve request.")
+                    effort["quick_greeting"] = True
                 digest = body.get("expected_local_digest")
-                fields_for_local = {"expected_local_digest"} if provider == "ollama" else set()
+                fields_for_local = {"expected_local_digest", "quick_greeting"} if provider == "ollama" else set()
                 if digest is not None and (provider != "ollama" or not isinstance(digest, str)
                                            or re.fullmatch(r"sha256:[a-f0-9]{64}", digest) is None):
                     raise ValueError("Expected a verified local Ollama digest.")

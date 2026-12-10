@@ -24,6 +24,15 @@ class TaskProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[3]["model"], "tiny:latest")
         self.assertEqual(result["output_tokens"], 12)
 
+    def test_quick_qwen_greeting_bounds_generation(self):
+        with patch.object(providers, "_relay_request", return_value={}) as request:
+            providers.relay_stage("ollama", "qwen3:4b", "Answer hello", 1000, "solve", quick_greeting=True)
+        body = request.call_args.args[3]
+        self.assertEqual(body["format"], "json")
+        self.assertIs(body["think"], False)
+        self.assertEqual(body["options"]["num_predict"], 96)
+        self.assertEqual(request.call_args.args[5], 30)
+
     def test_openrouter_alias_passes_through_without_changing_other_providers(self):
         model = "~team/model:free"
         response = {"choices": [{"message": {"content": '{"answer":"Mocked"}'}}]}

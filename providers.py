@@ -302,7 +302,7 @@ def relay_stage(
     api_key: str | None = None,
     strict_zero_cost: bool = False,
     expected_local_digest: str | None = None,
-    *, reasoning_effort: str | None = None,
+    *, reasoning_effort: str | None = None, quick_greeting: bool = False,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
@@ -323,6 +323,8 @@ def relay_stage(
         provider != "groq" or model not in GROQ_EFFORT_MODELS or reasoning_effort not in GROQ_EFFORTS
     ):
         raise ValueError("Set reasoning effort only for Groq GPT-OSS 20B or 120B (low, medium, high).")
+    if quick_greeting and (provider != "ollama" or stage != "solve"):
+        raise ValueError("Quick greetings require a local Ollama solve request.")
     if expected_local_digest is not None and provider != "ollama":
         raise ValueError("Expected a verified local Ollama digest.")
     if provider == "ollama":
@@ -341,6 +343,11 @@ def relay_stage(
         if os.environ.get("RELAY_OLLAMA_CPU") == "1":
             body["options"].update(num_gpu=0, num_ctx=4096)
         timeout = 420 if os.environ.get("RELAY_OLLAMA_CPU") == "1" else 90
+        if quick_greeting:
+            timeout = 30
+            body["options"].update(num_predict=min(limit, 96), num_ctx=2048)
+            if re.match(r"^qwen3(?:[.:-]|$)", resolved.lower()):
+                body["think"] = False
         before = _ollama_tags().get(resolved) if expected_local_digest else None
         started = time.monotonic()
         payload = _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout)
