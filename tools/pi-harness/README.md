@@ -34,3 +34,7 @@ Verification:
 - `npm test --prefix tools/pi-harness` exercises the actual Pi agent and wire fixtures for Ollama and Gemini, including the same attached Markdown edit.
 - `PYTHONPATH=. python tests/browser_pi_document_endpoint.py` checks the complete Workbench → Python → Pi process → simulated Ollama → edited download path. Use this only when the test machine's port 11434 is free; do not stop a real Ollama instance for this test.
 - No live Gemini API call is made by the tests.
+
+### Guided local edit for Qwen3 4B
+
+A real Qwen3 4B probe could call one read tool, but did not reliably finish a native two-tool edit. The document-only preview therefore uses a clearly labeled guided edit for this exact local model: HALO supplies the one approved attachment to a single structured Ollama call and verifies the returned draft. This is not a native Pi tool-call success or a claim of broader model capabilities. Other eligible models continue through their Pi tool transport. This route does not change the underlying model, send it other files, or apply edits automatically.

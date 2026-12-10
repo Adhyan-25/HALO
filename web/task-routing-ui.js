@@ -575,7 +575,8 @@ async function runPiDocumentEdit(attachment, version, goal, region) {
       setTimeout(()=>URL.revokeObjectURL(url),2000);
     });
     region.replaceChildren(element("h3","","Edited document preview"),
-      element("p","field-note","Check the draft before downloading. The original is unchanged."),
+      element("p","field-note",(reply.method==="guided-local" ? "Guided edit by your local model. " : "") +
+        "Check the draft before downloading. The original is unchanged."),
       original,element("pre","pi-edit-text",reply.text),save);
     region.scrollIntoView({block:"nearest"});
   } catch {

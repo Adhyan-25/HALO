@@ -66,4 +66,4 @@ def edit(body, *, runner=None):
             or proposed.get("name") != body["name"] or proposed.get("before") != body["text"]
             or proposed.get("saved") is not False or not _valid_text(proposed.get("after"),2400)):
         raise EditError("The selected model did not return an edit. The original was not changed.")
-    return {"text": proposed["after"]}
+    return {"text": proposed["after"], **({"method": "guided-local"} if result.get("method") == "guided-local" else {})}

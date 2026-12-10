@@ -4,6 +4,9 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 const bytes = text => Buffer.byteLength(text, "utf8");
 const excerptId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,59}$/;
+export const validDocumentName = name => typeof name==="string" &&
+  /^[\p{L}\p{N}][\p{L}\p{N} _().-]{0,105}\.(?:txt|md)$/iu.test(name) &&
+  !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\./i.test(name);
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 
@@ -35,9 +38,7 @@ export async function runPiPreview({ task, model, sources = [], streamFn, maxMod
       !Number.isInteger(maxModelCalls) || maxModelCalls < 1 || maxModelCalls > 6 ||
       !Array.isArray(sources) || sources.length > 12) throw new TypeError("Invalid HALO harness input.");
   const documentMode = documentName !== undefined;
-  if (documentMode && (typeof documentName !== "string" || sources.length !== 1 ||
-      !/^[\p{L}\p{N}][\p{L}\p{N} _().-]{0,105}\.(?:txt|md)$/iu.test(documentName) ||
-      /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\./i.test(documentName))) {
+  if (documentMode && (sources.length !== 1 || !validDocumentName(documentName))) {
     throw new TypeError("Choose one text or Markdown document with a safe filename.");
   }
   const approved = new Map();

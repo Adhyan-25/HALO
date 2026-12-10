@@ -16,9 +16,11 @@ try {
   } else if (body.provider==="gemini" && body.strict_zero_cost!==true && body.local_only!==true) {
     transport=createGeminiPiTransport({modelId:body.model,apiKey:body.api_key,cloudConsent:body.consent});
   } else throw new Error("Unavailable provider.");
-  const result=await runPiPreview({...transport,task:body.request,documentName:body.name,
-    sources:[{id:"attachment",text:body.text}],maxModelCalls:3});
-  process.stdout.write(JSON.stringify({status:result.status,documentEdit:result.documentEdit}));
+  const result=body.provider==="ollama" && body.model==="qwen3:4b"
+    ? await transport.guidedEdit({name:body.name,before:body.text,request:body.request})
+    : await runPiPreview({...transport,task:body.request,documentName:body.name,
+        sources:[{id:"attachment",text:body.text}],maxModelCalls:3});
+  process.stdout.write(JSON.stringify({status:result.status,documentEdit:result.documentEdit,method:result.method}));
 } catch {
   process.stdout.write(JSON.stringify({status:"unavailable"}));
 }
