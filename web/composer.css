@@ -554,3 +554,20 @@
   }
   #providers .provider-tab { width: 100%; text-align: center; }
 }
+
+#workbench .composer-tools > summary { width: 44px; padding: 0; justify-content: center; }
+.attachment-preview {
+  display: flex; align-items: center; gap: .45rem; width: fit-content; max-width: 100%;
+  margin: 0 0 .45rem; padding: .2rem .25rem .2rem .4rem; border: 1px solid var(--line);
+  border-radius: 10px; color: var(--ink); background: var(--paper-soft); font-size: .85rem;
+}
+.attachment-preview img { width: 36px; height: 36px; border-radius: 5px; object-fit: cover; }
+.attachment-preview span { overflow-wrap: anywhere; min-width: 0; }
+.attachment-preview button {
+  flex: 0 0 44px; height: 44px; color: inherit; background: transparent;
+  border: 0; border-radius: 7px; cursor: pointer; font-size: 1.2rem;
+}
+.attachment-preview button:hover { background: var(--paper-band); }
+.attachment-preview button:focus-visible { outline: 2px solid var(--rust); outline-offset: -2px; }
+.attachment-status { margin: 0 0 .45rem; color: var(--rust); font-size: .83rem; }
+.attachment-status:empty { display: none; }

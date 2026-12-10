@@ -75,6 +75,11 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/dark-theme.css": ("dark-theme.css", "text/css"),
           "/theme.js": ("theme.js", "text/javascript"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
+ASSETS["/pdf-source.mjs"] = ("pdf-source.mjs", "text/javascript")
+for _pdf_asset in ("pdf.min.mjs", "pdf.worker.min.mjs", "ready.json"):
+    ASSETS[f"/vendor/halo-pdf/{_pdf_asset}"] = (
+        f"vendor/halo-pdf/{_pdf_asset}", "application/json" if _pdf_asset.endswith(".json") else "text/javascript"
+    )
 ASSETS["/answer-markdown.js"] = ("answer-markdown.js", "text/javascript")
 ASSETS["/vendor/markdown-it-15.0.3.min.js"] = ("vendor/markdown-it-15.0.3.min.js", "text/javascript")
 ASSETS["/vendor/katex-0.19.1.min.js"] = ("vendor/katex-0.19.1.min.js", "text/javascript")
@@ -134,7 +139,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         if self.path == "/account":
             self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+        if self.path == "/vendor/halo-pdf/pdf.worker.min.mjs":
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'none'; object-src 'none'")
+        else:
+            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -195,7 +203,10 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, local_models.overview())
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
-            content = (WEB / filename).read_bytes()
+            asset = WEB / filename
+            if filename.startswith("vendor/halo-pdf/") and not asset.is_file():
+                return self.respond(404, {"error": "PDF support is not staged in this build."})
+            content = asset.read_bytes()
             if mime == "text/html" and getattr(self.server, "desktop", False):
                 content = content.replace(b"<html ", b"<html data-halo-desktop ", 1)
                 # Mark as hidden in the first document, not after runtime bootstrap.
@@ -359,9 +370,21 @@ class Handler(BaseHTTPRequestHandler):
             if updater and updater.snapshot()["state"] in ("downloading", "installing"):
                 return self.respond(409, {"error": "HALO is updating. Start a new task after it restarts."})
             try:
-                body = self._read_json(200000)
+                image_request = self.headers.get("X-HALO-Image") == "1"
+                body = self._read_json(3_050_000 if image_request else 200000)
                 if not isinstance(body, dict):
                     raise ValueError("Expected a JSON object.")
+                if not image_request and ("image" in body or "image_cloud_consent" in body):
+                    raise ValueError("Use HALO’s image attachment send flow.")
+                if image_request:
+                    if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                            or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                        return self.respond(403, {"error": "Send the image from HALO Workbench."})
+                    fields = {"provider", "model", "prompt", "stage", "max_output_tokens", "api_key",
+                              "strict_zero_cost", "image", "image_cloud_consent"}
+                    if (body.keys() - fields or body.get("image_cloud_consent") is not True
+                            or not isinstance(body.get("image"), dict)):
+                        raise ValueError("Confirm sending one image to the selected model. No fallback was used.")
                 if body.get("action") == "validate_openrouter_key":
                     return self.respond(200, openrouter_key_status(body.get("api_key")))
                 if body.get("action") == "check_openrouter_allowance":
@@ -373,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Strict Zero Cost must be a boolean.")
                 provider = str(body.get("provider", "")).strip()
                 model = str(body.get("model", "")).strip()
-                effort = {}
+                effort = {"image": body["image"]} if image_request else {}
                 if "reasoning_effort" in body:
                     if not isinstance(body["reasoning_effort"], str):
                         raise ValueError("Reasoning effort must be low, medium, or high.")

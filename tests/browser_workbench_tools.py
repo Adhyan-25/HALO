@@ -20,6 +20,11 @@ def check(browser, base, width, theme):
     def intercept(route):
         if route.request.url.startswith(base + "/api/"):
             route.fulfill(json={})
+        elif route.request.url == base + "/workbench.html":
+            response = route.fetch()
+            route.fulfill(response=response, headers={
+                **response.headers, "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:;",
+            })
         elif route.request.url.startswith(base + "/"):
             route.continue_()
         else:
@@ -39,39 +44,58 @@ def check(browser, base, width, theme):
         a.left>=0 && a.right<=innerWidth && a.height===e.scrollHeight+2 &&
         (Math.abs(a.top-t.bottom)<=9 || Math.abs(a.bottom-t.top)<=9);
     }""")
-    assert panel.get_by_role("button").count() == 4
+    assert panel.get_by_role("button").count() == 3
+    expect(panel.get_by_role("button", name="Attach files", exact=True)).to_be_visible()
+    expect(panel.get_by_role("button", name="Task templates", exact=True)).to_have_count(0)
     assert panel.get_by_role("combobox").count() == 0
     assert panel.get_by_role("button").evaluate_all("es=>es.every(e=>e.offsetHeight>=44 && e.querySelector('svg[aria-hidden=true]'))")
     if os.getenv("HALO_TOOLS_SCREENSHOTS"):
         page.screenshot(path=f"/tmp/halo-tools-{width}-{theme}.png")
     page.keyboard.press("Tab")
-    first = panel.get_by_role("button", name="Attach document", exact=False)
+    first = panel.get_by_role("button", name="Attach files", exact=True)
     expect(first).to_be_focused()
     page.keyboard.press("Escape")
     expect(panel).not_to_be_visible()
     expect(toggle).to_be_focused()
 
-    goal.fill("Keep this draft")
     toggle.press("Enter")
-    panel.get_by_role("button", name="Task templates", exact=True).press("Enter")
-    expect(panel).not_to_be_visible()
-    dialog = page.get_by_role("dialog", name="Task templates")
-    expect(dialog).to_be_visible()
-    picker = dialog.get_by_role("combobox")
-    expect(picker).to_be_focused()
-    assert goal.input_value() == "Keep this draft"
+    with page.expect_file_chooser() as chooser:
+        first.press("Enter")
+    assert chooser.value.element.get_attribute("accept").find("image/png") >= 0
     page.keyboard.press("Escape")
-    expect(dialog).not_to_be_visible()
-    expect(toggle).to_be_focused()
-    toggle.press("Enter")
-    panel.get_by_role("button", name="Task templates", exact=True).click()
-    picker.select_option("source-comparison")
-    dialog.get_by_role("button", name="Insert into request").click()
-    expect(dialog).not_to_be_visible()
+    goal.fill("Keep this draft")
+    goal.evaluate("""el => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'), c=>c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.setData('text/plain', 'Image copied');
+      data.items.add(new File([bytes], 'pasted.png', {type:'image/png'}));
+      const e = new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true});
+      el.dispatchEvent(e);
+      if (!e.defaultPrevented) throw new Error('image paste was not handled');
+    }""")
+    expect(page.get_by_role("button", name="Remove attached image")).to_be_visible()
+    expect(page.locator("#attached-image-preview")).to_be_visible()
+    expect(page.locator("#attached-image-thumbnail")).to_have_js_property("naturalWidth", 1)
+    assert goal.input_value() == "Keep this draft"
+    page.get_by_role("button", name="Send request").click()
+    expect(page.locator("#attachment-status")).to_contain_text("No image or text was sent")
+    expect(goal).to_have_value("Keep this draft")
+    page.locator("#attach-document-file").set_input_files({
+        "name": "too-big.png", "mimeType": "image/png", "buffer": b"x" * (2 * 1024 * 1024 + 1),
+    })
+    expect(page.locator("#attachment-status")).to_contain_text("up to 2 MB")
+    expect(page.locator("#attached-image-name")).to_have_text("pasted.png")
+    plain_default = goal.evaluate("""el => {
+      const transfer = new DataTransfer();
+      transfer.setData('text/plain', 'clipboard text');
+      return el.dispatchEvent(new ClipboardEvent('paste', {clipboardData:transfer, bubbles:true, cancelable:true}));
+    }""")
+    assert plain_default
+    page.get_by_role("button", name="Remove attached image").press("Enter")
+    expect(page.locator("#attached-image-preview")).not_to_be_visible()
     expect(goal).to_be_focused()
-    assert goal.input_value().startswith("Keep this draft\n\nCompare")
-    assert goal.evaluate("e=>e.value.substring(e.selectionStart,e.selectionEnd)").startswith("[replace")
 
+    goal.fill("Keep this draft")
     toggle.press("Enter")
     panel.get_by_role("button", name="Check cost and context").click()
     expect(panel).not_to_be_visible()
@@ -80,6 +104,7 @@ def check(browser, base, width, theme):
     page.keyboard.press("Escape")
     expect(preflight).not_to_be_visible()
     expect(toggle).to_be_focused()
+    assert goal.input_value() == "Keep this draft"
 
     toggle.press("Enter")
     panel.get_by_role("button", name="Incognito", exact=True).click()
@@ -111,7 +136,7 @@ def check(browser, base, width, theme):
     page.locator("#primary-trigger").focus()
     expect(panel).not_to_be_visible()
     page.close()
-    print(f"PASS compact Tools, keyboard, templates, estimate, and incognito at {width}px {theme}", flush=True)
+    print(f"PASS compact Tools, keyboard, attach files and no templates, estimate, and incognito at {width}px {theme}", flush=True)
 
 
 if __name__ == "__main__":

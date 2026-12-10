@@ -43,7 +43,7 @@ test("Workbench does not treat a catalogue listing or free-tier label as configu
   {...cloud,id:"groq",provider:"groq",tag:"Free tier eligible",rates:null},
   {...cloud,id:"bundled",provider:"gemini"}
  ];
- const context=vm.createContext({MODELS:models,selectedSlots:{primary:local.id,cloud:cloud.id},
+ const context=vm.createContext({HaloDocumentHarness:require("../web/harness-controller.js"),MODELS:models,selectedSlots:{primary:local.id,cloud:cloud.id},
   routingPool:Object.fromEntries(models.map(model=>[model.id,{enabled:true}])),
   runtimeInfo:{runtime:"local"},isModelReady:()=>true,
   HaloRoutingPreferences:{ollamaVersion:()=>null,adapterEfforts:()=>[]}});
@@ -86,6 +86,7 @@ test("automatic limits accept fresh model metadata but do not assume prices or f
  const fs=require("node:fs");
  const vm=require("node:vm");
  const env=vm.createContext({
+   HaloDocumentHarness:require("../web/harness-controller.js"),
    modelCatalogue:{current:()=>({status:"fresh"})},
    catalogueMetadata:()=>({contextTokens:8192,maxOutputTokens:350,prices:{prompt:0,completion:0}})
  });

@@ -198,13 +198,64 @@ function initTaskControls() {
 
 
 /* Attachment and analysis state stay in this tab. No run history, model learning, or server record. */
-const documentLimit = 24576;
+const documentLimits = HaloDocumentHarness.documentCollectionLimits;
 let workbenchDocument = null;
+let workbenchDocumentsLoading = false;
+let pdfSourceAvailable = false;
+const pdfFileLimit = 4 * 1024 * 1024;
+const pdfGroupLimit = 12 * 1024 * 1024;
+const isSourcePDF = file => /\.pdf$/i.test(file.name);
 let workbenchDocumentVersion = 0;
 const documentUI = id => window.document.getElementById(id);
 
+const imageAttachmentTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+const imageAttachmentLimit = 2 * 1024 * 1024;
+let workbenchImageAttachment = null;
+let workbenchImagePreviewUrl = null;
+
+function getWorkbenchImageAttachment() {
+  return workbenchImageAttachment;
+}
+
+function setWorkbenchAttachmentStatus(message = "") {
+  documentUI("attachment-status").textContent = message;
+}
+
+function clearWorkbenchImageAttachment() {
+  const preview = documentUI("attached-image-thumbnail");
+  preview.removeAttribute("src");
+  if (workbenchImageAttachment) form.elements.goal.required = true;
+  if (workbenchImagePreviewUrl) URL.revokeObjectURL(workbenchImagePreviewUrl);
+  workbenchImageAttachment = null;
+  workbenchImagePreviewUrl = null;
+  documentUI("attached-image-preview").hidden = true;
+  setWorkbenchAttachmentStatus();
+}
+
+function attachWorkbenchImage(file) {
+  if (!imageAttachmentTypes.has(file.type)) return setWorkbenchAttachmentStatus("Choose a PNG, JPEG or WebP image.");
+  if (!file.size || file.size > imageAttachmentLimit) return setWorkbenchAttachmentStatus("Choose a nonempty image up to 2 MB.");
+  clearWorkbenchDocument();
+  const preview = documentUI("attached-image-thumbnail");
+  const url = URL.createObjectURL(file);
+  workbenchImageAttachment = { file };
+  form.elements.goal.required = false;
+  workbenchImagePreviewUrl = url;
+  preview.onerror = () => {
+    if (workbenchImagePreviewUrl !== url) return;
+    clearWorkbenchImageAttachment();
+    setWorkbenchAttachmentStatus("That image couldn’t be opened. Choose another one.");
+  };
+  preview.src = url;
+  documentUI("attached-image-name").textContent = file.name || "Pasted image";
+  documentUI("attached-image-preview").hidden = false;
+  documentUI("composer-tools").open = false;
+}
+
 function clearWorkbenchDocument() {
+  clearWorkbenchImageAttachment();
   workbenchDocumentVersion++;
+  workbenchDocumentsLoading = false;
   workbenchDocument = null;
   documentUI("attach-document-file").value = "";
   documentUI("document-options").hidden = true;
@@ -223,9 +274,15 @@ function documentModels() {
 }
 
 function updateDocumentMode() {
+  const files = workbenchDocument?.documents || [];
+  const sourceOnly = files.length > 1 || files.some(file => Array.isArray(file.pages));
+  documentUI("document-analysis-mode").disabled = sourceOnly;
+  if (sourceOnly) documentUI("document-source-mode").checked = true;
   const source = documentUI("document-source-mode").checked;
   documentUI("document-model-options").hidden = source;
-  documentUI("document-mode-note").textContent = source
+  documentUI("document-mode-note").textContent = sourceOnly
+    ? "Find quotes in the attached files. PDFs and collections use Source mode only. No file leaves this tab."
+    : source
     ? "Find relevant quotes and line references without sending the file to a model. No web or earlier chat context."
     : "Sends one document request to the selected model only, without fallback. The analysis is not saved in HALO history.";
   form.elements.goal.required = !source;
@@ -257,34 +314,104 @@ function updateDocumentConsent() {
 
 function initWorkbenchDocuments() {
   const input = documentUI("attach-document-file");
+  if (typeof Worker === "function") void fetch("/vendor/halo-pdf/ready.json", { cache: "no-store" })
+    .then(response => response.ok ? response.json() : null)
+    .then(staged => {
+      if (staged?.version !== "6.5.438") return;
+      pdfSourceAvailable = true;
+      input.accept += ",.pdf,application/pdf";
+    }).catch(() => { /* Source builds without staged PDF assets keep the existing picker. */ });
+  documentUI("remove-attached-image").addEventListener("click", () => {
+    clearWorkbenchImageAttachment();
+    form.elements.goal.focus();
+  });
+  form.elements.goal.addEventListener("paste", event => {
+    const data = event.clipboardData;
+    if (event.defaultPrevented || busy || pendingPromptEdit || !data) return;
+    const item = [...data.items].find(entry => entry.kind === "file" && entry.type.startsWith("image/"));
+    const image = item?.getAsFile();
+    if (!image) return;
+    event.preventDefault();
+    attachWorkbenchImage(image);
+  });
   documentUI("attach-document").addEventListener("click", () => {
     if (pendingPromptEdit) {
       showNotice("Send or cancel the edited message before attaching a document.");
       return;
     }
-    if (!busy) input.click();
+    if (!busy) {
+      input.value = "";
+      input.click();
+    }
   });
   input.addEventListener("change", async () => {
-    const file = input.files?.[0];
-    if (!file) return;
+    const selected = Array.from(input.files || []);
+    if (!selected.length || busy) return;
     if (pendingPromptEdit) {
       input.value = "";
       showNotice("Send or cancel the edited message before attaching a document.");
       return;
     }
+    const imageFiles = selected.filter(file => file.type.startsWith("image/"));
+    if (imageFiles.length) {
+      if (imageFiles.length !== 1 || selected.length !== 1) {
+        showNotice("Attach one image at a time, separately from your documents.");
+        return;
+      }
+      const file = imageFiles[0];
+      attachWorkbenchImage(file);
+      if (getWorkbenchImageAttachment()?.file === file) form.elements.goal.focus();
+      return;
+    }
     clearWorkbenchDocument();
     const version = workbenchDocumentVersion;
+    workbenchDocumentsLoading = true;
     try {
-      if (!/\.(?:txt|md)$/i.test(file.name) || !file.size || file.size > documentLimit)
-        throw new Error("Choose a nonempty .txt or .md file up to 24 KB. PDFs and Word files aren’t supported yet.");
-      let contents;
-      try { contents = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); }
-      catch { throw new Error("This file is not readable UTF-8 text."); }
-      if (!contents.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(contents))
-        throw new Error("Choose a readable plain-text or Markdown file.");
+      if (selected.length > documentLimits.files) throw new Error("Choose up to six attachments.");
+      if (!pdfSourceAvailable && selected.some(isSourcePDF))
+        throw new Error("PDFs and Word files aren’t supported in this build. Choose .txt or .md.");
+      const rawText = selected.filter(file => !isSourcePDF(file));
+      const pdfs = selected.filter(isSourcePDF);
+      if (selected.some(file => !file.size || /[\p{Cc}\p{Cf}]/u.test(file.name) || file.name.length > 255)
+          || rawText.some(file => !/\.(?:txt|md)$/i.test(file.name) || file.size > documentLimits.fileBytes))
+        throw new Error("Choose nonempty .txt or .md files up to 24 KB each" +
+          (pdfSourceAvailable ? ", or searchable PDFs." : "."));
+      if (rawText.reduce((sum, file) => sum + file.size, 0) > documentLimits.totalBytes)
+        throw new Error("Choose text attachments with a combined size of 96 KB or less.");
+      if (pdfs.some(file => file.size > pdfFileLimit) || pdfs.reduce((sum, file) => sum + file.size, 0) > pdfGroupLimit)
+        throw new Error("Choose PDFs up to 4 MB each and 12 MB combined.");
+      const documents = [];
+      let total = 0;
+      const encoder = new TextEncoder();
+      const deadline = performance.now() + 10000;
+      let reader;
+      if (pdfs.length) {
+        showNotice("Reading attachments locally…");
+        try { reader = await import("/pdf-source.mjs"); }
+        catch { throw new Error("The local PDF reader is unavailable. No file was sent."); }
+      }
+      for (const file of selected) {
+        if (version !== workbenchDocumentVersion) return;
+        if (isSourcePDF(file)) {
+          const pages = await reader.readPDFSource(file, deadline);
+          documents.push({ name: file.name, pages });
+          total += pages.reduce((size, page) => size + encoder.encode(page.contents).byteLength, 0);
+        } else {
+          let contents;
+          try { contents = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); }
+          catch { throw new Error("Every text file must be readable UTF-8."); }
+          if (!contents.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(contents))
+            throw new Error("Choose readable plain-text or Markdown files.");
+          documents.push({ name: file.name, contents });
+          total += encoder.encode(contents).byteLength;
+        }
+        if (total > documentLimits.totalBytes) throw new Error("Choose a collection with no more than 96 KB of extracted text.");
+      }
       if (version !== workbenchDocumentVersion) return;
-      workbenchDocument = { name: file.name, contents };
-      documentUI("attached-document-name").textContent = file.name;
+      workbenchDocument = { ...documents[0], documents };
+      const names = documentUI("attached-document-name");
+      names.textContent = selected.length === 1 ? selected[0].name : selected.length + " attached files";
+      names.title = documents.map(item => item.name).join("\n");
       documentUI("document-source-mode").checked = true;
       documentUI("document-model").replaceChildren();
       documentUI("document-options").hidden = false;
@@ -294,6 +421,8 @@ function initWorkbenchDocuments() {
       showNotice();
     } catch (error) {
       if (version === workbenchDocumentVersion) showNotice(error.message);
+    } finally {
+      if (version === workbenchDocumentVersion) workbenchDocumentsLoading = false;
     }
   });
   documentUI("remove-document").addEventListener("click", () => {
@@ -311,17 +440,25 @@ async function runWorkbenchDocument() {
   const version = workbenchDocumentVersion;
   const goal = form.elements.goal.value.trim();
   const region = documentUI("document-result");
-  const source = documentUI("document-source-mode").checked;
+  const files = attachment.documents || [{ name: attachment.name, contents: attachment.contents }];
+  const source = files.length > 1 || files.some(file => Array.isArray(file.pages))
+    || documentUI("document-source-mode").checked;
   showNotice();
   if (source) {
-    const result = HaloDocumentHarness.extractDocumentNotes({ query: goal, document: attachment.contents });
+    const result = HaloDocumentHarness.extractDocumentCollectionNotes({ query: goal, documents: files });
     region.replaceChildren(element("h3", "", "Source mode · document notes"));
     if (result.state !== "completed") {
-      region.append(element("p", "", "Insufficient evidence. The document has no line containing all the requested terms."));
+      const message = result.state === "invalid-input" ? "Choose valid attachments before using Source mode."
+        : files.length === 1 ? "Insufficient evidence. The document has no line containing all the requested terms."
+        : "Insufficient evidence. None of the attached files has a line containing all the requested terms.";
+      region.append(element("p", "", message));
     } else {
       region.append(element("p", "field-note", "Verbatim excerpts, not inferred answers."));
-      for (const { line, quote, clipped } of result.excerpts) {
-        region.append(element("cite", "", `${attachment.name} · line ${line}${clipped ? " (excerpt)" : ""}`),
+      const duplicates = new Set(files.filter((file, index) => files.findIndex(item => item.name === file.name) !== index)
+        .map(file => file.name));
+      for (const { name, source, page, line, quote, clipped } of result.excerpts) {
+        const label = duplicates.has(name) ? `${name} (file ${source})` : name;
+        region.append(element("cite", "", `${label} · ${page === undefined ? "" : `page ${page} · `}line ${line}${clipped ? " (excerpt)" : ""}`),
           element("blockquote", "", quote));
       }
     }

@@ -176,7 +176,7 @@
           <span id="edit-prompt-note"></span>
           <button type="button" class="chip-button" id="cancel-prompt-edit">Cancel edit</button>
         </div>
-        <input id="attach-document-file" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+        <input id="attach-document-file" type="file" multiple accept=".txt,.md,text/plain,text/markdown,image/png,image/jpeg,image/webp" hidden>
         <section id="document-options" class="document-options" aria-labelledby="attached-document-name" hidden>
           <div class="document-options-head">
             <strong id="attached-document-name"></strong>
@@ -203,21 +203,26 @@
         </section>
         <form id="task-form">
           <div class="prompt-composer">
+            <div class="attachment-preview" id="attached-image-preview" hidden>
+              <img id="attached-image-thumbnail" alt="">
+              <span id="attached-image-name"></span>
+              <button type="button" id="remove-attached-image" aria-label="Remove attached image">×</button>
+            </div>
+            <p id="attachment-status" class="attachment-status" role="status"></p>
             <label class="field goal-field" for="goal">
               <span class="field-title sr-only">Your question</span>
               <textarea name="goal" id="goal" rows="1" autocomplete="off" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
             </label>
             <div class="composer-rail">
               <details class="composer-tools" id="composer-tools">
-                <summary>
+                <summary aria-label="Attachments and tools" title="Attachments and tools">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                  <span>Tools</span>
                 </summary>
                 <div class="composer-tools-panel">
-                  <button class="text-button" id="attach-document" type="button" aria-label="Attach document (.txt or .md)" title="Attach plain text or Markdown">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach document</span>
+                  <button class="text-button" id="attach-document" type="button" title="Attach a text file or image">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach files</span>
                   </button>
-                  <button class="text-button" id="task-templates-open" type="button" aria-haspopup="dialog" aria-controls="task-templates">
+                  <button class="text-button" id="task-templates-open" type="button" hidden aria-haspopup="dialog" aria-controls="task-templates">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg><span>Task templates</span>
                   </button>
                   <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">
