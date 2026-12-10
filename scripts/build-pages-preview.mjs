@@ -25,6 +25,7 @@ const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-
 for (const name of assets) copyFileSync(new URL(name, web), join(output, name));
 for (const name of pages) {
   const html = readFileSync(new URL(name, web), "utf8")
+    .replace('<script defer src="/admin-nav.js"></script>', "")
     .replace(/<a\b[^>]*\bhref="\/(?:account|admin)"[^>]*>[^<]*<\/a>/gi, "")
     .replace(/\b(href|src)="(\/[^"]*|\.\/[^"]*)"/g, (_, attribute, value) => {
       const [pathname, suffix = ""] = value.replace(/^\./, "").match(/^([^?#]*)(.*)$/s).slice(1);
