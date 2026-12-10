@@ -149,10 +149,8 @@ body > .halo-header.site-header {
       backdrop-filter: blur(15px) saturate(1.2);
     }
     :root[data-theme="dark"] body > .halo-header.site-header {
-      background: linear-gradient(180deg,
-        color-mix(in srgb, color-mix(in srgb, var(--paper) 98%, white) 95%, transparent),
-        color-mix(in srgb, var(--paper) 90%, transparent));
-      box-shadow: inset 0 1px color-mix(in srgb, white 11%, transparent), 0 3px 16px #0003;
+      background: color-mix(in srgb, var(--paper) 98%, transparent);
+      box-shadow: none;
     }
   }
 }
@@ -287,7 +285,14 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   border-inline-end: 1px solid var(--line-soft);
   background: var(--paper-soft);
 }
-.workspace-profile { position: relative; margin-top: auto; }
+.workspace-profile { position: relative; }
+#workspace-usage-open { margin-top: auto; }
+#workspace-usage-providers .table-wrap { margin-block: .65rem; }
+#workspace-usage-providers :is(th, td) { padding: .45rem .35rem; }
+#workspace-usage-providers th:first-child { width: 34%; }
+#workspace-usage-providers tbody th { min-width: 0; }
+#workspace-usage-providers td { font-variant-numeric: tabular-nums; }
+#workspace-usage details > summary { display: list-item; list-style: revert; font-size: .875rem; }
 .workspace-profile summary { list-style: none; }
 .workspace-profile summary::-webkit-details-marker { display: none; }
 .workspace-profile[open] summary::after { opacity: 0; }
@@ -382,7 +387,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   .workspace-main { grid-template-columns: minmax(0, 1fr); }
   .workspace-sidebar {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px;
     height: auto;
     padding: .2rem max(.5rem, env(safe-area-inset-right)) .2rem max(.5rem, env(safe-area-inset-left));
@@ -390,7 +395,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
     border-bottom: 1px solid var(--line-soft);
   }
   .workspace-content { padding-inline: 1rem; }
-  .workspace-profile { margin: 0; }
+  #workspace-usage-open { margin: 0; }
   .workspace-nav-icon {
     width: 100%;
     height: 48px;

@@ -1019,8 +1019,13 @@ function renderModelResults() {
     smart.setAttribute("aria-pressed", String(selected));
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
+    const prefs = routingPrefs.get();
+    const ready = new Set(taskModels("adaptive").filter(model => model.connected
+      && (!strictZeroCostControl.checked || allowsStrictModel(model))
+      && !HaloRoutingPreferences.routeBlock(model, prefs)).map(model => model.provider + ":" + model.model));
     smart.append(element("span", "model-option-name", "Smart routing"),
-      element("span", "model-option-provider", "Adaptive"), mark);
+      element("span", "model-option-provider", ready.size ? `${Math.min(ready.size, 12)} ready` : "No models ready"), mark);
+    smart.title = "Uses models enabled in Settings → Routing pool.";
     smart.addEventListener("click", () => pickComposerRoute(null));
     list.append(smart);
   }
@@ -1928,9 +1933,15 @@ function showActiveChat() {
   renderChatSidebar();
 }
 
+function savedChatRunMatches(group) {
+  const id = group.recorded ? group.recent?.conversation_id : null;
+  return run => Boolean(run) && (id ? run.conversation_id === id
+    : Boolean(group.recent?.id) && run.id === group.recent.id && !run.conversation_id);
+}
+
 function renameSavedChat(group) {
-  const id = group.recent?.conversation_id;
-  if (!id || !runs.some(run => run?.conversation_id === id)) return;
+  const matches = savedChatRunMatches(group);
+  if (!runs.some(matches)) return;
   const dialog = element("dialog", "chat-rename-dialog");
   dialog.setAttribute("aria-labelledby", "chat-rename-heading");
   const editor = element("form");
@@ -1969,13 +1980,13 @@ function renameSavedChat(group) {
       input.reportValidity();
       return;
     }
-    const updated = runs.map(run => run?.conversation_id === id ? { ...run, conversation_title: nextTitle } : run);
+    const updated = runs.map(run => matches(run) ? { ...run, conversation_title: nextTitle } : run);
     if (!saveLocalRuns(updated)) {
       feedback.textContent = "Couldn’t save the name on this device. The previous name is unchanged.";
       return;
     }
     runs = updated;
-    if (activeChatId === id) activeChatTitle = nextTitle;
+    if (activeChatKey() === group.key) activeChatTitle = nextTitle;
     renderChatSidebar();
     dialog.close();
   });
@@ -1987,8 +1998,13 @@ function renameSavedChat(group) {
   input.select();
 }
 
+function canDeleteSavedChat(group) {
+  // Never remove the conversation whose next result is still being recorded.
+  return historyBackendReady && Boolean(group.turns?.length) && (!busy || activeChatKey() !== group.key);
+}
+
 function deleteSavedChat(group) {
-  if (busy || !historyBackendReady || !group.turns?.length) return;
+  if (!canDeleteSavedChat(group)) return;
   const dialog = element("dialog", "chat-rename-dialog");
   dialog.setAttribute("aria-labelledby", "delete-chat-heading");
   const heading = element("h2", "", group.recorded ? "Delete this chat?" : "Delete this run?");
@@ -2010,9 +2026,9 @@ function deleteSavedChat(group) {
   cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => { if (deleting) event.preventDefault(); });
   confirm.addEventListener("click", async () => {
-    if (busy || deleting) return;
+    if (!canDeleteSavedChat(group) || deleting) return;
     const id = group.recorded ? group.recent?.conversation_id : null;
-    const matches = run => id ? run?.conversation_id === id : run?.id === group.recent.id;
+    const matches = savedChatRunMatches(group);
     const targets = runs.filter(matches);
     if (!targets.length) { dialog.close(); return; }
     deleting = true;
@@ -2082,11 +2098,18 @@ function chatSidebarItem(group, row) {
       const pinned = pinnedChatKeys.has(group.key);
       add(pinned ? "Unpin chat" : "Pin chat", pinned ? "Unpin" : "Pin", () => toggleSavedChatPin(group));
     }
-    add("Rename chat", "Rename", () => renameSavedChat(group), true);
   }
+  add("Rename chat", "Rename", () => renameSavedChat(group), true);
   const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", () => deleteSavedChat(group), true);
-  del.disabled = busy || !historyBackendReady;
+  del.disabled = !canDeleteSavedChat(group);
+  if (del.disabled) {
+    del.title = historyBackendReady ? "Wait until this chat finishes working." : "History is still connecting.";
+    actions.append(element("small", "saved-chat-action-note", del.title));
+  }
   menu.append(summary, actions);
+  menu.addEventListener("toggle", () => {
+    if (menu.open) actions.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
   item.append(row, menu);
   return item;
 }
@@ -2232,54 +2255,46 @@ function renderTrace(run) {
   const explanationBody = element("div", "explanation-body");
   explanation.append(explanationBody);
   const metrics = run.metrics || {};
-  const used = Number.isFinite(metrics.cloud_tokens) ? metrics.cloud_tokens : (metrics.cloud_tokens_known || 0);
-  const cap = Number.isFinite(run.budget) ? run.budget : 0;
-  const pct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : (used > 0 ? 100 : 0);
-
-  const crtBox = element("div", "run-crt-summary");
-  const crtTop = element("div", "run-crt-top");
-  const leftTags = element("div", "preset-group");
-  leftTags.append(
-    badge(run.mode, run.mode === "demo" ? "Archived demo" : "Connected models"),
-    badge(run.policy, policyName(run.policy))
-  );
-  crtTop.append(leftTags, badge(run.status));
-  crtBox.append(crtTop);
-  if (!measured) crtBox.append(element("p", "run-crt-goal", run.goal));
-  const configured = [
-    run.primary_label && `Selected: ${run.primary_label}`,
-    run.cloud_label && `Fallback setting: ${run.cloud_label}`
-  ].filter(Boolean);
-  if (configured.length) crtBox.append(element("p", "run-route-line", configured.join(" · ")));
-
-  const meter = element("div", "budget-meter");
-  const meterHead = element("div", "budget-meter-head");
-  meterHead.append(
-    element("span", "", `Cloud budget: ${count(used)} / ${count(cap)} tokens`),
-    element("span", "", `Reserved peak: ${count(metrics.cloud_tokens_reserved || 0)}`)
-  );
-  const track = element("div", "budget-track");
-  const fill = element("div", `budget-fill${used > cap ? " over" : ""}`);
-  fill.style.width = `${pct}%`;
-  track.append(fill);
-  meter.append(meterHead, track);
-  crtBox.append(meter);
   const diagnostics = element("details", "run-diagnostics");
   diagnostics.append(element("summary", "", "Run metrics and settings"));
-  diagnostics.append(crtBox);
-
-  const metricGrid = element("dl", "metrics");
-  for (const [label, value] of [
-    ["Total latency", time(metrics.latency_ms)],
+  const rows = (entries, className) => {
+    const list = element("dl", className);
+    for (const [label, value] of entries) {
+      if (value == null || value === "") continue;
+      const row = element("div");
+      row.append(element("dt", "", label), element("dd", "", value));
+      list.append(row);
+    }
+    return list;
+  };
+  const model = run.primary_label || run.steps?.find(step => step.model)?.model;
+  const steps = run.steps || [];
+  const finalStep = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
+    || steps.findLast(step => step.stage === "solve" && step.status === "ok");
+  const answeredWith = run.result ? finalStep?.model : null;
+  diagnostics.append(rows([
+    [answeredWith ? "Answered with" : "Selected model", answeredWith || model],
+    ["Status", humanize(run.status)],
+    ["Total time", time(metrics.latency_ms)],
     ["Cloud tokens", count(metrics.cloud_tokens)],
-    ["Est. cloud spend", run.mode === "demo" ? "Unknown" : cost(metrics.cloud_cost_usd)],
-    ["Rejections", count(metrics.validation_rejections)]
-  ]) {
-    const cell = element("div");
-    cell.append(element("dt", "", label), element("dd", "", value));
-    metricGrid.append(cell);
-  }
-  diagnostics.append(metricGrid);
+    ["Estimated spend", run.mode === "demo" ? "Unknown" : cost(metrics.cloud_cost_usd)],
+  ], "run-metric-values"));
+
+  const advanced = element("details", "run-advanced-settings");
+  advanced.append(element("summary", "", "Advanced settings"));
+  const used = Number.isFinite(metrics.cloud_tokens) ? count(metrics.cloud_tokens)
+    : Number.isFinite(metrics.cloud_tokens_known) ? count(metrics.cloud_tokens_known) + " reported (partial)" : "Unknown";
+  advanced.append(rows([
+    ["Run type", run.mode === "demo" ? "Archived demo" : "Connected models"],
+    ["Routing", policyName(run.policy)],
+    ["Selected model", answeredWith && model !== answeredWith ? model : null],
+    ["Fallback setting", run.cloud_label],
+    ["Cloud budget", Number.isFinite(run.budget) ? `${used} / ${count(run.budget)} tokens` : "Unknown"],
+    ["Cloud tokens reserved", count(metrics.cloud_tokens_reserved)],
+    ["Rejected drafts", count(metrics.validation_rejections)],
+  ], "run-metric-values"));
+  renderTaskDetails(run, advanced);
+  diagnostics.append(advanced);
 
   const stepList = element("ol", "trace-list");
   const attempts = run.steps || [];
@@ -2296,7 +2311,6 @@ function renderTrace(run) {
       element("p", "step-error", run.error || "No response was produced."));
   }
 
-  renderTaskDetails(run, diagnostics);
   explanationBody.append(diagnostics);
   if (measured) trace.append(explanation);
   trace.append(resultBox);
@@ -2345,6 +2359,43 @@ const usageHistoryPeriod = document.querySelector("#usage-history-period");
 const usageHistoryExport = document.querySelector("#usage-history-export");
 const usageHistorySummary = document.querySelector("#usage-history-summary");
 const usageHistoryDays = document.querySelector("#usage-history-days");
+
+const usageDialog = document.querySelector("#workspace-usage");
+
+function renderWorkspaceUsage() {
+  const usage = RelayCloudUsage.summarizeProviders(runs, { providers: Object.keys(PROVIDERS) });
+  const container = document.querySelector("#workspace-usage-providers");
+  const coverage = document.querySelector("#workspace-usage-coverage");
+  const tokenLabel = (value, missing, calls) =>
+    missing === calls ? "Unknown" : count(value) + (missing ? " (partial)" : "");
+  container.replaceChildren(usage.providers.length
+    ? dataTable(["Provider", "Requests", "Input tokens", "Output tokens"], usage.providers.map(row => [
+      PROVIDERS[row.id].name, count(row.calls), tokenLabel(row.input, row.missingInput, row.calls),
+      tokenLabel(row.output, row.missingOutput, row.calls),
+    ]))
+    : element("p", "field-note", "No cloud requests by provider in saved history for this period."));
+  const notes = [];
+  if (usage.unattributed) notes.push(`${count(usage.unattributed)} saved cloud attempts could not be assigned to a provider.`);
+  if (usage.undated) notes.push(`${count(usage.undated)} undated ${usage.undated === 1 ? "run was" : "runs were"} excluded.`);
+  coverage.textContent = notes.join(" ");
+  coverage.hidden = !notes.length;
+}
+
+document.querySelector("#workspace-usage-open").addEventListener("click", () => {
+  document.querySelector("#workspace-profile").open = false;
+  renderWorkspaceUsage();
+  if (!usageDialog.open) usageDialog.showModal();
+});
+
+document.querySelector("#workspace-usage-history").addEventListener("click", event => {
+  event.preventDefault();
+  usageDialog.close();
+  document.querySelector("#workbench-menu").close();
+  navigate("history");
+  const settings = document.querySelector("#openrouter-allowance-panel");
+  settings.open = true;
+  settings.querySelector("summary").focus();
+});
 
 function currentUsageHistory() {
   return RelayCloudUsage.summarizeHistory(runs, { days: Number(usageHistoryPeriod.value) });
@@ -2425,11 +2476,12 @@ allowanceCheckButton.addEventListener("click", async () => {
     const formatUSD = value => Number.isFinite(value) ? `USD ${value.toFixed(2)}` : "not reported";
     const budget = `Key spend limit: ${formatUSD(data.limit)}; remaining: ${formatUSD(data.limit_remaining)}.`;
     const rhythm = ["daily", "weekly", "monthly"].includes(data.limit_reset) ? ` Reset: ${data.limit_reset}.` : "";
-    const daily = data.free_model_daily_requests;
-    const requestCount = value => Number.isSafeInteger(value) && value >= 0 ? count(value) : "not reported";
-    allowanceCheckStatus.textContent = budget + rhythm + (daily
-      ? ` Free-model daily requests: ${requestCount(daily.remaining)} remaining of ${requestCount(daily.limit)}.`
-      : " Free-model request limits not reported.");
+    const dailyLimit = data.free_model_daily_requests?.limit;
+    allowanceCheckStatus.textContent = budget + rhythm + (
+      Number.isSafeInteger(dailyLimit) && dailyLimit > 0
+        ? ` Free-model policy: ${count(dailyLimit)} requests per UTC day, where applicable. OpenRouter does not confirm whether this ceiling applies to every request from this connection.`
+        : " Free-model request policy not reported.");
+
   } catch {
     if (getStoredKey("openrouter") === key && !document.querySelector("#history").hidden) {
       allowanceCheckStatus.textContent = "Could not check OpenRouter. No model was run.";
@@ -2441,6 +2493,7 @@ allowanceCheckButton.addEventListener("click", async () => {
 
 function renderHistory() {
   renderUsageHistory();
+  if (usageDialog.open) renderWorkspaceUsage();
   renderChatSidebar();
   const container = document.querySelector("#history-content");
   document.querySelector("#history-count").textContent = `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
@@ -2485,8 +2538,10 @@ function renderComparison() {
 }
 
 function mergeRuns(incoming) {
-  const tags = new Map(runs.filter(run => run?.conversation_id).map(run => [run.id,
-    { conversation_id: run.conversation_id, conversation_title: run.conversation_title, chat_prefix_ids: run.chat_prefix_ids }]));
+  const tags = new Map(runs.filter(run => run?.conversation_id || run?.conversation_title).map(run => [run.id,
+    run.conversation_id
+      ? { conversation_id: run.conversation_id, conversation_title: run.conversation_title, chat_prefix_ids: run.chat_prefix_ids }
+      : { conversation_title: run.conversation_title }]));
   const byId = new Map();
   for (const run of [...incoming, ...runs]) {
     if (run && run.id && !byId.has(run.id)) byId.set(run.id, tags.has(run.id) ? { ...run, ...tags.get(run.id) } : run);
@@ -3082,7 +3137,13 @@ form.elements.goal.addEventListener("keydown", event => {
 const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help, .saved-chat-actions')];
 document.addEventListener("pointerdown", event => {
   for (const menu of transientMenus()) {
-    if (menu.open && !menu.contains(event.target)) menu.open = false;
+    if (menu.open && !menu.matches(".saved-chat-actions") && !menu.contains(event.target)) menu.open = false;
+  }
+});
+// Close a chat's in-flow actions only after the clicked target handles the event.
+document.addEventListener("click", event => {
+  for (const menu of chatList.querySelectorAll(".saved-chat-actions[open]")) {
+    if (!menu.contains(event.target)) menu.open = false;
   }
 });
 document.addEventListener("toggle", event => {
@@ -3102,7 +3163,7 @@ document.addEventListener("keydown", event => {
     event.stopPropagation();
   }
 }, true);
-for (const dialog of [settingsDialog, modelPicker, document.querySelector("#providers")]) {
+for (const dialog of [usageDialog, settingsDialog, modelPicker, document.querySelector("#providers")]) {
   const trigger = dialog === modelPicker ? () => document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger") : null;
   dialog.addEventListener("close", () => {
     trigger?.()?.setAttribute("aria-expanded", "false");
@@ -3183,7 +3244,15 @@ async function bootstrap() {
   }
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);
-    window.HaloLocalFit?.enableScan();
+    window.HaloLocalFit?.enableScan(async (model, use) => {
+      const installed = await refreshInstalledTaskModels();
+      if (!installed.includes(model)) throw new Error("Model is not ready.");
+      if (use) {
+        selectSlotModel("primary", "ollama:" + model);
+        navigate("workbench");
+        document.querySelector("#goal").focus();
+      }
+    });
   }
   installLocalTaskModels(runtimeInfo.local_models);
   if (stateRes.status === "fulfilled" && stateRes.value) {

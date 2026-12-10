@@ -21,11 +21,13 @@ if (haloAnchor && homeHalo && haloDock) {
   let layoutFrame = 0;
   let remeasure = true;
   let layout = null;
+  let drawnScroll = null;
+  let lastPlacement = performance.now();
   const unit = value => Math.max(0, Math.min(1, value));
   const ease = value => value * value * (3 - 2 * value);
   const mix = (start, end, amount) => start + (end - start) * amount;
 
-  function placeHalo() {
+  function placeHalo(timestamp = performance.now()) {
     layoutFrame = 0;
     if (remeasure) {
       const anchor = haloAnchor.getBoundingClientRect();
@@ -43,7 +45,18 @@ if (haloAnchor && homeHalo && haloDock) {
     if (!layout) return;
     const start = layout;
     const endAt = Math.max(110, start.top - start.dockY);
-    const t = unit(window.scrollY / endAt);
+    const targetScroll = unit(window.scrollY / endAt);
+    // Follow scrolling down directly. When returning from the header, ease a
+    // fast reverse gesture for ~250 ms without detaching from the same anchor.
+    const delta = Math.min(32, Math.max(8, timestamp - lastPlacement));
+    lastPlacement = timestamp;
+    if (motion.matches || drawnScroll === null || targetScroll >= drawnScroll ||
+        drawnScroll - targetScroll <= .015) {
+      drawnScroll = targetScroll;
+    } else {
+      drawnScroll = mix(drawnScroll, targetScroll, 1 - Math.exp(-delta / 58));
+    }
+    const t = drawnScroll;
     const progress = motion.matches ? (t >= .78 ? 1 : 0) : ease(t);
     const heroSettled = progress === 1;
     let position = heroSettled ? "navbar" : "hero";
@@ -79,8 +92,8 @@ if (haloAnchor && homeHalo && haloDock) {
     if (homeHalo.dataset.position !== position) {
       homeHalo.dataset.position = position;
       homeHalo.dataset.docked = String(position === "navbar");
-      homeHalo.dispatchEvent(new Event("halo:dock-change"));
     }
+    if (t !== targetScroll) scheduleHalo();
   }
 
   function scheduleHalo() {
@@ -95,7 +108,6 @@ if (haloAnchor && homeHalo && haloDock) {
   homeHalo.classList.add("home-halo-travel");
   homeHalo.setAttribute("aria-hidden", "true");
   placeHalo();
-  homeHalo.dispatchEvent(new Event("halo:dock-change"));
   addEventListener("scroll", scheduleHalo, { passive: true });
   addEventListener("resize", resizeHalo);
   motion.addEventListener("change", scheduleHalo);

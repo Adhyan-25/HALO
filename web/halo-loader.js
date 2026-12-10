@@ -13,17 +13,16 @@
     for (let index = 0; index < count; index++) {
       const spark = document.createElement("i");
       const emitted = className === "halo-emissions";
-      const brandDrip = parent.matches?.(".brand-mark");
-      spark.style.cssText = `--x:${emitted ? 18 + (index * 37 % 64) : (index * 37 + 11) % 100}%;--y:${18 + index * 17 % 42}%;--s:${.6 + index % 4 * .4}px;--fall:${brandDrip ? 130 + index % 5 * 28 : 65 + index % 5 * 17}px;--d:${emitted ? 2.8 + index % 4 * .6 : 6 + index % 6}s;--delay:-${index * 1.37}s;--drift:${(index % 2 ? 1 : -1) * (12 + index % 5 * 9)}px`;
+      spark.style.cssText = `--x:${emitted ? 18 + (index * 37 % 64) : (index * 37 + 11) % 100}%;--y:${18 + index * 17 % 42}%;--s:${.6 + index % 4 * .4}px;--fall:${65 + index % 5 * 17}px;--d:${emitted ? 2.8 + index % 4 * .6 : 6 + index % 6}s;--delay:-${index * 1.37}s;--drift:${(index % 2 ? 1 : -1) * (12 + index % 5 * 9)}px`;
       field.append(spark);
     }
     parent.append(field);
   }
   function addPageParticles() {
     addParticles(document.body, 38, "halo-atmosphere");
-    for (const mark of document.querySelectorAll(".brand-mark, .welcome-mark, .desktop-glyph, .hero-halo-mark")) {
+    for (const mark of document.querySelectorAll(".welcome-mark, .desktop-glyph, .hero-halo-mark")) {
       mark.replaceChildren();
-      addParticles(mark, mark.matches(".brand-mark") ? 18 : 12, "halo-emissions");
+      addParticles(mark, 12, "halo-emissions");
     }
   }
 

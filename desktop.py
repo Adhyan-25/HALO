@@ -19,6 +19,54 @@ APP_DIRECTORY = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Relay"
 HELP_ORIGIN = "https://halo-ai-gateway.vercel.app"
 
 
+def _high_contrast_enabled():
+    class HighContrast(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("scheme", ctypes.c_void_p)]
+
+    info = HighContrast(size=ctypes.sizeof(HighContrast))
+    result = ctypes.windll.user32.SystemParametersInfoW(0x0042, info.size, ctypes.byref(info), 0)
+    # If accessibility settings cannot be read, keep Windows in control.
+    return not result or bool(info.flags & 1)
+
+
+def sync_window_caption(window, theme):
+    """Use Windows 11 per-window caption colors without changing system settings."""
+    if sys.platform != "win32" or sys.getwindowsversion().build < 22000:
+        return False
+    try:
+        native = window.native
+        # Never cause WinForms to create a handle on the HTTP request thread.
+        if native is None or native.IsDisposed or not native.IsHandleCreated:
+            return False
+        handle = native.Handle.ToInt64()
+        if not handle:
+            return False
+        set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        set_attribute.argtypes = [wintypes.HWND, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
+        set_attribute.restype = ctypes.c_int32
+        default = 0xFFFFFFFF
+        colors = (default, default)
+        if theme == "dark" and not _high_contrast_enabled():
+            # COLORREF is 0x00BBGGRR; match web/dark-theme.css paper and ink.
+            colors = (0x00161A1B, 0x00D2E5EE)
+
+        def apply(values):
+            results = []
+            for attribute, color in zip((35, 36), values):  # caption, caption text
+                value = ctypes.c_uint32(color)
+                results.append(set_attribute(handle, attribute, ctypes.byref(value), ctypes.sizeof(value)))
+            return results == [0, 0]
+
+        if apply(colors):
+            return True
+        if colors != (default, default):
+            apply((default, default))
+    except (AttributeError, OSError, RuntimeError, ValueError):
+        # Keep the system title bar if the WebView handle or DWM is unavailable.
+        pass
+    return False
+
+
 def configure_logging():
     APP_DIRECTORY.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
@@ -62,7 +110,7 @@ def prepare_help():
         help_directory.mkdir(parents=True, exist_ok=True)
         web = Path(__file__).resolve().parent / "web"
         for name in ("guide.css", "guide.js", "home.css", "dark-theme.css", "theme.js", "theme-init.js",
-                     "halo-brand.css", "halo-favicon.svg", "halo-logo.svg", "halo-orbit.js",
+                     "halo-brand.css", "halo-favicon.svg", "halo-logo.svg", "halo-wordmark.svg",
                      "minimal.css", "motion-polish.css", "scroll-reveal.js"):
             shutil.copyfile(web / name, help_directory / name)
         guide = (web / "guide.html").read_text(encoding="utf-8")
@@ -136,6 +184,7 @@ def main():
             text_select=True,
             **window_geometry(),
         )
+        server.desktop_appearance = lambda theme: sync_window_caption(window, theme)
         server.updater = UpdateManager(
             VERSION, sys.executable if getattr(sys, "frozen", False) else None,
             APP_DIRECTORY / "Updates", window.destroy,

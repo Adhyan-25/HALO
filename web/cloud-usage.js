@@ -47,6 +47,37 @@
     return { ...summary, range, unknownDateRuns, days: [...daily.values()].sort((a, b) => b.day.localeCompare(a.day)) };
   }
 
+  function summarizeProviders(runs, { now = Date.now(), providers = [] } = {}) {
+    const end = Math.floor(now / UTC_DAY_MS) * UTC_DAY_MS;
+    const start = end - 6 * UTC_DAY_MS;
+    const rows = new Map(), ids = new Set(), allowed = new Set(providers);
+    let unattributed = 0, undated = 0;
+    for (const run of Array.isArray(runs) ? runs : []) {
+      if (!run || typeof run.id !== "string" || !run.id || ids.has(run.id) ||
+          run.mode !== "live" || run.private || run.incognito ||
+          !["completed", "failed", "partial"].includes(run.status)) continue;
+      const created = typeof run.created_at === "string" ? Date.parse(run.created_at) : NaN;
+      if (!Number.isFinite(created)) { undated++; ids.add(run.id); continue; }
+      if (created < start || created >= end + UTC_DAY_MS) continue;
+      ids.add(run.id);
+      let matched = 0, unknown = 0;
+      for (const step of Array.isArray(run.steps) ? run.steps : []) {
+        if (step?.tier !== "cloud" || !["ok", "failed", "rejected"].includes(step.status)) continue;
+        if (!allowed.has(step.provider)) { unknown++; continue; }
+        if (!rows.has(step.provider)) rows.set(step.provider,
+          { id: step.provider, calls: 0, input: 0, output: 0, missingInput: 0, missingOutput: 0 });
+        const row = rows.get(step.provider);
+        matched++;
+        row.calls++;
+        if (amount(step.input_tokens)) row.input += step.input_tokens; else row.missingInput++;
+        if (amount(step.output_tokens)) row.output += step.output_tokens; else row.missingOutput++;
+      }
+      const recorded = run.metrics?.cloud_calls;
+      unattributed += Math.max(unknown, Number.isSafeInteger(recorded) ? recorded - matched : 0);
+    }
+    return { providers: [...rows.values()].sort((a, b) => b.calls - a.calls), unattributed, undated };
+  }
+
   function reportCSV(summary) {
     const header = ["day_utc", "runs", "known_cloud_tokens", "incomplete_token_runs",
       "known_cloud_attempts", "incomplete_attempt_runs", "estimated_usd_from_priced_runs", "unpriced_runs"];
@@ -55,7 +86,7 @@
     return [header, ...rows].map(row => row.join(",")).join("\r\n") + "\r\n";
   }
 
-  const api = { describe, summarizeHistory, reportCSV };
+  const api = { describe, summarizeHistory, summarizeProviders, reportCSV };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.RelayCloudUsage = api;
 })();

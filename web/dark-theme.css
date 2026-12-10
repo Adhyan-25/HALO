@@ -20,7 +20,7 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #191915;
+  --paper: #1b1a16;
   --paper-soft: #22211b;
   --paper-input: #1e1d18;
   --paper-ticket: #29271f;
@@ -50,10 +50,15 @@ html[data-theme="dark"] body {
     var(--paper);
 }
 
+/* The hero and surrounding chrome share the same charcoal base. */
+html[data-theme="dark"] body.home-page {
+  background: repeating-linear-gradient(0deg, transparent 0 5px, #d1ad5d06 5px 6px), var(--paper);
+}
+
 html[data-theme="dark"] ::selection { background: #8e6c31; color: #fff4db; }
 html[data-theme="dark"] :focus-visible { outline-color: #e4bd70; }
 html[data-theme="dark"] .site-header {
-  background: #1b1a16ed;
+  background: var(--paper);
   border-color: #5b523f99;
 }
 html[data-theme="dark"] .workbench-link,

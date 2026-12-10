@@ -34,10 +34,9 @@ if __name__ == "__main__":
                 assert page.evaluate("innerWidth===document.documentElement.scrollWidth")
                 start = ring.bounding_box()
                 assert start["y"] > header.bounding_box()["height"]
+                assert not ring.locator("canvas").count()
+                assert "halo-logo.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
                 if motion != "reduce":
-                    initial = ring.locator("canvas").evaluate("e=>e.toDataURL()")
-                    page.wait_for_timeout(180)
-                    assert ring.locator("canvas").evaluate("e=>e.toDataURL()") != initial
                     page.evaluate("(y)=>window.scrollTo({top:y,behavior:'instant'})", round((start["y"] - 15) * .43))
                     page.wait_for_timeout(120)
                     mid = ring.bounding_box()
@@ -50,10 +49,8 @@ if __name__ == "__main__":
                 assert word["y"] <= dock["y"] <= word["y"] + 3 and dock["height"] <= 14.1
                 assert int(ring.evaluate("e=>getComputedStyle(e).zIndex")) > int(header.evaluate("e=>getComputedStyle(e).zIndex"))
                 assert ring.evaluate("e=>getComputedStyle(e).pointerEvents") == "none"
-                page.wait_for_function("getComputedStyle(document.querySelector('.home-halo-travel canvas')).visibility === 'visible'")
-                sample = ring.locator("canvas").evaluate("e=>e.toDataURL()")
-                page.wait_for_timeout(180)
-                assert (ring.locator("canvas").evaluate("e=>e.toDataURL()") != sample) == (motion != "reduce")
+                assert "halo-wordmark.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
+                assert ring.evaluate("e=>getComputedStyle(e).animationName") == "none"
                 poster = page.locator(".desktop-halo-anchor")
                 assert poster.count() == 1 and not poster.inner_text()
                 assert not page.locator(".desktop-glyph, .desktop-halo-anchor > *").count()
@@ -75,6 +72,7 @@ if __name__ == "__main__":
                 assert abs(center(overlay, "x", "width") - center(target, "x", "width")) < 3
                 assert abs(center(overlay, "y", "height") - center(target, "y", "height")) < 3
                 assert overlay["width"] > dock["width"] and ring.count() == 1
+                assert "halo-logo.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
                 if width == 390:
                     page.screenshot(path="/tmp/HALO-download-docked.png")
                 page.evaluate(scroll_poster, -.15)
@@ -85,28 +83,31 @@ if __name__ == "__main__":
                 page.wait_for_function("document.querySelector('.home-halo-travel').dataset.position === 'navbar'")
                 page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
                 page.wait_for_function("document.querySelector('.home-halo-travel').dataset.docked==='false'")
+                if motion != "reduce":
+                    returning = ring.bounding_box()
+                    assert dock["width"] < returning["width"] < start["width"] * .98
+                page.wait_for_function("(width) => Math.abs(document.querySelector('.home-halo-travel').getBoundingClientRect().width - width) < 1", arg=start["width"])
                 assert abs(ring.bounding_box()["x"] - start["x"]) < 2
                 print(f"PASS one halo travels to download and returns at {width}px ({motion})", flush=True)
                 page.close()
-            page = browser.new_page(viewport=dict(width=390, height=800), has_touch=True, is_mobile=True)
-            for path in ("workbench", "guide", "why-halo", "account", "admin", "effort", "plan-comparison"):
-                page.goto(f"{base}/{path}.html")
-                brand = page.get_by_role("link", name="HALO home")
-                assert brand.count() == 1
-                canvas = brand.locator(".nav-brand-orbit canvas")
-                canvas.wait_for()
-                assert brand.evaluate("e=>getComputedStyle(e,'::before').content") == "none", path
-                assert page.locator(".home-halo-travel").count() == 0
-                sample = canvas.evaluate("e=>e.toDataURL()")
-                page.wait_for_timeout(160)
-                assert canvas.evaluate("e=>e.toDataURL()") != sample, path
-                assert canvas.evaluate("""e=>{
-                    const pixels=e.getContext('2d').getImageData(0,0,e.width,e.height).data;
-                    let darkInk=0;
-                    for (let i=0;i<pixels.length;i+=4) if(pixels[i+3]>150 && pixels[i]<183 && pixels[i+1]<125) darkInk++;
-                    return darkInk>10;
-                }"""), path
-            print("PASS same animated, light-mode contrast mark on seven other pages", flush=True)
+            for width, theme in ((390, "light"), (390, "dark"), (1280, "light"), (1280, "dark")):
+                page = browser.new_page(viewport=dict(width=width, height=800), has_touch=width<500, is_mobile=width<500)
+                page.add_init_script(f"localStorage.setItem('halo-theme', '{theme}')")
+                page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+                for path in ("workbench", "guide", "why-halo", "account", "admin", "effort", "plan-comparison"):
+                    page.goto(f"{base}/{path}.html")
+                    brand = page.get_by_role("link", name="HALO home")
+                    if path == "workbench":
+                        assert brand.count() == 0
+                    else:
+                        assert brand.count() == 1
+                        assert "halo-wordmark.svg" in brand.evaluate("e=>getComputedStyle(e,'::before').backgroundImage"), path
+                        assert brand.evaluate("e=>getComputedStyle(e,'::before').animationName") == "none", path
+                    assert not page.locator(".nav-brand-orbit canvas, .home-halo-travel").count()
+                    if path == "account" and width >= 760:
+                        assert "halo-logo.svg" in page.locator(".account-orbit").evaluate("e=>getComputedStyle(e).backgroundImage")
+                print(f"PASS static wordmarks at {width}px {theme} without reintroducing Workbench brand", flush=True)
+                page.close()
             for width in (320, 390, 1280):
                 for theme in ("light", "dark"):
                     page = browser.new_page(viewport=dict(width=width, height=800), has_touch=width<500,

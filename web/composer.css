@@ -408,6 +408,39 @@
   transform: rotate(-45deg);
 }
 #workbench :is(.run-explanation, .run-diagnostics)[open] > summary::before { transform: rotate(45deg); }
+#workbench .run-diagnostics { margin: 3px 0 6px; min-width: 0; }
+#workbench .run-diagnostics > summary {
+  min-height: 38px;
+  padding: 5px 8px;
+  margin-inline-start: -8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+#workbench .run-diagnostics > summary:hover { background: var(--paper-band); }
+#workbench .run-diagnostics > summary:focus-visible { outline-offset: 1px; }
+#workbench .run-metric-values { margin: 3px 0 6px 12px; }
+#workbench .run-metric-values > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-block-end: 1px solid var(--line-soft);
+  line-height: 1.35;
+}
+#workbench .run-metric-values dt { color: var(--muted); font-size: 12px; }
+#workbench .run-metric-values dd {
+  margin: 0;
+  text-align: end;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#workbench .run-advanced-settings { margin-inline-start: 12px; }
+#workbench .run-advanced-settings > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 10px 0; }
+#workbench .run-advanced-settings .run-metric-values { margin-inline-start: 0; }
+#workbench .run-advanced-settings .task-progress { padding: 12px 0; border: 0; }
 #workbench .explanation-body { padding-top: 0; }
 #workbench .result-ticket { min-width: 0; gap: 6px; }
 #workbench .result-ticket .step-error { margin-block: 3px 12px; }

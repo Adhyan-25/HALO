@@ -1,0 +1,53 @@
+/* Shared updater for the installed app, including public/documentation views. */
+.updates-nav:not([hidden]) { cursor: pointer; }
+:is(.effort-bar, .harness-bar) > .updates-nav {
+  min-height: 44px;
+  flex: none;
+}
+#desktop-updates-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 16px 48px #16130e38;
+  font: 400 1rem/1.45 "Segoe UI", sans-serif;
+}
+#desktop-updates-dialog::backdrop { background: #15110a75; }
+.update-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.update-dialog-head h2 { margin: 0; color: var(--ink); font-size: 1.25rem; }
+#desktop-updates-dialog .desktop-updates { padding: 1rem; background: transparent; border: 0; }
+#desktop-updates-dialog .updates-summary { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+#desktop-updates-dialog .update-status { margin: 0; color: var(--ink); font-weight: 650; }
+#desktop-updates-dialog .desktop-updates[data-state="up_to_date"] .update-status { color: var(--pass, var(--ink)); }
+.update-version { flex: none; color: var(--muted); font-size: .83rem; }
+.update-note { margin: .55rem 0 0; color: var(--muted); font-size: .83rem; }
+.update-dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+#desktop-updates-dialog button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: .4rem .65rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 600 .875rem/1.3 "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+#desktop-updates-dialog button[hidden] { display: none; }
+#desktop-updates-dialog button:disabled { opacity: .65; cursor: wait; }
+#desktop-updates-dialog button:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+#desktop-updates-dialog .update-dialog-close { min-width: 44px; font-size: 1.2rem; }
+#desktop-updates-dialog #update-install { background: var(--rust); border-color: var(--rust); color: var(--paper); }
