@@ -74,7 +74,12 @@ def pi_preview_args():
             "--add-data", f"{modules};tools/pi-harness/node_modules"]
     for filename in ("edit-document.mjs", "preview.mjs", "ollama.mjs", "gemini.mjs"):
         args.extend(("--add-data", f"{source / filename};tools/pi-harness"))
-    notices = ["\nNode.js runtime\n", node_license.read_text(encoding="utf-8", errors="replace")]
+    pi_license = source / "PI-LICENSE"
+    if not pi_license.is_file():
+        raise SystemExit("Cannot bundle the pinned Pi libraries without their distribution license.")
+    notices = ["\nNode.js runtime\n", node_license.read_text(encoding="utf-8", errors="replace"),
+               "\nEarendil Pi 1.9.0 (pi-agent-core, pi-ai, pi-schema, pi-telemetry)\n",
+               pi_license.read_text(encoding="utf-8")]
     for file in sorted(modules.rglob("*")):
         if file.is_file() and file.name.lower().startswith(("license", "copying", "notice")):
             notices.extend((f"\n{file.relative_to(modules)}\n", file.read_text(encoding="utf-8", errors="replace")))

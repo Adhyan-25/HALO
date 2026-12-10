@@ -1,6 +1,6 @@
 # HALO Pi harness preview
 
-This developer-only preview uses [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent) for the model and tool loop. Dependencies are pinned to 1.9.0. Pi's MIT license applies to Pi; this does not change HALO's licensing.
+This developer-only preview uses [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent) for the model and tool loop. Dependencies are pinned to 1.9.0. Pi's MIT license applies to Pi; this does not change HALO's licensing. [PI-LICENSE](PI-LICENSE) is copied from [Pi’s v1.9.0 source](https://github.com/earendil-works/pi/blob/1a6ac0bd5f435e21e35f1f9314ac24765664820d/LICENSE) because some npm tarballs omit it.
 
 HALO supplies a model/transport interface, an allowlist of approved excerpts and a small tool registry. The Pi loop pairs each tool call with its result. The only registered tools read an explicitly approved excerpt by ID or return a unified diff for review. The model cannot create an approval, apply edits, run shell commands or access arbitrary project files. HALO caps model calls, context bytes, tool calls and proposal size. The preview does not load Pi's normal CLI configuration, built-in tools, skills, extensions or account credentials.
 

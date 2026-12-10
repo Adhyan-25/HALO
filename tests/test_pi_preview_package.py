@@ -23,6 +23,7 @@ class PreviewPackageTests(unittest.TestCase):
             module = root / "tools" / "pi-harness" / "node_modules" / "@earendil-works" / "pi-agent-core"
             module.mkdir(parents=True)
             (module / "package.json").write_text('{"version":"1.9.0"}', encoding="utf-8")
+            (root / "tools" / "pi-harness" / "PI-LICENSE").write_text("Fixture upstream Pi license", encoding="utf-8")
             (module / "LICENSE").write_text("Fixture Pi license", encoding="utf-8")
             with patch.dict(os.environ, {"HALO_BUILD_PI_PREVIEW": "1"}), \
                     patch.object(build_desktop, "ROOT", root), \
@@ -32,6 +33,8 @@ class PreviewPackageTests(unittest.TestCase):
                 self.assertTrue(any("edit-document.mjs" in arg for arg in args))
                 self.assertIn("Fixture Node license", notices)
                 self.assertIn("Fixture Pi license", notices)
+                self.assertIn("Fixture upstream Pi license", notices)
+                self.assertTrue(any("pi-agent-core" in entry for entry in notices))
                 license_path.unlink()
                 with self.assertRaisesRegex(SystemExit, "distribution license"):
                     build_desktop.pi_preview_args()
