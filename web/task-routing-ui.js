@@ -124,6 +124,20 @@ function renderRoutingPool() {
     row.append(fields);root.append(row);
   }
 }
+// Name + full manifest only. These display labels never grant routing eligibility.
+const reviewedCommunityModels = new Map([
+  ["dolphin-phi:2.7b-v2.6", {
+    label: "Dolphin Phi 2.6", publisher: "Eric Hartford / Cognitive Computations",
+    release: "c5761fc772409945787240af89a5cce01dd39dc52f1b7b80d080a1163e8dbe10",
+    rebuild: "aa1ef4a59a831c9b224ffc7d2312a3b3abb18d8f54ac095178e342522e3a6b7b",
+  }],
+  ["huihui_ai/qwen3-abliterated:1.7b-v2", {
+    label: "Huihui Qwen3 1.7B v2", publisher: "Huihui AI",
+    release: "6bd3771e56ee9b63548fed8e19b7a763fdcffaeae3fac9c219531b1382f5afaa",
+    rebuild: "c64712d59dbcb93f0028ab52f89db62b420e5b80fb17dfe3ee31cc7bcf3c301b",
+  }],
+]);
+
 function installLocalTaskModels(names) {
   if(!Array.isArray(names))return;
   for (let index = MODELS.length - 1; index >= 0; index--) {
@@ -131,9 +145,16 @@ function installLocalTaskModels(names) {
   }
   for(const model of names.slice(0,40)) {
     if(!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model))continue;
+    const review = runtimeInfo.desktop && runtimeInfo.runtime === "local" && reviewedCommunityModels.get(model);
+    const digest = runtimeInfo.local_model_versions?.[model];
+    const released = review && digest === "sha256:" + review.release;
+    const rebuilt = review && digest === "sha256:" + review.rebuild;
+    const community = released || rebuilt || false;
+    const sub = community ? `${review.publisher} · ${rebuilt ? "Matched local rebuild" : "Matched publisher release"} · ${model}`
+      : "Installed Ollama model on this computer.";
     if(!MODELS.some(m=>m.id==="ollama:"+model))MODELS.push({
-      id:"ollama:"+model,provider:"ollama",model,label:model,sub:"Installed Ollama model on this computer.",
-      tag:"Local",isCloud:false,rates:null,slots:["primary","cloud"]
+      id:"ollama:"+model,provider:"ollama",model,label:community ? review.label : model,sub,
+      tag:community ? "Community" : "Local",community,isCloud:false,rates:null,slots:["primary","cloud"]
     });
   }
 }
