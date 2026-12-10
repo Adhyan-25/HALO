@@ -359,11 +359,12 @@ function loadLocalRuns() {
   }
 }
 
-function saveLocalRuns() {
+function saveLocalRuns(localRuns = runs) {
   try {
-    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(runs.slice(0, 50)));
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(localRuns.slice(0, 50)));
+    return true;
   } catch {
-    /* ignore storage quota failures */
+    return false;
   }
 }
 
@@ -1770,6 +1771,80 @@ function savedChatGroups() {
   return [...groups.values()];
 }
 
+function renameSavedChat(group, trigger) {
+  const id = group.recent?.conversation_id;
+  if (!id || !runs.some(run => run?.conversation_id === id)) return;
+  const dialog = element("dialog", "chat-rename-dialog");
+  dialog.setAttribute("aria-labelledby", "chat-rename-heading");
+  const editor = element("form");
+  const title = element("h2", "", "Rename chat");
+  title.id = "chat-rename-heading";
+  const label = element("label", "", "Chat name");
+  const input = element("input");
+  input.type = "text";
+  input.maxLength = 100;
+  input.required = true;
+  input.value = group.title || "";
+  input.autofocus = true;
+  label.append(input);
+  const actions = element("div", "chat-rename-actions");
+  const cancel = element("button", "chip-button", "Cancel");
+  cancel.type = "button";
+  const save = element("button", "chip-button", "Save");
+  save.type = "submit";
+  const feedback = element("p", "field-note");
+  feedback.setAttribute("role", "status");
+  actions.append(cancel, save);
+  editor.append(title, label, feedback, actions);
+  dialog.append(editor);
+  document.body.append(dialog);
+
+  cancel.addEventListener("click", () => dialog.close());
+  input.addEventListener("input", () => {
+    input.setCustomValidity("");
+    feedback.textContent = "";
+  });
+  editor.addEventListener("submit", event => {
+    event.preventDefault();
+    const nextTitle = input.value.trim().replace(/\s+/g, " ");
+    if (!nextTitle || nextTitle.length > 100) {
+      input.setCustomValidity("Enter a chat name from 1 to 100 characters.");
+      input.reportValidity();
+      return;
+    }
+    const updated = runs.map(run => run?.conversation_id === id ? { ...run, conversation_title: nextTitle } : run);
+    if (!saveLocalRuns(updated)) {
+      feedback.textContent = "Couldn’t save the name on this device. The previous name is unchanged.";
+      return;
+    }
+    runs = updated;
+    if (activeChatId === id) activeChatTitle = nextTitle;
+    renderChatSidebar();
+    dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    const restored = Array.from(chatList.querySelectorAll(".chat-rename-button"))
+      .find(button => button.dataset.renameChatKey === group.key);
+    (restored || trigger).focus({ preventScroll: true });
+  }, { once: true });
+  dialog.showModal();
+  input.select();
+}
+
+function chatSidebarItem(group, row) {
+  if (!group.recorded || !group.turns?.length) return row;
+  const item = element("div", "saved-chat-item");
+  const rename = element("button", "chat-rename-button", "Rename");
+  rename.type = "button";
+  rename.dataset.renameChatKey = group.key;
+  rename.setAttribute("aria-label", "Rename chat: " + row.title);
+  rename.setAttribute("aria-haspopup", "dialog");
+  rename.addEventListener("click", () => renameSavedChat(group, rename));
+  item.append(row, rename);
+  return item;
+}
+
 function renderChatSidebar() {
   const groups = savedChatGroups();
   chatList.replaceChildren();
@@ -1795,7 +1870,7 @@ function renderChatSidebar() {
         document.querySelector("#trace-title").focus({ preventScroll: true });
         document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
       });
-      chatList.append(row);
+      chatList.append(chatSidebarItem(group, row));
     }
   }
   sidebarNewChat.disabled = busy;
