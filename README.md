@@ -4,15 +4,21 @@
 
 **HALO (Hybrid Adaptive Local-first Orchestration)** brings local and cloud AI models into one Workbench. Pick one model for a direct answer, or let Smart routing choose among your connected models and show what it did. HALO can use local models, but it is not forced to start locally on every request.
 
-This README describes the repository and [HALO Desktop v0.3.80](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.80). The website may be on an earlier deployment, so some controls may appear there later.
+This README covers the current repository and [HALO Desktop v0.3.83](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.83). The hosted website may be on an earlier build. The [CLI smart router and coding plugins](#roadmap-cli-smart-router-and-coding-plugins) are planned, not available to install yet.
 
 ## Get started
 
 1. **On the web:** Open [Workbench](https://halo-adhyan-25.vercel.app/workbench), choose **Add models → Connect a provider**, and enter your API key. The hosted site cannot use Ollama installed on your computer.
-2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. Python is not needed to run the packaged app. Ollama is a separate install, needed only for local models.
+2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. Install Ollama only if you want to run models on your PC. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
 3. **Send a first message:** Choose **Smart routing** or one connected model next to the composer. **Tools** holds **Task templates**, **Check cost and context**, **Attach document**, and **Incognito**. On phones, the menu opens your chat list and Workbench controls.
 
 The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Gemini, Groq, or OpenRouter, or add a supported model by ID. The composer lists configured choices rather than the whole catalogue. A cloud API account, subscription, free tier, and available quota are separate; confirm pricing with the provider before sending a request.
+
+### Try a direct answer and Smart routing
+
+1. In the composer model menu, pick one connected model and ask a simple question. HALO uses that model only.
+2. Switch to **Smart routing** and send a task with several parts. HALO picks from the models allowed by your settings. A quick reply may take one step; a larger task can be split into steps and checked.
+3. Open **Worked for…** to see the models and steps that actually ran. To see time, token counts and estimated cost for an individual stage, expand that stage. To jump back to the latest reply while reading a long chat, choose **Latest**.
 
 ## Workbench
 
@@ -20,8 +26,8 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 | --- | --- |
 | **One model** | Select a specific model in the composer for one direct request. No plan, model assessment, retry, or model fallback is added by HALO. |
 | **Smart routing** | Use it to choose among eligible, connected models. HALO can answer directly or plan several steps, check a step's output, and retry or switch models when needed. Open the **Worked for…** or **Stopped after…** row after a reply to see what actually happened. If you change the model or switch between a chosen model and Smart routing, HALO marks the change in the conversation when you next send. |
-| **Cost and context** | Use **Tools → Check cost and context** before sending. In **Settings → Advanced settings** adjust the routing pool, task breakdown, fallback, token allowance, or estimated spend limit. **Strict Zero Cost** restricts routing to eligible local models and verified free OpenRouter text routes. Estimates and limits are not provider billing guarantees. OpenRouter prices apply only to its routes. See [how estimates work](docs/WORKBENCH_ESTIMATES.md). |
-| **Readable replies** | Replies support Markdown headings, lists, tables, code blocks, and math without treating raw HTML as page content. Use the Copy button below a reply. While HALO works, use **Latest** to jump back to the newest output. |
+| **Cost and context** | Use **Tools → Check cost and context** before sending. In **Settings → Advanced settings** adjust the routing pool, task breakdown, fallback, token allowance, or estimated spend limit. HALO can pick local context and reply limits automatically; manual overrides are under Advanced settings. **Strict Zero Cost** restricts routing to eligible local models and verified free OpenRouter text routes. Estimates and limits are not provider billing guarantees. OpenRouter prices apply only to its routes. See [how estimates work](docs/WORKBENCH_ESTIMATES.md). |
+| **Readable replies** | Replies support Markdown, scrollable tables, code, equations, and matrices. New answers appear progressively **after** HALO accepts them, rather than streaming raw model tokens or showing drafts. Reduced motion and reopened chats show answers immediately. **Copy** copies the original response text. |
 | **Chats** | Start a **New chat**, or use a saved chat's **⋯** menu to pin, unpin, rename, or delete it. You can browse older chats while a reply runs. Older saved chats open read-only; sending from that view starts a new chat. Edit an earlier prompt in the active chat, then choose **Send edited prompt** to branch without changing the original. |
 | **Incognito** | Use **Tools → Incognito** for a chat that HALO keeps out of browser storage and its local database. Leaving incognito or reloading clears it. Cloud models still receive the prompts you send, and provider retention is separate. |
 | **Delete all history** | In **Settings → Advanced settings → Saved history**, choose **Delete all history** and confirm. The same action is available from **History**. It deletes saved chats, runs, and pins in this browser profile; on HALO Desktop, it also clears saved runs on this computer, including older runs not shown in the list. Accounts, settings, provider keys, and other browser profiles are unaffected. |
@@ -35,7 +41,7 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 
 ## Local models, accounts, and updates
 
-- **Find a local model that fits:** Install and open Ollama. In HALO Desktop, open **Add models → Local model fit → Scan this PC**. HALO can suggest a starter model and show an approximate download size. Choose **Download model** yourself, or use an installed model. Fit is an estimate, not a speed or memory guarantee. Downloads can take several gigabytes; downloaded local models can run without a cloud provider. See the [Ollama setup steps](https://halo-adhyan-25.vercel.app/guide#topic-local).
+- **Find a local model that fits:** Install and open Ollama. In HALO Desktop, open **Add models → Local model fit → Scan this PC**. HALO can suggest a starter model and show an approximate download size. Confirm **Download model** or use a model you already have. In the composer, select the installed model or include it in the Smart routing pool. Fit is an estimate, not a speed or memory guarantee. Downloads can take several gigabytes; downloaded local models can run without a cloud provider. See the [Ollama setup steps](https://halo-adhyan-25.vercel.app/guide#topic-local).
 - **Community inventory:** **Settings → Community models on desktop → Load inventory** reads installed Ollama tags. You can record publisher labels, including an uncensored label, for the exact installed model. HALO does not verify those labels or enable, download, or change routing from this inventory. It is separate from the guided starter-model download. See [what the inventory does](docs/HALO_COMMUNITY_MODELS.md).
 - **Provider connections:** A session key stays in the current tab. Windows can optionally remember a device key in Windows Credential Manager. Where the hosted account vault is configured, you can explicitly save an encrypted connection to your HALO account. Connected API keys are kept out of saved run traces. Desktop opens sign-in in the system browser and cannot use web-vault keys in native Workbench. Copying a saved vault key is not part of this release. See [account setup and verification](docs/ACCOUNT_SETUP.md).
 - **Update the EXE:** In HALO Desktop, **Update** opens the updater on the current page. Check your installed version or choose **Check for updates**, then **Update & restart** if you want to install an available update. A website deployment does not update the EXE. The [Windows release page](https://github.com/Adhyan-25/HALO/releases/latest) lists published builds.
@@ -45,6 +51,17 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 - **Compatibility checks:** Use **Add models → Check harness compatibility** after configuring models. This shows available provider-declared structured-output support and any verified evidence from that Workbench session. The offline controller example uses a sample with bounded mock search and read tools. This is not a live multi-model agent: the checks do not grant shell, Git, write, or file-upload access to a model.
 - **Offline reference tools:** The same compatibility page has a routing what-if simulator and workflow replay based on synthetic data, not live quality, usage, or prices. The [reasoning effort explorer](web/effort.html) and [plans and API costs comparison](web/plan-comparison.html) show documented settings and a dated pricing snapshot.
 - **Projects:** The [read-only Projects preview](docs/HALO_PROJECTS.md) can show approved text files and local Git branch/commit metadata on supported POSIX systems started with `--project-root`. It does not run Git, write files, or upload your folder. Hosted HALO and the Windows EXE do not offer native folder access.
+
+## Roadmap: CLI smart router and coding plugins
+
+**Planned.** HALO can route prompts in Workbench today, and the repository has [an offline routing simulator](tools/routing_what_if.py). A live terminal router and HALO plugins for Codex and Claude Code are not shipped. The proposed order is:
+
+1. **Build the CLI router first.** Let developers request a single model or let HALO route an explicit task among configured local and cloud models. Respect privacy, model availability and spending limits. Show which model was selected and why, and report time and usage when the provider supplies them.
+2. **Add focused project context.** Start with read-only search in a user-approved folder. Send relevant excerpts and source references instead of the whole repository, and keep cloud sharing opt-in.
+3. **Bring the router into Codex and Claude Code.** Start with a small skill and an optional read-only MCP tool. The coding assistant could ask HALO to route a subtask such as locating relevant code or reviewing a diff. HALO returns the result and its sources; it does not replace the host assistant’s model or take over the session. The first version would not run shell commands or write to the repository.
+4. **Measure whether routing helps.** Compare the same tasks with single-model and fallback-only baselines. Track task success, time, tokens, and reported cost before expanding to more complex handoffs.
+
+[Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
 
 ## Run or build from source
 
@@ -77,6 +94,8 @@ python tests/browser_public_release.py
 python tests/browser_workbench_chat_privacy.py
 python tests/browser_workbench_clear_history.py
 python tests/browser_workbench_documents.py
+python tests/browser_workbench_reply_reveal.py
+python tests/browser_workbench_metrics.py
 ```
 
-The fixtures exercise the local pages, routing and provider responses with synthetic inputs, and history behavior against temporary data. They do not prove a live cloud key, email delivery, a particular Vercel deployment, provider charges, or a particular Windows/WebView2 release build. Check those separately before calling a release verified. See the [roadmap](docs/HALO_FEATURE_ROADMAP.md) for future work.
+The fixtures exercise the local pages, routing and provider responses with synthetic inputs, and history behavior against temporary data. They do not prove a live cloud key, email delivery, a particular Vercel deployment, provider charges, or a particular Windows/WebView2 release build. Check those separately before calling a release verified. 
