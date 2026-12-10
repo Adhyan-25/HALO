@@ -208,3 +208,22 @@ test("Supabase rate limits surface safely without vendor detail", async () => {
   assert.equal(response.status, 429);
   assert.doesNotMatch(await response.text(), /example\.invalid/);
 });
+
+test("Account only advertises key copy with explicit enablement and a usable vault", async () => {
+  const routes = {
+    "/auth/v1/user": () => json(user),
+    "/rest/v1/halo_profiles": () => json([{ display_name: "Member" }]),
+  };
+  const vault = { HALO_VAULT_KEYS: JSON.stringify({ 1: randomBytes(32).toString("base64") }),
+    HALO_VAULT_ACTIVE_VERSION: "1" };
+  for (const [config, visible] of [
+    [{ ...env, ...vault }, false],
+    [{ ...env, HALO_ENABLE_PROVIDER_KEY_COPY: "true" }, false],
+    [{ ...env, ...vault, HALO_ENABLE_PROVIDER_KEY_COPY: "true" }, true],
+  ]) {
+    const { post } = await setup(routes, { env: config });
+    const reply = await post({ action: "session" }, { cookie: cookies });
+    assert.equal(reply.status, 200);
+    assert.equal(Boolean((await reply.json()).provider_key_copy), visible);
+  }
+});

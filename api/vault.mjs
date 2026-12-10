@@ -120,8 +120,7 @@ async function supabaseFetch(fetcher, url, options) {
   return fetcher(url, { ...options, redirect: "error", signal: AbortSignal.timeout(8000) });
 }
 
-async function verifiedIdentity(request, config, fetcher) {
-  const access = readCookie(request, ACCESS_COOKIE);
+async function verifiedIdentity(request, config, fetcher, access = readCookie(request, ACCESS_COOKIE)) {
   if (!access) return null;
   const response = await supabaseFetch(fetcher, `${config.url}/auth/v1/user`, {
     headers: { apikey: config.publishable, Authorization: `Bearer ${access}` },
@@ -131,7 +130,45 @@ async function verifiedIdentity(request, config, fetcher) {
   const id = typeof user?.id === "string" ? user.id : "";
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
       !user.email_confirmed_at || user.is_anonymous === true) return null;
-  return { id, access };
+  return { id, access, email: typeof user.email === "string" ? user.email : "" };
+}
+
+async function confirmCopyPassword(request, config, identity, password, fetcher, cleanupFetcher) {
+  const denied = "Could not confirm your account password. The key was not copied.";
+  if (typeof password !== "string" || !password || Buffer.byteLength(password, "utf8") > 72)
+    throw new VaultError(400, "Enter your HALO account password.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) || identity.email.length > 254)
+    throw new VaultError(403, denied);
+
+  // Ask Auth to verify this password now. Never issue or store a copy grant or the
+  // temporary Auth tokens, and never accept an email/user ID supplied by the browser.
+  const reauth = await supabaseFetch(fetcher, `${config.url}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: config.publishable, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: identity.email, password }),
+  });
+  if (reauth.status === 429) throw new VaultError(429, "Too many attempts. Wait and try again.");
+  if (reauth.status >= 500) throw new VaultError(503, VAULT_UNAVAILABLE);
+  if (!reauth.ok) throw new VaultError(403, denied);
+  const fresh = await reauth.json().catch(() => null);
+  const access = fresh?.access_token;
+  if (typeof access !== "string" || !/^[\w.~-]{1,3700}$/.test(access) || access === identity.access)
+    throw new VaultError(503, VAULT_UNAVAILABLE);
+  try {
+    const confirmed = await verifiedIdentity(request, config, fetcher, access);
+    if (confirmed?.id !== identity.id) throw new VaultError(403, denied);
+    const enrollment = await supabaseFetch(fetcher, `${config.url}/auth/v1/admin/users/${identity.id}/factors`, {
+      headers: { apikey: config.secret, Authorization: `Bearer ${config.secret}` },
+    });
+    const factors = enrollment.ok ? await enrollment.json().catch(() => null) : null;
+    if (!Array.isArray(factors)) throw new VaultError(503, VAULT_UNAVAILABLE);
+    if (factors.length) throw new VaultError(403, "Key copying is unavailable when account MFA is enrolled.");
+  } finally {
+    const closed = await supabaseFetch(cleanupFetcher, `${config.url}/auth/v1/logout?scope=local`, {
+      method: "POST", headers: { apikey: config.publishable, Authorization: `Bearer ${access}` },
+    });
+    if (!closed.ok) throw new VaultError(503, VAULT_UNAVAILABLE);
+  }
 }
 
 async function readConnection(config, identity, provider, fetcher, { includeCiphertext = false } = {}) {
@@ -219,6 +256,7 @@ function metadata(row) {
 export function createVaultHandler({ env = process.env, fetcher = (...args) => fetch(...args) } = {}) {
   const mutationBuckets = new Map();
   return async function handle(request) {
+    const started = Date.now();
     const headers = baseHeaders();
     const send = (body, status = 200) => Response.json(body, { status, headers });
     const config = configuration(request, env);
@@ -249,6 +287,26 @@ export function createVaultHandler({ env = process.env, fetcher = (...args) => f
       }
       const body = await readBody(request);
       if (request.method === "POST") {
+        if (body.action === "copy" && env.HALO_ENABLE_PROVIDER_KEY_COPY === "true") {
+          const site = request.headers.get("sec-fetch-site");
+          if (site && site !== "same-origin") throw new VaultError(403, "Open HALO from the account page.");
+          if (Object.keys(body).some(name => !["action", "provider", "password"].includes(name)))
+            throw new VaultError(400, "Invalid vault action.");
+          const provider = providerFrom(body.provider);
+          // Stay below the function's 15-second limit and reserve time to revoke
+          // a temporary password session even if a subsequent check times out.
+          const limited = deadline => (url, options) => {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) throw new VaultError(503, VAULT_UNAVAILABLE);
+            return fetcher(url, { ...options, signal: AbortSignal.any([options.signal, AbortSignal.timeout(remaining)]) });
+          };
+          const copyFetcher = limited(started + 10_000);
+          const cleanupFetcher = limited(started + 13_000);
+          await confirmCopyPassword(request, config, identity, body.password, copyFetcher, cleanupFetcher);
+          const row = await readConnection(config, identity, provider, limited(started + 13_000), { includeCiphertext: true });
+          if (!row) throw new VaultError(404, "No saved key for this connection.");
+          return send({ api_key: openProviderKey({ keyring: config.keyring, userId: identity.id, provider, record: row }) });
+        }
         if (Object.keys(body).some(name => !["action", "provider", "api_key"].includes(name)) || body.action !== "save") throw new VaultError(400, "Invalid vault action.");
         const provider = providerFrom(body.provider);
         const apiKey = body.api_key;

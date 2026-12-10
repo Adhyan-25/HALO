@@ -266,3 +266,93 @@ test("Hi through OpenRouter and Gemini uses only the matching saved connection",
     }
   }
 });
+
+test("copy is off by default and releases only one owned key after fresh password confirmation", async () => {
+  const { createVaultHandler } = await import("../api/vault.mjs");
+  const mock = service();
+  const password = "Synthetic-Password-Only";
+  let freshId = userA, factorStatus = null, logoutStatus = 204, attempts = 0, logouts = 0;
+  const order = [];
+  const fetcher = async (url, options) => {
+    const parsed = new URL(url);
+    const token = options.headers.Authorization;
+    if (parsed.pathname === "/auth/v1/user" && token === "Bearer alice-session")
+      return Response.json({ id: userA, email: "alice@example.test", email_confirmed_at: "verified", is_anonymous: false });
+    if (parsed.pathname === "/auth/v1/token") {
+      order.push("password");
+      attempts++;
+      assert.equal(parsed.searchParams.get("grant_type"), "password");
+      assert.equal(options.method, "POST");
+      const body = JSON.parse(options.body);
+      assert.equal(body.email, "alice@example.test");
+      return body.password === password ? Response.json({ access_token: "temporary-auth-session",
+        refresh_token: "unused-temporary-refresh" }) : Response.json({}, { status: 400 });
+    }
+    if (parsed.pathname === "/auth/v1/user" && token === "Bearer temporary-auth-session") {
+      order.push("verified-fresh-owner");
+      return Response.json({ id: freshId, email: "alice@example.test", email_confirmed_at: "verified", is_anonymous: false });
+    }
+    if (parsed.pathname === `/auth/v1/admin/users/${userA}/factors`) {
+      order.push("factors");
+      assert.equal(options.headers.apikey, env.SUPABASE_SECRET_KEY);
+      return Response.json(factorStatus ? [{ status: factorStatus }] : []);
+    }
+    if (parsed.pathname === "/auth/v1/logout") {
+      order.push("revoke-local");
+      logouts++;
+      assert.equal(parsed.searchParams.get("scope"), "local");
+      assert.equal(token, "Bearer temporary-auth-session");
+      return new Response(null, { status: logoutStatus });
+    }
+    if (parsed.pathname === "/rest/v1/halo_provider_connections" && options.method !== "POST") order.push("read-own-connection");
+    return mock.fetcher(url, options);
+  };
+  const make = feature => createVaultHandler({ env: { ...env, HALO_ENABLE_PROVIDER_KEY_COPY: feature }, fetcher });
+  const disabled = make(""), enabled = make("true");
+  const copy = (handler, extra = {}, overrides = {}) => handler(request("/api/vault", {
+    method: "POST", token: "alice-session",
+    body: { action: "copy", provider: "openrouter", password, ...extra }, ...overrides,
+  }));
+  const save = (token, api_key) => enabled(request("/api/vault", { method: "POST", token,
+    body: { action: "save", provider: "openrouter", api_key } }));
+  assert.equal((await save("alice-session", keyA)).status, 200);
+  assert.equal((await save("bob-session", keyB)).status, 200);
+
+  assert.equal((await copy(disabled)).status, 400);
+  assert.equal((await copy(enabled, {}, { token: "" })).status, 401);
+  assert.equal((await copy(enabled, {}, { originHeader: "https://other.example" })).status, 403);
+  assert.equal((await copy(enabled, { user_id: userB })).status, 400);
+  assert.equal((await copy(enabled, { email: "bob@example.test" })).status, 400);
+  assert.equal((await copy(enabled, { password: "" })).status, 400);
+  assert.equal(attempts, 0);
+  assert.equal((await copy(enabled, { password: "wrong password" })).status, 403);
+  assert.deepEqual(order.splice(0), ["password"]);
+  const result = await copy(enabled);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(result.headers.get("Set-Cookie"), null);
+  assert.equal(result.headers.get("Access-Control-Allow-Origin"), null);
+  assert.deepEqual(await result.json(), { api_key: keyA });
+  assert.deepEqual(order.splice(0), ["password", "verified-fresh-owner", "factors", "revoke-local", "read-own-connection"]);
+  const read = mock.dbCalls.at(-1);
+  assert.equal(new URLSearchParams(read.search).get("user_id"), "eq." + userA);
+
+  freshId = userB;
+  assert.equal((await copy(enabled)).status, 403);
+  assert.deepEqual(order.splice(0), ["password", "verified-fresh-owner", "revoke-local"]);
+  freshId = userA;
+  factorStatus = "verified";
+  assert.equal((await copy(enabled)).status, 403);
+  assert.deepEqual(order.splice(0), ["password", "verified-fresh-owner", "factors", "revoke-local"]);
+  factorStatus = null;
+  logoutStatus = 503;
+  assert.equal((await copy(enabled)).status, 503);
+  assert.deepEqual(order.splice(0), ["password", "verified-fresh-owner", "factors", "revoke-local"]);
+  logoutStatus = 204;
+  mock.rows.delete(`${userA}:openrouter`);
+  const missing = await copy(enabled);
+  assert.equal(missing.status, 404);
+  assert.doesNotMatch(await missing.text(), new RegExp(keyB));
+  assert.equal(attempts, 6);
+  assert.equal(logouts, 5);
+});

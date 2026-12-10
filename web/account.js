@@ -35,6 +35,71 @@
     content.append(group);
   }
 
+  async function vaultRequest(payload) {
+    const response = await fetch("/api/vault", {
+      method: payload ? "POST" : "GET",
+      ...(payload ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {}),
+      credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw Object.assign(new Error(result.error || "Could not access saved connections."), { status: response.status });
+    return result;
+  }
+
+  const copyProviders = { anthropic: "Anthropic", gemini: "Gemini", groq: "Groq", openai: "OpenAI", openrouter: "OpenRouter" };
+
+  function canWriteKey() {
+    return window.isSecureContext && typeof window.ClipboardItem === "function" && typeof navigator.clipboard?.write === "function";
+  }
+
+  function copySavedKey(account, connections, provider) {
+    view("Copy " + copyProviders[provider] + " key",
+      "Confirm your HALO password to copy this one key. Paste it only somewhere you trust; your clipboard may keep a history.");
+    authForm("Confirm password and copy", [passwordField(false)], async ({ password }) => {
+      // Reserve clipboard access while the submit action is still a user gesture.
+      // The raw key never goes into the page markup, local storage, or a fallback text field.
+      let complete;
+      const data = new Promise(resolve => { complete = resolve; });
+      let write;
+      try {
+        write = navigator.clipboard.write([new ClipboardItem({ "text/plain": data })]);
+      } catch {
+        throw Object.assign(new Error("Clipboard access is unavailable in this browser."), { status: 400 });
+      }
+      const request = vaultRequest({ action: "copy", provider, password }).then(result => {
+        if (typeof result.api_key !== "string" || !result.api_key) throw new Error("Missing clipboard data");
+        return new Blob([result.api_key], { type: "text/plain" });
+      });
+      complete(request);
+      // Observe Auth failure directly instead of letting a rejected clipboard promise hide it.
+      const [transfer, clipboard] = await Promise.allSettled([request, write]);
+      if (transfer.status === "rejected") throw transfer.reason;
+      if (clipboard.status === "rejected") throw Object.assign(
+        new Error("Clipboard access was blocked. The key was not copied."), { status: 400 });
+      showSavedKeys(account, connections, "Key copied to your clipboard.");
+    });
+    links(button("Back to saved connections", () => showSavedKeys(account, connections)));
+  }
+
+  function showSavedKeys(account, connections, message = "") {
+    view("Saved connections", message);
+    const saved = Array.isArray(connections) ? connections.filter(row => row && Object.hasOwn(copyProviders, row.provider)) : [];
+    if (!saved.length) content.append(element("p", "There are no provider keys saved to this account."));
+    else {
+      const list = element("ul");
+      for (const connection of saved) {
+        const row = element("li");
+        row.append(button("Copy " + copyProviders[connection.provider] + " key",
+          () => copySavedKey(account, saved, connection.provider)));
+        list.append(row);
+      }
+      content.append(list);
+    }
+    links(button("Back to account settings", () => profile(account)));
+  }
+
   async function request(action, values = {}) {
     const response = await fetch("/api/account", action ? {
       method: "POST",
@@ -164,6 +229,16 @@
       const vault = element("p", "To keep a provider key after you sign out, choose Save to HALO account when connecting it in Workbench.");
       vault.className = "account-vault-note";
       content.append(vault);
+      if (result.provider_key_copy && canWriteKey()) {
+        links(button("Copy a saved key", () => void perform(async () => {
+          const saved = await vaultRequest();
+          showSavedKeys(result, saved.connections);
+        }, error => {
+          if (error.status !== 401) return false;
+          signIn("Sign in again to continue.");
+          return true;
+        })));
+      }
     }
     authForm("Save profile", [["display_name", "Display name", {
       value: result.account.display_name, required: false, maxLength: 80, autocomplete: "nickname",

@@ -219,6 +219,8 @@ export function createAccountHandler({ env = process.env, fetcher = (...args) =>
       account: { email: identity.user.email, display_name: data?.display_name ?? "" },
       can_delete: Boolean(config.secret),
       provider_key_sync: Boolean(config.secret && vaultConfigured(env)),
+      ...(env.HALO_ENABLE_PROVIDER_KEY_COPY === "true" && config.secret && vaultConfigured(env)
+        ? { provider_key_copy: true } : {}),
     };
   }
 
