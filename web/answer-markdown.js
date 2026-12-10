@@ -126,3 +126,63 @@ function renderAssistantMarkdown(target, text) {
   }
   target.replaceChildren(template.content);
 }
+
+// Reveal only the accepted answer, not provider drafts or model reasoning.
+// Keep rich structures intact and reuse the already-sanitized answer DOM.
+function revealFinalAnswer(target, onFrame) {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const length = target.textContent.length;
+  if (motion.matches || document.hidden || length < 2 || length > 16_000) return;
+  const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+  const queue = [];
+  let total = 0;
+  function collect(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.data;
+      if (!text.trim()) return;
+      const parts = segmenter ? Array.from(segmenter.segment(text), entry => entry.segment) : Array.from(text);
+      queue.push({ node, start: total, parts, text });
+      total += parts.length;
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.matches(".assistant-overflow, .assistant-inline-math, code, hr")) {
+        queue.push({ node, start: total, visibility: node.style.visibility });
+        total += 8;
+      } else {
+        for (const child of node.childNodes) collect(child);
+      }
+    }
+  }
+  for (const child of target.childNodes) collect(child);
+  if (total < 2 || queue.length > 500) return;
+  // Screen readers need not announce parts of words while the answer is revealed.
+  target.setAttribute("aria-busy", "true");
+  for (const item of queue) {
+    if (item.parts) item.node.data = "";
+    else item.node.style.visibility = "hidden";
+  }
+  const duration = Math.min(1550, Math.max(240, total * 22));
+  let index = 0, started;
+  function frame(now) {
+    if (!target.isConnected) return;
+    started ??= now;
+    const finished = motion.matches || now - started >= duration;
+    const budget = finished ? total : Math.max(1, Math.floor(total * Math.max(0, now - started) / duration));
+    for (; index < queue.length; index++) {
+      const item = queue[index];
+      const show = budget - item.start;
+      if (show <= 0) break;
+      if (!item.parts) {
+        item.node.style.visibility = item.visibility;
+      } else if (show >= item.parts.length) {
+        item.node.data = item.text;
+      } else {
+        item.node.data = item.parts.slice(0, show).join("");
+        break;
+      }
+    }
+    if (finished) target.removeAttribute("aria-busy");
+    onFrame();
+    if (!finished) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}

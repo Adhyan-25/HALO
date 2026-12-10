@@ -436,7 +436,7 @@
 }
 #workbench .run-advanced-settings { margin-inline-start: 12px; }
 #workbench .run-advanced-settings > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 10px 0; }
-#workbench .run-advanced-settings .run-metric-values { margin-inline-start: 0; }
+#workbench :is(.run-advanced-settings, .step-info) .run-metric-values { margin-inline-start: 0; }
 #workbench .run-advanced-settings .task-progress { padding: 12px 0; border: 0; }
 #workbench .explanation-body { padding-top: 0; }
 #workbench .result-ticket { min-width: 0; gap: 6px; }

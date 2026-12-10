@@ -37,11 +37,28 @@ def verify(browser, base, width, dark, failed):
         assert not work.evaluate("el => el.open")
         work.locator(":scope > summary").click()
     assert not details.evaluate("el => el.open")
+    attempt = work.locator(".trace-step").first
+    attempt.locator(":scope > summary").press("Enter")
+    assert attempt.evaluate("el => el.open")
+    stage_metrics = attempt.locator(".step-info dl")
+    expected_labels = ["Latency", "Input tokens", "Output tokens", "Est. API cost", "Tier"]
+    assert stage_metrics.locator("dt").all_text_contents() == expected_labels
+    assert stage_metrics.locator("dd").all_text_contents()[-2:] == ["$0 API", "Local / 0 cloud"]
+    out = os.getenv("HALO_TEST_SCREENSHOTS")
+    if out:
+        attempt.screenshot(path=os.path.join(out, f"step-{width}-{'dark' if dark else 'light'}.png"))
+    assert stage_metrics.locator(":scope > div").evaluate_all("""pairs => pairs.every(row => {
+      const term = row.querySelector('dt').getBoundingClientRect();
+      const value = row.querySelector('dd').getBoundingClientRect();
+      return value.left > term.left && Math.abs(term.top - value.top) < 5 &&
+        value.right <= row.getBoundingClientRect().right && getComputedStyle(row).display === 'grid';
+    })"""), "each stage metric should have an aligned label and value on the same row"
+    attempt.locator(":scope > summary").press("Enter")
+    assert not attempt.evaluate("el => el.open")
     summary = details.locator(":scope > summary")
     summary.focus()
     summary.press("Enter")
     assert details.evaluate("el => el.open")
-    out = os.getenv("HALO_TEST_SCREENSHOTS")
     if out:
         details.screenshot(path=os.path.join(out, f"metrics-{width}-{'dark' if dark else 'light'}.png"))
     assert not details.locator(".run-crt-summary").count(), "Workbench should not render the old dark CRT metrics block"

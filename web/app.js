@@ -1686,7 +1686,7 @@ function renderStep(step) {
   if (step.task_title) info.append(element("p", "", "Task: " + step.task_title));
   if (step.check_method) info.append(element("p", "", step.check_method));
   if (step.tier !== "builtin" && step.status !== "skipped") {
-    const metrics = element("dl", "metrics");
+    const metrics = element("dl", "run-metric-values");
     for (const [label, val] of [
       ["Latency", time(step.latency_ms)],
       ["Input tokens", count(step.input_tokens)],
@@ -2330,7 +2330,7 @@ function emptyState(title, detail) {
   return empty;
 }
 
-function renderTrace(run) {
+function renderTrace(run, { reveal = false } = {}) {
   if (run?.result && renderedFinalRunId === run.id) {
     selectedRun = run;
     renderCloudUsage();
@@ -2435,7 +2435,15 @@ function renderTrace(run) {
   explanationBody.append(diagnostics);
   if (measured) trace.append(explanation);
   trace.append(resultBox);
-  if (answer) renderAssistantMarkdown(answer, run.result);
+  if (answer) {
+    renderAssistantMarkdown(answer, run.result);
+    if (reveal && run.status === "completed") {
+      revealFinalAnswer(answer, () => {
+        if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
+        updateConversationFollow();
+      });
+    }
+  }
   if (!measured) trace.append(explanation);
   if (followingOutput && activePrompt) keepWorkbenchTailVisible(conversationTail);
   updateConversationFollow();
@@ -2990,7 +2998,7 @@ async function runExecution(compare) {
         activeChatNote = "Follow-ups can share up to three recent turns with this model only.";
       if (!viewingSavedTrace) {
         chatContextNote.textContent = activeChatNote;
-        renderTrace(result);
+        renderTrace(result, { reveal: true });
       }
       if (!privateRun && canSaveRunHistory()) {
         const saved = { ...result, conversation_id: activeChatId, conversation_title: activeChatTitle,
