@@ -18,3 +18,16 @@ test("history preserves snapshots after outage and treats missing models as unco
   assert.equal(h.current().count,8);
   assert.deepEqual(H.create({storage,clock:()=>100000}).current().events,h.current().events);
 });
+
+test("distinguishes a model returning after an omission from a first observation",()=>{
+  const h=H.create({clock:()=>100000});
+  const m=id=>({model:id,prices:{prompt:1}});
+  const snap=(at,...models)=>({status:"fresh",fetchedAt:at,models});
+  assert.ok(h.observe(snap(1000,m("org/returning"),m("org/stable"))));
+  assert.ok(h.observe(snap(2000,m("org/stable"))));
+  assert.ok(h.observe(snap(3000,m("org/stable"))));
+  assert.ok(h.observe(snap(4000,m("org/returning"),m("org/new"),m("org/stable"))));
+  assert.deepEqual(h.current().events.map(({kind,id,at})=>[kind,id,at]),[
+    ["returned","org/returning",4000],["listed","org/new",4000],["unconfirmed","org/returning",2000],
+  ]);
+});
