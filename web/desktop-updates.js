@@ -45,7 +45,11 @@
       section.scrollIntoView({ block: "nearest" });
     }
     nav.addEventListener("click", openUpdates);
-    if (root.location?.hash === "#updates") openUpdates();
+    function followUpdateLink() {
+      if (root.location?.hash === "#updates") openUpdates();
+    }
+    root.addEventListener?.("hashchange", followUpdateLink);
+    followUpdateLink();
 
     function lockWorkflows(active) {
       if (updating === active) return;
