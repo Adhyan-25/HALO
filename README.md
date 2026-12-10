@@ -64,6 +64,14 @@ For explicitly approved POSIX local folders, see [HALO Projects](docs/HALO_PROJE
 - **Still needs live verification:** a signed-in session to send a short request through each saved OpenRouter/Gemini connection, and configured SMTP to exercise signup and recovery. Fixtures do not validate a live key or mailbox.
 - **Not implemented:** using a web-account vault connection from the native Windows app. Windows still uses its own local credentials. See the [roadmap](docs/HALO_FEATURE_ROADMAP.md) for scope and release checks.
 
+Run the credential-free public-page smoke check after changing the layout or navigation. With the Python Playwright package and Chromium installed:
+
+```sh
+python tests/browser_public_release.py
+```
+
+The check covers nine local copies of the public pages at three viewport sizes. It blocks external requests and stubs HALO’s API, so it does not verify hosted sign-in, desktop WebView2, live cloud inference, or provider charges. Verify the exact Vercel deployment and Windows release separately.
+
 ## Project layout
 
 - `web/` — home page, Workbench, model catalogue, shared task router, guides, and settings.

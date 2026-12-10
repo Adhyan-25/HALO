@@ -1,0 +1,126 @@
+"""Credential-free browser smoke for HALO's public page assets.
+
+No keys, accounts, downloads, provider requests, or server-side API actions.
+Set HALO_TEST_CHROMIUM to the local Chromium executable.
+"""
+import os
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+PAGES = {
+    "/": "Give each task the right model.",
+    "/guide": "Setup guide",
+    "/why-halo": "Maximum intelligence. Minimum cost.",
+    "/workbench": "How can HALO help?",
+    "/harness.html": "Model compatibility",
+    "/effort.html": "Reasoning effort explorer",
+    "/plan-comparison.html": "AI plans & API costs",
+    "/account": "Your HALO account",
+    "/admin": "Admin",
+}
+
+
+def verify(browser, width, height, theme, origin):
+    page = browser.new_page(viewport=dict(width=width, height=height),
+                            is_mobile=width < 500, has_touch=width < 500,
+                            color_scheme=theme, reduced_motion="reduce",
+                            service_workers="block")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def guard(route):
+        req = route.request
+        url = urlsplit(req.url)
+        if f"{url.scheme}://{url.netloc}" != origin or req.method != "GET":
+            return route.abort()
+        if url.path == "/api/relay":
+            return route.fulfill(json={"runtime": "hosted"})
+        if url.path.startswith("/api/"):
+            return route.fulfill(status=503, json={"error": "API not exercised by release smoke."})
+        route.continue_()
+
+    page.route("**/*", guard)
+
+    try:
+        for path, title in PAGES.items():
+            response = page.goto(f"{origin}{path}",
+                                 wait_until="domcontentloaded", timeout=25000)
+            assert response and response.ok, (path, response.status if response else None)
+            expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible(timeout=10000)
+            bounds = page.evaluate("""() => ({
+                wide: document.documentElement.scrollWidth,
+                viewport: window.innerWidth,
+            })""")
+            assert bounds["wide"] <= bounds["viewport"] + 1, (path, width, theme, bounds)
+
+            if path == "/":
+                assert page.locator(".gold-orbit").count() == 1
+                if width < 500:
+                    assert page.locator(".receipt-strip").bounding_box()["y"] >= height - 1
+                go = page.locator("#dispatch")
+                go.click()
+                expect(page.locator(".screen-output")).to_have_text(
+                    "Task completed. Model assessment passed.", timeout=10000)
+                expect(page.get_by_role("heading", name="Before you begin.")).to_have_count(1)
+                faq = page.locator(".faq-list summary").first
+                faq.focus()
+                page.keyboard.press("Enter")
+                assert faq.evaluate("el => el.parentNode.open")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            elif path == "/guide":
+                row = page.locator(".minimal-list > .minimal-disclosure > summary").nth(1)
+                row.focus()
+                page.keyboard.press("Enter")
+                assert row.evaluate("el => el.parentNode.open")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            elif path == "/workbench":
+                page.get_by_role("button", name="Add models", exact=True).click()
+                expect(page.get_by_role("heading", name="Add models", exact=True)).to_be_visible()
+            elif path == "/harness.html":
+                page.get_by_role("button", name="Check sample").click()
+                expect(page.locator("#harness-fixture-result")).to_contain_text("not a model")
+            assert not errors, (path, width, theme, errors)
+            print(f"PASS {path} at {width}x{height} ({theme})", flush=True)
+    finally:
+        page.close()
+
+
+def main():
+    web = Path(__file__).resolve().parents[1] / "web"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticPageHandler, directory=web)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            run_matrix(f"http://127.0.0.1:{server.server_port}")
+        finally:
+            server.shutdown()
+
+
+class StaticPageHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path in ("/guide", "/why-halo", "/workbench", "/account", "/admin"):
+            self.path = path + ".html"
+        super().do_GET()
+
+    def log_message(self, *_):
+        pass
+
+
+def run_matrix(origin):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv("HALO_TEST_CHROMIUM") or None, args=["--no-sandbox"])
+        try:
+            for width, height, theme in ((320, 600, "light"), (390, 844, "dark"), (1280, 840, "light")):
+                verify(browser, width, height, theme, origin)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()
