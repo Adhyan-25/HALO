@@ -80,7 +80,16 @@ def verify(browser, width, height, theme, origin):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             elif path == "/workbench":
                 page.get_by_role("button", name="Add models", exact=True).click()
-                expect(page.get_by_role("heading", name="Add models", exact=True)).to_be_visible()
+                title = page.get_by_role("heading", name="Add models", exact=True)
+                expect(title).to_be_focused()
+                page.goto(f"{origin}/guide", wait_until="domcontentloaded")
+                page.goto(f"{origin}/workbench#models", wait_until="domcontentloaded")
+                expect(title).to_be_visible()
+                page.wait_for_function("""() => {
+                    const bar = document.querySelector('.halo-header').getBoundingClientRect();
+                    const title = document.querySelector('#model-library-title').getBoundingClientRect();
+                    return title.top >= bar.bottom && title.bottom <= innerHeight;
+                }""")
             elif path == "/harness.html":
                 page.get_by_role("button", name="Check sample").click()
                 expect(page.locator("#harness-fixture-result")).to_contain_text("not a model")

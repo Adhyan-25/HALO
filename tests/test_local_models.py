@@ -1,6 +1,7 @@
 import http.client
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -24,6 +25,47 @@ def wait(manager):
     while manager.snapshot()["state"] == "pulling" and time.time() < deadline:
         time.sleep(0.01)
     return manager.snapshot()
+
+
+class HardwareTests(unittest.TestCase):
+    def test_dxgi_preserves_64_bit_dedicated_vram_and_ignores_software(self):
+        desc = local_models._AdapterDesc(description="Example GPU", dedicated_video=12 * 1024**3,
+                                        shared_system=16 * 1024**3)
+        self.assertEqual(local_models._adapter_memory(desc),
+                         {"name": "Example GPU", "memory_type": "dedicated", "vram_gb": 12})
+        desc.flags = 2
+        self.assertIsNone(local_models._adapter_memory(desc))
+        desc.flags = 0
+        desc.dedicated_video = 0
+        self.assertEqual(local_models._adapter_memory(desc),
+                         {"name": "Example GPU", "memory_type": "shared", "vram_gb": None})
+        desc.shared_system = 0
+        self.assertEqual(local_models._adapter_memory(desc)["memory_type"], "unknown")
+
+    @unittest.skipUnless(os.name == "nt", "Windows desktop hardware providers")
+    def test_windows_native_scan_has_safe_shape(self):
+        # Run the real Windows entry point in CI without logging any host readings.
+        report = local_models.hardware()
+        self.assertEqual(set(report), {"cpu", "ram_gb", "gpu"})
+        gpu = report["gpu"]
+        if gpu is not None:
+            self.assertEqual(set(gpu), {"name", "vram_gb", "memory_type"})
+            self.assertIn(gpu["memory_type"], {"dedicated", "shared", "unknown"})
+        if local_models.ctypes.sizeof(local_models.ctypes.c_void_p) == 8:
+            self.assertEqual(local_models.ctypes.sizeof(local_models._AdapterDesc), 312)
+
+    def test_windows_scan_selects_largest_dedicated_adapter(self):
+        adapters = [{"name": "Integrated", "memory_type": "shared", "vram_gb": None},
+                    {"name": "Discrete", "memory_type": "dedicated", "vram_gb": 12}]
+        with patch.object(local_models.os, "name", "nt"), patch.object(local_models, "_ram_gb", return_value=15.8), \
+             patch.object(local_models, "_cpu_name", return_value="Example CPU"), \
+             patch.object(local_models, "_dxgi_adapters", return_value=adapters):
+            self.assertEqual(local_models.hardware(), {"cpu": "Example CPU", "ram_gb": 15.8, "gpu": adapters[1]})
+
+    def test_non_windows_scan_does_not_read_hardware(self):
+        with patch.object(local_models.os, "name", "posix"), patch.object(local_models, "_ram_gb") as read:
+            self.assertEqual(local_models.hardware(), {"cpu": None, "ram_gb": None, "gpu": None})
+            read.assert_not_called()
 
 
 class SuggestTests(unittest.TestCase):
@@ -156,6 +198,27 @@ class RouteTests(unittest.TestCase):
         with patch.object(local_models, "overview", return_value={"suggestion": {"recommended": "qwen2.5:3b"}}):
             code, payload = self.request("GET", "/api/local-models")
         self.assertEqual((code, payload["suggestion"]["recommended"]), (200, "qwen2.5:3b"))
+
+    def test_scan_is_desktop_only_and_requires_same_origin(self):
+        path = "/api/desktop-hardware"
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        with patch.object(local_models, "hardware", return_value={"cpu": "Test CPU"}) as scan:
+            self.assertEqual(self.request("POST", path, origin=origin)[0], 404)
+            self.server.desktop = True
+            self.assertEqual(self.request("GET", path)[0], 404)
+            self.assertEqual(self.request("POST", path)[0], 403)
+            self.assertEqual(self.request("POST", path, origin="https://elsewhere.example")[0], 403)
+            scan.assert_not_called()
+            self.assertEqual(self.request("POST", path, origin=origin), (200, {"hardware": {"cpu": "Test CPU"}}))
+            scan.assert_called_once_with()
+
+    def test_legacy_overview_never_scans_hardware(self):
+        with patch.object(local_models, "hardware") as scan, patch.object(
+            local_models, "ollama_status", return_value={"models": []}
+        ):
+            code, data = self.request("GET", "/api/local-models")
+            self.assertEqual((code, data["hardware"]), (200, {"cpu": None, "ram_gb": None, "gpu": None}))
+            scan.assert_not_called()
 
     def test_pull_rejects_unknown_model(self):
         self.assertEqual(self.request("POST", "/api/local-models/pull", {"model": "x"})[0], 400)

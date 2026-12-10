@@ -2470,6 +2470,7 @@ async function bootstrap() {
   }
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     HaloUpdates.start(() => busy);
+    window.HaloLocalFit?.enableScan();
   }
   installLocalTaskModels(runtimeInfo.local_models);
   if (stateRes.status === "fulfilled" && stateRes.value) {
