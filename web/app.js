@@ -681,6 +681,7 @@ function activeModeTag() {
 function configuredPickerModels(slot) {
   return MODELS.filter(model => model.slots?.includes(slot) && isModelReady(model) && (
     model.provider === "ollama" && model.model !== "auto"
+    || routingPool[model.id]?.direct === true
     || routingPool[model.id]?.enabled === true
     || Object.values(selectedSlots).includes(model.id)
   )).sort((a, b) => Number(b.id === selectedSlots[slot]) - Number(a.id === selectedSlots[slot])
@@ -694,6 +695,7 @@ function configuredComposerModels() {
 
 function isConcreteComposerModel(entry) {
   const model = entry && resolvedModelName(entry);
+  if (entry?.id === AUTO_FREE_ID) return routingPool[entry.id]?.direct === true;
   return Boolean(model && model !== "auto" && !["openrouter/free", "openrouter/auto"].includes(model));
 }
 
@@ -703,7 +705,7 @@ function pickComposerRoute(modelId) {
       (strictZeroCostControl.checked && !allowsStrictModel(entry)))) return;
   composerPinnedId = modelId || null;
   form.elements.policy.value = modelId ? "local" : "adaptive";
-  if (entry?.slots.includes("primary")) selectSlotModel("primary", entry.id);
+  if (entry?.slots.includes("primary") && routingPool[entry.id]?.direct !== true) selectSlotModel("primary", entry.id);
   modelPicker.close();
   savePreferences();
   renderSlotControls();
@@ -1049,6 +1051,7 @@ function renderModelResults() {
     if (composer && strictZeroCostControl.checked && !allowsStrictModel(model)) {
       button.disabled = true;
       button.setAttribute("aria-label", model.label + " · unavailable with Strict Zero Cost");
+      button.querySelector(".model-option-provider").textContent = "Blocked by Strict Zero Cost";
     }
     button.addEventListener("click", () => composer ? pickComposerRoute(model.id) : choosePickerModel(model));
     list.append(button);
@@ -1148,6 +1151,28 @@ function choosePickerModel(model) {
     pendingUnlockTarget = model.provider === "ollama" ? null : { slot: pickerSlot, modelId: model.id };
     openProviderDialog(model.provider, model.model);
   }
+}
+
+function noteDirectModel(model) {
+  if (!model || routingPool[model.id]?.direct === true) return;
+  routingPool[model.id] = { ...routingPool[model.id], direct: true };
+  storeTaskSettings();
+}
+
+function useConnectedModelInChat(model, status) {
+  if (!isModelReady(model)) return false;
+  noteDirectModel(model);
+  if (strictZeroCostControl.checked && !allowsStrictModel(model)) {
+    renderSlotControls();
+    syncForm();
+    status.textContent = "Key connected. Strict Zero Cost blocks this model.";
+    return false;
+  }
+  pickComposerRoute(model.id);
+  providerDialog.close();
+  navigate("workbench");
+  form.elements.goal.focus();
+  return true;
 }
 
 try { strictZeroCostControl.checked = localStorage.getItem("halo.strictZeroCost") === "true"; } catch {}
@@ -1257,11 +1282,15 @@ function renderOpenRouterConnection(panel, prefillModel) {
   for (const control of [connect, use, disconnect]) control.type = "button";
   use.hidden = !isProviderUnlocked("openrouter");
   disconnect.hidden = !connected;
-  use.addEventListener("click", () => {
-    selectSlotModel(pendingUnlockTarget?.slot || "primary", modelChoice.value);
-    pendingUnlockTarget = null;
-    providerDialog.close();
-  });
+  const useSelected = () => {
+    if (pendingUnlockTarget?.slot === "cloud") {
+      selectSlotModel("cloud", modelChoice.value);
+      providerDialog.close();
+      return;
+    }
+    return useConnectedModelInChat(getModelById(modelChoice.value), status);
+  };
+  use.addEventListener("click", useSelected);
   disconnect.addEventListener("click", () => {
     setStoredKey("openrouter", "", false);
     openRouterKeyState = "saved";
@@ -1272,6 +1301,10 @@ function renderOpenRouterConnection(panel, prefillModel) {
   });
   connect.addEventListener("click", async () => {
     const key = input.value.trim();
+    if (!key && saved && savedUse.checked) {
+      useSelected();
+      return;
+    }
     if (!/^[!-~]{1,2048}$/.test(key)) {
       status.textContent = "Paste a valid OpenRouter API key.";
       input.focus();
@@ -1294,9 +1327,10 @@ function renderOpenRouterConnection(panel, prefillModel) {
       return;
     }
     setStoredKey("openrouter", key);
+    let saveWarning = "";
     if (accountSave.checked) {
       try { await saveAccountProviderConnection("openrouter", key); }
-      catch (error) { status.textContent = `${error.message} The key remains available in this tab.`; }
+      catch { saveWarning = "Could not save to your account. You can use the key in this tab."; }
     }
     input.value = "";
     if (getStoredKey("openrouter") !== key) {
@@ -1306,7 +1340,17 @@ function renderOpenRouterConnection(panel, prefillModel) {
     openRouterKeyState = state === "validated" ? "validated" : "unavailable";
     renderSlotControls();
     syncForm();
+    if (!connected) {
+      const used = useSelected();
+      if (used || !providerDialog.open) {
+        if (saveWarning) showNotice(saveWarning);
+      } else if (saveWarning) {
+        status.textContent += " " + saveWarning;
+      }
+      return;
+    }
     renderProviderDialog("openrouter", getModelById(modelChoice.value).model);
+    if (saveWarning) panel.querySelector(".dialog-status").textContent = saveWarning;
     panel.querySelector("[data-use-openrouter]").focus();
   });
   use.dataset.useOpenrouter = "";
@@ -1495,8 +1539,16 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     }
     saveBtn.disabled = true;
     try {
+      const chooseDirect = !pendingUnlockTarget;
+      if (chooseDirect && modelVal && !HaloCatalogue.validModelId(p.id, modelVal)) {
+        statusMsg.textContent = "Enter a valid model ID or leave it blank for the default.";
+        return;
+      }
       await applyUnlock(keyVal, modelVal);
-      providerDialog.close();
+      if (chooseDirect) {
+        const id = addTaskModel(p.id, modelVal || p.defaultModel);
+        useConnectedModelInChat(getModelById(id), statusMsg);
+      } else providerDialog.close();
     } catch (error) { statusMsg.className = "dialog-status err"; statusMsg.textContent = error.message; }
     finally { saveBtn.disabled = false; }
   });
@@ -1616,7 +1668,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
       max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined,
-      local_context: localEvents ? context?.localContext : undefined, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
+      local_context: localEvents ? context?.localContext : undefined,
+      strict_zero_cost: strictZeroCost || entry.id === AUTO_FREE_ID || isVerifiedFree(entry),
       reasoning_effort: effort === "default" ? undefined : effort,
       api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
       expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
@@ -3541,7 +3594,10 @@ async function bootstrap() {
       if (response.ok) {
         const result = await response.json();
         for (const [provider, key] of Object.entries(result.keys || {})) {
-          if (typeof key === "string" && key) providerKeyStore.set(provider, key);
+          if (typeof key === "string" && key && providerKeyStore.set(provider, key)) {
+            const defaultModel = PROVIDERS[provider]?.defaultModel;
+            noteDirectModel(getModelById(provider + ":" + defaultModel));
+          }
         }
       }
     } catch { /* Windows credential storage is optional; guest and tab memory still work. */ }

@@ -66,7 +66,8 @@
   }
   function candidatePool(models, direct, primaryId) {
     return direct ? models.filter(model => model.id === primaryId && model.model &&
-      !["auto", "openrouter/free", "openrouter/auto"].includes(model.model)) : models;
+      (!["auto", "openrouter/free", "openrouter/auto"].includes(model.model) ||
+        (model.directProviderChoice === true && model.provider === "openrouter" && model.model === "openrouter/free"))) : models;
   }
   const GREETING_LIMIT = 96;
   function greetingModels(goal, strategy, ranked, primaryId, allowFallback) {
