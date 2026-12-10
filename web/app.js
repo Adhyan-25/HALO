@@ -2874,7 +2874,15 @@ async function bootstrap() {
   }
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     HaloUpdates.start(() => busy);
-    window.HaloLocalFit?.enableScan();
+    window.HaloLocalFit?.enableScan(async (model, use) => {
+      const installed = await refreshInstalledTaskModels();
+      if (!installed.includes(model)) throw new Error("Model is not ready.");
+      if (use) {
+        selectSlotModel("primary", "ollama:" + model);
+        navigate("workbench");
+        document.querySelector("#goal").focus();
+      }
+    });
   }
   installLocalTaskModels(runtimeInfo.local_models);
   if (stateRes.status === "fulfilled" && stateRes.value) {

@@ -171,6 +171,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):
                 return self.respond(403, {"error": "Open the inventory from HALO Desktop."})
             self.respond(200, local_models.installed_inventory())
+        elif self.path == "/api/local-models/setup":
+            if not getattr(self.server, "desktop", False):
+                return self.respond(404, {"error": "Model setup is available in HALO Desktop."})
+            if (self.headers.get("X-HALO-Setup") != "1"
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Open Model setup from HALO Desktop."})
+            self.respond(200, local_models.desktop_setup())
         elif self.path == "/api/local-models":
             self.respond(200, local_models.overview())
         elif self.path in ASSETS:
@@ -365,10 +372,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(status, {"error": str(exc)})
             except (ValueError, TypeError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
-        if self.path == "/api/local-models/pull":
+        if self.path in ("/api/local-models/pull", "/api/local-models/cancel"):
+            if not getattr(self.server, "desktop", False):
+                return self.respond(404, {"error": "Model setup is available in HALO Desktop."})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Start Model setup from HALO Desktop."})
             try:
                 body = self._read_json(1024)
-                return self.respond(200, local_models.PULLS.start(str(body.get("model", "")) if isinstance(body, dict) else ""))
+                if self.path.endswith("/cancel") and body == {}:
+                    return self.respond(200, local_models.PULLS.cancel())
+                if self.path.endswith("/pull") and isinstance(body, dict) and set(body) == {"model"}:
+                    return self.respond(200, local_models.start_desktop_pull(body["model"]))
+                return self.respond(400, {"error": "Choose a recommended model before downloading."})
             except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
         if self.path == "/api/record":

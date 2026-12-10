@@ -8,6 +8,14 @@ import providers
 
 
 class TaskProviderTests(unittest.TestCase):
+    def test_download_does_not_change_the_existing_auto_model(self):
+        with patch.dict("os.environ", {"OLLAMA_MODEL": ""}), patch.object(
+            providers, "_discovered_local_model", "old:latest"
+        ), patch.object(providers, "_installed_local_models", []), patch.object(
+            providers, "_installed_local_versions", {}
+        ), patch.object(providers, "_ollama_tags", return_value={"new:latest": "", "old:latest": ""}):
+            self.assertEqual(providers.discover_local_model(), "old:latest")
+
     def test_discovery_exposes_all_installed_models(self):
         payload = {"models": [{"name": "tiny:latest"}, {"name": "large:7b"}, {"name": "tiny:latest"}]}
         with patch.dict("os.environ", {"OLLAMA_MODEL": ""}), patch.object(
