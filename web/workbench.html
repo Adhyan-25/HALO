@@ -15,6 +15,7 @@
   <script defer src="/task-templates.js"></script>
   <script defer src="/model-catalogue.js"></script>
   <script defer src="/harness-capabilities.js"></script>
+  <script defer src="/harness-controller.js"></script>
   <script defer src="/model-history.js"></script>
   <script defer src="/local-fit.js"></script>
   <script defer src="/local-model-inventory.js"></script>
@@ -23,6 +24,9 @@
   <link rel="stylesheet" href="/task-routing.css">
   <script defer src="/desktop-updates.js"></script>
   <script defer src="/routing-preferences.js"></script>
+  <script defer src="/vendor/markdown-it-15.0.3.min.js"></script>
+  <script defer src="/vendor/katex-0.19.1.min.js"></script>
+  <script defer src="/answer-markdown.js"></script>
   <script defer src="/app.js"></script>
 <meta property="og:type" content="website">
   <meta property="og:site_name" content="HALO">
@@ -54,8 +58,12 @@
       <button class="workbench-menu-toggle" id="workbench-menu-open" type="button" aria-label="Open Workbench menu" aria-haspopup="dialog" aria-controls="workbench-menu" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
+      <button class="workbench-menu-toggle workbench-sidebar-control" id="chat-sidebar-toggle" type="button" aria-label="Toggle chats sidebar" aria-controls="chat-sidebar" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+      <span class="workbench-mobile-title">Workbench</span>
       <nav class="nav" aria-label="Main navigation">
+        <a href="/">Home</a>
         <a href="/workbench" aria-current="page">Workbench</a>
         <a href="/why-halo">Why HALO</a>
         <a href="/guide">Guide</a>
@@ -64,7 +72,7 @@
       </nav>
       <div class="halo-nav-actions">
         <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
-        <a class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
+        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
         <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" aria-controls="settings" hidden>Updates</button>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
       </div>
@@ -87,9 +95,6 @@
 
   <main class="wrap workspace-main" id="main">
     <aside class="workspace-sidebar" aria-label="Workbench">
-      <button class="workspace-nav-icon chat-sidebar-toggle" id="chat-sidebar-toggle" type="button" aria-label="Toggle chats sidebar" aria-controls="chat-sidebar" aria-expanded="true" data-tooltip="Chats">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
-      </button>
       <a class="workspace-nav-icon" href="#workbench" data-view="workbench" data-tooltip="Workbench" aria-label="Workbench" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M9 20v-6h6v6"/></svg><span class="workspace-nav-label" aria-hidden="true">Workbench</span>
       </a>
@@ -123,11 +128,17 @@
       </details>
     </aside>
     <aside class="chat-sidebar" id="chat-sidebar" aria-labelledby="chat-list-title">
-      <button id="sidebar-new-chat" class="chat-new-button" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
-      </button>
-      <h2 id="chat-list-title">Chats</h2>
-      <nav id="chat-list" aria-label="Saved chats"></nav>
+      <div class="chat-sidebar-scroll">
+        <button id="sidebar-new-chat" class="chat-new-button" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
+        </button>
+        <h2 id="chat-list-title">Chats</h2>
+        <nav id="chat-list" aria-label="Saved chats"></nav>
+      </div>
+      <div id="chat-sidebar-resizer" class="chat-sidebar-resizer" role="separator" tabindex="0"
+        aria-label="Resize chat sidebar" aria-controls="chat-sidebar" aria-orientation="vertical"
+        aria-valuemin="180" aria-valuenow="248" aria-valuemax="420"
+        title="Drag or use arrow keys to resize. Enter resets."></div>
     </aside>
     <div class="workspace-content">
     <div id="notice" class="notice" role="status" hidden></div>
@@ -150,17 +161,48 @@
         <div id="trace" class="trace-body" aria-live="off"></div>
         <div id="conversation-tail" aria-hidden="true"></div>
       </article>
+      <section id="document-result" class="document-result" aria-live="polite" aria-label="Document result" hidden></section>
       <article class="composer-panel" aria-label="New question">
         <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
         <div id="chat-controls" hidden>
           <p id="chat-context-note" class="field-note" role="status"></p>
           <button type="button" id="new-chat" class="chip-button" aria-label="New chat">+ New chat</button>
         </div>
+        <div id="private-chat-note" class="private-chat-notice" hidden><p class="field-note" role="status">Incognito. HALO won’t save this chat on this device or in its database. Cloud models still receive what you send. Exiting or reloading clears this chat.</p><button id="private-chat-exit" class="chip-button" type="button">Exit incognito</button></div>
+        <div id="edit-prompt-controls" class="prompt-edit-controls" hidden>
+          <span id="edit-prompt-note"></span>
+          <button type="button" class="chip-button" id="cancel-prompt-edit">Cancel edit</button>
+        </div>
+        <input id="attach-document-file" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+        <section id="document-options" class="document-options" aria-labelledby="attached-document-name" hidden>
+          <div class="document-options-head">
+            <strong id="attached-document-name"></strong>
+            <button type="button" class="chip-button" id="remove-document">Remove attachment</button>
+          </div>
+          <fieldset class="document-mode-choices">
+            <legend>Document mode</legend>
+            <label>
+              <input type="radio" name="document-mode" id="document-source-mode" checked>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6"/></svg>
+              <span>Source mode</span>
+            </label>
+            <label>
+              <input type="radio" name="document-mode" id="document-analysis-mode">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14h16M7 15l4-4 3 2 5-6M16 7h3v3"/></svg>
+              <span>Document analysis</span>
+            </label>
+          </fieldset>
+          <p id="document-mode-note" class="field-note">Quotes matching lines from the file. No model, web or chat history is used.</p>
+          <div id="document-model-options" hidden>
+            <label>Connected model <select id="document-model"></select></label>
+            <label id="document-cloud-confirm" hidden><input type="checkbox" id="document-send-consent"><span></span></label>
+          </div>
+        </section>
         <form id="task-form">
           <div class="prompt-composer">
             <label class="field goal-field" for="goal">
               <span class="field-title sr-only">Your question</span>
-              <textarea name="goal" id="goal" rows="1" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
+              <textarea name="goal" id="goal" rows="1" autocomplete="off" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
             </label>
             <div class="composer-rail">
               <details class="composer-tools" id="composer-tools">
@@ -169,7 +211,9 @@
                   <span>Tools</span>
                 </summary>
                 <div class="composer-tools-panel">
+                  <button class="text-button" id="attach-document" type="button">Attach document (.txt or .md)</button>
                   <div data-halo-task-templates data-template-inline></div>
+                  <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">Incognito</button>
                   <button class="text-button composer-estimate" id="preflight-open" type="button" aria-haspopup="dialog">
                     Check cost and context
                   </button>

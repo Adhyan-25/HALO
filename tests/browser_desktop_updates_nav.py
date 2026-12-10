@@ -23,7 +23,7 @@ def verify(browser, base, width, desktop):
         if not url.startswith(base + "/"):
             req.abort()
         elif url == base + "/api/relay":
-            req.fulfill(json={"runtime": "local", "desktop": desktop, "local_models": []})
+            req.fulfill(json={"runtime": "local", "desktop": desktop, "desktop_updates": desktop, "local_models": []})
         elif url == base + "/api/state":
             req.fulfill(json={"settings": {}, "runs": []})
         elif url == base + "/api/updates":

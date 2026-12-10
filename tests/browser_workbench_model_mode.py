@@ -1,0 +1,111 @@
+"""Actual Workbench: Smart routing and exact configured pins, with mocked relay only."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+from browser_workbench_chat import FIXTURE, QuietHandler
+
+
+def check(browser, host, width):
+    page = browser.new_page(viewport={"width": width, "height": 820}, has_touch=width < 600,
+                            is_mobile=width < 600, reduced_motion="reduce")
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + """
+      const relay = window.fetch;
+      window.fetch = (url, options) => {
+        if (url === '/api/relay' && options?.method === 'POST') {
+          const request = JSON.parse(options.body);
+          if (request.prompt.includes('Synthetic pin failure')) {
+            calls.push(request);
+            return Promise.resolve(new Response(JSON.stringify({error:'Fixture unavailable'}),{status:503}));
+          }
+        }
+        return relay(url, options);
+      };
+    """)
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("runtimeInfo.runtime === 'local'")
+    page.evaluate("""() => {
+      installLocalTaskModels(['fixture:latest']);
+      providerKeyStore.set('gemini','fixture-key');
+      providerKeyStore.set('openrouter','fixture-key');
+      providerKeyStore.set('anthropic','connected-but-not-configured');
+      routingPool['ollama:fixture:latest']={enabled:true};
+      routingPool['gemini:gemini-2.5-pro']={enabled:true};
+      renderSlotControls();syncForm();
+    }""")
+
+    def open_picker():
+        page.locator("#primary-trigger").focus()
+        page.keyboard.press("Enter")
+        page.get_by_role("dialog", name="Choose how to answer").wait_for()
+
+    def choose(model_id):
+        page.locator(f'#model-results [data-model-id="{model_id}"]').press("Enter")
+        assert page.locator("#model-picker").is_hidden()
+
+    def send(message, expected_status="completed"):
+        page.locator("#goal").fill(message)
+        page.locator("#run-button").click()
+        page.wait_for_function("(state) => !busy && selectedRun?.status === state", arg=expected_status)
+
+    open_picker()
+    assert page.locator('#model-results [aria-pressed="true"]').get_attribute("data-model-id") == "smart-routing"
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    assert not page.locator('#model-results [data-model-id^="anthropic:"]').count()
+    assert not page.locator('#model-results [data-model-id="openrouter:openrouter/free"]').count()
+    page.screenshot(path=f"/tmp/halo-model-mode-{width}.png")
+    choose("ollama:fixture:latest")
+    assert page.locator("#primary-label").inner_text() == "fixture:latest"
+    # A pinned model is a plain answer even if default advanced strategy is planned.
+    page.evaluate("document.querySelector('#task-strategy').value='planned'")
+    send("Private local fixture")
+    assert page.evaluate("calls.length === 1 && calls[0].provider === 'ollama' && calls[0].stage === 'solve'")
+    send("Who are you?")
+    assert page.evaluate("""() => calls.length===2 && calls[1].provider==='ollama'
+      && JSON.parse(calls[1].prompt.split(String.fromCharCode(10))[1]).prior_turns[0].user==='Private local fixture'""")
+
+    open_picker()
+    choose("gemini:gemini-2.5-pro")
+    assert "Gemini 2.5 Pro" in page.locator("#primary-label").inner_text()
+    assert page.evaluate("selectedSlots.primary") == "ollama:fixture:latest"
+    send("Separate cloud question")
+    assert page.evaluate("""() => calls.length===3 && calls[2].provider==='gemini'
+      && calls[2].stage==='solve' && !calls[2].prompt.includes('prior_turns')
+      && !calls[2].prompt.includes('Private local fixture')""")
+    send("Synthetic pin failure", "failed")
+    assert page.evaluate("calls.length===4 && calls.at(-1).provider==='gemini'")
+
+    page.evaluate("strictZeroCostControl.checked=true; strictZeroCostControl.dispatchEvent(new Event('change'));")
+    open_picker()
+    assert page.locator('#model-results [data-model-id="gemini:gemini-2.5-pro"]').is_disabled()
+    page.keyboard.press("Escape")
+    send("Blocked in zero-cost mode", "failed")
+    assert page.evaluate("calls.length===4")
+    page.evaluate("strictZeroCostControl.checked=false; document.querySelector('#task-strategy').value='auto';")
+
+    open_picker()
+    choose("smart-routing")
+    assert page.locator("#primary-label").inner_text() == "Smart routing"
+    send("A new smart routing question")
+    assert page.evaluate("""() => calls.length===6 && calls[4].stage==='solve' &&
+      calls[5].stage==='assess' && !calls[4].prompt.includes('prior_turns') &&
+      !calls[4].prompt.includes('Separate cloud question')""")
+    page.close()
+    print(f"PASS {width}: keyboard, configured pins, direct cloud/local, privacy and Smart routing restore")
+
+
+if __name__ == "__main__":
+    web = Path(__file__).resolve().parents[1] / "web"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=web)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))
+            for viewport in (320, 390, 1440):
+                check(browser, f"http://127.0.0.1:{server.server_port}", viewport)
+            browser.close()
+        server.shutdown()

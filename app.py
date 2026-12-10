@@ -73,6 +73,9 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/dark-theme.css": ("dark-theme.css", "text/css"),
           "/theme.js": ("theme.js", "text/javascript"),
           "/halo-loader.js": ("halo-loader.js", "text/javascript")}
+ASSETS["/answer-markdown.js"] = ("answer-markdown.js", "text/javascript")
+ASSETS["/vendor/markdown-it-15.0.3.min.js"] = ("vendor/markdown-it-15.0.3.min.js", "text/javascript")
+ASSETS["/vendor/katex-0.19.1.min.js"] = ("vendor/katex-0.19.1.min.js", "text/javascript")
 ASSETS["/minimal.css"] = ("minimal.css", "text/css")
 ASSETS["/halo-orbit.js"] = ("halo-orbit.js", "text/javascript")
 
@@ -162,6 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {
                 "runtime": "local",
                 "desktop": bool(getattr(self.server, "desktop", False)),
+                "desktop_updates": getattr(self.server, "updater", None) is not None,
                 "server_providers": server_providers(),
                 "local_model": settings()["local_model"],
                 "local_models": settings()["local_models"],
@@ -183,12 +187,14 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
             content = (WEB / filename).read_bytes()
-            if mime == "text/html" and filename != "workbench.html" and getattr(self.server, "desktop", False):
-                # The EXE starts on the local landing page; keep updates reachable
-                # from other local navbars without exposing a hosted update control.
-                nav = b'<div class="halo-nav-actions">'
-                link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
-                content = content.replace(nav, nav + link, 1)
+            if mime == "text/html" and getattr(self.server, "desktop", False):
+                # Mark as hidden in the first document, not after runtime bootstrap.
+                content = content.replace(b"<a data-halo-install ", b"<a hidden data-halo-install ")
+                if filename != "workbench.html" and getattr(self.server, "updater", None) is not None:
+                    # Workbench already owns the native updater control and dialog.
+                    nav = b'<div class="halo-nav-actions">'
+                    link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
+                    content = content.replace(nav, nav + link, 1)
             self.respond(200, content, mime)
         else:
             self.respond(404, {"error": "Unknown route."})
@@ -387,6 +393,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": "Choose a recommended model before downloading."})
             except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
+        if self.path == "/api/history/delete":
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Delete history from the local HALO Workbench."})
+            try:
+                body = self._read_json(12000)
+                if not isinstance(body, dict) or set(body) != {"conversation_id", "run_ids"}:
+                    raise ValueError()
+                conversation_id, run_ids = body["conversation_id"], body["run_ids"]
+                def valid_id(value):
+                    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9-]{1,120}", value)
+                if ((conversation_id is not None and not valid_id(conversation_id))
+                        or not isinstance(run_ids, list) or not 1 <= len(run_ids) <= 50
+                        or not all(valid_id(value) for value in run_ids)):
+                    raise ValueError()
+                marks = ",".join("?" for _ in run_ids)
+                with database() as db:
+                    db.execute("PRAGMA secure_delete=ON")
+                    # Explicit IDs cover older runs without conversation metadata.
+                    # Never delete a run assigned to a different known conversation.
+                    db.execute(f"""
+                        DELETE FROM runs
+                        WHERE CASE WHEN json_valid(payload) THEN (
+                            json_extract(payload, '$.conversation_id') = ?
+                            OR (json_extract(payload, '$.id') IN ({marks})
+                                AND json_extract(payload, '$.conversation_id') IS NULL)
+                        ) ELSE 0 END
+                    """, (conversation_id, *run_ids))
+                return self.respond(200, {"ok": True})
+            except (ValueError, UnicodeError):
+                return self.respond(400, {"error": "Invalid history delete target."})
+            except sqlite3.Error:
+                return self.respond(500, {"error": "Could not delete local history."})
         if self.path == "/api/record":
             try:
                 run = self._read_json(3000000)

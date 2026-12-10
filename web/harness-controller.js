@@ -8,6 +8,30 @@
     Object.keys(row).length === keys.length && keys.every(key => Object.hasOwn(row, key));
   const terminal = (state, trace, extra = {}) => ({ state, trace, ...extra });
 
+  const words = value => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const stopWords = new Set("a an and are as at about be by can could create did do does for from give how i in is it me make notes note of on or please show summarise summarize summary take tell that the there this to was were what when where which who why will with would document file extract".split(" "));
+  function extractDocumentNotes({ query = "", document } = {}) {
+    if (!text(document, 24576) || typeof query !== "string" || query.length > 4000) return { state: "invalid-input" };
+    const terms = [...new Set(words(query).filter(word => word.length > 1 && !stopWords.has(word)))];
+    if (!terms.length && query.trim() && !/^(?:(?:please|give me|make|take|extract|show|create)\s+)*(?:notes|summary|summari[sz]e)(?:\s+(?:this|the|document|file|it))*[.!]?$/i.test(query.trim()))
+      return { state: "insufficient-evidence", excerpts: [] };
+    const excerpts = [];
+    for (const [index, line] of document.split(/\r\n|[\r\n]/).entries()) {
+      if (!line.trim()) continue;
+      const indexed = terms.length ? new Set(words(line)) : null;
+      // Require every meaningful query term in a source line; never infer an answer.
+      if (indexed && terms.some(word => !indexed.has(word))) continue;
+      const at = indexed ? Math.max(0, line.toLowerCase().indexOf(terms[0]) - 30) : 0;
+      const quote = line.slice(at, at + 480);
+      // A displayed excerpt must itself still contain all the matched terms.
+      const shown = indexed ? new Set(words(quote)) : null;
+      if (shown && terms.some(word => !shown.has(word))) continue;
+      excerpts.push({ line: index + 1, quote, clipped: at > 0 || at + quote.length < line.length });
+      if (excerpts.length === 6) break;
+    }
+    return { state: excerpts.length ? "completed" : "insufficient-evidence", excerpts };
+  }
+
   function parseAction(raw) {
     if (typeof raw === "string") {
       if (raw.length > 8500) return null;
@@ -58,7 +82,7 @@
         observations.push({ type: "read", id: action.id, text: approved.get(action.id) });
         trace.push({ type: "read", id: action.id });
       } else {
-        const terms = [...new Set(action.query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].slice(0, 8);
+        const terms = [...new Set(words(action.query))].slice(0, 8);
         const matches = [];
         if (terms.length) for (const [id, contents] of approved) {
           const haystack = contents.toLowerCase();
@@ -125,7 +149,7 @@
     return { state: "passed", answer: replay.answer.trim().toUpperCase() === "9:00 AM" ? "match" : "mismatch" };
   }
 
-  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial, checkActionReplay };
+  const api = { runDocumentHarness, parseAction, runPastedDocumentTrial, checkActionReplay, extractDocumentNotes };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.HaloDocumentHarness = api;
 })();
