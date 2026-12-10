@@ -531,3 +531,32 @@ html, body :where(*) { scrollbar-width: thin; scrollbar-color: var(--halo-scroll
 .model-history { padding: .8rem 1rem; margin-block: .75rem; overflow-wrap: anywhere; }
 .model-history summary { cursor: pointer; }
 .model-history input { max-width: 100%; }
+
+/* Keep public navigation targets even without changing the Workbench toolbar. */
+:where(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav > .halo-nav-brand,
+body:is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav > .nav a {
+  min-width: 44px;
+  min-height: 44px;
+}
+body:is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav > .nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+:is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav-actions > :is(a, button) {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9px;
+  margin-inline: 0;
+}
+:is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav :is(a, button):focus-visible,
+.guide-page .minimal-list summary:focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: 3px;
+}
+@media (max-width: 390px) {
+  :is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav-actions { gap: .35rem; }
+}
+@media (hover: hover) {
+  .guide-page .minimal-list summary:hover { text-decoration: underline; text-underline-offset: .22em; }
+}

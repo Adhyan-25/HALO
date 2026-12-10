@@ -81,7 +81,7 @@ def check(browser, origin, width, height, scenario):
         assert box and box["x"] >= -1 and box["x"] + box["width"] <= width + 1, box
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
-        expect(trigger).to_be_focused()
+        expect(page.locator("#composer-tools > summary")).to_be_focused()
         assert not posts, posts
         print(f"PASS estimate {scenario} at {width}x{height}", flush=True)
     finally:

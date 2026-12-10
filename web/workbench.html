@@ -214,11 +214,17 @@
                   <span>Tools</span>
                 </summary>
                 <div class="composer-tools-panel">
-                  <button class="text-button" id="attach-document" type="button">Attach document (.txt or .md)</button>
-                  <div data-halo-task-templates data-template-inline></div>
-                  <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">Incognito</button>
-                  <button class="text-button composer-estimate" id="preflight-open" type="button" aria-haspopup="dialog">
-                    Check cost and context
+                  <button class="text-button" id="attach-document" type="button" aria-label="Attach document (.txt or .md)" title="Attach plain text or Markdown">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach document</span>
+                  </button>
+                  <button class="text-button" id="task-templates-open" type="button" aria-haspopup="dialog" aria-controls="task-templates">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg><span>Task templates</span>
+                  </button>
+                  <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M6 12l2-6h8l2 6m-6 3a3 3 0 0 1 3 3m-3-3a3 3 0 0 0-3 3"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/></svg><span>Incognito</span>
+                  </button>
+                  <button class="text-button composer-estimate" id="preflight-open" type="button" aria-haspopup="dialog" aria-controls="preflight">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 8h8M8 12h2m4 0h2m-8 4h2m4 0h2"/></svg><span>Check cost and context</span>
                   </button>
                 </div>
               </details>
@@ -343,6 +349,11 @@
     </div>
   </dialog>
 
+  <dialog id="task-templates" class="settings-dialog" aria-labelledby="task-templates-title">
+    <header class="dialog-head"><div><h2 id="task-templates-title">Task templates</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close task templates">&#215;</button></form></header>
+    <div class="settings-body" data-halo-task-templates data-template-inline></div>
+  </dialog>
+
   <dialog id="preflight" class="settings-dialog" aria-labelledby="preflight-title">
     <header class="dialog-head"><div><h2 id="preflight-title">Before you run</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close estimate">&#215;</button></form></header>
     <div class="settings-body" id="preflight-content"></div>
@@ -444,7 +455,7 @@
 
   <dialog id="providers" class="key-dialog" aria-labelledby="providers-title">
     <header class="dialog-head"><div><h2 id="providers-title">Connections</h2></div><form method="dialog"><button class="close-button" aria-label="Close connections">×</button></form></header>
-    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail"></div><details class="connection-help"><summary>Key privacy</summary><p class="field-note">HALO sends your key and prompt to your provider. Keys are kept out of run history.</p></details></div>
+    <div class="dialog-body"><div id="provider-tabs" class="provider-tabs" role="tablist" aria-label="Providers"></div><div id="provider-panel" class="provider-detail" role="tabpanel"></div><details class="connection-help"><summary>Key privacy</summary><p class="field-note">HALO sends your key and prompt to your provider. Keys are kept out of run history.</p></details></div>
   </dialog>
 </body>
 </html>
