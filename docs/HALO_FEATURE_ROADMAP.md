@@ -2,6 +2,10 @@
 
 This is the list of things left to build or improve. Fully implemented features already present on [`main` at `b63f048`](https://github.com/Adhyan-25/HALO/tree/b63f048633a9d1679e0dffaca8a68d11c2c8cf2b) are not listed as new work. Where a feature is partly built, the item below describes only the remaining gap. See the [README](../README.md) for current capabilities and the [implementation notes](IMPLEMENTATION_PROGRESS.md) for previous checks.
 
+## Latest verified baseline
+
+[Web production](https://halo-adhyan-25.vercel.app/) and [Windows v0.3.61](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.61) were verified against [the same main commit](https://github.com/Adhyan-25/HALO/commit/2b511348f98e7b92ab7968311c445c36d9471b02). This confirms deployment and packaging, not a physical Windows run or live provider integration.
+
 ## Start here: integrate and verify
 
 1. Inventory the intended PRs, branches, and unpushed Codex work. In particular, locate existing work on the reasoning-effort explorer and API/subscription comparison before rebuilding either.
@@ -25,7 +29,7 @@ This is the list of things left to build or improve. Fully implemented features 
 | 06 | **Personal AI budget planner** | The [monthly planner](../web/why-halo.html#budget-demo) compares paid-only and capped hybrid plans using entered prices, cache and currency assumptions. It does not read live prices or quotas; compare estimates against real billing separately. |
 | 07 | **More reliable local-model recommendations** | Add models → Local model fit accepts manual RAM, dedicated VRAM and context. Shared or unclassified memory is not counted as VRAM. Verify the estimator and hardware detection on physical Windows hardware. |
 | 08 | **Routing preferences and constraints** | Text runs honor privacy and allowance controls and show actual routing decisions, including candidates blocked by limits and genuine fallback. Low, Medium, and High are forwarded for Groq GPT-OSS 20B/120B only; support for other adapters and non-text routing remain open. |
-| 09 | **Opt-in routing that learns from past runs** | Base suggestions on enough comparable samples, distinguish model versions and effort settings, and add explanations, reset and opt-out without running extra inference. |
+| 09 | **Opt-in routing that learns from past runs** | [Opt-in learning](IMPLEMENTATION_PROGRESS.md) already records comparable local outcomes only when the exact Ollama name and digest match before and after a run. It does not record prompts or make extra inference calls. Verify it with a physical Ollama install; versioned cloud learning is not implemented. |
 | 10 | **Usage dashboard and quota visibility** | History has retry-safe 7- and 30-day filters and a daily CSV. An explicit OpenRouter key check can report the provider’s current key limit and free-model request allowance when available. This is separate from provider-wide credits and billing; real credentials have not been tested. |
 | 11 | **Reusable task templates** | Editable extraction and cited comparison templates have prompt fixtures and use the existing Workbench composer. Test actual output quality separately; inserting a draft does not validate the model’s response. |
 
@@ -33,9 +37,9 @@ This is the list of things left to build or improve. Fully implemented features 
 
 | # | Feature | What to consider |
 | --- | --- | --- |
-| 12 | **Community local-model onboarding** | HALO already discovers installed Ollama models, so do not build a second local runtime. Consider an opt-in picker or install flow for compatible community models, including variants publishers call “uncensored.” Show source, license, version, size and estimated memory. Keep them out of automatic routing until explicitly enabled and preserve local-only and fallback settings. |
+| 12 | **Community local-model onboarding** | [Desktop inventory](HALO_COMMUNITY_MODELS.md) already lists installed Ollama tags and lets users record a publisher label, source link, and optional license against an exact digest. The inventory does not download models or change routing eligibility. Physical verification and any separate install or execution approval flow remain open. |
 | 13 | **Offline what-if simulator** | The [offline CLI](../tools/routing_what_if.py) already simulates quotas, failures and retries. The Harness page also compares hypothetical outcomes in the browser without touching actual quotas, history or provider connections. Real usage forecasting is out of scope. |
-| 14 | **Access a saved account connection from Windows** | Only if cross-device use is needed: design an explicit device authorization flow. Keep the existing Windows credential store separate; never expose provider keys to the UI. |
+| 14 | **Access a saved account connection from Windows** | [Proposed device authorization](windows-saved-connection-decision.md) is documented but not implemented. Hosted saved connections and Windows Credential Manager remain separate. Decide whether to pilot pairing before building it; never export provider keys. |
 
 ## Model harness and Projects
 
