@@ -25,13 +25,42 @@ def verify(browser, base, width):
                     goal="PRIVATE PROMPT", created_at=(today - timedelta(days=ago)).isoformat(), metrics=metrics)
 
     runs = [
-        fixture("current", 0, dict(cloud_tokens=51, cloud_calls=2, cloud_cost_usd=0)),
+        dict(fixture("current", 0, dict(cloud_tokens=51, cloud_calls=2, cloud_cost_usd=0)),
+             steps=[
+                 dict(provider="openrouter", tier="cloud", status="ok", input_tokens=7, output_tokens=10),
+                 dict(provider="openrouter", tier="cloud", status="failed", input_tokens=None, output_tokens=None),
+                 dict(provider="groq", tier="cloud", status="skipped", input_tokens=9999, output_tokens=9999),
+             ]),
         fixture("old", 12, dict(cloud_tokens=None, cloud_tokens_known=42, cloud_calls=1)),
         fixture("archive", 1, dict(cloud_tokens=9999), "demo"),
         dict(fixture("unknown", 0, {}), created_at="unknown"),
     ]
     page.add_init_script(f"localStorage.setItem('relay.workbench.runs.v2', JSON.stringify({json.dumps(runs)}));")
-    page.goto(base + "/workbench.html#history")
+    page.goto(base + "/workbench.html#workbench")
+    if width < 500:
+        page.locator("#workbench-menu-open").click()
+    button = page.get_by_role("button", name="Usage", exact=True)
+    button.focus()
+    button.press("Enter")
+    dialog = page.get_by_role("dialog", name="Usage", exact=True)
+    dialog.wait_for()
+    assert "Saved HALO runs on this device" in dialog.inner_text()
+    assert dialog.locator("tbody tr").all_inner_texts() == ["OpenRouter\t2\t7 (partial)\t10 (partial)"]
+    assert "undated run was excluded" in dialog.inner_text()
+    assert not any(x in dialog.inner_text() for x in ["9999", "PRIVATE PROMPT", "%", "remaining"])
+    assert dialog.locator(".table-wrap").evaluate("e => e.scrollWidth === e.clientWidth")
+    assert button.evaluate("e => e.nextElementSibling.id === 'workspace-profile'")
+    if os.getenv("HALO_USAGE_SCREENSHOTS"):
+        page.screenshot(path=f"/tmp/halo-usage-{width}.png")
+    page.keyboard.press("Escape")
+    assert not dialog.is_visible()
+    assert button.evaluate("e => document.activeElement === e")
+    button.press("Enter")
+    dialog.get_by_text("Advanced", exact=True).click()
+    dialog.get_by_role("link", name="View history and OpenRouter limits").click()
+    assert not dialog.is_visible()
+    assert page.locator("#openrouter-allowance-panel").evaluate("e => e.open")
+    assert not page.locator("#workbench-menu").evaluate("e => e.open")
     status = page.locator("#usage-history-summary")
     status.wait_for()
     assert "51 cloud tokens" in status.inner_text(), status.inner_text()

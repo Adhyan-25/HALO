@@ -92,13 +92,33 @@
       <div class="minimal-detail">
 <section class="local-section" id="local" aria-labelledby="local-title"><div class="wrap guide-section">
 <div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>Ollama is a free app that runs models on your computer. Install it once to use downloaded models in HALO. Model files can be several gigabytes.</p></div>
-<div class="local-grid">
-<article class="local-card halo-card"><p class="label">GUI / OLLAMA APP</p><h3>Install, then choose a model.</h3><ol class="numbered-list"><li>Download Ollama for Windows from the <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">official Ollama download page</a>.</li><li>Open the installer. When it finishes, open Ollama from the Start menu.</li><li>In HALO Desktop, open Add models and scan your computer to see what can run. Pick a small model to start.</li><li>After downloading a model, refresh installed models in Add models, then select it in Workbench.</li></ol><p class="source-note">Optional PowerShell install via winget: <code>winget install --id Ollama.Ollama --exact --source winget</code>. Package ID verified in the <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Ollama/Ollama" target="_blank" rel="noopener noreferrer">Microsoft winget-pkgs manifests</a>. Ollama’s Windows options are listed on its <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">official page</a>.</p></article>
-<article class="local-card terminal-card halo-card"><p class="label">COMMAND LINE / POWERSHELL</p><h3>Pull a small starter model.</h3><pre><code># Optional install via winget
+<div class="local-setup-choices">
+<article class="local-card halo-card">
+<p class="label">EASIEST SETUP</p><h3>Find a model that fits your PC.</h3>
+<ol class="numbered-list">
+<li>In HALO Desktop, open <strong>Add models</strong> and choose <strong>Scan this PC</strong>.</li>
+<li>If HALO asks for Ollama, choose <strong>Get Ollama for Windows</strong>. Open the installer, finish setup, then choose <strong>Check again</strong> in HALO.</li>
+<li>HALO shows one starter model and about how much it will download. Choose <strong>Download model</strong> if you want it.</li>
+<li>When it’s ready, choose <strong>Use in Workbench</strong>. Try: “Help me make a study plan.”</li>
+</ol>
+<p>The model runs on your computer. You need an internet connection to download it the first time, but ordinary local chats don’t need one after that.</p>
+</article>
+<details class="local-card terminal-card halo-card"><summary>Advanced: Use PowerShell</summary><pre><code># Optional install via winget
 winget install --id Ollama.Ollama --exact --source winget
 ollama pull llama3.2:3b
-ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’s model library. Its listed download is about 2 GB; check the live <a href="https://ollama.com/library/llama3.2" target="_blank" rel="noopener noreferrer">model page</a> for current tags and sizes. Then restart HALO for discovery.</p><p>If local inference is slow, choose a smaller model. CPU mode is a fallback when GPU inference fails and can be slower.</p></article></div>
-<div class="note-strip local-warning halo-card"><span aria-hidden="true">!</span><p>Model weights can be several gigabytes. Performance depends on available memory, processor, graphics hardware, and model size. The model is stored by Ollama, not inside the HALO folder.</p></div>
+ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’s model library. Its listed download is about 2 GB; check the live <a href="https://ollama.com/library/llama3.2" target="_blank" rel="noopener noreferrer">model page</a> for current tags and sizes. Then restart HALO for discovery.</p><p>If local inference is slow, choose a smaller model. CPU mode is a fallback when GPU inference fails and can be slower.</p></details>
+<details class="local-card halo-card">
+<summary>Advanced: Model size and quality</summary>
+<dl class="model-terms">
+<dt><strong>Local model</strong></dt><dd>A model that runs on your own computer, rather than on an online service.</dd>
+<dt><strong>Ollama</strong></dt><dd>A separate app that downloads and runs local models. HALO connects to it.</dd>
+<dt><strong>Parameters</strong></dt><dd>Numbers the model learned during training. A 4B model has about four billion. Bigger usually needs more memory, but more parameters don’t guarantee a better answer.</dd>
+<dt><strong>Quantization</strong></dt><dd>A way to store those numbers with less precision. A 4-bit version often fits on smaller computers, though it may give up some quality compared with a higher-precision version.</dd>
+<dt><strong>Context window</strong></dt><dd>How much text the model can consider at once. Longer chats and documents can need more memory.</dd>
+</dl>
+</details>
+</div>
+<div class="note-strip local-warning halo-card"><span aria-hidden="true">!</span><p>The bigger the download, the more space it uses. Ollama stores models separately, not inside the HALO folder.</p></div>
 </div></section>
       </div>
     </details>
@@ -131,7 +151,7 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
 <section class="troubleshooting" id="help" aria-labelledby="help-title"><div class="wrap guide-section troubleshooting-layout"><div><h2 id="help-title" class="sr-only">Troubleshooting</h2><p>Pick the problem you’re seeing to find the next step.</p></div><div class="trouble-list">
 <details class="halo-card"><summary>HALO says WebView2 is missing</summary><p>Install the Microsoft Edge WebView2 Evergreen Runtime from the <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener noreferrer">official WebView2 page</a>. Reopen HALO after the installer completes. WebView2 is separate from the full Edge browser.</p></details>
 <details class="halo-card"><summary>HALO doesn’t open or says port 18765 is busy</summary><p>Check whether another HALO window is already running and close it normally. If the port remains busy, restart Windows before trying again. Don’t stop an unknown process or change firewall settings.</p></details>
-<details class="halo-card"><summary>My local model isn’t listed</summary><p>Open Ollama from the Start menu. In HALO, open Add models and refresh installed models. If the model still doesn’t appear, reopen HALO.</p></details>
+<details class="halo-card"><summary>My local model isn’t listed</summary><p>Open Ollama from the Start menu. In HALO Desktop, open Add models and choose Check again if shown. If you downloaded a model elsewhere, refresh the installed list.</p></details>
 <details class="halo-card"><summary>Why didn’t the cloud model answer?</summary><p>Check that your model is connected. Open “Worked for…” or “Stopped after…” to see what went wrong. If the service is busy or your account has hit a limit, try again later or choose another model.</p></details>
 <details class="halo-card"><summary>Why is my downloaded model slow?</summary><p>Try a smaller model or close other apps you don’t need. You can also choose an online model; check its price first.</p></details>
 <details class="halo-card"><summary>Can’t download the release?</summary><p>The download is public. Check your connection, then open the latest release and download HALO.exe. If an in-app update fails, HALO stays available so you can retry; a manual download also works.</p></details>

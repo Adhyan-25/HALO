@@ -92,3 +92,9 @@
   border-top: 1px solid var(--line-soft);
   padding-inline: var(--guide-topic-gutter);
 }
+
+.local-setup-choices { display: grid; gap: 12px; }
+.local-setup-choices details.local-card { padding: .8rem 1rem; }
+.local-setup-choices summary { cursor: pointer; min-height: 28px; align-content: center; font-weight: 650; }
+.model-terms { display: grid; gap: .3rem; margin-bottom: 0; }
+.model-terms dd { margin: 0 0 .6rem; color: var(--muted); }

@@ -107,6 +107,9 @@
       <button id="settings-open" class="workspace-nav-icon" type="button" data-tooltip="Settings" aria-label="Settings" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="m19.4 13.5 1.2.9-1.2 2.1-1.5-.5a7.7 7.7 0 0 1-1.5.9l-.3 1.6h-2.4l-.4-1.6a7.7 7.7 0 0 1-1.6-.6l-1.3.8-1.7-1.7.8-1.3a7.7 7.7 0 0 1-.6-1.6l-1.6-.4v-2.4l1.6-.3a7.7 7.7 0 0 1 .9-1.5l-.5-1.5 2.1-1.2.9 1.2a7.7 7.7 0 0 1 1.7 0l.9-1.2 2.1 1.2-.5 1.5a7.7 7.7 0 0 1 .9 1.5l1.6.3v2.4z"/></svg><span class="workspace-nav-label" aria-hidden="true">Settings</span>
       </button>
+      <button id="workspace-usage-open" class="workspace-nav-icon" type="button" data-tooltip="Usage" aria-label="Usage" aria-haspopup="dialog" aria-controls="workspace-usage">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 16v-3m4 3V9m4 7V6"/></svg><span class="workspace-nav-label" aria-hidden="true">Usage</span>
+      </button>
       <details id="workspace-profile" class="workspace-profile">
         <summary class="workspace-nav-icon" data-tooltip="Profile" aria-label="Profile">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg><span class="workspace-nav-label" aria-hidden="true">Profile</span>
@@ -325,6 +328,20 @@
     </section>
     </div>
   </main>
+
+  <dialog id="workspace-usage" class="settings-dialog" aria-labelledby="workspace-usage-title">
+    <header class="dialog-head"><div><h2 id="workspace-usage-title">Usage</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close usage">&#215;</button></form></header>
+    <div class="settings-body">
+      <p class="field-note">Last 7 days (UTC) · Saved HALO runs on this device, not all provider use.</p>
+      <div id="workspace-usage-providers"></div>
+      <p id="workspace-usage-coverage" class="field-note" hidden></p>
+      <details class="budget-control">
+        <summary>Advanced</summary>
+        <p class="field-note">Requests are cloud attempts HALO recorded, including retries. HALO retains up to 50 runs. Token totals use reported counts only. Incognito and document analysis are excluded.</p>
+        <a class="text-link" href="#history" id="workspace-usage-history">View history and OpenRouter limits</a>
+      </details>
+    </div>
+  </dialog>
 
   <dialog id="preflight" class="settings-dialog" aria-labelledby="preflight-title">
     <header class="dialog-head"><div><h2 id="preflight-title">Before you run</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close estimate">&#215;</button></form></header>

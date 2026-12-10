@@ -108,7 +108,8 @@ def discover_local_model() -> str:
     tags = dict(list(_ollama_tags().items())[:40])
     _installed_local_models = list(tags)
     _installed_local_versions = {name: digest for name, digest in tags.items() if digest}
-    _discovered_local_model = os.environ.get("OLLAMA_MODEL", "").strip() or next(iter(tags), "")
+    previous = _discovered_local_model if _discovered_local_model in tags else ""
+    _discovered_local_model = os.environ.get("OLLAMA_MODEL", "").strip() or previous or next(iter(tags), "")
     return _discovered_local_model
 
 

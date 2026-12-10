@@ -82,3 +82,26 @@ test("CSV contains UTC day aggregates and uncertainty, never raw run records", (
   assert.match(csv, /2026-12-07,1,0,0,0,0,0,0/);
   assert.doesNotMatch(csv, /Private|PRIVATE|must not|run1|no-date/);
 });
+
+test("provider totals retain only eligible attempts and keep missing directions separate", () => {
+  const { summarizeProviders } = require("../web/cloud-usage.js");
+  const now = Date.parse("2026-12-09T00:05:00Z");
+  const step = (provider, input_tokens, output_tokens, status = "ok", tier = "cloud") =>
+    ({ provider, input_tokens, output_tokens, status, tier, prompt: "don't extract me" });
+  const one = { id: "a", created_at: "2026-12-09T00:00Z", mode: "live", status: "failed", metrics: { cloud_calls: 4 },
+    steps: [step("openrouter", 0, 3), step("openrouter", 7, null, "failed"),
+      step("groq", null, null, "rejected"), step("unknown-secret", 2, 3),
+      step("openrouter", 99, 99, "skipped"), step("ollama", 99, 99, "ok", "local")] };
+  const second = { ...one, id: "b", steps: null, metrics: { cloud_calls: 1 } };
+  const summary = summarizeProviders([one, one, second, { ...one, id: "old", created_at: "2026-12-02" },
+      { ...one, id: "undated", created_at: "invalid" }, { ...one, id: "demo", mode: "demo" },
+      { ...one, id: "private", private: true }, { ...one, id: "attachment", mode: "document" }],
+    { now, providers: ["openrouter", "groq"] });
+  assert.deepEqual(summary.providers, [
+    { id: "openrouter", calls: 2, input: 7, output: 3, missingInput: 0, missingOutput: 1 },
+    { id: "groq", calls: 1, input: 0, output: 0, missingInput: 1, missingOutput: 1 },
+  ]);
+  assert.equal(summary.unattributed, 2);
+  assert.equal(summary.undated, 1);
+  assert.doesNotMatch(JSON.stringify(summary), /extract|secret/);
+});
