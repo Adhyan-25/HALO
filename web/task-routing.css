@@ -57,7 +57,7 @@
   background: transparent;
   cursor: pointer;
 }
-.chat-new-button { gap: .5rem; padding: .4rem .65rem; border-color: var(--line-soft); background: var(--paper-input); font-weight: 650; }
+.chat-new-button { gap: .5rem; padding: .4rem .65rem; border-color: transparent; background: transparent; font-weight: 600; }
 .chat-new-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .chat-sidebar h2 { margin: 1rem .6rem .3rem; color: var(--muted); font-size: .78rem; font-weight: 650; }
 #chat-list > :is(p, h3) { margin: .65rem .6rem .25rem; color: var(--muted); font-size: .76rem; }

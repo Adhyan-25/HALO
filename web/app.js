@@ -1705,6 +1705,49 @@ function renderAssistantMarkdown(target, text) {
   }
 }
 
+function renderResponseActions(responseText) {
+  const actions = element("div", "assistant-actions");
+  const copy = element("button", "assistant-copy");
+  copy.type = "button";
+  copy.setAttribute("aria-label", "Copy response");
+  copy.title = "Copy response";
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const glyph = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const copyGlyph = "M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 6V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1";
+  glyph.setAttribute("d", copyGlyph);
+  icon.append(glyph);
+  copy.append(icon);
+  const feedback = element("span", "assistant-action-feedback");
+  feedback.setAttribute("role", "status");
+  actions.append(copy, feedback);
+  let copying = false;
+  let reset;
+  copy.addEventListener("click", async () => {
+    if (copying) return;
+    clearTimeout(reset);
+    copying = true;
+    feedback.textContent = "";
+    try {
+      await navigator.clipboard.writeText(responseText);
+      glyph.setAttribute("d", "m5 12 4 4L19 6");
+      feedback.textContent = "Copied";
+    } catch {
+      glyph.setAttribute("d", copyGlyph);
+      feedback.textContent = "Couldn’t copy";
+    } finally {
+      copying = false;
+      reset = setTimeout(() => {
+        glyph.setAttribute("d", copyGlyph);
+        feedback.textContent = "";
+      }, 2400);
+    }
+  });
+  return actions;
+}
+
 function renderUserMessage(prompt) {
   if (!prompt?.goal) return null;
   const message = element("div", "conversation-user-message");
@@ -1757,6 +1800,7 @@ function paintEarlierTurns(turns = chatTurns) {
     if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
     else answer.append(element("p", "step-error", "This request did not complete."));
     message.append(prompt, answer);
+    if (turn.answer) message.append(renderResponseActions(turn.answer));
     return message;
   }));
   priorTurnPanel.hidden = !turns.length;
@@ -2050,37 +2094,13 @@ function renderTrace(run) {
   if (stepList.children.length) explanationBody.append(stepList);
 
   const resultBox = element("section", "result-ticket");
-  const resultHead = element("div", "result-head");
-  resultHead.append(element("span", "answer-caption", run.result ? "Answer" : "Run stopped"));
-  if (run.result) {
-    const copyBtn = element("button", "chip-button", "Copy");
-    copyBtn.type = "button";
-    copyBtn.addEventListener("click", async () => {
-      if (copyBtn.disabled) return;
-      copyBtn.disabled = true;
-      copyBtn.setAttribute("aria-busy", "true");
-      try {
-        await navigator.clipboard.writeText(run.result);
-        copyBtn.textContent = "Copied";
-      } catch {
-        copyBtn.textContent = "Couldn't copy";
-        copyBtn.title = "Select the answer text to copy it manually.";
-      } finally {
-        copyBtn.setAttribute("aria-busy", "false");
-        setTimeout(() => {
-          copyBtn.disabled = false;
-          copyBtn.textContent = "Copy";
-        }, 1400);
-      }
-    });
-    resultHead.append(copyBtn);
-  }
-  resultBox.append(resultHead);
   const answer = run.result ? element("div", "assistant-content") : null;
   if (answer) {
-    resultBox.append(answer);
+    resultBox.setAttribute("aria-label", "Answer");
+    resultBox.append(answer, renderResponseActions(run.result));
   } else {
-    resultBox.append(element("p", "step-error", run.error || "No response was produced."));
+    resultBox.append(element("span", "answer-caption", "Run stopped"),
+      element("p", "step-error", run.error || "No response was produced."));
   }
 
   renderTaskDetails(run, diagnostics);
