@@ -34,8 +34,19 @@ if __name__ == "__main__":
                 assert page.evaluate("innerWidth===document.documentElement.scrollWidth")
                 start = ring.bounding_box()
                 assert start["y"] > header.bounding_box()["height"]
-                assert not ring.locator("canvas").count()
-                assert "halo-logo.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
+                canvas = ring.locator("canvas")
+                assert canvas.count() == 1, "The hero ring should use the original particle renderer"
+                if motion == "reduce":
+                    assert not canvas.is_visible()
+                    assert "halo-logo.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
+                else:
+                    canvas.wait_for(state="visible")
+                    page.wait_for_function("""() => {
+                        const canvas = document.querySelector('#home-travelling-halo canvas');
+                        return canvas?.width > 100;
+                    }""")
+                    first_frame = canvas.evaluate("el => el.toDataURL()")
+                    page.wait_for_function("(before) => document.querySelector('#home-travelling-halo canvas').toDataURL() !== before", arg=first_frame)
                 if motion != "reduce":
                     page.evaluate("(y)=>window.scrollTo({top:y,behavior:'instant'})", round((start["y"] - 15) * .43))
                     page.wait_for_timeout(120)
@@ -51,6 +62,10 @@ if __name__ == "__main__":
                 assert ring.evaluate("e=>getComputedStyle(e).pointerEvents") == "none"
                 assert "halo-wordmark.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
                 assert ring.evaluate("e=>getComputedStyle(e).animationName") == "none"
+                assert not canvas.is_visible()
+                dock_frame = canvas.evaluate("el => el.toDataURL()")
+                page.wait_for_timeout(140)
+                assert canvas.evaluate("el => el.toDataURL()") == dock_frame
                 poster = page.locator(".desktop-halo-anchor")
                 assert poster.count() == 1 and not poster.inner_text()
                 assert not page.locator(".desktop-glyph, .desktop-halo-anchor > *").count()
@@ -72,7 +87,8 @@ if __name__ == "__main__":
                 assert abs(center(overlay, "x", "width") - center(target, "x", "width")) < 3
                 assert abs(center(overlay, "y", "height") - center(target, "y", "height")) < 3
                 assert overlay["width"] > dock["width"] and ring.count() == 1
-                assert "halo-logo.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")
+                if motion != "reduce":
+                    assert canvas.is_visible()
                 if width == 390:
                     page.screenshot(path="/tmp/HALO-download-docked.png")
                 page.evaluate(scroll_poster, -.15)
@@ -83,10 +99,7 @@ if __name__ == "__main__":
                 page.wait_for_function("document.querySelector('.home-halo-travel').dataset.position === 'navbar'")
                 page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
                 page.wait_for_function("document.querySelector('.home-halo-travel').dataset.docked==='false'")
-                if motion != "reduce":
-                    returning = ring.bounding_box()
-                    assert dock["width"] < returning["width"] < start["width"] * .98
-                page.wait_for_function("(width) => Math.abs(document.querySelector('.home-halo-travel').getBoundingClientRect().width - width) < 1", arg=start["width"])
+                assert abs(ring.bounding_box()["width"] - start["width"]) < 1, "Returning to top should not ease over extra frames"
                 assert abs(ring.bounding_box()["x"] - start["x"]) < 2
                 print(f"PASS one halo travels to download and returns at {width}px ({motion})", flush=True)
                 page.close()
@@ -105,7 +118,10 @@ if __name__ == "__main__":
                         assert brand.evaluate("e=>getComputedStyle(e,'::before').animationName") == "none", path
                     assert not page.locator(".nav-brand-orbit canvas, .home-halo-travel").count()
                     if path == "account" and width >= 760:
-                        assert "halo-logo.svg" in page.locator(".account-orbit").evaluate("e=>getComputedStyle(e).backgroundImage")
+                        account_canvas = page.locator(".account-orbit canvas")
+                        account_canvas.wait_for(state="visible")
+                        first_frame = account_canvas.evaluate("e => e.toDataURL()")
+                        page.wait_for_function("(before) => document.querySelector('.account-orbit canvas').toDataURL() !== before", arg=first_frame)
                 print(f"PASS static wordmarks at {width}px {theme} without reintroducing Workbench brand", flush=True)
                 page.close()
             for width in (320, 390, 1280):
