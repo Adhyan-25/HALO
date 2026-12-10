@@ -307,6 +307,11 @@ HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
   [savedModelSlots.primary, savedModelSlots.cloud, ...Object.keys(routingPool)]);
 let selectedSlots = { primary: null, cloud: null };
 let composerPinnedId = null;
+const favoriteModelKey = "halo.modelFavorites.v1";
+const savedFavorites = readTaskStorage(favoriteModelKey, []);
+const favoriteModels = new Set(Array.isArray(savedFavorites)
+  ? savedFavorites.filter(id => typeof id === "string" && id.length > 0 && id.length <= 240).slice(0, 30)
+  : []);
 
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
@@ -714,6 +719,10 @@ function isConcreteComposerModel(entry) {
 }
 
 function pickComposerRoute(modelId) {
+  if (busy) {
+    showNotice("Finish or stop the current reply before switching models.");
+    return;
+  }
   const entry = modelId && configuredComposerModels().find(model => model.id === modelId);
   if (modelId && (!entry || !isConcreteComposerModel(entry) ||
       (strictZeroCostControl.checked && !allowsStrictModel(entry)))) return;
@@ -724,6 +733,30 @@ function pickComposerRoute(modelId) {
   savePreferences();
   renderSlotControls();
   syncForm();
+}
+
+function availableFavorites() {
+  const configured = new Map(configuredComposerModels().map(model => [model.id, model]));
+  const localOnly = routingPrefs.get().privacy === "local-only";
+  return Array.from(favoriteModels).filter(id => {
+    const model = configured.get(id);
+    return model && isConcreteComposerModel(model) &&
+      (!strictZeroCostControl.checked || allowsStrictModel(model)) &&
+      (!localOnly || model.provider === "ollama");
+  });
+}
+
+function nextFavoriteModel() {
+  const ids = availableFavorites();
+  return ids.length ? ids[(ids.indexOf(composerPinnedId) + 1) % ids.length] : null;
+}
+
+function cycleFavoriteModel() {
+  if (busy || privateChat || document.querySelector("#workbench").hidden) return false;
+  const next = nextFavoriteModel();
+  if (!next || next === composerPinnedId) return false;
+  pickComposerRoute(next);
+  return true;
 }
 
 function workbenchModelRoute(compare) {
@@ -1031,11 +1064,14 @@ function renderModelResults() {
     modelPicker.close();
     return;
   }
-  const focusedModel = list.contains(document.activeElement) ? document.activeElement.dataset.modelId : null;
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  const focusedFavorite = focused?.dataset.favoriteModelId;
+  const focusedModel = focusedFavorite || focused?.dataset.modelId;
   list.replaceChildren();
   if (composer) {
     const smart = element("button", "model-option");
     smart.type = "button";
+    smart.disabled = busy;
     smart.dataset.modelId = "smart-routing";
     const selected = !composerPinnedId && form.elements.policy.value === "adaptive";
     smart.setAttribute("aria-pressed", String(selected));
@@ -1056,6 +1092,7 @@ function renderModelResults() {
     const button = element("button", "model-option");
     button.type = "button";
     button.dataset.modelId = model.id;
+    button.disabled = composer && busy;
     button.setAttribute("aria-pressed", String(selected));
     button.append(element("span", "model-option-name", model.label));
     button.append(element("span", "model-option-provider", model.provider === "ollama" ? "Local" : PROVIDERS[model.provider].name));
@@ -1068,14 +1105,45 @@ function renderModelResults() {
       button.querySelector(".model-option-provider").textContent = "Blocked by Strict Zero Cost";
     }
     button.addEventListener("click", () => composer ? pickComposerRoute(model.id) : choosePickerModel(model));
-    list.append(button);
+    if (!composer || privateChat) {
+      list.append(button);
+      continue;
+    }
+    const row = element("div", "model-picker-row");
+    const favorite = element("button", "model-favorite");
+    favorite.type = "button";
+    favorite.dataset.favoriteModelId = model.id;
+    favorite.setAttribute("aria-label", "Favorite " + model.label);
+    const marked = favoriteModels.has(model.id);
+    favorite.setAttribute("aria-pressed", String(marked));
+    favorite.title = marked ? "Remove from favorites" : "Add to favorites";
+    favorite.disabled = !marked && favoriteModels.size >= 30;
+    const icon = element("span", "", marked ? "★" : "☆");
+    icon.setAttribute("aria-hidden", "true");
+    favorite.append(icon);
+    favorite.addEventListener("click", () => {
+      if (privateChat) return;
+      if (favoriteModels.has(model.id)) favoriteModels.delete(model.id);
+      else if (favoriteModels.size < 30) favoriteModels.add(model.id);
+      try { localStorage.setItem(favoriteModelKey, JSON.stringify([...favoriteModels])); } catch {}
+      renderModelResults();
+    });
+    row.append(button, favorite);
+    list.append(row);
   }
   if (focusedModel) {
-    const option = Array.from(list.children).find(button => button.dataset.modelId === focusedModel);
+    const controls = list.querySelectorAll(focusedFavorite ? ".model-favorite" : ".model-option");
+    const option = Array.from(controls).find(button => (button.dataset.favoriteModelId || button.dataset.modelId) === focusedModel && !button.disabled);
     (option || document.querySelector("#browse-models")).focus({ preventScroll: true });
   }
+  const cycle = document.querySelector("#cycle-favorite-model");
+  cycle.hidden = !composer || privateChat || !favoriteModels.size;
+  const nextFavorite = cycle.hidden ? null : nextFavoriteModel();
+  cycle.disabled = busy || !nextFavorite || nextFavorite === composerPinnedId;
+  cycle.title = cycle.disabled ? (busy ? "Available after the reply finishes" : "No other favorite is available") : "Ctrl+Alt+P";
   document.querySelector("#model-count").textContent = composer
-    ? "Smart can switch models. Picking a model sends one request to it only."
+    ? busy ? "Finish or stop the current reply before switching models."
+      : "Smart can switch models. Picking a model sends one request to it only."
     : models.length + (models.length === 1 ? " configured model" : " configured models");
 }
 
@@ -1175,6 +1243,10 @@ function noteDirectModel(model) {
 
 function useConnectedModelInChat(model, status) {
   if (!isModelReady(model)) return false;
+  if (busy) {
+    status.textContent = "Key connected. Finish or stop the current reply before switching models.";
+    return false;
+  }
   noteDirectModel(model);
   if (strictZeroCostControl.checked && !allowsStrictModel(model)) {
     renderSlotControls();
@@ -3329,6 +3401,14 @@ document.querySelector("#cloud-trigger").addEventListener("click", (e) => {
   toggleMenu("cloud");
 });
 libraryRefresh.addEventListener("click", () => { void refreshCatalogue(true); });
+document.querySelector("#cycle-favorite-model").addEventListener("click", cycleFavoriteModel);
+document.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.getModifierState("AltGraph") ||
+      !event.ctrlKey || !event.altKey || event.metaKey || event.shiftKey || event.code !== "KeyP" ||
+      document.querySelector("dialog[open]:not(#model-picker)") ||
+      (modelPicker.open && pickerSlot !== "primary")) return;
+  if (cycleFavoriteModel()) event.preventDefault();
+});
 document.querySelector("#browse-models").addEventListener("click", () => openAddModels(pickerSlot));
 document.querySelector('.halo-nav a[href="/workbench"]').addEventListener("click", event => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

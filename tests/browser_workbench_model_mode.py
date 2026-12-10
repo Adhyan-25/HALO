@@ -60,6 +60,8 @@ def check(browser, host, width):
     assert not page.locator('#model-results [data-model-id^="anthropic:"]').count()
     assert not page.locator('#model-results [data-model-id="openrouter:openrouter/free"]').count()
     page.screenshot(path=f"/tmp/halo-model-mode-{width}.png")
+    page.get_by_role("button", name="Favorite fixture:latest", exact=True).press("Enter")
+    page.get_by_role("button", name="Favorite Gemini 2.5 Pro", exact=True).press("Enter")
     choose("ollama:fixture:latest")
     assert page.locator("#primary-label").inner_text() == "fixture:latest"
     # A pinned model is a plain answer even if default advanced strategy is planned.
@@ -71,8 +73,8 @@ def check(browser, host, width):
       && JSON.parse(calls[1].prompt.split(String.fromCharCode(10))[1]).prior_turns[0].user==='Private local fixture'""")
 
     assert changes.count() == 0
-    open_picker()
-    choose("gemini:gemini-2.5-pro")
+    page.keyboard.press("Control+Alt+p")
+    assert page.evaluate("chatTurns[0]?.goal === 'Private local fixture' && chatTurns[1]?.goal === 'Who are you?'")
     assert "Gemini 2.5 Pro" in page.locator("#primary-label").inner_text()
     assert page.evaluate("selectedSlots.primary") == "ollama:fixture:latest"
     assert changes.count() == 0  # Selection alone is not a transcript event.
