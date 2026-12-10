@@ -32,3 +32,13 @@ test('the selected credit eligibility and API model caveats point to first-party
   assert.match(html, /thinking tokens/);
   assert.match(html, /No general free tier verified/);
 });
+
+test('Sol shows both standard price tiers next to the input threshold', () => {
+  const sol = page().match(/<article class="plan-card">\s*<h3>GPT-6\.2 Sol<\/h3>[\s\S]*?<\/article>/)?.[0];
+  assert.ok(sol);
+  assert.match(sol, /<dt>Short-context input<\/dt><dd>\$2\.00 \/ 1M<\/dd>/);
+  assert.match(sol, /<dt>Short-context output<\/dt><dd>\$10\.00 \/ 1M<\/dd>/);
+  assert.match(sol, /<dt>Long-context input<\/dt><dd>\$4\.00 \/ 1M<\/dd>/);
+  assert.match(sol, /<dt>Long-context output<\/dt><dd>\$15\.00 \/ 1M<\/dd>/);
+  assert.match(sol, /more than 272,000 input tokens[\s\S]*?entire request/);
+});
