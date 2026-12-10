@@ -15,6 +15,7 @@
   <script defer src="/task-templates.js"></script>
   <script defer src="/model-catalogue.js"></script>
   <script defer src="/harness-capabilities.js"></script>
+  <script defer src="/harness-controller.js"></script>
   <script defer src="/model-history.js"></script>
   <script defer src="/local-fit.js"></script>
   <script defer src="/local-model-inventory.js"></script>
@@ -150,12 +151,38 @@
         <div id="trace" class="trace-body" aria-live="off"></div>
         <div id="conversation-tail" aria-hidden="true"></div>
       </article>
+      <section id="document-result" class="document-result" aria-live="polite" aria-label="Document result" hidden></section>
       <article class="composer-panel" aria-label="New question">
         <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
         <div id="chat-controls" hidden>
           <p id="chat-context-note" class="field-note" role="status"></p>
           <button type="button" id="new-chat" class="chip-button" aria-label="New chat">+ New chat</button>
         </div>
+        <input id="attach-document-file" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+        <section id="document-options" class="document-options" aria-labelledby="attached-document-name" hidden>
+          <div class="document-options-head">
+            <strong id="attached-document-name"></strong>
+            <button type="button" class="chip-button" id="remove-document">Remove attachment</button>
+          </div>
+          <fieldset class="document-mode-choices">
+            <legend>Document mode</legend>
+            <label>
+              <input type="radio" name="document-mode" id="document-source-mode" checked>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6"/></svg>
+              <span>Source mode</span>
+            </label>
+            <label>
+              <input type="radio" name="document-mode" id="document-analysis-mode">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14h16M7 15l4-4 3 2 5-6M16 7h3v3"/></svg>
+              <span>Document analysis</span>
+            </label>
+          </fieldset>
+          <p id="document-mode-note" class="field-note">Quotes matching lines from the file. No model, web or chat history is used.</p>
+          <div id="document-model-options" hidden>
+            <label>Connected model <select id="document-model"></select></label>
+            <label id="document-cloud-confirm" hidden><input type="checkbox" id="document-send-consent"><span></span></label>
+          </div>
+        </section>
         <form id="task-form">
           <div class="prompt-composer">
             <label class="field goal-field" for="goal">
@@ -169,6 +196,7 @@
                   <span>Tools</span>
                 </summary>
                 <div class="composer-tools-panel">
+                  <button class="text-button" id="attach-document" type="button">Attach document (.txt or .md)</button>
                   <div data-halo-task-templates data-template-inline></div>
                   <button class="text-button composer-estimate" id="preflight-open" type="button" aria-haspopup="dialog">
                     Check cost and context

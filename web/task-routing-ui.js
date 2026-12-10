@@ -186,3 +186,172 @@ function initTaskControls() {
   });
 }
 
+
+/* Attachment and analysis state stay in this tab. No run history, model learning, or server record. */
+const documentLimit = 24576;
+let workbenchDocument = null;
+let workbenchDocumentVersion = 0;
+const documentUI = id => window.document.getElementById(id);
+
+function clearWorkbenchDocument() {
+  workbenchDocumentVersion++;
+  workbenchDocument = null;
+  documentUI("attach-document-file").value = "";
+  documentUI("document-options").hidden = true;
+  documentUI("document-result").hidden = true;
+  documentUI("document-result").replaceChildren();
+  documentUI("document-send-consent").checked = false;
+  form.elements.goal.required = true;
+  form.elements.goal.setCustomValidity("");
+}
+
+function documentModels() {
+  return [...new Map(["local", "strong", "adaptive"].flatMap(policy => taskModels(policy))
+    .filter(model => model.connected && !["auto", "openrouter/free", "openrouter/auto"].includes(model.model)
+      && !(model.provider === "ollama" && /[:/-]cloud(?:$|[:/-])/i.test(model.model)))
+    .map(model => [model.id, model])).values()];
+}
+
+function updateDocumentMode() {
+  const source = documentUI("document-source-mode").checked;
+  documentUI("document-model-options").hidden = source;
+  documentUI("document-mode-note").textContent = source
+    ? "Find relevant quotes and line references without sending the file to a model. No web or earlier chat context."
+    : "Sends one document request to the selected model only, without fallback. The analysis is not saved in HALO history.";
+  form.elements.goal.required = !source;
+  form.elements.goal.setCustomValidity("");
+  const select = documentUI("document-model");
+  const current = select.value;
+  const models = documentModels();
+  select.replaceChildren(element("option", "", "Choose a connected model"));
+  select.options[0].value = "";
+  for (const entry of models) {
+    const option = element("option", "", entry.label + " · " + (PROVIDERS[entry.provider]?.name || entry.provider));
+    option.value = entry.id;
+    option.disabled = strictZeroCostControl.checked && !allowsStrictModel(entry);
+    select.append(option);
+  }
+  if (models.some(model => model.id === current)) select.value = current;
+  updateDocumentConsent();
+}
+
+function updateDocumentConsent() {
+  const id = documentUI("document-model").value;
+  const model = documentModels().find(entry => entry.id === id);
+  const wrapper = documentUI("document-cloud-confirm");
+  wrapper.hidden = !model?.isCloud;
+  documentUI("document-send-consent").checked = false;
+  if (model?.isCloud) wrapper.querySelector("span").textContent =
+    `I agree to send the attachment and my request through HALO to ${PROVIDERS[model.provider]?.name || model.provider} for this analysis.`;
+}
+
+function initWorkbenchDocuments() {
+  const input = documentUI("attach-document-file");
+  documentUI("attach-document").addEventListener("click", () => {
+    if (!busy) input.click();
+  });
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    clearWorkbenchDocument();
+    const version = workbenchDocumentVersion;
+    try {
+      if (!/\.(?:txt|md)$/i.test(file.name) || !file.size || file.size > documentLimit)
+        throw new Error("Choose a nonempty .txt or .md file up to 24 KB. PDFs and Word files aren’t supported yet.");
+      let contents;
+      try { contents = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); }
+      catch { throw new Error("This file is not readable UTF-8 text."); }
+      if (!contents.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(contents))
+        throw new Error("Choose a readable plain-text or Markdown file.");
+      if (version !== workbenchDocumentVersion) return;
+      workbenchDocument = { name: file.name, contents };
+      documentUI("attached-document-name").textContent = file.name;
+      documentUI("document-source-mode").checked = true;
+      documentUI("document-model").replaceChildren();
+      documentUI("document-options").hidden = false;
+      documentUI("composer-tools").open = false;
+      updateDocumentMode();
+      documentUI("document-source-mode").focus();
+      showNotice();
+    } catch (error) {
+      if (version === workbenchDocumentVersion) showNotice(error.message);
+    }
+  });
+  documentUI("remove-document").addEventListener("click", () => {
+    clearWorkbenchDocument();
+    form.elements.goal.focus();
+  });
+  for (const id of ["document-source-mode", "document-analysis-mode"])
+    documentUI(id).addEventListener("change", updateDocumentMode);
+  documentUI("document-model").addEventListener("change", updateDocumentConsent);
+}
+
+async function runWorkbenchDocument() {
+  const attachment = workbenchDocument;
+  if (!attachment) return;
+  const version = workbenchDocumentVersion;
+  const goal = form.elements.goal.value.trim();
+  const region = documentUI("document-result");
+  const source = documentUI("document-source-mode").checked;
+  showNotice();
+  if (source) {
+    const result = HaloDocumentHarness.extractDocumentNotes({ query: goal, document: attachment.contents });
+    region.replaceChildren(element("h3", "", "Source mode · document notes"));
+    if (result.state !== "completed") {
+      region.append(element("p", "", "Insufficient evidence. The document has no line containing all the requested terms."));
+    } else {
+      region.append(element("p", "field-note", "Verbatim excerpts, not inferred answers."));
+      for (const { line, quote, clipped } of result.excerpts) {
+        region.append(element("cite", "", `${attachment.name} · line ${line}${clipped ? " (excerpt)" : ""}`),
+          element("blockquote", "", quote));
+      }
+    }
+    region.hidden = false;
+    region.scrollIntoView({ block: "nearest" });
+    return;
+  }
+
+  const entry = documentModels().find(model => model.id === documentUI("document-model").value);
+  const strict = strictZeroCostControl.checked;
+  if (!entry || (strict && !allowsStrictModel(entry))) {
+    showNotice("Select a connected model allowed by your current settings. No document was sent.");
+    return;
+  }
+  const prefs = routingPrefs.get();
+  const blocked = HaloRoutingPreferences.routeBlock(entry, prefs, 0);
+  if (blocked) { showNotice(blocked); return; }
+  if (entry.isCloud && !documentUI("document-send-consent").checked) {
+    documentUI("document-send-consent").focus();
+    showNotice("Confirm sending the document to the selected cloud provider first.");
+    return;
+  }
+  documentUI("document-send-consent").checked = false;
+  busy = true;
+  runButton.disabled = true;
+  runButton.setAttribute("aria-busy", "true");
+  region.replaceChildren(element("h3", "", "Analyzing document"), element("p", "", "Using " + entry.label + " only."));
+  region.hidden = false;
+  try {
+    const cost = documentUI("cost-limit");
+    const analysis = await HaloTasks.analyzeDocument({
+      entry, goal, document: attachment.contents, budget: form.elements.budget.valueAsNumber,
+      costLimit: cost.value === "" ? null : cost.valueAsNumber,
+      call: (model, prompt, limit, localContext) => callModelStage(model, prompt, "solve",
+        { localContext }, limit, strict, false, prefs.effort, undefined, true),
+    });
+    if (version !== workbenchDocumentVersion) return;
+    region.replaceChildren(element("h3", "", "Document analysis"),
+      element("p", "field-note", "Model-generated analysis. It may be incomplete or incorrect."),
+      element("p", "document-analysis-text", analysis));
+  } catch (error) {
+    if (version !== workbenchDocumentVersion) return;
+    region.replaceChildren(element("h3", "", "Document analysis stopped"),
+      element("p", "", error.message || "The selected model couldn’t complete this request. No fallback was used."));
+  } finally {
+    busy = false;
+    runButton.disabled = false;
+    runButton.removeAttribute("aria-busy");
+    renderChatSidebar();
+  }
+  if (version === workbenchDocumentVersion) region.scrollIntoView({ block: "nearest" });
+}

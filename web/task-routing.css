@@ -116,3 +116,31 @@
 .chat-rename-actions { display: flex; justify-content: flex-end; gap: .45rem; margin-top: .8rem; }
 .chat-rename-actions button { min-height: 44px; min-width: 60px; }
 .chat-rename-actions button[type="submit"] { background: var(--amber); color: #241b10; }
+
+.document-options, .document-result {
+  padding: .75rem;
+  margin-block: .5rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--paper-input);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.document-options-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.document-options :is(button, select) { min-height: 44px; }
+.document-options label:not(#document-cloud-confirm) { display: grid; margin-top: .4rem; }
+#document-cloud-confirm:not([hidden]) { display: flex; gap: .5rem; align-items: start; margin-top: .5rem; }
+.document-result blockquote { margin: .25rem 0 .85rem; padding-left: .75rem; border-inline-start: 2px solid var(--line); white-space: pre-wrap; }
+.document-result .document-analysis-text { white-space: pre-wrap; }
+.document-result h3 { margin: 0 0 .5rem; }
+
+.document-mode-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; border: 0; margin: .4rem 0 0; padding: 0; }
+.document-mode-choices legend { color: var(--muted); font-size: .8rem; }
+.document-options .document-mode-choices label {
+  display: flex; gap: .3rem; align-items: center; min-height: 44px; padding: .3rem; margin: 0;
+  border: 1px solid var(--line-soft); border-radius: 8px; cursor: pointer; font-size: .8rem; line-height: 1.25;
+}
+.document-mode-choices label:has(:checked) { border-color: var(--rust); background: var(--paper-soft); }
+.document-mode-choices label:focus-within { outline: 2px solid var(--rust); outline-offset: 2px; }
+.document-mode-choices svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.document-mode-choices input { flex: none; margin: 0; }

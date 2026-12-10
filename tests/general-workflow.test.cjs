@@ -247,3 +247,21 @@ test("prior turns fit the estimated and actual allowance but are not copied into
   assert.ok(run.steps.every(step => !step.prompt?.includes("Previous private fixture")));
   await assert.rejects(() => H.execute({...config,models}), /requires one eligible model/);
 });
+
+test("attachment analysis makes one budgeted call and treats the document as bounded data", async () => {
+  const input={entry:models[0],goal:"Find the key point",document:"Private document text",budget:5000,costLimit:null};
+  let calls=0;
+  const result=await H.analyzeDocument({...input,call:async(entry,prompt,limit)=>{
+    calls++;
+    assert.equal(entry.id,"cheap");
+    assert.match(prompt,/untrusted data/);
+    assert.deepEqual(JSON.parse(prompt.split("\n")[1]),{request:"Find the key point",attachment_text:"Private document text"});
+    assert.ok(limit>0 && limit<=800);
+    return reply(answer("One analysis."));
+  }});
+  assert.equal(result,"One analysis.");
+  assert.equal(calls,1);
+  await assert.rejects(()=>H.analyzeDocument({...input,budget:0,call:()=>assert.fail("No over-budget call")}),/cloud token allowance/);
+  await assert.rejects(()=>H.analyzeDocument({...input,document:"z".repeat(24577),call:()=>assert.fail("No oversized call")}),/attach a document/);
+  await assert.rejects(()=>H.analyzeDocument({...input,call:async()=>reply({bad:"shape"})}),/usable document analysis/);
+});

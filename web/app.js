@@ -1516,7 +1516,7 @@ async function readLocalRelayEvents(response, progress) {
   }
 }
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateDocument = false) {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1554,6 +1554,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     throw err;
   }
   progress("checking");
+  if (privateDocument) return data;
   const note = HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
@@ -1908,6 +1909,7 @@ function renderChatSidebar() {
 }
 
 function showSavedTrace(run, earlier = [], key) {
+  clearWorkbenchDocument();
   viewingSavedTrace = true;
   displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
   paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result })));
@@ -1923,6 +1925,7 @@ function showSavedTrace(run, earlier = [], key) {
 
 function startNewChat() {
   if (busy) return;
+  clearWorkbenchDocument();
   document.querySelector("#workbench-menu").close();
   navigate("workbench");
   activeChatId = null;
@@ -2412,6 +2415,11 @@ async function runExecution(compare) {
   if (busy) return;
   if (HaloUpdates.isInstalling()) { showNotice("HALO is updating. You can start a new task after it restarts."); return; }
   if (settingsDialog.open) settingsDialog.close();
+  if (workbenchDocument) {
+    if (!compare) return runWorkbenchDocument();
+    showNotice("Remove the attachment before comparing models. No document was sent.");
+    return;
+  }
   const goal = form.elements.goal;
   const budgetInput = form.elements.budget;
   goal.setCustomValidity(goal.value.trim() ? "" : "Enter a task.");
@@ -3000,6 +3008,7 @@ function savePreferences() {
 }
 
 initTaskControls();
+initWorkbenchDocuments();
 restorePreferences();
 form.addEventListener("change", savePreferences);
 document.querySelector("#policy").addEventListener("change", savePreferences);
