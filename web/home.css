@@ -110,7 +110,7 @@ button, select { font: inherit; }
 .screen-top i, .console-leds i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
 .screen-top i { background: #f3bd62; box-shadow: 0 0 9px #d5a34c; }
 .screen-task { padding: 12px 0 10px; margin: 8px 0 0; border-block-end: 1px solid #796238; color: #ffe3a0; }
-.screen-task span { color: #db9547; }
+.screen-task > span[aria-hidden] { color: #db9547; }
 .screen-log { margin: 7px 0 0; padding: 0; list-style: none; }
 .screen-log li { min-height: 32px; display: grid; grid-template-columns: 2ch 1fr auto; align-items: center; gap: 9px; border-bottom: 1px dashed #6d5a32; }
 .screen-log li > span:first-child { color: #d2a461; }
@@ -1045,8 +1045,17 @@ body.home-page .home-hero-compact .hero-actions {
 /* Preserve the console's geometry while terminal lines and results arrive. */
 #routing-demo .screen-output { min-block-size: 3lh; }
 @media (prefers-reduced-motion: no-preference) {
+  #routing-demo [data-demo-intro="waiting"] :is(.demo-token, .cursor) { opacity: 0; }
+  #routing-demo [data-demo-intro="typing"] .demo-token {
+    animation: demo-terminal-token 24ms linear var(--demo-token-delay) both;
+  }
   #routing-demo [data-demo-line="pending"] { visibility: hidden; }
   #routing-demo [data-demo-line="shown"] { animation: demo-terminal-line 180ms ease-out both; }
+}
+
+@keyframes demo-terminal-token {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes demo-terminal-line {
