@@ -419,10 +419,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": "Choose a recommended model before downloading."})
             except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
-        if self.path == "/api/history/delete":
+        if self.path in ("/api/history/delete", "/api/history/clear"):
             if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
                     or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
                 return self.respond(403, {"error": "Delete history from the local HALO Workbench."})
+            if self.path == "/api/history/clear":
+                try:
+                    if self._read_json(1024) != {"confirmation": "delete-all-history"}:
+                        raise ValueError()
+                except (ValueError, UnicodeError):
+                    return self.respond(400, {"error": "Confirm deletion of all local history."})
+                if not RUN_LOCK.acquire(blocking=False):
+                    return self.respond(409, {"error": "Wait until the current task finishes before deleting history."})
+                try:
+                    with database() as db:
+                        db.execute("PRAGMA secure_delete=ON")
+                        db.execute("DELETE FROM runs")
+                except sqlite3.Error:
+                    return self.respond(500, {"error": "Could not delete local history."})
+                finally:
+                    RUN_LOCK.release()
+                return self.respond(200, {"ok": True})
             try:
                 body = self._read_json(12000)
                 if not isinstance(body, dict) or set(body) != {"conversation_id", "run_ids"}:
