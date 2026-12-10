@@ -1,0 +1,64 @@
+name: Build private Windows Pi preview
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pi-preview.yml'
+      - 'pi_document.py'
+      - 'tools/pi-harness/**'
+      - 'tools/build_desktop.py'
+      - 'tests/test_pi*.py'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    env:
+      HALO_BUILD_PI_PREVIEW: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+          architecture: x64
+      - name: Install locked dependencies without lifecycle hooks
+        run: |
+          python -m pip install -r requirements-desktop.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix tools/pi-harness --ignore-scripts
+      - name: Verify document runner and build Windows preview
+        run: |
+          python -m unittest discover -s tests -p "test_pi*.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/build_desktop.py
+      - name: Verify bundled runtime and notices
+        run: |
+          $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($part in @('node.exe','edit-document.mjs','pi-agent-core','gemini.mjs')) {
+            if (!$archive.Contains($part)) { throw "Preview is missing $part" }
+          }
+          $notices = Get-Content -Raw dist/Third-Party-Notices.txt
+          if (!$notices.Contains('Node.js runtime') -or !$notices.Contains('pi-agent-core')) {
+            throw 'Preview licensing notices are incomplete'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HALO-Pi-Preview-Windows-x64
+          path: |
+            dist/HALO.exe
+            dist/SHA256SUMS.txt
+            dist/Third-Party-Notices.txt
+          if-no-files-found: error

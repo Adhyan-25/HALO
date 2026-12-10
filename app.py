@@ -20,6 +20,7 @@ from providers import (
 from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
 import projects
+import pi_document
 
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -181,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/relay":
             self.respond(200, {
                 "runtime": "local",
+                "pi_document_preview": pi_document.available(),
+                "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,
                 "server_providers": server_providers(),
@@ -296,6 +299,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path == "/api/pi-document-edit":
+            if not pi_document.available():
+                return self.respond(404, {"error": "Pi document editing is not enabled."})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Open Workbench to edit a document."})
+            try:
+                payload = self._read_json(18000)
+                if not RUN_LOCK.acquire(blocking=False):
+                    return self.respond(409, {"error": "Another HALO task is running."})
+                try:
+                    result = pi_document.edit(payload)
+                finally:
+                    RUN_LOCK.release()
+                return self.respond(200, result)
+            except pi_document.EditError as exc:
+                return self.respond(400, {"error": str(exc)})
+            except (ValueError, UnicodeError, TypeError):
+                return self.respond(400, {"error": "Invalid document edit."})
         if self.path == "/api/desktop-appearance":
             appearance = getattr(self.server, "desktop_appearance", None)
             if not getattr(self.server, "desktop", False) or appearance is None:

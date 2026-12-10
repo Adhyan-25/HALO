@@ -277,11 +277,18 @@ function updateDocumentMode() {
   const files = workbenchDocument?.documents || [];
   const sourceOnly = files.length > 1 || files.some(file => Array.isArray(file.pages));
   documentUI("document-analysis-mode").disabled = sourceOnly;
-  if (sourceOnly) documentUI("document-source-mode").checked = true;
+  const editAvailable = runtimeInfo.pi_document_preview === true && files.length === 1 && !sourceOnly
+    && new TextEncoder().encode(files[0].contents || "").length <= 2000;
+  documentUI("document-edit-option").hidden = !editAvailable;
+  documentUI("document-edit-mode").disabled = !editAvailable;
+  if (sourceOnly || (!editAvailable && documentUI("document-edit-mode").checked)) documentUI("document-source-mode").checked = true;
   const source = documentUI("document-source-mode").checked;
-  documentUI("document-model-options").hidden = source;
+  const editing = documentUI("document-edit-mode").checked;
+  documentUI("document-model-options").hidden = source || editing;
   documentUI("document-mode-note").textContent = sourceOnly
     ? "Find quotes in the attached files. PDFs and collections use Source mode only. No file leaves this tab."
+    : editing ? (runtimeInfo.pi_document_cloud ? "Use the model you pick in chat." : "Pick a supported local Ollama model in chat.")
+      + " Preview the changes, then download a copy."
     : source
     ? "Find relevant quotes and line references without sending the file to a model. No web or earlier chat context."
     : "Sends one document request to the selected model only, without fallback. The analysis is not saved in HALO history.";
@@ -429,7 +436,7 @@ function initWorkbenchDocuments() {
     clearWorkbenchDocument();
     form.elements.goal.focus();
   });
-  for (const id of ["document-source-mode", "document-analysis-mode"])
+  for (const id of ["document-source-mode", "document-analysis-mode", "document-edit-mode"])
     documentUI(id).addEventListener("change", updateDocumentMode);
   documentUI("document-model").addEventListener("change", updateDocumentConsent);
 }
@@ -444,6 +451,7 @@ async function runWorkbenchDocument() {
   const source = files.length > 1 || files.some(file => Array.isArray(file.pages))
     || documentUI("document-source-mode").checked;
   showNotice();
+  if (!source && documentUI("document-edit-mode").checked) return runPiDocumentEdit(attachment, version, goal, region);
   if (source) {
     const result = HaloDocumentHarness.extractDocumentCollectionNotes({ query: goal, documents: files });
     region.replaceChildren(element("h3", "", "Source mode · document notes"));
@@ -512,4 +520,79 @@ async function runWorkbenchDocument() {
     renderChatSidebar();
   }
   if (version === workbenchDocumentVersion) region.scrollIntoView({ block: "nearest" });
+}
+
+async function runPiDocumentEdit(attachment, version, goal, region) {
+  const entry = configuredComposerModels().find(model => model.id === composerPinnedId);
+  if (!entry || !["ollama","gemini"].includes(entry.provider)) {
+    showNotice(runtimeInfo.pi_document_cloud
+      ? "Pick a supported local model or Gemini 3.5 Flash-Lite in the chat model menu."
+      : "Pick a supported local Ollama model in the chat model menu.");
+    return;
+  }
+  const model = resolvedModelName(entry);
+  const strict = strictZeroCostControl.checked;
+  const prefs = routingPrefs.get();
+  const body = { provider:entry.provider, model, name:attachment.name, text:attachment.contents,
+    request:goal, strict_zero_cost:strict, local_only:prefs.privacy==="local-only" };
+  if (!goal || !runtimeInfo.pi_document_preview || !attachment.contents) return;
+  if (entry.provider === "gemini") {
+    if (runtimeInfo.pi_document_cloud !== true) {
+      showNotice("Document editing on Windows uses a supported local Ollama model. Pick one in the chat model menu.");
+      return;
+    }
+    const key = getStoredKey("gemini");
+    // This opt-in preview does not send metered requests under any asserted budget.
+    if (model!=="gemini-3.5-flash-lite" || !key || strict || body.local_only ||
+        documentUI("cost-limit").value !== "" || form.elements.budget.valueAsNumber < 12000 ||
+        HaloRoutingPreferences.routeBlock(entry,prefs,0)) {
+      showNotice("For a cloud edit, connect Gemini 3.5 Flash-Lite and allow cloud use. The preview needs a 12,000-token allowance and cannot enforce a fixed price limit.");
+      return;
+    }
+    if (!window.confirm("Send only this attachment and your edit request to Google Gemini? This may incur provider charges.")) return;
+    body.api_key=key;
+    body.consent=true;
+  }
+  busy=true;
+  runButton.disabled=true;
+  runButton.setAttribute("aria-busy","true");
+  updateChatModeControls();
+  region.replaceChildren(element("h3","","Editing document"));
+  region.hidden=false;
+  try {
+    const response=await fetch("/api/pi-document-edit", {method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(145000)});
+    const reply=await response.json();
+    if (version!==workbenchDocumentVersion) return;
+    if (!response.ok || typeof reply.text!=="string" || !reply.text.trim()) {
+      region.replaceChildren(element("h3","","No edit produced"),
+        element("p","",reply?.error || "The selected model did not return a document edit."));
+      return;
+    }
+    const original=element("details","");
+    original.append(element("summary","","Original text"),element("pre","pi-edit-text",attachment.contents));
+    const save=element("button","button button-secondary","Download edited copy");
+    save.type="button";
+    save.addEventListener("click",()=>{
+      const url=URL.createObjectURL(new Blob([reply.text],{type:"text/plain;charset=utf-8"}));
+      const link=document.createElement("a");
+      link.href=url;
+      link.download=attachment.name.replace(/(\.(?:md|txt))$/i,"-edited$1");
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),2000);
+    });
+    region.replaceChildren(element("h3","","Edited document preview"),
+      element("p","field-note",(reply.method==="guided-local" ? "Guided edit by your local model. " : "") +
+        "Check the draft before downloading. The original is unchanged."),
+      original,element("pre","pi-edit-text",reply.text),save);
+    region.scrollIntoView({block:"nearest"});
+  } catch {
+    if (version===workbenchDocumentVersion) region.replaceChildren(element("p","","The edit stopped. The original is unchanged."));
+  } finally {
+    busy=false;
+    runButton.disabled=false;
+    runButton.removeAttribute("aria-busy");
+    updateChatModeControls();
+    renderChatSidebar();
+  }
 }
