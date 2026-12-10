@@ -165,6 +165,17 @@ body > .halo-header.site-header {
   min-height: 64px;
   margin-inline: auto;
 }
+@media (min-width: 761px) {
+  /* Put workspace navigation beside its actual sidebar control. */
+  .workbench-page > .halo-header .halo-nav {
+    width: calc(100% - 32px);
+    column-gap: clamp(14px, 1.5vw, 24px);
+  }
+  body.workbench-page > .halo-header .halo-nav > .nav {
+    justify-content: start;
+    column-gap: clamp(12px, 1.4vw, 20px);
+  }
+}
 .halo-nav > .halo-nav-brand {
   justify-self: start;
   color: var(--ink);

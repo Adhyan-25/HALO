@@ -46,28 +46,28 @@
       </nav>
       <div class="halo-nav-actions">
         <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
-        <a class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
+        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
       </div>
     </div>
   </header>
   <main id="main" class="minimal-main">
     <h1 class="minimal-title">Setup guide</h1>
-    <div class="minimal-actions guide-download"><a class="minimal-primary" href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest/download/HALO.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
+    <div class="minimal-actions guide-download"><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest/download/HALO.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
     <section class="minimal-list" aria-label="Setup topics">
     <details class="minimal-disclosure halo-card" id="topic-first-run">
       <summary>Install HALO</summary>
       <div class="minimal-detail">
 <section class="guide-band" id="first-run" aria-labelledby="first-run-title"><div class="wrap">
-<div class="guide-section-heading"><h2 id="first-run-title" class="sr-only">Install HALO</h2><p>Choose the path that feels natural. Both leave you with the same HALO desktop app.</p></div>
+<div class="guide-section-heading"><h2 id="first-run-title" class="sr-only">Install HALO</h2><p>Use the click-through steps to get started. The command line is optional.</p></div>
 <fieldset class="path-tabs halo-card"><legend class="visually-hidden">Choose setup instructions</legend>
 <input type="radio" name="setup-path" id="path-click" checked><input type="radio" name="setup-path" id="path-cli">
-<div class="tab-list"><label for="path-click">Click through</label><label for="path-cli">Command line</label></div>
+<div class="tab-list"><label for="path-click">Click through</label><label for="path-cli">Advanced: Command line</label></div>
 <section class="tab-panel click-panel"><ol class="setup-steps">
 <li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/halo-adaptive-runtime/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO.exe</code>.</p></div></li>
-<li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Open the downloaded executable. HALO starts its local service and opens the Workbench in a separate window. It bundles Python, the server, the interface, and this guide; you don’t need to install Python.</p></div></li>
-<li><span class="step-number">03</span><div><h3>Choose a model</h3><p>Select a connected provider model, or choose a cloud model to open its connection setup.</p></div></li>
-<li><span class="step-number">04</span><div><h3>Run your request</h3><p>HALO routes each task through the connected models you enabled. Ollama models run locally when installed.</p></div></li></ol></section>
+<li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Double-click HALO.exe to open the app. You don’t need to install Python or use the command line.</p></div></li>
+<li><span class="step-number">03</span><div><h3>Choose a model</h3><p>In Workbench, choose a model. If the list is empty, select Add models.</p></div></li>
+<li><span class="step-number">04</span><div><h3>Run your request</h3><p>Type a question and press Send. If you pick one model, only that model answers. Choose Smart routing to let HALO pick.</p></div></li></ol></section>
 <section class="tab-panel cli-panel"><ol class="setup-steps">
 <li><span class="step-number">01</span><div><h3>Download the preview</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download --repo Adhyan-25/halo-adaptive-runtime --pattern HALO.exe</code></pre></div></li>
 <li><span class="step-number">02</span><div><h3>Launch it</h3><p>Start the app from PowerShell:</p><pre><code>Start-Process .\HALO.exe</code></pre><p>The bundled runtime starts the server and opens the Workbench window. Python is not required.</p></div></li>
@@ -81,19 +81,19 @@
       <summary>Connect a cloud model</summary>
       <div class="minimal-detail">
 <section class="wrap guide-section" id="cloud" aria-labelledby="cloud-title">
-<div class="guide-section-heading split-heading"><div><h2 id="cloud-title" class="sr-only">Connect a cloud model</h2></div><p>HALO connects to provider APIs. A chat subscription doesn’t automatically include API access; provider billing and limits follow your provider account.</p></div>
-<div class="cloud-layout"><div class="cloud-card halo-card"><p class="label">IN THE WORKBENCH</p><ol class="numbered-list"><li>Choose a model or browse the catalogue.</li><li>Select a locked model to open its provider setup.</li><li>Paste the API key and choose <strong>Connect</strong>.</li><li>Where available, <strong>Test key</strong> can make a billable request.</li></ol></div>
+<div class="guide-section-heading split-heading"><div><h2 id="cloud-title" class="sr-only">Connect a cloud model</h2></div><p>A cloud model answers online. To connect one, get an API key from its provider. This is a code that lets HALO use your account, and it’s separate from a chat subscription.</p></div>
+<div class="cloud-layout"><div class="cloud-card halo-card"><p class="label">IN THE WORKBENCH</p><ol class="numbered-list"><li>Open Add models in Workbench.</li><li>Choose the online service you want to connect.</li><li>Paste the API key and choose <strong>Connect</strong>.</li><li>If you use <strong>Test key</strong>, the provider may charge for the test.</li></ol></div>
 <div class="provider-card halo-card"><p class="label">SUPPORTED PROVIDERS</p><div class="provider-list"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>Anthropic</span><span>OpenAI</span></div><p>Choose Free Cloud to connect OpenRouter. Saved run traces exclude API keys.</p><p>Open Profile to see and manage your cloud allowance. Provider quotas and billing are separate.</p></div></div>
 <div class="note-strip halo-card"><span aria-hidden="true">↳</span><p>Cloud requests go from HALO to the provider you selected. The desktop app’s server runs on your computer and listens on loopback only. If you use the hosted web app, requests pass through a stateless proxy.</p></div></section>
       </div>
     </details>
     <details class="minimal-disclosure halo-card" id="topic-local">
-      <summary>Connect Ollama</summary>
+      <summary>Run a model on your computer</summary>
       <div class="minimal-detail">
 <section class="local-section" id="local" aria-labelledby="local-title"><div class="wrap guide-section">
-<div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>Ollama is a separate application. HALO does not bundle Ollama or model weights; downloads and hardware needs vary by model.</p></div>
+<div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>Ollama is a free app that runs models on your computer. Install it once to use downloaded models in HALO. Model files can be several gigabytes.</p></div>
 <div class="local-grid">
-<article class="local-card halo-card"><p class="label">GUI / OLLAMA APP</p><h3>Install, then choose a model.</h3><ol class="numbered-list"><li>Download Ollama for Windows from the <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">official Ollama download page</a>.</li><li>Run the installer and start Ollama from the Start menu or system tray.</li><li>Use Ollama’s app to browse and download a model if that option is available in your installed version. The exact catalog and download size can change.</li><li>Restart HALO so it can rediscover the running local service and model.</li></ol><p class="source-note">Optional PowerShell install via winget: <code>winget install --id Ollama.Ollama --exact --source winget</code>. Package ID verified in the <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Ollama/Ollama" target="_blank" rel="noopener noreferrer">Microsoft winget-pkgs manifests</a>. Ollama’s Windows options are listed on its <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">official page</a>.</p></article>
+<article class="local-card halo-card"><p class="label">GUI / OLLAMA APP</p><h3>Install, then choose a model.</h3><ol class="numbered-list"><li>Download Ollama for Windows from the <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">official Ollama download page</a>.</li><li>Open the installer. When it finishes, open Ollama from the Start menu.</li><li>In HALO Desktop, open Add models and scan your computer to see what can run. Pick a small model to start.</li><li>After downloading a model, refresh installed models in Add models, then select it in Workbench.</li></ol><p class="source-note">Optional PowerShell install via winget: <code>winget install --id Ollama.Ollama --exact --source winget</code>. Package ID verified in the <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Ollama/Ollama" target="_blank" rel="noopener noreferrer">Microsoft winget-pkgs manifests</a>. Ollama’s Windows options are listed on its <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">official page</a>.</p></article>
 <article class="local-card terminal-card halo-card"><p class="label">COMMAND LINE / POWERSHELL</p><h3>Pull a small starter model.</h3><pre><code># Optional install via winget
 winget install --id Ollama.Ollama --exact --source winget
 ollama pull llama3.2:3b
@@ -105,9 +105,9 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
     <details class="minimal-disclosure halo-card" id="topic-first-task">
       <summary>Run your first task</summary>
       <div class="minimal-detail">
-<section class="wrap guide-section" id="first-task" aria-labelledby="task-title"><div class="guide-section-heading"><h2 id="task-title" class="sr-only">Run your first task</h2><p>HALO chooses a model for your task, tracks the route, and adapts when a step needs more capability.</p></div>
-<div class="first-task-layout"><div class="task-slip halo-card"><p class="label">TASK</p><h3>Describe the result you need.</h3><p>Example: “Compare these approaches and recommend the most cost-effective plan.”</p><p class="label">MODEL POOL</p><h3>Enable the models you want HALO to route across.</h3><p>Choose local models, connected free cloud models, or paid API models in Settings → Routing pool.</p></div>
-<div class="task-details halo-card"><h3>Then run and inspect.</h3><p>Adaptive routing starts with the lowest-cost eligible model, plans complex tasks into steps, assesses model output, and retries or escalates when needed. Open <strong>How this ran</strong> to inspect model choices, prompts, usage, and retries.</p><p>Comparisons run the same task through different routing policies. Compare the result, usage, and route trace side by side.</p><p>There are no coding agents or scheduled jobs in this preview.</p><a class="button" href="./workbench">Open the Workbench <span aria-hidden="true">↗</span></a></div></div></section>
+<section class="wrap guide-section" id="first-task" aria-labelledby="task-title"><div class="guide-section-heading"><h2 id="task-title" class="sr-only">Run your first task</h2><p>Open Workbench, type a question, then press Send.</p></div>
+<div class="first-task-layout"><div class="task-slip halo-card"><p class="label">TASK</p><h3>Describe the result you need.</h3><p>Example: “Compare these approaches and recommend the most cost-effective plan.”</p><p class="label">MODEL POOL</p><h3>Pick one model or use Smart routing.</h3><p>A named model answers on its own. Smart routing lets HALO pick from the models you’ve enabled in Settings.</p></div>
+<div class="task-details halo-card"><h3>See which model answered.</h3><p>After the answer, open <strong>Worked for…</strong> to see the model and what HALO did.</p><details><summary>Advanced: Compare routing</summary><p>Comparisons run the same task through different routing policies. Compare the result, usage, and route trace side by side. A comparison can send more than one request.</p></details><a class="button" href="./workbench">Open the Workbench <span aria-hidden="true">↗</span></a></div></div></section>
       </div>
     </details>
     <details class="minimal-disclosure halo-card" id="topic-privacy">
@@ -128,12 +128,12 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
     <details class="minimal-disclosure halo-card" id="topic-help">
       <summary>Troubleshooting</summary>
       <div class="minimal-detail">
-<section class="troubleshooting" id="help" aria-labelledby="help-title"><div class="wrap guide-section troubleshooting-layout"><div><h2 id="help-title" class="sr-only">Troubleshooting</h2><p>Open a note for the next step. These checks keep the preview on the rails.</p></div><div class="trouble-list">
+<section class="troubleshooting" id="help" aria-labelledby="help-title"><div class="wrap guide-section troubleshooting-layout"><div><h2 id="help-title" class="sr-only">Troubleshooting</h2><p>Pick the problem you’re seeing to find the next step.</p></div><div class="trouble-list">
 <details class="halo-card"><summary>HALO says WebView2 is missing</summary><p>Install the Microsoft Edge WebView2 Evergreen Runtime from the <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener noreferrer">official WebView2 page</a>. Reopen HALO after the installer completes. WebView2 is separate from the full Edge browser.</p></details>
 <details class="halo-card"><summary>HALO doesn’t open or says port 18765 is busy</summary><p>Check whether another HALO window is already running and close it normally. If the port remains busy, restart Windows before trying again. Don’t stop an unknown process or change firewall settings.</p></details>
-<details class="halo-card"><summary>My local model isn’t listed</summary><p>Make sure Ollama is running, then check the installed model list with <code>ollama list</code>. Restart HALO after Ollama starts or after a model download finishes.</p></details>
-<details class="halo-card"><summary>Why didn’t the cloud model answer?</summary><p>A real provider call needs a saved API key. Check the provider and model selected, then inspect “How this ran” for the response. A provider may reject the request because of an invalid key, account limits, billing, or a rate limit (HTTP 429). Try again later or use a different connected model.</p></details>
-<details class="halo-card"><summary>Why is local inference slow?</summary><p>Local speed depends on the model and computer. Try a smaller model, close other heavy apps, or use the optional CPU-mode setting above. A cloud model is another option, with provider usage and billing applying.</p></details>
+<details class="halo-card"><summary>My local model isn’t listed</summary><p>Open Ollama from the Start menu. In HALO, open Add models and refresh installed models. If the model still doesn’t appear, reopen HALO.</p></details>
+<details class="halo-card"><summary>Why didn’t the cloud model answer?</summary><p>Check that your model is connected. Open “Worked for…” or “Stopped after…” to see what went wrong. If the service is busy or your account has hit a limit, try again later or choose another model.</p></details>
+<details class="halo-card"><summary>Why is my downloaded model slow?</summary><p>Try a smaller model or close other apps you don’t need. You can also choose an online model; check its price first.</p></details>
 <details class="halo-card"><summary>Can’t download the release?</summary><p>The download is public. Check your connection, then open the latest release and download HALO.exe. If an in-app update fails, HALO stays available so you can retry; a manual download also works.</p></details>
 </div></div></section>
       </div>

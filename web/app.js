@@ -291,6 +291,7 @@ const savedModelSlots = readTaskStorage(SLOT_STORAGE_KEY, {});
 HaloCatalogue.mergeModels(MODELS, modelCatalogue.current().models,
   [savedModelSlots.primary, savedModelSlots.cloud, ...Object.keys(routingPool)]);
 let selectedSlots = { primary: null, cloud: null };
+let composerPinnedId = null;
 
 const settingsDialog = document.querySelector("#settings");
 const modelPicker = document.querySelector("#model-picker");
@@ -664,6 +665,7 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
 }
 
 function activeModeTag() {
+  if (composerPinnedId) return getModelById(composerPinnedId)?.label || "Pinned model";
   const p = getModelById(selectedSlots.primary);
   const c = getModelById(selectedSlots.cloud);
   const selected = [p, c].filter(Boolean);
@@ -678,6 +680,35 @@ function configuredPickerModels(slot) {
   )).sort((a, b) => Number(b.id === selectedSlots[slot]) - Number(a.id === selectedSlots[slot])
     || Number(b.provider === "ollama") - Number(a.provider === "ollama")
     || a.label.localeCompare(b.label));
+}
+
+function configuredComposerModels() {
+  return [...new Map(["primary", "cloud"].flatMap(configuredPickerModels).map(model => [model.id, model])).values()];
+}
+
+function isConcreteComposerModel(entry) {
+  const model = entry && resolvedModelName(entry);
+  return Boolean(model && model !== "auto" && !["openrouter/free", "openrouter/auto"].includes(model));
+}
+
+function pickComposerRoute(modelId) {
+  const entry = modelId && configuredComposerModels().find(model => model.id === modelId);
+  if (modelId && (!entry || !isConcreteComposerModel(entry) ||
+      (strictZeroCostControl.checked && !allowsStrictModel(entry)))) return;
+  composerPinnedId = modelId || null;
+  form.elements.policy.value = modelId ? "local" : "adaptive";
+  if (entry?.slots.includes("primary")) selectSlotModel("primary", entry.id);
+  modelPicker.close();
+  savePreferences();
+  renderSlotControls();
+  syncForm();
+}
+
+function workbenchModelRoute(compare) {
+  const pinnedId = compare ? null : composerPinnedId;
+  const policy = pinnedId ? "local" : form.elements.policy.value;
+  const models = taskModels(policy, pinnedId || selectedSlots.primary);
+  return { pinnedId, policy, models };
 }
 
 const workbenchContractEvidence = new Map();
@@ -719,12 +750,17 @@ function renderConfiguredTriggers() {
       entry = null;
     }
     const trigger = document.querySelector("#" + slot + "-trigger");
-    const hasChoices = configuredPickerModels(slot).length > 0;
+    const hasChoices = slot === "primary"
+      ? configuredComposerModels().length > 0 || Boolean(composerPinnedId)
+      : configuredPickerModels(slot).length > 0;
+    const activeEntry = (slot === "primary" && composerPinnedId) ? getModelById(composerPinnedId) : entry;
     const chooseLabel = slot === "primary" ? "Choose a model" : "Choose fallback";
-    const label = hasChoices ? entry?.label || chooseLabel : "Add models";
+    const label = !hasChoices ? "Add models" : slot === "cloud" ? entry?.label || chooseLabel
+      : composerPinnedId ? getModelById(composerPinnedId)?.label || "Pinned model"
+      : form.elements.policy.value === "adaptive" ? "Smart routing" : policyName(form.elements.policy.value);
     document.querySelector("#" + slot + "-label").textContent = label;
     trigger.dataset.empty = String(!hasChoices);
-    trigger.setAttribute("aria-label", hasChoices && entry ? chooseLabel + ", current: " + entry.label : label);
+    trigger.setAttribute("aria-label", hasChoices ? chooseLabel + ", current: " + label : label);
     if (hasChoices) trigger.setAttribute("aria-haspopup", "dialog");
     else {
       trigger.removeAttribute("aria-haspopup");
@@ -735,7 +771,7 @@ function renderConfiguredTriggers() {
     tag.hidden = !entry || (slot === "primary" && entry.provider === "ollama");
     const dot = trigger.querySelector(".trigger-dot");
     dot.hidden = !hasChoices;
-    dot.dataset.kind = entry?.isCloud ? "cloud" : "local";
+    dot.dataset.kind = activeEntry?.isCloud ? "cloud" : "local";
   }
 }
 
@@ -967,15 +1003,29 @@ function renderModelLibrary({ focusNext = false } = {}) {
 
 function renderModelResults() {
   const list = document.querySelector("#model-results");
-  const models = configuredPickerModels(pickerSlot);
-  if (!models.length && modelPicker.open) {
+  const composer = pickerSlot === "primary";
+  const models = composer ? configuredComposerModels().filter(isConcreteComposerModel) : configuredPickerModels(pickerSlot);
+  if (!models.length && modelPicker.open && !composer) {
     modelPicker.close();
     return;
   }
   const focusedModel = list.contains(document.activeElement) ? document.activeElement.dataset.modelId : null;
   list.replaceChildren();
+  if (composer) {
+    const smart = element("button", "model-option");
+    smart.type = "button";
+    smart.dataset.modelId = "smart-routing";
+    const selected = !composerPinnedId && form.elements.policy.value === "adaptive";
+    smart.setAttribute("aria-pressed", String(selected));
+    const mark = element("span", "model-option-mark", selected ? "✓" : "");
+    mark.setAttribute("aria-hidden", "true");
+    smart.append(element("span", "model-option-name", "Smart routing"),
+      element("span", "model-option-provider", "Adaptive"), mark);
+    smart.addEventListener("click", () => pickComposerRoute(null));
+    list.append(smart);
+  }
   for (const model of models) {
-    const selected = model.id === selectedSlots[pickerSlot];
+    const selected = model.id === (composer ? composerPinnedId : selectedSlots[pickerSlot]);
     const button = element("button", "model-option");
     button.type = "button";
     button.dataset.modelId = model.id;
@@ -985,14 +1035,20 @@ function renderModelResults() {
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
     button.append(mark);
-    button.addEventListener("click", () => choosePickerModel(model));
+    if (composer && strictZeroCostControl.checked && !allowsStrictModel(model)) {
+      button.disabled = true;
+      button.setAttribute("aria-label", model.label + " · unavailable with Strict Zero Cost");
+    }
+    button.addEventListener("click", () => composer ? pickComposerRoute(model.id) : choosePickerModel(model));
     list.append(button);
   }
   if (focusedModel) {
     const option = Array.from(list.children).find(button => button.dataset.modelId === focusedModel);
     (option || document.querySelector("#browse-models")).focus({ preventScroll: true });
   }
-  document.querySelector("#model-count").textContent = models.length + (models.length === 1 ? " configured model" : " configured models");
+  document.querySelector("#model-count").textContent = composer
+    ? "Smart can switch models. Picking a model sends one request to it only."
+    : models.length + (models.length === 1 ? " configured model" : " configured models");
 }
 
 async function refreshCatalogue(force = false) {
@@ -1012,19 +1068,20 @@ async function refreshCatalogue(force = false) {
 }
 
 function toggleMenu(slot) {
-  if (!configuredPickerModels(slot).length) {
+  const choices = slot === "primary" ? configuredComposerModels() : configuredPickerModels(slot);
+  if (!choices.length && !(slot === "primary" && composerPinnedId)) {
     openAddModels(slot);
     return;
   }
   pickerSlot = slot;
-  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Your models" : "Your fallback models";
+  document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose how to answer" : "Your fallback models";
   renderModelResults();
   const trigger = document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger");
   if (!modelPicker.open) modelPicker.showModal();
   trigger.setAttribute("aria-expanded", "true");
   positionModelPicker(trigger);
   const list = document.querySelector("#model-results");
-  const initialOption = list.querySelector('[aria-pressed="true"]') || list.querySelector("button");
+  const initialOption = list.querySelector('[aria-pressed="true"]:not(:disabled)') || list.querySelector("button:not(:disabled)");
   initialOption?.focus();
 }
 
@@ -1516,7 +1573,7 @@ async function readLocalRelayEvents(response, progress) {
   }
 }
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateRun = false) {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1554,7 +1611,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     throw err;
   }
   progress("checking");
-  const note = HaloHarness.recordWorkbenchAnswer({
+  const note = !privateRun && HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
   });
@@ -1627,88 +1684,60 @@ function renderStep(step) {
   return item;
 }
 
-function appendInlineMarkdown(parent, text) {
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)/g;
-  let cursor = 0;
-  for (const match of text.matchAll(pattern)) {
-    const index = match.index;
-    if (index > cursor) parent.append(document.createTextNode(text.slice(cursor, index)));
-    const token = match[0];
-    const kind = token.startsWith("`") ? "code" : token.startsWith("**") || token.startsWith("__") ? "strong" : "em";
-    const trim = kind === "code" || kind === "em" ? 1 : 2;
-    const child = document.createElement(kind);
-    child.textContent = token.slice(trim, -trim);
-    parent.append(child);
-    cursor = index + token.length;
-  }
-  if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
+function renderResponseActions(responseText) {
+  const actions = element("div", "assistant-actions");
+  const copy = element("button", "assistant-copy");
+  copy.type = "button";
+  copy.setAttribute("aria-label", "Copy response");
+  copy.title = "Copy response";
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const glyph = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const copyGlyph = "M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 6V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1";
+  glyph.setAttribute("d", copyGlyph);
+  icon.append(glyph);
+  copy.append(icon);
+  const feedback = element("span", "assistant-action-feedback");
+  feedback.setAttribute("role", "status");
+  actions.append(copy, feedback);
+  let copying = false;
+  let reset;
+  copy.addEventListener("click", async () => {
+    if (copying) return;
+    clearTimeout(reset);
+    copying = true;
+    feedback.textContent = "";
+    try {
+      await navigator.clipboard.writeText(responseText);
+      glyph.setAttribute("d", "m5 12 4 4L19 6");
+      feedback.textContent = "Copied";
+    } catch {
+      glyph.setAttribute("d", copyGlyph);
+      feedback.textContent = "Couldn’t copy";
+    } finally {
+      copying = false;
+      reset = setTimeout(() => {
+        glyph.setAttribute("d", copyGlyph);
+        feedback.textContent = "";
+      }, 2400);
+    }
+  });
+  return actions;
 }
 
-function renderAssistantMarkdown(target, text) {
-  target.replaceChildren();
-  const lines = String(text).replace(/\r/g, "").split("\n");
-  let paragraph = [];
-  let list = null;
-  let code = null;
-  const flushParagraph = () => {
-    if (!paragraph.length) return;
-    const block = element("p");
-    appendInlineMarkdown(block, paragraph.join(" "));
-    target.append(block);
-    paragraph = [];
-  };
-  const flushList = () => { list = null; };
-  for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      flushParagraph(); flushList();
-      if (code) {
-        const pre = element("pre", "assistant-code");
-        pre.append(element("code", "", code.join("\n")));
-        target.append(pre);
-        code = null;
-      } else code = [];
-      continue;
-    }
-    if (code) { code.push(line); continue; }
-    if (!line.trim()) { flushParagraph(); flushList(); continue; }
-    const heading = line.match(/^(#{1,3})\s+(.+)$/);
-    if (heading) {
-      flushParagraph(); flushList();
-      const block = element(`h${Math.min(4, heading[1].length + 1)}`);
-      appendInlineMarkdown(block, heading[2]);
-      target.append(block);
-      continue;
-    }
-    const item = line.match(/^\s*(?:([-*+])|(\d+)[.)])\s+(.+)$/);
-    if (item) {
-      flushParagraph();
-      const type = item[2] ? "ol" : "ul";
-      if (!list || list.tagName.toLowerCase() !== type) {
-        flushList();
-        list = element(type);
-        target.append(list);
-      }
-      const entry = element("li");
-      appendInlineMarkdown(entry, item[3]);
-      list.append(entry);
-      continue;
-    }
-    flushList();
-    paragraph.push(line.trim());
-  }
-  flushParagraph();
-  flushList();
-  if (code) {
-    const pre = element("pre", "assistant-code");
-    pre.append(element("code", "", code.join("\n")));
-    target.append(pre);
-  }
-}
-
-function renderUserMessage(prompt) {
+function renderUserMessage(prompt, editIndex = null) {
   if (!prompt?.goal) return null;
   const message = element("div", "conversation-user-message");
   message.append(element("p", "", prompt.goal));
+  if (editIndex !== null) {
+    const edit = element("button", "prompt-edit-button", "Edit");
+    edit.type = "button";
+    edit.setAttribute("aria-label", "Edit prompt");
+    edit.addEventListener("click", () => beginPromptEdit(editIndex));
+    message.append(edit);
+  }
   return message;
 }
 
@@ -1720,8 +1749,73 @@ const newChatButton = document.querySelector("#new-chat");
 const sidebarNewChat = document.querySelector("#sidebar-new-chat");
 const chatSidebar = document.querySelector("#chat-sidebar");
 const chatList = document.querySelector("#chat-list");
+const privateChatToggle = document.querySelector("#private-chat-toggle");
+const privateChatNote = document.querySelector("#private-chat-note");
+const editPromptControls = document.querySelector("#edit-prompt-controls");
+const editPromptNote = document.querySelector("#edit-prompt-note");
+let privateChat = false;
+let historyBackendReady = false;
+let pendingPromptEdit = null;
+
+function updateChatModeControls() {
+  privateChatToggle.textContent = privateChat ? "Exit incognito" : "Incognito";
+  privateChatToggle.setAttribute("aria-pressed", String(privateChat));
+  privateChatToggle.disabled = busy;
+  document.querySelector("#private-chat-exit").disabled = busy;
+  privateChatNote.hidden = !privateChat;
+  editPromptControls.hidden = !pendingPromptEdit;
+  if (pendingPromptEdit) editPromptNote.textContent = privateChat
+    ? "Editing an earlier prompt. Nothing in this incognito chat is saved."
+    : "Editing an earlier prompt. Sending starts a new branch; the saved chat stays unchanged.";
+  if (!busy) {
+    runButton.setAttribute("aria-label", pendingPromptEdit ? "Send edited prompt" : "Send request");
+    runButton.title = pendingPromptEdit ? "Send edited prompt" : "Send · Enter";
+  }
+}
+
+function cancelPromptEdit(restore = true) {
+  if (!pendingPromptEdit) return;
+  if (restore) form.elements.goal.value = pendingPromptEdit.draft;
+  pendingPromptEdit = null;
+  if (restore) resizeInputs();
+  updateChatModeControls();
+}
+
+function beginPromptEdit(index) {
+  if (workbenchDocument) {
+    showNotice("Remove the document before editing an earlier message.");
+    return;
+  }
+  if (busy || viewingSavedTrace || !chatTurns[index]) return;
+  pendingPromptEdit = { index, draft: pendingPromptEdit?.draft ?? form.elements.goal.value };
+  form.elements.goal.value = chatTurns[index].goal;
+  form.elements.goal.setCustomValidity("");
+  updateChatModeControls();
+  resizeInputs();
+  form.elements.goal.focus();
+}
+
+document.querySelector("#cancel-prompt-edit").addEventListener("click", () => {
+  cancelPromptEdit();
+  form.elements.goal.focus();
+});
+
+function togglePrivateChat() {
+  if (busy) return;
+  privateChat = !privateChat;
+  document.querySelector("#composer-tools").open = false;
+  startNewChat();
+  updateChatModeControls();
+}
+privateChatToggle.addEventListener("click", togglePrivateChat);
+document.querySelector("#private-chat-exit").addEventListener("click", togglePrivateChat);
+// Do not let browser page restoration retain an unsent private draft.
+window.addEventListener("pagehide", () => {
+  if (privateChat) form.elements.goal.value = "";
+});
 let activeChatId = null;
 let activeChatTitle = "";
+let activeChatPrefix = [];
 let activeChatResult = null;
 let unseenActiveResult = false;
 let activeChatNote = "";
@@ -1749,17 +1843,55 @@ function chatRoute(models, policy) {
 }
 
 function paintEarlierTurns(turns = chatTurns) {
-  priorTurnPanel.replaceChildren(...turns.map(turn => {
+  priorTurnPanel.replaceChildren(...turns.map((turn, index) => {
     const message = element("article", "previous-turn");
     const prompt = element("div", "conversation-prompt");
-    prompt.append(renderUserMessage({ goal: turn.goal }));
+    prompt.append(renderUserMessage({ goal: turn.goal }, viewingSavedTrace ? null : index));
     const answer = element("div", "assistant-content");
     if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
     else answer.append(element("p", "step-error", "This request did not complete."));
     message.append(prompt, answer);
+    if (turn.answer) message.append(renderResponseActions(turn.answer));
     return message;
   }));
   priorTurnPanel.hidden = !turns.length;
+}
+
+const CHAT_PINS_KEY = "halo.workbench.chat-pins.v1";
+const PIN_LIMIT = 20;
+let pinnedChatKeys = new Set();
+try {
+  const keys = JSON.parse(localStorage.getItem(CHAT_PINS_KEY) || "[]");
+  if (Array.isArray(keys)) pinnedChatKeys = new Set(keys.filter(key => typeof key === "string"
+    && /^chat:[A-Za-z0-9-]{1,120}$/.test(key)).slice(0, PIN_LIMIT));
+} catch { /* Pinning is optional. */ }
+
+function writeChatPins(next) {
+  try {
+    localStorage.setItem(CHAT_PINS_KEY, JSON.stringify([...next]));
+    pinnedChatKeys = next;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function focusChatActions(key) {
+  const trigger = [...chatList.querySelectorAll(".saved-chat-actions > summary")]
+    .find(summary => summary.parentElement.dataset.chatActionsKey === key);
+  trigger?.focus({ preventScroll: true });
+}
+
+function toggleSavedChatPin(group) {
+  if (privateChat || !group.recorded || !group.turns?.length) return;
+  const next = new Set(pinnedChatKeys);
+  if (!next.delete(group.key)) {
+    if (next.size >= PIN_LIMIT) { showNotice("Unpin a chat before pinning another."); return; }
+    next.add(group.key);
+  }
+  if (!writeChatPins(next)) { showNotice("Couldn’t update pinned chats on this device."); return; }
+  renderChatSidebar();
+  focusChatActions(group.key);
 }
 
 function savedChatGroups() {
@@ -1775,7 +1907,7 @@ function savedChatGroups() {
 }
 
 function activeChatKey() {
-  return activeChatId ? "chat:" + activeChatId : null;
+  return !privateChat && activeChatId ? "chat:" + activeChatId : null;
 }
 
 function showActiveChat() {
@@ -1796,7 +1928,7 @@ function showActiveChat() {
   renderChatSidebar();
 }
 
-function renameSavedChat(group, trigger) {
+function renameSavedChat(group) {
   const id = group.recent?.conversation_id;
   if (!id || !runs.some(run => run?.conversation_id === id)) return;
   const dialog = element("dialog", "chat-rename-dialog");
@@ -1849,24 +1981,113 @@ function renameSavedChat(group, trigger) {
   });
   dialog.addEventListener("close", () => {
     dialog.remove();
-    const restored = Array.from(chatList.querySelectorAll(".chat-rename-button"))
-      .find(button => button.dataset.renameChatKey === group.key);
-    (restored || trigger).focus({ preventScroll: true });
+    focusChatActions(group.key);
   }, { once: true });
   dialog.showModal();
   input.select();
 }
 
+function deleteSavedChat(group) {
+  if (busy || !historyBackendReady || !group.turns?.length) return;
+  const dialog = element("dialog", "chat-rename-dialog");
+  dialog.setAttribute("aria-labelledby", "delete-chat-heading");
+  const heading = element("h2", "", group.recorded ? "Delete this chat?" : "Delete this run?");
+  heading.id = "delete-chat-heading";
+  const warning = element("p", "", "This removes it from HALO history on this device. It does not delete anything held by a model provider.");
+  const feedback = element("p", "field-note");
+  feedback.setAttribute("role", "status");
+  const actions = element("div", "chat-rename-actions");
+  const cancel = element("button", "chip-button", "Cancel");
+  cancel.type = "button";
+  cancel.autofocus = true;
+  const confirm = element("button", "chip-button chat-delete-confirm", "Delete");
+  confirm.type = "button";
+  actions.append(cancel, confirm);
+  dialog.append(heading, warning, feedback, actions);
+  document.body.append(dialog);
+  let deleting = false;
+  let deleted = false;
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => { if (deleting) event.preventDefault(); });
+  confirm.addEventListener("click", async () => {
+    if (busy || deleting) return;
+    const id = group.recorded ? group.recent?.conversation_id : null;
+    const matches = run => id ? run?.conversation_id === id : run?.id === group.recent.id;
+    const targets = runs.filter(matches);
+    if (!targets.length) { dialog.close(); return; }
+    deleting = true;
+    cancel.disabled = true;
+    confirm.disabled = true;
+    feedback.textContent = "";
+    try {
+      if (runtimeInfo.runtime === "local") {
+        const response = await fetch("/api/history/delete", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversation_id: id, run_ids: targets.map(run => run.id) }),
+        });
+        if (!response.ok || (await response.json()).ok !== true) throw new Error("Couldn’t delete this chat from local history.");
+      }
+      const updated = runs.filter(run => !matches(run));
+      if (!saveLocalRuns(updated)) throw new Error("Couldn’t update browser history on this device.");
+      runs = updated;
+      if (pinnedChatKeys.has(group.key)) {
+        const next = new Set(pinnedChatKeys);
+        next.delete(group.key);
+        if (!writeChatPins(next)) pinnedChatKeys = next; // The deleted chat must not stay pinned onscreen.
+      }
+      deleted = true;
+      if (activeChatKey() === group.key) startNewChat();
+      else if (displayedChatKey === group.key) {
+        if (activeChatResult || activePrompt) showActiveChat();
+        else startNewChat();
+      }
+      renderHistory();
+      dialog.close();
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      deleting = false;
+      cancel.disabled = false;
+      confirm.disabled = false;
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (deleted) (sidebarNewChat.getClientRects().length ? sidebarNewChat : form.elements.goal)
+      .focus({ preventScroll: true });
+    else focusChatActions(group.key);
+  }, { once: true });
+  dialog.showModal();
+}
+
 function chatSidebarItem(group, row) {
-  if (!group.recorded || !group.turns?.length) return row;
+  if (!group.turns?.length) return row;
   const item = element("div", "saved-chat-item");
-  const rename = element("button", "chat-rename-button", "Rename");
-  rename.type = "button";
-  rename.dataset.renameChatKey = group.key;
-  rename.setAttribute("aria-label", "Rename chat: " + row.title);
-  rename.setAttribute("aria-haspopup", "dialog");
-  rename.addEventListener("click", () => renameSavedChat(group, rename));
-  item.append(row, rename);
+  const menu = element("details", "saved-chat-actions");
+  menu.dataset.chatActionsKey = group.key;
+  const summary = element("summary", "", "⋯");
+  summary.setAttribute("aria-label", "Chat actions: " + row.title);
+  const actions = element("div", "saved-chat-action-panel");
+  const add = (label, visibleName, action, dialog = false) => {
+    const control = element("button", "chat-rename-button", visibleName);
+    control.type = "button";
+    control.setAttribute("aria-label", label + ": " + row.title);
+    if (dialog) control.setAttribute("aria-haspopup", "dialog");
+    control.addEventListener("click", () => { menu.open = false; action(); });
+    actions.append(control);
+    return control;
+  };
+  if (group.recorded) {
+    if (!privateChat) {
+      const pinned = pinnedChatKeys.has(group.key);
+      add(pinned ? "Unpin chat" : "Pin chat", pinned ? "Unpin" : "Pin", () => toggleSavedChatPin(group));
+    }
+    add("Rename chat", "Rename", () => renameSavedChat(group), true);
+  }
+  const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", () => deleteSavedChat(group), true);
+  del.disabled = busy || !historyBackendReady;
+  menu.append(summary, actions);
+  item.append(row, menu);
   return item;
 }
 
@@ -1878,7 +2099,9 @@ function renderChatSidebar() {
     groups.unshift({ key: activeKey, recorded: true, title: activeChatTitle, recent: null, turns: [] });
   chatList.replaceChildren();
   if (!groups.length) chatList.append(element("p", "", "No saved chats yet."));
-  for (const [heading, rows] of [["", groups.filter(group => group.recorded)],
+  const pinned = groups.filter(group => group.recorded && pinnedChatKeys.has(group.key));
+  const standard = groups.filter(group => group.recorded && !pinnedChatKeys.has(group.key));
+  for (const [heading, rows] of [["Pinned", pinned], [pinned.length ? "Recent" : "", standard],
     ["Earlier individual runs", groups.filter(group => !group.recorded)]]) {
     if (heading && rows.length) chatList.append(element("h3", "", heading));
     for (const group of rows) {
@@ -1897,7 +2120,11 @@ function renderChatSidebar() {
         document.querySelector("#workbench-menu").close();
         navigate("workbench");
         if (group.key === activeChatKey() && (activePrompt || activeChatResult)) showActiveChat();
-        else if (group.recent) showSavedTrace(group.recent, group.turns.slice(1).reverse(), group.key);
+        else if (group.recent) {
+          const prefix = (Array.isArray(group.recent.chat_prefix_ids) ? group.recent.chat_prefix_ids : []).slice(0, 20)
+            .map(id => runs.find(run => run.id === id)).filter(Boolean);
+          showSavedTrace(group.recent, [...prefix, ...group.turns.slice(1).reverse()], group.key);
+        }
         document.querySelector("#trace-title").focus({ preventScroll: true });
         document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
       });
@@ -1908,6 +2135,9 @@ function renderChatSidebar() {
 }
 
 function showSavedTrace(run, earlier = [], key) {
+  if (privateChat) { showNotice("Exit incognito before opening a saved chat."); return; }
+  cancelPromptEdit();
+  clearWorkbenchDocument();
   viewingSavedTrace = true;
   displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
   paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result })));
@@ -1923,10 +2153,13 @@ function showSavedTrace(run, earlier = [], key) {
 
 function startNewChat() {
   if (busy) return;
+  cancelPromptEdit(false);
+  clearWorkbenchDocument();
   document.querySelector("#workbench-menu").close();
   navigate("workbench");
   activeChatId = null;
   activeChatTitle = "";
+  activeChatPrefix = [];
   activeChatResult = null;
   unseenActiveResult = false;
   activeChatNote = "";
@@ -1937,9 +2170,11 @@ function startNewChat() {
   chatControls.hidden = true;
   chatContextNote.textContent = "";
   activePrompt = null;
+  usageProgress = null;
   followingOutput = false;
   document.querySelector("#workbench").classList.remove("has-answer");
   form.elements.goal.value = "";
+  updateChatModeControls();
   resizeInputs();
   renderTrace(null);
   renderChatSidebar();
@@ -1970,7 +2205,9 @@ function renderTrace(run) {
   if (run || busy) document.querySelector("#workbench").classList.add("has-answer");
   if (run) renderWorkflowSteps(run.steps || [], run.status, run.policy);
   const prompt = run ? { goal: run.goal } : activePrompt;
-  const userMessage = renderUserMessage(prompt);
+  const editIndex = !viewingSavedTrace && run?.status && run.status !== "running"
+    && chatTurns.at(-1)?.goal === run.goal ? chatTurns.length - 1 : null;
+  const userMessage = renderUserMessage(prompt, editIndex);
   const promptPanel = document.querySelector("#conversation-prompt");
   promptPanel.replaceChildren();
   if (userMessage) promptPanel.append(userMessage);
@@ -1988,7 +2225,7 @@ function renderTrace(run) {
   const elapsed = observedRunTimes.get(run);
   const measured = Number.isFinite(elapsed) && elapsed >= 0;
   const explanation = element("details", measured ? "run-explanation worked-duration" : "run-explanation");
-  explanation.open = measured;
+  explanation.open = measured && run.status !== "completed";
   explanation.append(element("summary", "", measured
     ? `${run.status === "completed" ? "Worked for" : "Stopped after"} ${workedDuration(elapsed)}`
     : "How this ran"));
@@ -2050,37 +2287,13 @@ function renderTrace(run) {
   if (stepList.children.length) explanationBody.append(stepList);
 
   const resultBox = element("section", "result-ticket");
-  const resultHead = element("div", "result-head");
-  resultHead.append(element("span", "answer-caption", run.result ? "Answer" : "Run stopped"));
-  if (run.result) {
-    const copyBtn = element("button", "chip-button", "Copy");
-    copyBtn.type = "button";
-    copyBtn.addEventListener("click", async () => {
-      if (copyBtn.disabled) return;
-      copyBtn.disabled = true;
-      copyBtn.setAttribute("aria-busy", "true");
-      try {
-        await navigator.clipboard.writeText(run.result);
-        copyBtn.textContent = "Copied";
-      } catch {
-        copyBtn.textContent = "Couldn't copy";
-        copyBtn.title = "Select the answer text to copy it manually.";
-      } finally {
-        copyBtn.setAttribute("aria-busy", "false");
-        setTimeout(() => {
-          copyBtn.disabled = false;
-          copyBtn.textContent = "Copy";
-        }, 1400);
-      }
-    });
-    resultHead.append(copyBtn);
-  }
-  resultBox.append(resultHead);
   const answer = run.result ? element("div", "assistant-content") : null;
   if (answer) {
-    resultBox.append(answer);
+    resultBox.setAttribute("aria-label", "Answer");
+    resultBox.append(answer, renderResponseActions(run.result));
   } else {
-    resultBox.append(element("p", "step-error", run.error || "No response was produced."));
+    resultBox.append(element("span", "answer-caption", "Run stopped"),
+      element("p", "step-error", run.error || "No response was produced."));
   }
 
   renderTaskDetails(run, diagnostics);
@@ -2273,7 +2486,7 @@ function renderComparison() {
 
 function mergeRuns(incoming) {
   const tags = new Map(runs.filter(run => run?.conversation_id).map(run => [run.id,
-    { conversation_id: run.conversation_id, conversation_title: run.conversation_title }]));
+    { conversation_id: run.conversation_id, conversation_title: run.conversation_title, chat_prefix_ids: run.chat_prefix_ids }]));
   const byId = new Map();
   for (const run of [...incoming, ...runs]) {
     if (run && run.id && !byId.has(run.id)) byId.set(run.id, tags.has(run.id) ? { ...run, ...tags.get(run.id) } : run);
@@ -2338,14 +2551,17 @@ function resizeInputs() {
 
 function syncForm() {
   resizeInputs();
-  const policy = form.elements.policy.value;
-  const usesLiveModels = taskModels().some(model => model.connected);
-  const usesLiveCloud = taskCloudActive(policy);
+  const route = workbenchModelRoute(false);
+  const { policy } = route;
+  const usesLiveModels = route.models.some(model => model.connected);
+  const usesLiveCloud = route.models.some(model => model.connected && model.isCloud);
   const budgetVal = form.elements.budget.valueAsNumber;
 
   document.querySelector("#task-strategy").disabled = false;
   document.querySelector("#cost-limit").disabled = false;
-  document.querySelector("#policy-note").textContent = policy === "adaptive"
+  document.querySelector("#policy-note").textContent = route.pinnedId
+    ? "Pinned from the composer. One call to the chosen model, without routing or assessment."
+    : policy === "adaptive"
     ? "Uses enabled, connected models in cost order. Retry or escalate only the stage that needs it. Select a single-model policy to pin a model." : POLICIES[policy].help;
   document.querySelector("#budget-readout").textContent = Number.isFinite(budgetVal)
     ? `${integer.format(budgetVal)} tokens`
@@ -2371,8 +2587,8 @@ function syncForm() {
 
 function renderCloudUsage() {
   const control = document.querySelector("#cloud-usage");
-  const policy = form.elements.policy.value;
-  const cloudActive = taskCloudActive(policy);
+  const { policy, models, pinnedId } = workbenchModelRoute(false);
+  const cloudActive = models.some(model => model.connected && model.isCloud);
   for (const id of ["usage-percent", "profile-usage-track", "usage-note"]) {
     document.getElementById(id).hidden = !cloudActive;
   }
@@ -2381,7 +2597,7 @@ function renderCloudUsage() {
     return;
   }
   const candidate = busy ? usageProgress : selectedRun;
-  const run = candidate?.primary_model_id === selectedSlots.primary
+  const run = candidate?.primary_model_id === (pinnedId || selectedSlots.primary)
     && candidate?.cloud_model_id === selectedSlots.cloud && (busy || candidate?.policy === policy) ? candidate : null;
   const tokens = run ? run.metrics?.cloud_tokens : 0;
   const budget = run ? run.budget : form.elements.budget.valueAsNumber;
@@ -2410,8 +2626,18 @@ function openAllowanceSettings() {
 
 async function runExecution(compare) {
   if (busy) return;
+  const privateRun = privateChat;
+  if (compare && (privateRun || pendingPromptEdit)) {
+    showNotice(privateRun ? "Comparisons are unavailable during incognito." : "Send or cancel the edited prompt before comparing.");
+    return;
+  }
   if (HaloUpdates.isInstalling()) { showNotice("HALO is updating. You can start a new task after it restarts."); return; }
   if (settingsDialog.open) settingsDialog.close();
+  if (workbenchDocument) {
+    if (!compare) return runWorkbenchDocument();
+    showNotice("Remove the attachment before comparing models. No document was sent.");
+    return;
+  }
   const goal = form.elements.goal;
   const budgetInput = form.elements.budget;
   goal.setCustomValidity(goal.value.trim() ? "" : "Enter a task.");
@@ -2424,42 +2650,54 @@ async function runExecution(compare) {
 
   const budget = Math.max(0, Math.min(100000, Math.trunc(budgetInput.valueAsNumber || 0)));
   const goalText = goal.value.trim();
-  const primaryId = selectedSlots.primary;
+  const route = workbenchModelRoute(compare);
+  const primaryId = route.pinnedId || selectedSlots.primary;
   const cloudId = selectedSlots.cloud;
-  const policy = form.elements.policy.value;
+  const policy = route.policy;
   const strategy = document.querySelector("#task-strategy").value;
   const costField = document.querySelector("#cost-limit");
   const costLimit = costField.value === "" ? null : costField.valueAsNumber;
-  const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : taskModels(policy);
+  const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : route.models;
   if (!requiredModels.some(model => model.connected)) {
-    showNotice("Choose a connected model to start. Select a provider model to connect it, or use an installed Ollama model.");
+    showNotice(route.pinnedId ? "The pinned model is not connected. Reconnect it or select Smart routing."
+      : "Choose a connected model to start. Select a provider model to connect it, or use an installed Ollama model.");
     navigate("workbench");
     return;
   }
   let poolSnapshot = taskModels("adaptive");
-  let pinnedSnapshot = [...taskModels("local"), ...taskModels("strong")];
+  let pinnedSnapshot = route.pinnedId ? route.models : [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
+  const useLearning = prefs.learn && !compare && !privateRun;
+  if (!compare && pendingPromptEdit) {
+    // Keep the old saved chat and edit only the in-memory continuation on Send.
+    chatTurns = chatTurns.slice(0, pendingPromptEdit.index);
+    activeChatPrefix = privateRun ? [] : chatTurns.map(turn => turn.id).filter(Boolean).slice(-20);
+    activeChatId = null;
+    activeChatTitle = "";
+    activeChatResult = null;
+    cancelPromptEdit(false);
+  }
   if (!compare && viewingSavedTrace) {
-    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatResult = null; displayedChatKey = null;
+    chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatPrefix = []; activeChatResult = null; displayedChatKey = null;
   }
   const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const executeTask = async values => {
     const startedAt = performance.now();
     const result = await HaloTasks.execute({
-    ...values, strategy, costLimit, priorTurns: conversation.priorTurns,
+    ...values, strategy, costLimit, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
     models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot).filter(model => !conversation.pinned || model.id === conversation.pinned.id),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
-    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
+    rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },privateRun ? [] : routingPrefs.samples(),useLearning ? prefs : {...prefs,learn:false},price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
     call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit,
-      strictZeroCost, prefs.learn && !compare, prefs.effort, phase => {
+      strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
         if (!attempt || attempt.request_phases?.includes(phase)) return;
         (attempt.request_phases ??= []).push(phase);
         if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
-      }),
+      }, privateRun),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;
@@ -2473,7 +2711,7 @@ async function runExecution(compare) {
     }
     });
     observedRunTimes.set(result, performance.now() - startedAt);
-    if (prefs.learn && !compare) {
+    if (useLearning) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }
     for (const step of result.steps || []) {
@@ -2485,6 +2723,7 @@ async function runExecution(compare) {
   };
   showNotice();
   busy = true;
+  updateChatModeControls();
   usageProgress = null;
   if (!compare) {
     paintEarlierTurns();
@@ -2494,7 +2733,7 @@ async function runExecution(compare) {
       ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
       : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     chatContextNote.textContent = activeChatNote;
-    if (!activeChatId) {
+    if (!privateRun && !activeChatId) {
       activeChatId = globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2);
       activeChatTitle = goalText.replace(/\s+/g, " ").slice(0, 100);
     }
@@ -2528,7 +2767,7 @@ async function runExecution(compare) {
   }
 
   try {
-    if (prefs.learn && runtimeInfo.runtime === "local" && !compare) {
+    if (useLearning && runtimeInfo.runtime === "local") {
       // Never apply historical evidence to a tag whose current digest is unknown.
       let versions = {};
       try {
@@ -2555,7 +2794,7 @@ async function runExecution(compare) {
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
-      chatTurns = [...chatTurns, { goal: goalText, answer: result.result || "", scope: conversation.scope,
+      chatTurns = [...chatTurns, { id: result.id, goal: goalText, answer: result.result || "", scope: conversation.scope,
         recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;
@@ -2565,8 +2804,13 @@ async function runExecution(compare) {
         chatContextNote.textContent = activeChatNote;
         renderTrace(result);
       }
-      mergeRuns([{ ...result, conversation_id: activeChatId, conversation_title: activeChatTitle }]);
-      await persistRunToLocalServer(result);
+      if (!privateRun) {
+        const saved = { ...result, conversation_id: activeChatId, conversation_title: activeChatTitle,
+          ...(activeChatPrefix.length ? { chat_prefix_ids: activeChatPrefix } : {}) };
+        mergeRuns([saved]);
+        // Desktop only needs the grouping ID for scoped history deletion. Titles and branch links stay in this browser.
+        await persistRunToLocalServer({ ...result, conversation_id: activeChatId });
+      }
     }
   } catch (error) {
     showNotice(error.message);
@@ -2584,6 +2828,7 @@ async function runExecution(compare) {
     }
   } finally {
     busy = false;
+    updateChatModeControls();
     if (!compare && viewingSavedTrace && activePrompt) {
       chatContextNote.textContent = "Saved chat · read-only. Sending a message starts a new chat.";
     }
@@ -2607,14 +2852,14 @@ function openPreflight() {
   const add=(value,style="field-note")=>element("p",style,value);
   content.replaceChildren();
   try {
-    const policy=form.elements.policy.value;
+    const route=workbenchModelRoute(false);
+    const { policy, models }=route;
     const costField=document.querySelector("#cost-limit");
-    const models=taskModels(policy);
     const conversation=chatRoute(models,policy);
     const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
       strategy:document.querySelector("#task-strategy").value,budget:form.elements.budget.valueAsNumber,
       costLimit:costField.value===""?null:costField.valueAsNumber,
-      primaryId:selectedSlots.primary,cloudId:selectedSlots.cloud,
+      primaryId:route.pinnedId || selectedSlots.primary,cloudId:selectedSlots.cloud,pinnedDirect:Boolean(route.pinnedId),
       models:models.filter(model=>!conversation.pinned || model.id===conversation.pinned.id), priorTurns:conversation.priorTurns,
       eligibleModel:strictZeroCostControl.checked?allowsStrictModel:undefined,
       routeBlock:(entry,attempts)=>HaloRoutingPreferences.routeBlock(entry,routingPrefs.get(),attempts)});
@@ -2622,7 +2867,8 @@ function openPreflight() {
     const dollarLimit=estimate.costLimit===null?"no dollar allowance":cost(estimate.costLimit)+" estimated dollar allowance";
     const stage=estimate.planned?"Planning":"Drafting";
     content.append(add(policyName(policy)+" · "+stage+" first · "+count(estimate.budget)+" cloud tokens · "+dollarLimit),
-      add(callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),
+      add(route.pinnedId ? "One model call. No planning, assessment, retry, or fallback."
+        : callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),
       add("First call only: the actual route, tokenization, prices, follow-up stages and retry costs can differ. No request is sent by this check."));
     if(!estimate.routes.length) content.append(add("Choose a model or enable a connected model in Settings → Routing pool."));
     else if(!estimate.routes.some(route=>!route.blocked)) content.append(add("No model can start under the current settings."));
@@ -2720,6 +2966,69 @@ function initializeWorkbenchDrawer() {
   update();
 }
 initializeWorkbenchDrawer();
+
+function initializeChatSidebarResize() {
+  const grip = document.querySelector("#chat-sidebar-resizer");
+  const workspace = grip?.closest(".workspace-main");
+  if (!workspace || !chatSidebar) return;
+  const key = "halo.chat-sidebar-width";
+  const defaultWidth = 248;
+  const minimum = 180;
+  const maximum = () => Math.min(420, Math.floor(window.innerWidth * .42));
+  let preferred = defaultWidth;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && /^\d{3}$/.test(saved)) preferred = Math.max(minimum, Math.min(420, Number(saved)));
+  } catch { /* Local layout preferences are optional. */ }
+  let activePointer;
+  let startX;
+  let startWidth;
+  let current;
+  const apply = (requested, save = false) => {
+    current = Math.max(minimum, Math.min(maximum(), Math.round(requested)));
+    workspace.style.setProperty("--chat-sidebar-width", `${current}px`);
+    grip.setAttribute("aria-valuemax", String(maximum()));
+    grip.setAttribute("aria-valuenow", String(current));
+    if (save) {
+      preferred = current;
+      try { localStorage.setItem(key, String(preferred)); } catch { /* Layout still works. */ }
+    }
+  };
+  const rtl = () => getComputedStyle(chatSidebar).direction === "rtl";
+  apply(preferred);
+  window.addEventListener("resize", () => apply(preferred));
+  grip.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    activePointer = event.pointerId;
+    startX = event.clientX;
+    startWidth = current;
+    grip.focus({ preventScroll: true });
+    grip.setPointerCapture(activePointer);
+    grip.setAttribute("data-dragging", "");
+  });
+  grip.addEventListener("pointermove", event => {
+    if (event.pointerId !== activePointer) return;
+    apply(startWidth + (event.clientX - startX) * (rtl() ? -1 : 1));
+  });
+  const stop = event => {
+    if (event.pointerId !== activePointer) return;
+    activePointer = undefined;
+    grip.removeAttribute("data-dragging");
+    apply(event.type === "pointerup" ? current : preferred, event.type === "pointerup");
+  };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => grip.addEventListener(type, stop));
+  grip.addEventListener("dblclick", () => apply(defaultWidth, true));
+  grip.addEventListener("keydown", event => {
+    const step = rtl() ? -16 : 16;
+    const values = { ArrowLeft: current - step, ArrowRight: current + step,
+      Home: minimum, End: maximum(), Enter: defaultWidth };
+    if (!Object.hasOwn(values, event.key)) return;
+    event.preventDefault();
+    apply(values[event.key], true);
+  });
+}
+initializeChatSidebarResize();
+
 document.querySelector("#settings-open").addEventListener("click", () => settingsDialog.showModal());
 for (const link of document.querySelectorAll(".workspace-sidebar a[data-view]")) {
   link.addEventListener("click", event => {
@@ -2770,7 +3079,7 @@ form.elements.goal.addEventListener("keydown", event => {
 });
 // Transient disclosures are menus; routing explanations stay open while users
 // interact elsewhere.
-const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help')];
+const transientMenus = () => [...document.querySelectorAll('#workspace-profile, .model-about, .connection-help, .saved-chat-actions')];
 document.addEventListener("pointerdown", event => {
   for (const menu of transientMenus()) {
     if (menu.open && !menu.contains(event.target)) menu.open = false;
@@ -2873,7 +3182,7 @@ async function bootstrap() {
     };
   }
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
-    HaloUpdates.start(() => busy);
+    if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);
     window.HaloLocalFit?.enableScan();
   }
   installLocalTaskModels(runtimeInfo.local_models);
@@ -2890,6 +3199,9 @@ async function bootstrap() {
     }
   }
 
+  historyBackendReady = runtimeInfo.runtime === "local" || !["localhost", "127.0.0.1"].includes(location.hostname)
+    || ["hosted", "web"].includes(relayRes.value?.runtime);
+  renderChatSidebar();
   if (runtimeInfo.desktop) {
     try {
       const response = await fetch("/api/provider-credentials", { cache: "no-store" });
@@ -2976,6 +3288,8 @@ function restorePreferences() {
   try {
     const preferences = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || "{}");
     if (Object.hasOwn(POLICIES, preferences.policy)) form.elements.policy.value = preferences.policy;
+    if (preferences.policy === "local" && typeof preferences.composerPinnedId === "string")
+      composerPinnedId = preferences.composerPinnedId;
     if (["auto","direct","planned"].includes(preferences.strategy)) document.querySelector("#task-strategy").value = preferences.strategy;
     if (preferences.costLimit === null || (Number.isFinite(preferences.costLimit) && preferences.costLimit >= 0)) document.querySelector("#cost-limit").value = preferences.costLimit ?? "";
     if (Number.isInteger(preferences.budget) && preferences.budget >= 0 && preferences.budget <= 100000) {
@@ -2990,6 +3304,7 @@ function savePreferences() {
   try {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       policy: form.elements.policy.value,
+      composerPinnedId,
       strategy: document.querySelector("#task-strategy").value,
       costLimit: document.querySelector("#cost-limit").value === "" ? null : document.querySelector("#cost-limit").valueAsNumber,
       budget: form.elements.budget.valueAsNumber
@@ -3000,8 +3315,14 @@ function savePreferences() {
 }
 
 initTaskControls();
+initWorkbenchDocuments();
 restorePreferences();
 form.addEventListener("change", savePreferences);
-document.querySelector("#policy").addEventListener("change", savePreferences);
+document.querySelector("#policy").addEventListener("change", () => {
+  composerPinnedId = null;
+  savePreferences();
+  renderConfiguredTriggers();
+  syncForm();
+});
 document.querySelector("#budget-slider").addEventListener("change", savePreferences);
 bootstrap().finally(() => { window.haloReady = true; window.dispatchEvent(new Event("halo:ready")); });
