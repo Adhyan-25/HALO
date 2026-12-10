@@ -2346,6 +2346,43 @@ const usageHistoryExport = document.querySelector("#usage-history-export");
 const usageHistorySummary = document.querySelector("#usage-history-summary");
 const usageHistoryDays = document.querySelector("#usage-history-days");
 
+const usageDialog = document.querySelector("#workspace-usage");
+
+function renderWorkspaceUsage() {
+  const usage = RelayCloudUsage.summarizeProviders(runs, { providers: Object.keys(PROVIDERS) });
+  const container = document.querySelector("#workspace-usage-providers");
+  const coverage = document.querySelector("#workspace-usage-coverage");
+  const tokenLabel = (value, missing, calls) =>
+    missing === calls ? "Unknown" : count(value) + (missing ? " (partial)" : "");
+  container.replaceChildren(usage.providers.length
+    ? dataTable(["Provider", "Requests", "Input tokens", "Output tokens"], usage.providers.map(row => [
+      PROVIDERS[row.id].name, count(row.calls), tokenLabel(row.input, row.missingInput, row.calls),
+      tokenLabel(row.output, row.missingOutput, row.calls),
+    ]))
+    : element("p", "field-note", "No cloud requests by provider in saved history for this period."));
+  const notes = [];
+  if (usage.unattributed) notes.push(`${count(usage.unattributed)} saved cloud attempts could not be assigned to a provider.`);
+  if (usage.undated) notes.push(`${count(usage.undated)} undated ${usage.undated === 1 ? "run was" : "runs were"} excluded.`);
+  coverage.textContent = notes.join(" ");
+  coverage.hidden = !notes.length;
+}
+
+document.querySelector("#workspace-usage-open").addEventListener("click", () => {
+  document.querySelector("#workspace-profile").open = false;
+  renderWorkspaceUsage();
+  if (!usageDialog.open) usageDialog.showModal();
+});
+
+document.querySelector("#workspace-usage-history").addEventListener("click", event => {
+  event.preventDefault();
+  usageDialog.close();
+  document.querySelector("#workbench-menu").close();
+  navigate("history");
+  const settings = document.querySelector("#openrouter-allowance-panel");
+  settings.open = true;
+  settings.querySelector("summary").focus();
+});
+
 function currentUsageHistory() {
   return RelayCloudUsage.summarizeHistory(runs, { days: Number(usageHistoryPeriod.value) });
 }
@@ -2425,11 +2462,12 @@ allowanceCheckButton.addEventListener("click", async () => {
     const formatUSD = value => Number.isFinite(value) ? `USD ${value.toFixed(2)}` : "not reported";
     const budget = `Key spend limit: ${formatUSD(data.limit)}; remaining: ${formatUSD(data.limit_remaining)}.`;
     const rhythm = ["daily", "weekly", "monthly"].includes(data.limit_reset) ? ` Reset: ${data.limit_reset}.` : "";
-    const daily = data.free_model_daily_requests;
-    const requestCount = value => Number.isSafeInteger(value) && value >= 0 ? count(value) : "not reported";
-    allowanceCheckStatus.textContent = budget + rhythm + (daily
-      ? ` Free-model daily requests: ${requestCount(daily.remaining)} remaining of ${requestCount(daily.limit)}.`
-      : " Free-model request limits not reported.");
+    const dailyLimit = data.free_model_daily_requests?.limit;
+    allowanceCheckStatus.textContent = budget + rhythm + (
+      Number.isSafeInteger(dailyLimit) && dailyLimit > 0
+        ? ` Free-model policy: ${count(dailyLimit)} requests per UTC day, where applicable. OpenRouter does not confirm whether this ceiling applies to every request from this connection.`
+        : " Free-model request policy not reported.");
+
   } catch {
     if (getStoredKey("openrouter") === key && !document.querySelector("#history").hidden) {
       allowanceCheckStatus.textContent = "Could not check OpenRouter. No model was run.";
@@ -2441,6 +2479,7 @@ allowanceCheckButton.addEventListener("click", async () => {
 
 function renderHistory() {
   renderUsageHistory();
+  if (usageDialog.open) renderWorkspaceUsage();
   renderChatSidebar();
   const container = document.querySelector("#history-content");
   document.querySelector("#history-count").textContent = `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
@@ -3102,7 +3141,7 @@ document.addEventListener("keydown", event => {
     event.stopPropagation();
   }
 }, true);
-for (const dialog of [settingsDialog, modelPicker, document.querySelector("#providers")]) {
+for (const dialog of [usageDialog, settingsDialog, modelPicker, document.querySelector("#providers")]) {
   const trigger = dialog === modelPicker ? () => document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger") : null;
   dialog.addEventListener("close", () => {
     trigger?.()?.setAttribute("aria-expanded", "false");

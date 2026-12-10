@@ -42,8 +42,9 @@ if __name__ == "__main__":
                 page.evaluate("providerKeyStore.set('openrouter','synthetic-browser-only-key')")
                 button.click()
                 page.wait_for_function("document.querySelector('#openrouter-allowance-status').textContent.includes('USD 0.00')")
-                assert "not reported remaining of 50" in status.inner_text()
+                assert "50 requests per UTC day, where applicable" in status.inner_text()
                 assert "synthetic-browser-only-key" not in status.inner_text()
+                assert "remaining of" not in status.inner_text()
                 assert checks == [{"action":"check_openrouter_allowance","api_key":"synthetic-browser-only-key"}]
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
                 print(f"PASS explicit metadata only, no prompt or inference at {width}px", flush=True)
