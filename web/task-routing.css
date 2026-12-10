@@ -120,8 +120,9 @@
   }
 }
 
-/* Separate open and rename actions so the chat remains one keyboard target. */
-.saved-chat-item { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; gap: 2px; }
+/* Separate chat navigation from its actions without clipping a popup to the scroll pane. */
+.saved-chat-item { position: relative; display: grid; min-width: 0; margin-block-end: 2px; }
+.saved-chat-item > .saved-chat-row { width: calc(100% - 46px); }
 .chat-rename-button {
   min-width: 44px;
   min-height: 44px;
@@ -153,8 +154,10 @@
 .chat-rename-actions button[type="submit"] { background: var(--amber); color: #241b10; }
 
 /* Keep one 44px chat actions trigger in desktop and mobile history. */
-.saved-chat-actions { position: relative; }
 .saved-chat-actions > summary {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
   display: grid;
   place-items: center;
   width: 44px;
@@ -169,18 +172,17 @@
 .saved-chat-actions > summary:hover, .saved-chat-actions[open] > summary { background: var(--paper-band); }
 .saved-chat-actions > summary:focus-visible { outline: 2px solid var(--rust); outline-offset: -2px; }
 .saved-chat-action-panel {
-  position: absolute;
-  z-index: 3;
-  inset-inline-end: 0;
-  inset-block-start: 100%;
-  display: grid;
-  width: 8rem;
-  padding: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  margin: 2px 0 6px;
+  padding: 3px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--paper-input);
-  box-shadow: 0 6px 18px #1713092b;
 }
+.saved-chat-action-note { flex-basis: 100%; padding: 0 .4rem .35rem; color: var(--muted); font-size: .72rem; text-align: end; }
 .saved-chat-action-panel .chat-rename-button { text-align: start; padding-inline: 10px; }
 .saved-chat-row small { flex: none; }
 @media (min-width: 761px) and (max-width: 900px) {

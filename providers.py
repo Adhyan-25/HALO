@@ -108,7 +108,8 @@ def discover_local_model() -> str:
     tags = dict(list(_ollama_tags().items())[:40])
     _installed_local_models = list(tags)
     _installed_local_versions = {name: digest for name, digest in tags.items() if digest}
-    _discovered_local_model = os.environ.get("OLLAMA_MODEL", "").strip() or next(iter(tags), "")
+    previous = _discovered_local_model if _discovered_local_model in tags else ""
+    _discovered_local_model = os.environ.get("OLLAMA_MODEL", "").strip() or previous or next(iter(tags), "")
     return _discovered_local_model
 
 
@@ -360,7 +361,7 @@ _PLAN_SCHEMA = _object_schema({"steps": {"type": "array", "minItems": 1, "maxIte
         "criteria": {"type": "array", "items": _TEXT, "minItems": 1, "maxItems": 5},
         "effort": {"type": "string", "enum": ["low", "medium", "high"]},
     })}})
-_QWEN_CONTRACTS = {"solve": _ANSWER_SCHEMA, "synthesize": _ANSWER_SCHEMA,
+_OLLAMA_STAGE_CONTRACTS = {"solve": _ANSWER_SCHEMA, "synthesize": _ANSWER_SCHEMA,
                    "assess": _ASSESS_SCHEMA, "plan": _PLAN_SCHEMA}
 
 
@@ -421,7 +422,10 @@ def relay_stage(
         if local_context is not None:
             body["options"]["num_ctx"] = local_context
         timeout = 420 if os.environ.get("RELAY_OLLAMA_CPU") == "1" else 90
-        qwen3 = bool(re.match(r"^qwen3(?:[.:-]|$)", resolved.lower()))
+        controlled_thinking = (
+            re.match(r"^qwen3(?:[.:-]|$)", resolved.lower())
+            or re.fullmatch(r"deepseek-r1(?::[a-z0-9._-]+)?", resolved.lower())
+        ) and stage in _OLLAMA_STAGE_CONTRACTS
         if quick_greeting:
             timeout = 30
             body["options"].update(num_predict=min(limit, 96), num_ctx=min(local_context or 2048, 2048))
@@ -432,14 +436,14 @@ def relay_stage(
                             'Return JSON only. Example: {"answer":"Hi! What can I help you with?",'
                             '"handoff":"Greeted the user."}'),
             })
-        elif qwen3 and stage in _QWEN_CONTRACTS:
+        elif controlled_thinking:
             # Thinking can consume the output limit before a chat answer has been emitted.
-            body["format"] = _QWEN_CONTRACTS[stage]
+            body["format"] = _OLLAMA_STAGE_CONTRACTS[stage]
             body["messages"].insert(0, {
                 "role": "system",
                 "content": "You are HALO, an AI assistant. Follow the current task and return the requested JSON fields only.",
             })
-        if qwen3 and stage in _QWEN_CONTRACTS:
+        if controlled_thinking:
             body["think"] = False
         before = _ollama_tags().get(resolved) if expected_local_digest else None
         started = time.monotonic()

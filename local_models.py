@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import ctypes
+import http.client
 import json
-import logging
 import math
 import os
 import re
 import shutil
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -27,6 +28,47 @@ CATALOG = [
     {"model": "qwen2.5:14b", "size_gb": 9.0, "note": "Best quality; needs a large GPU or lots of RAM."},
 ]
 CATALOG_NAMES = {entry["model"] for entry in CATALOG}
+CATALOG_BYTES = {entry["model"]: round(entry["size_gb"] * 1e9) for entry in CATALOG}
+DISK_HEADROOM = 1_000_000_000
+
+
+def model_disk_free():
+    """Free bytes on the model folder's local volume; never return its path."""
+    path = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
+    if not path.is_absolute() or str(path).startswith(("//", "\\")):
+        return None
+    try:
+        while not path.exists() and path != path.parent:
+            path = path.parent
+        return shutil.disk_usage(path).free
+    except OSError:
+        return None
+
+
+def desktop_setup():
+    inventory = installed_inventory()
+    running = inventory["state"] == "ready"
+    return {"running": running, "installed": running or ollama_installed(),
+            "models": [entry["name"] for entry in inventory["models"]
+                       if entry["name"] in CATALOG_NAMES and not entry["cloud_hint"]],
+            "free_bytes": model_disk_free(), "pull": PULLS.snapshot()}
+
+
+def start_desktop_pull(model):
+    if not isinstance(model, str) or model not in CATALOG_BYTES:
+        raise ValueError("Choose one of the recommended models.")
+    current = desktop_setup()
+    if not current["running"]:
+        raise ValueError("Open Ollama first, then check again.")
+    if model in current["models"]:
+        return {"state": "done", "model": model}
+    available = current["free_bytes"]
+    if available is None:
+        raise ValueError("HALO could not check free space on the Ollama model drive.")
+    if available < CATALOG_BYTES[model] + DISK_HEADROOM:
+        raise ValueError("There isn’t enough free space to safely download this model.")
+    return PULLS.start(model)
+
 
 
 def hardware() -> dict:
@@ -128,10 +170,14 @@ def _dxgi_adapters() -> list[dict]:
     return adapters
 
 
+def ollama_installed() -> bool:
+    return bool(shutil.which("ollama")) or (
+        os.name == "nt" and (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama.exe").exists())
+
+
 def ollama_status() -> dict:
     """Whether Ollama is installed/running and which models it has."""
-    installed = bool(shutil.which("ollama")) or (
-        os.name == "nt" and (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama.exe").exists())
+    installed = ollama_installed()
     try:
         with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=1) as response:
             payload = json.loads(response.read().decode("utf-8"))
@@ -269,11 +315,12 @@ def overview() -> dict:
 
 
 class PullManager:
-    """Downloads one catalog model at a time through Ollama's /api/pull, tracking progress."""
+    """Download one approved model over the fixed Ollama loopback API."""
 
     def __init__(self, on_done=None):
         self.on_done = on_done
         self.lock = threading.Lock()
+        self._socket = None
         self.state = {"state": "idle", "model": None, "completed": 0, "total": 0, "status": None, "error": None}
 
     def snapshot(self) -> dict:
@@ -284,44 +331,74 @@ class PullManager:
         if model not in CATALOG_NAMES:
             raise ValueError("Choose one of the suggested models.")
         with self.lock:
-            if self.state["state"] == "pulling":
+            if self.state["state"] in ("pulling", "canceling"):
                 return dict(self.state)
             self.state = {"state": "pulling", "model": model, "completed": 0, "total": 0,
                           "status": "starting", "error": None}
         threading.Thread(target=self._pull, args=(model,), daemon=True, name="HALO model pull").start()
         return self.snapshot()
 
-    def _set(self, **values):
+    def cancel(self) -> dict:
         with self.lock:
-            self.state.update(values)
+            if self.state["state"] == "pulling":
+                self.state["state"] = "canceling"
+                if self._socket is not None:
+                    try:
+                        self._socket.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+            return dict(self.state)
 
     def _pull(self, model: str):
-        request = urllib.request.Request(OLLAMA + "/api/pull", method="POST",
-                                         data=json.dumps({"model": model, "stream": True}).encode(),
-                                         headers={"Content-Type": "application/json"})
+        connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=60)
+        outcome, error = "error", "Ollama ended the download without confirming it."
+        success = False
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                for line in response:
+            connection.connect()
+            with self.lock:
+                if self.state["state"] == "canceling":
+                    return
+                self._socket = connection.sock
+            connection.request("POST", "/api/pull", json.dumps({"model": model, "stream": True}),
+                               {"Content-Type": "application/json"})
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise RuntimeError("Ollama could not start the download. Try again.")
+                while line := response.readline(65537):
+                    if len(line) > 65536:
+                        raise RuntimeError("Ollama sent an invalid progress update.")
                     if not line.strip():
                         continue
                     event = json.loads(line)
                     if event.get("error"):
-                        raise RuntimeError(str(event["error"])[:300])
-                    update = {"status": str(event.get("status", ""))[:120]}
-                    if event.get("total"):
-                        update.update(total=int(event["total"]), completed=int(event.get("completed") or 0))
-                    self._set(**update)
-                    if event.get("status") == "success":
-                        self._set(state="done", status="success")
-                        if self.on_done:
-                            self.on_done()
-                        return
-            raise RuntimeError("Ollama ended the download without confirming it.")
-        except urllib.error.URLError:
-            self._set(state="error", error="Ollama isn't running. Start Ollama, then try again.")
-        except Exception as exc:
-            logging.exception("Model pull failed")
-            self._set(state="error", error=str(exc) or "The download failed.")
+                        raise RuntimeError("Not enough disk space." if "disk full" in str(event["error"]).lower()
+                                           else "Ollama could not finish the download. Try again.")
+                    with self.lock:
+                        if self.state["state"] == "canceling":
+                            break
+                        total, completed = event.get("total"), event.get("completed")
+                        if type(total) is int and type(completed) is int and 0 <= completed <= total:
+                            self.state.update(total=total, completed=completed)
+                        if event.get("status") == "success":
+                            success = True
+                            break
+            if success and self.on_done:
+                self.on_done()
+            if success:
+                outcome, error = "done", None
+        except (OSError, http.client.HTTPException):
+            error = "Ollama isn’t responding. Open Ollama and try again."
+        except RuntimeError as exc:
+            error = str(exc)
+        except (ValueError, TypeError, AttributeError):
+            error = "Ollama sent an invalid progress update."
+        finally:
+            connection.close()
+            with self.lock:
+                self._socket = None
+                if self.state["state"] == "canceling" and outcome != "done":
+                    outcome, error = "canceled", None
+                self.state.update(state=outcome, status=outcome, error=error)
 
 
 def _rediscover():

@@ -54,6 +54,7 @@ def verify(browser, base, width, theme):
     scan = page.get_by_role("button", name="Scan this PC", exact=True)
     status = page.locator("[data-local-fit-status]")
     profile = page.locator("[data-detected-profile]")
+    page.get_by_text("Enter hardware manually", exact=True).click()
     expect(ram).to_be_visible()
     expect(vram).to_be_disabled()
     estimate.click()

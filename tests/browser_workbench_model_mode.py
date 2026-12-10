@@ -19,7 +19,7 @@ def check(browser, host, width):
       window.fetch = (url, options) => {
         if (url === '/api/relay' && options?.method === 'POST') {
           const request = JSON.parse(options.body);
-          if (request.prompt.includes('Synthetic pin failure')) {
+          if (request.prompt.includes('Synthetic pin failure') || request.model === 'deepseek-r1:latest') {
             calls.push(request);
             return Promise.resolve(new Response(JSON.stringify({error:'Fixture unavailable'}),{status:503}));
           }
@@ -95,6 +95,25 @@ def check(browser, host, width):
     assert page.evaluate("""() => calls.length===6 && calls[4].stage==='solve' &&
       calls[5].stage==='assess' && !calls[4].prompt.includes('prior_turns') &&
       !calls[4].prompt.includes('Separate cloud question')""")
+    page.locator("#new-chat" if width < 760 else "#sidebar-new-chat").click()
+    page.evaluate("""() => {
+      runtimeInfo.local_models=['deepseek-r1:latest','fixture:latest'];
+      installLocalTaskModels(runtimeInfo.local_models);
+      routingPool['ollama:deepseek-r1:latest']={enabled:true};
+      selectedSlots.primary='ollama:deepseek-r1:latest';
+      renderSlotControls();syncForm();
+    }""")
+    open_picker()
+    assert "3 ready" in page.locator('#model-results [data-model-id="smart-routing"]').inner_text()
+    choose("smart-routing")
+    send("Hi")
+    assert page.evaluate("""() => calls.slice(6).map(r => r.model).join() ===
+      'deepseek-r1:latest,fixture:latest' && calls.slice(6).every(r => r.provider==='ollama')""")
+    page.locator("#new-chat" if width < 760 else "#sidebar-new-chat").click()
+    open_picker()
+    choose("ollama:deepseek-r1:latest")
+    send("Hi", "failed")
+    assert page.evaluate("calls.length===9 && calls.at(-1).model==='deepseek-r1:latest'")
     page.close()
     print(f"PASS {width}: keyboard, configured pins, direct cloud/local, privacy and Smart routing restore")
 

@@ -22,6 +22,7 @@
   <script defer src="/task-routing-ui.js"></script>
   <script defer src="/provider-key-store.js"></script>
   <link rel="stylesheet" href="/task-routing.css">
+  <link rel="stylesheet" href="/desktop-updates.css">
   <script defer src="/desktop-updates.js"></script>
   <script defer src="/routing-preferences.js"></script>
   <script defer src="/vendor/markdown-it-15.0.3.min.js"></script>
@@ -48,7 +49,6 @@
   <link rel="stylesheet" href="/minimal.css">
   <link rel="stylesheet" href="/motion-polish.css">
   <link rel="stylesheet" href="/catalogue.css">
-  <script defer src="/halo-orbit.js"></script>
   <script defer src="/scroll-reveal.js"></script>
 </head>
 <body class="halo-minimal workbench-page">
@@ -73,7 +73,7 @@
       <div class="halo-nav-actions">
         <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
         <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
-        <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" aria-controls="settings" hidden>Updates</button>
+        <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" aria-controls="desktop-updates-dialog" hidden>Update</button>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
       </div>
     </div>
@@ -106,6 +106,9 @@
       </a>
       <button id="settings-open" class="workspace-nav-icon" type="button" data-tooltip="Settings" aria-label="Settings" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="m19.4 13.5 1.2.9-1.2 2.1-1.5-.5a7.7 7.7 0 0 1-1.5.9l-.3 1.6h-2.4l-.4-1.6a7.7 7.7 0 0 1-1.6-.6l-1.3.8-1.7-1.7.8-1.3a7.7 7.7 0 0 1-.6-1.6l-1.6-.4v-2.4l1.6-.3a7.7 7.7 0 0 1 .9-1.5l-.5-1.5 2.1-1.2.9 1.2a7.7 7.7 0 0 1 1.7 0l.9-1.2 2.1 1.2-.5 1.5a7.7 7.7 0 0 1 .9 1.5l1.6.3v2.4z"/></svg><span class="workspace-nav-label" aria-hidden="true">Settings</span>
+      </button>
+      <button id="workspace-usage-open" class="workspace-nav-icon" type="button" data-tooltip="Usage" aria-label="Usage" aria-haspopup="dialog" aria-controls="workspace-usage">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 16v-3m4 3V9m4 7V6"/></svg><span class="workspace-nav-label" aria-hidden="true">Usage</span>
       </button>
       <details id="workspace-profile" class="workspace-profile">
         <summary class="workspace-nav-icon" data-tooltip="Profile" aria-label="Profile">
@@ -326,6 +329,20 @@
     </div>
   </main>
 
+  <dialog id="workspace-usage" class="settings-dialog" aria-labelledby="workspace-usage-title">
+    <header class="dialog-head"><div><h2 id="workspace-usage-title">Usage</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close usage">&#215;</button></form></header>
+    <div class="settings-body">
+      <p class="field-note">Last 7 days (UTC) · Saved HALO runs on this device, not all provider use.</p>
+      <div id="workspace-usage-providers"></div>
+      <p id="workspace-usage-coverage" class="field-note" hidden></p>
+      <details class="budget-control">
+        <summary>Advanced</summary>
+        <p class="field-note">Requests are cloud attempts HALO recorded, including retries. HALO retains up to 50 runs. Token totals use reported counts only. Incognito and document analysis are excluded.</p>
+        <a class="text-link" href="#history" id="workspace-usage-history">View history and OpenRouter limits</a>
+      </details>
+    </div>
+  </dialog>
+
   <dialog id="preflight" class="settings-dialog" aria-labelledby="preflight-title">
     <header class="dialog-head"><div><h2 id="preflight-title">Before you run</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close estimate">&#215;</button></form></header>
     <div class="settings-body" id="preflight-content"></div>
@@ -334,13 +351,6 @@
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <header class="dialog-head"><div><h2 id="settings-title">Settings</h2></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
-      <section class="settings-section desktop-updates" id="desktop-updates" aria-labelledby="updates-title" hidden>
-        <div class="updates-summary"><h3 id="updates-title">App updates</h3><span id="installed-version" class="badge"></span></div>
-        <p id="update-status" class="update-status" role="status" aria-live="polite">Checking for updates…</p>
-        <p id="update-detail" class="field-note">HALO checks when it opens. You choose when to install.</p>
-        <div class="settings-actions"><button id="update-check" type="button" class="button button-secondary compact">Check for updates</button><button id="update-install" type="button" class="button button-primary compact" hidden>Update &amp; restart</button></div>
-        <p class="field-note">History, preferences, and remembered connections are kept. Session-only API keys need to be entered again after restart.</p>
-      </section>
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage</h3>
         <p class="field-note">HALO manages chat memory and reply length automatically. You can change the limits in Advanced settings.</p>

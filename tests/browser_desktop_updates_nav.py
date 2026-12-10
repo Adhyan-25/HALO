@@ -1,4 +1,4 @@
-"""Desktop updater stays in the Workbench header in both layouts."""
+"""Desktop Update always stays in the Workbench header in both layouts."""
 import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -49,22 +49,23 @@ def verify(browser, base, width, desktop):
         assert actions == []
         page.close()
         return
-    button.filter(has_text="Up to date").wait_for()
+    button.filter(has_text="Update").wait_for()
     for view in ("models", "history", "workbench"):
         page.evaluate("(view) => navigate(view)", view)
         assert button.is_visible()
         assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
     button.click()
+    page.get_by_role("dialog", name="App updates").locator("#update-status").get_by_text("Up to date").wait_for()
     page.get_by_role("button", name="Check for updates").click()
     page.get_by_role("button", name="Update & restart").wait_for()
-    page.get_by_role("button", name="Close settings").click()
-    assert "Update available" in button.inner_text()
+    page.get_by_role("button", name="Close updates").click()
+    assert button.inner_text() == "Update"
     page.set_viewport_size(dict(width=1280 if width == 320 else 320, height=820))
     assert button.is_visible()
     assert actions == ["status", "check"]
     page.goto(base + "/workbench.html#updates")
     page.get_by_role("button", name="Check for updates").wait_for()
-    assert page.locator("#settings").evaluate("dialog => dialog.open")
+    assert page.locator("#desktop-updates-dialog").evaluate("dialog => dialog.open")
     page.close()
 
 

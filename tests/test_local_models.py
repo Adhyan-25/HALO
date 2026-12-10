@@ -15,14 +15,17 @@ import local_models
 
 
 def stream(*events):
-    response = MagicMock()
-    response.__enter__.return_value = io.BytesIO(b"".join(json.dumps(e).encode() + b"\n" for e in events))
-    return response
+    connection = MagicMock()
+    body = io.BytesIO(b"".join(json.dumps(e).encode() + b"\n" for e in events))
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.status = 200
+    response.readline.side_effect = body.readline
+    return connection
 
 
 def wait(manager):
     deadline = time.time() + 5
-    while manager.snapshot()["state"] == "pulling" and time.time() < deadline:
+    while manager.snapshot()["state"] in ("pulling", "canceling") and time.time() < deadline:
         time.sleep(0.01)
     return manager.snapshot()
 
@@ -146,7 +149,7 @@ class PullTests(unittest.TestCase):
         manager = local_models.PullManager(on_done=done)
         events = stream({"status": "pulling manifest"}, {"status": "downloading", "total": 100, "completed": 40},
                         {"status": "success"})
-        with patch.object(local_models.urllib.request, "urlopen", return_value=events):
+        with patch.object(local_models.http.client, "HTTPConnection", return_value=events):
             manager.start("qwen2.5:3b")
             state = wait(manager)
         self.assertEqual((state["state"], state["completed"], state["total"]), ("done", 40, 100))
@@ -154,17 +157,52 @@ class PullTests(unittest.TestCase):
 
     def test_ollama_error_is_reported(self):
         manager = local_models.PullManager()
-        with patch.object(local_models.urllib.request, "urlopen", return_value=stream({"error": "disk full"})):
+        with patch.object(local_models.http.client, "HTTPConnection", return_value=stream({"error": "disk full"})):
             manager.start("qwen2.5:3b")
             state = wait(manager)
-        self.assertEqual((state["state"], state["error"]), ("error", "disk full"))
+        self.assertEqual((state["state"], state["error"]), ("error", "Not enough disk space."))
 
     def test_ollama_not_running(self):
         manager = local_models.PullManager()
-        with patch.object(local_models.urllib.request, "urlopen", side_effect=urllib.error.URLError("refused")):
+        connection = MagicMock()
+        connection.connect.side_effect = ConnectionRefusedError
+        with patch.object(local_models.http.client, "HTTPConnection", return_value=connection):
             manager.start("qwen2.5:3b")
             state = wait(manager)
-        self.assertIn("isn't running", state["error"])
+        self.assertIn("isn’t responding", state["error"])
+
+    def test_cancel_closes_the_active_stream_and_never_claims_ready(self):
+        manager = local_models.PullManager(on_done=MagicMock())
+        started, unblocked = threading.Event(), threading.Event()
+        connection = stream()
+        def wait_for_cancel(_):
+            started.set()
+            self.assertTrue(unblocked.wait(2))
+            return b""
+        connection.getresponse.return_value.__enter__.return_value.readline.side_effect = wait_for_cancel
+        connection.sock.shutdown.side_effect = lambda _: unblocked.set()
+        with patch.object(local_models.http.client, "HTTPConnection", return_value=connection):
+            manager.start("qwen2.5:3b")
+            self.assertTrue(started.wait(1))
+            self.assertEqual(manager.cancel()["state"], "canceling")
+            self.assertEqual(wait(manager)["state"], "canceled")
+        manager.on_done.assert_not_called()
+
+    def test_disk_gate_uses_estimate_and_headroom_before_starting(self):
+        setup = {"running": True, "models": [], "free_bytes": 2_900_000_000 - 1}
+        with patch.object(local_models, "desktop_setup", return_value=setup), patch.object(local_models.PULLS, "start") as pull:
+            with self.assertRaisesRegex(ValueError, "enough free space"):
+                local_models.start_desktop_pull("qwen2.5:3b")
+            setup["free_bytes"] = None
+            with self.assertRaisesRegex(ValueError, "could not check"):
+                local_models.start_desktop_pull("qwen2.5:3b")
+            pull.assert_not_called()
+            setup["models"] = ["qwen2.5:3b"]
+            self.assertEqual(local_models.start_desktop_pull("qwen2.5:3b")["state"], "done")
+            pull.assert_not_called()
+            setup.update(models=[], free_bytes=3_000_000_000)
+            local_models.start_desktop_pull("qwen2.5:3b")
+            pull.assert_called_once_with("qwen2.5:3b")
 
     def test_only_catalog_models(self):
         with self.assertRaises(ValueError):
@@ -220,12 +258,29 @@ class RouteTests(unittest.TestCase):
             self.assertEqual((code, data["hardware"]), (200, {"cpu": None, "ram_gb": None, "gpu": None}))
             scan.assert_not_called()
 
+    def desktop_pull(self, data, path="/api/local-models/pull"):
+        self.server.desktop = True
+        return self.request("POST", path, data, origin=f"http://127.0.0.1:{self.server.server_port}")
+
+    def test_pull_blocked_on_standalone_and_for_unverified_origin(self):
+        path = "/api/local-models/pull"
+        with patch.object(local_models, "start_desktop_pull") as start:
+            self.assertEqual(self.request("POST", path, {"model": "qwen2.5:3b"})[0], 404)
+            self.server.desktop = True
+            self.assertEqual(self.request("POST", path, {"model": "qwen2.5:3b"})[0], 403)
+            start.assert_not_called()
+
+    def test_cancel_only_affects_halo_manager(self):
+        with patch.object(local_models.PULLS, "cancel", return_value={"state": "canceling"}) as cancel:
+            self.assertEqual(self.desktop_pull({}, "/api/local-models/cancel")[0], 200)
+            cancel.assert_called_once_with()
+
     def test_pull_rejects_unknown_model(self):
-        self.assertEqual(self.request("POST", "/api/local-models/pull", {"model": "x"})[0], 400)
+        self.assertEqual(self.desktop_pull({"model": "x"})[0], 400)
 
     def test_pull_starts(self):
-        with patch.object(local_models.PULLS, "start", return_value={"state": "pulling"}) as start:
-            code, payload = self.request("POST", "/api/local-models/pull", {"model": "qwen2.5:3b"})
+        with patch.object(local_models, "start_desktop_pull", return_value={"state": "pulling"}) as start:
+            code, payload = self.desktop_pull({"model": "qwen2.5:3b"})
         self.assertEqual((code, payload["state"]), (200, "pulling"))
         start.assert_called_once_with("qwen2.5:3b")
 

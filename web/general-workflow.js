@@ -69,10 +69,15 @@
       !["auto", "openrouter/free", "openrouter/auto"].includes(model.model)) : models;
   }
   const GREETING_LIMIT = 96;
-  function greetingModel(goal, strategy, ranked, primaryId) {
+  function greetingModels(goal, strategy, ranked, primaryId, allowFallback) {
     if (strategy === "planned" || !/^(hi|hello|hey)[.!?]*$/i.test(goal.trim())) return null;
-    const entry = ranked.find(m => m.id === primaryId && !m.isCloud) || ranked[0];
-    return entry?.provider === "ollama" && !entry.isCloud ? entry : null;
+    const local = entry => entry?.provider === "ollama" && !entry.isCloud &&
+      !/[:/-]cloud(?:$|[:/-])/i.test(entry.model);
+    const first = ranked.find(entry => entry.id === primaryId && local(entry)) || ranked[0];
+    if (!local(first)) return null;
+    // Keep greetings local and bounded. Do not try an alias for the same model twice.
+    const backup = allowFallback && ranked.find(entry => local(entry) && entry.model !== first.model);
+    return backup ? [first, backup] : [first];
   }
   function admissionFor(entry,prompt,stage,desired=LIMITS[stage]) {
     const input=bytes(prompt)+384, rates=ratesFor(entry);
@@ -125,7 +130,7 @@
     const priorTurns=options.priorTurns;
     const planned=!direct && complexity(goal,strategy),stage=planned?"plan":"solve", task=baseTask(goal);
     const ranked=candidates(models,direct?"local":policy,primaryId,cloudId,entry=>eligibleModel(entry)&&!routeBlock(entry,0));
-    const quick=priorTurns?.length ? null : greetingModel(goal,strategy,ranked,primaryId);
+    const quick=priorTurns?.length ? null : greetingModels(goal,strategy,ranked,primaryId,policy==="adaptive" && !direct);
     const first=quick?goal.trim():stagePrompt(goal,stage,task,planned?{}:{dependencies:[]}, "",priorTurns);
     const routes=[...ranked,...models.filter(m=>!ranked.includes(m))].map(entry=>{
       const {limit,input,reserve,rates,contextLimit,contextBlocked,dollars}=admissionFor(entry,first,stage,quick?GREETING_LIMIT:undefined);
@@ -133,7 +138,7 @@
       if(!entry.connected) blocked="Not connected or installed.";
       else if(!eligibleModel(entry)) blocked="Excluded by Strict Zero Cost.";
       else if(routeBlock(entry,0)) blocked=routeBlock(entry,0);
-      else if(quick && entry!==quick) blocked="A simple local greeting uses one model without fallback.";
+      else if(quick && !quick.includes(entry)) blocked="Simple greetings stay local and use at most two models.";
       else if(!ranked.includes(entry)) blocked="Outside the active routing policy or the 12-model candidate cap.";
       else if(contextBlocked) blocked="The first stage exceeds the context limit.";
       else if(entry.isCloud && reserve>budget) blocked="Cloud token allowance is too small for the first stage.";
@@ -144,7 +149,7 @@
         costLow:rates ? Math.ceil(bytes(first)/4)*rates.in/1e6 : null,
         costHigh:rates ? (input*rates.in+limit*rates.out)/1e6 : null};
     });
-    return {stage,planned,policy,budget,costLimit,routes,baseCallsMin:quick||direct?1:planned?3:2,baseCallsMax:quick||direct?1:planned?13:2,maxAttempts:quick||direct?1:MAX_ATTEMPTS};
+    return {stage,planned,policy,budget,costLimit,routes,baseCallsMin:quick||direct?1:planned?3:2,baseCallsMax:quick?.length ?? (direct?1:planned?13:2),maxAttempts:quick?.length ?? (direct?1:MAX_ATTEMPTS)};
   }
   async function execute(options) {
     const { goal, policy = "adaptive", budget = 5000, strategy = "auto", primaryId, cloudId,
@@ -162,7 +167,7 @@
     const priorTurns=options.priorTurns;
     if (priorTurns?.length && (ranked.length > 1 || priorTurns.length > 3 || JSON.stringify(priorTurns).length > 2400))
       throw new Error("Conversation context requires one eligible model and must fit the chat allowance.");
-    const quick=priorTurns?.length ? null : greetingModel(goal,strategy,ranked,primaryId);
+    const quick=priorTurns?.length ? null : greetingModels(goal,strategy,ranked,primaryId,policy==="adaptive" && !direct);
     const run={
       id:globalThis.crypto?.randomUUID?.().replaceAll("-","") || String(Date.now())+Math.random().toString(36).slice(2),
       created_at:new Date().toISOString(), workflow:"general", goal, policy, mode:"live", budget,
@@ -179,7 +184,7 @@
     async function attemptStage(stage, task, context, validate, feedback="", preferred=null, excluded=new Set()) {
       let lastError=noEligibleMessage;
       const available=ranked.filter(m=>!excluded.has(m.id));
-      const choices = quick ? available.filter(m=>m===quick) : [...available];
+      const choices = quick ? quick.filter(entry => available.includes(entry)) : [...available];
       const price = model => {
         const rates = ratesFor(model);
         return rates ? rates.in + rates.out : Infinity;

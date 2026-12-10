@@ -23,7 +23,9 @@ if __name__ == "__main__":
             for width, theme in ((320, "light"), (390, "dark"), (430, "light"), (1280, "dark")):
                 page = browser.new_page(viewport=dict(width=width, height=820), has_touch=width<500,
                                         is_mobile=width<500, reduced_motion="reduce", color_scheme=theme)
+                page.add_init_script(f"localStorage.setItem('halo-theme', {theme!r})")
                 page.goto(base + "/guide.html")
+                assert page.locator("html").get_attribute("data-theme") == theme
                 rows = page.locator(".minimal-list > .minimal-disclosure > summary")
                 assert rows.count() == 7
                 geometry = rows.evaluate_all("""rows=>rows.map(r=>{
@@ -44,6 +46,12 @@ if __name__ == "__main__":
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
                 page.keyboard.press("Enter")
                 assert not rows.nth(1).evaluate("el=>el.parentElement.open")
+                page.get_by_text("Run a model on your computer", exact=True).click()
+                assert page.get_by_text("Scan this PC", exact=True).is_visible()
+                assert not page.get_by_text("Quantization", exact=True).is_visible()
+                page.get_by_text("Advanced: Model size and quality", exact=True).press("Enter")
+                assert page.get_by_text("Quantization", exact=True).is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
                 print(f"PASS guide rows and keyboard disclosure at {width}px ({theme})", flush=True)
                 page.close()
             browser.close()

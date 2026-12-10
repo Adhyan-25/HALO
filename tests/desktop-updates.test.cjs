@@ -39,15 +39,24 @@ test('install locks tasks immediately and unlocks them after a download failure'
   }
   const workflows = [{ disabled: false }, { disabled: false }];
   const originalDocument = global.document, originalFetch = global.fetch;
-  global.document = { querySelector: element, querySelectorAll: () => workflows };
+  const dialog = { querySelector: element, addEventListener() {}, setAttribute() {} };
+  element('#updates-open').hasAttribute = () => false;
+  global.document = { querySelector: element, querySelectorAll: () => workflows,
+    createElement: () => dialog, body: { append() {} } };
   let finishInstall;
+  let busy = true;
   global.fetch = async (url) => {
     if (url.endsWith('/install')) return new Promise(resolve => { finishInstall = resolve; });
     return { ok: true, json: async () => ({ state: 'available', current_version: '0.3.0', latest_version: '0.4.0', supported: true }) };
   };
   try {
-    updates.start(() => false);
+    updates.start(() => busy);
     await new Promise(resolve => setImmediate(resolve));
+    element('#update-install').events.click();
+    assert.equal(finishInstall, undefined);
+    assert.equal(updates.isInstalling(), false);
+    assert.match(element('#update-detail').textContent, /current task/);
+    busy = false;
     element('#update-install').events.click();
     assert.equal(updates.isInstalling(), true);
     assert.ok(workflows.every(button => button.disabled));

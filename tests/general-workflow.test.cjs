@@ -218,15 +218,29 @@ test("a short Ollama greeting uses one real generation with no assessment",async
   assert.equal(r.status,"completed");
   assert.equal(r.result,"Hello there!");
   assert.equal(r.metrics.cloud_calls,0);
-  assert.equal(H.preflight(settings).maxAttempts,1);
+  assert.equal(H.preflight(settings).maxAttempts,2);
 });
-test("a failed Ollama greeting stops without switching to DeepSeek or cloud",async()=>{
+test("Smart routing falls back once to another enabled local model for a greeting, never to cloud",async()=>{
   const calls=[];
   const r=await H.execute(options({goal:"hi",models:[...localGreetings,...models],
-    call:async m=>{calls.push(m.id);throw new Error("Local request timed out.");}}));
-  assert.deepEqual(calls,["qwen"]);
-  assert.equal(r.status,"failed");
-  assert.equal(r.error,"Local request timed out.");
+    call:async m=>{
+      calls.push(m.id);
+      if (m.id === "qwen") throw new Error("Local request timed out.");
+      return reply(answer("Hello from the fallback."));
+    }}));
+  assert.deepEqual(calls,["qwen","deepseek"]);
+  assert.equal(r.status,"completed");
+  assert.equal(r.metrics.cloud_calls,0);
+  assert.match(H.describeRoute(r.steps[1]).summary,/Switched models/);
+});
+test("a local greeting does not fall back to a cloud-tagged Ollama alias", async () => {
+  const calls = [];
+  const tagged = { ...localGreetings[1], model:"reasoner:cloud" };
+  const run = await H.execute(options({goal:"Hi", models:[localGreetings[0], tagged, ...models],
+    call:async entry => { calls.push(entry.id); throw new Error("Local fixture failed"); },
+  }));
+  assert.equal(run.status, "failed");
+  assert.deepEqual(calls, ["qwen"]);
 });
 test("prior turns fit the estimated and actual allowance but are not copied into the recorded stage prompt", async () => {
   const priorTurns = [{user:"Previous private fixture",assistant:"Previous answer fixture"}];

@@ -32,7 +32,7 @@
 /* Settle the artwork early so it remains readable during the short phone reload. */
 @media (max-width: 760px) {
   body.home-page .halo-loading.is-ready { transition-duration: .2s; }
-  body.home-page .halo-loading-mark.gold-orbit { animation: halo-loading-arrive .65s ease-out both; }
+  body.home-page .halo-loading-mark.gold-orbit { animation: none; }
   body.home-page .halo-loading-name { animation: halo-type-in-lite .38s .12s both; }
   body.home-page .halo-loading-subtitle { animation: halo-type-in-lite .35s .23s both; }
   body.home-page .halo-loading::before { animation-duration: .75s; }

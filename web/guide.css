@@ -59,25 +59,37 @@
 /* Setup topic cards: one gutter and one indicator column at every width. */
 .guide-page .minimal-list {
   display: grid;
-  gap: .55rem;
+  gap: 0;
   min-width: 0;
+  border-block: 1px solid var(--line-soft);
 }
-.guide-page .minimal-list > .minimal-disclosure {
+:root .guide-page .minimal-list > .minimal-disclosure {
   --guide-topic-gutter: clamp(.9rem, 3vw, 1.35rem);
   min-width: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
+  border: 1px solid transparent;
+  border-block: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
+:root .guide-page .minimal-list > .minimal-disclosure:hover { scale: none; box-shadow: none; }
+.guide-page .minimal-list > .minimal-disclosure + .minimal-disclosure { border-top: 1px solid var(--line-soft); }
 .guide-page .minimal-list > .minimal-disclosure > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1.25rem;
   align-items: center;
   gap: .75rem;
-  min-height: 58px;
+  min-height: 52px;
   padding: .6rem var(--guide-topic-gutter);
-  border-radius: inherit;
+  border-radius: 8px;
   overflow-wrap: anywhere;
 }
+.guide-page .minimal-main > .minimal-title {
+  font: 650 clamp(1.8rem, 4vw, 2.65rem)/1.15 var(--sans);
+  letter-spacing: -.035em;
+}
+.guide-page .minimal-list > .minimal-disclosure > summary:hover,
+.guide-page .minimal-list > .minimal-disclosure[open] > summary { background: var(--paper-band); }
 .guide-page .minimal-list > .minimal-disclosure > summary::after {
   display: block;
   width: 1.25rem;
@@ -92,3 +104,9 @@
   border-top: 1px solid var(--line-soft);
   padding-inline: var(--guide-topic-gutter);
 }
+
+.local-setup-choices { display: grid; gap: 12px; }
+.local-setup-choices details.local-card { padding: .8rem 1rem; }
+.local-setup-choices summary { cursor: pointer; min-height: 28px; align-content: center; font-weight: 650; }
+.model-terms { display: grid; gap: .3rem; margin-bottom: 0; }
+.model-terms dd { margin: 0 0 .6rem; color: var(--muted); }

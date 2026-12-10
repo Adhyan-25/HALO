@@ -27,29 +27,57 @@
     };
   }
 
+  function makeDialog() {
+    const dialog = document.createElement("dialog");
+    dialog.id = "desktop-updates-dialog";
+    dialog.setAttribute("aria-labelledby", "updates-title");
+    // Fixed application copy only. All server-provided values use textContent.
+    dialog.innerHTML = `
+      <header class="update-dialog-head">
+        <h2 id="updates-title">App updates</h2>
+        <form method="dialog"><button class="update-dialog-close" aria-label="Close updates" autofocus>×</button></form>
+      </header>
+      <section class="desktop-updates" aria-label="Installed version and update status">
+        <div class="updates-summary">
+          <p id="update-status" class="update-status" role="status" aria-live="polite">Checking for updates…</p>
+          <span id="installed-version" class="update-version"></span>
+        </div>
+        <p id="update-detail" class="update-note">HALO checks when it opens. You choose when to install.</p>
+        <div class="update-dialog-actions">
+          <button id="update-check" type="button" disabled>Check for updates</button>
+          <button id="update-install" type="button" hidden>Update &amp; restart</button>
+        </div>
+        <p class="update-note">History, preferences, and remembered connections are kept. Session-only API keys need to be entered again after restart.</p>
+      </section>`;
+    document.body.append(dialog);
+    return dialog;
+  }
+
   function start(isBusy) {
-    const section = document.querySelector("#desktop-updates");
-    if (!section || section.dataset.started) return;
-    section.dataset.started = "true";
-    section.hidden = false;
     const nav = document.querySelector("#updates-open");
-    const check = document.querySelector("#update-check");
-    const install = document.querySelector("#update-install");
-    const detail = document.querySelector("#update-detail");
-    const settings = document.querySelector("#settings");
+    if (!nav || nav.dataset.started) return;
+    nav.dataset.started = "true";
+    const dialog = makeDialog();
+    const section = dialog.querySelector(".desktop-updates");
+    const check = dialog.querySelector("#update-check");
+    const install = dialog.querySelector("#update-install");
+    const detail = dialog.querySelector("#update-detail");
+    const statusText = dialog.querySelector("#update-status");
+    const installedVersion = dialog.querySelector("#installed-version");
     let timer;
     let requesting = false;
     nav.hidden = false;
     function openUpdates() {
-      if (!settings.open) settings.showModal();
-      section.scrollIntoView({ block: "nearest" });
+      if (!dialog.open) dialog.showModal();
     }
     nav.addEventListener("click", openUpdates);
-    function followUpdateLink() {
-      if (root.location?.hash === "#updates") openUpdates();
+    dialog.addEventListener("close", () => nav.focus({ preventScroll: true }));
+    if (!nav.hasAttribute("data-public-desktop-updates")) {
+      // Keep old Desktop Workbench deep links working. Guide #updates remains an anchor.
+      const followUpdateLink = () => { if (root.location?.hash === "#updates") openUpdates(); };
+      root.addEventListener?.("hashchange", followUpdateLink);
+      followUpdateLink();
     }
-    root.addEventListener?.("hashchange", followUpdateLink);
-    followUpdateLink();
 
     function lockWorkflows(active) {
       if (updating === active) return;
@@ -62,9 +90,8 @@
       lockWorkflows(["downloading", "installing"].includes(status.state));
       section.dataset.state = status.state;
       nav.dataset.state = status.state;
-      nav.textContent = status.state === "available" ? "Update available" : status.state === "up_to_date" ? "Up to date" : "Updates";
-      document.querySelector("#installed-version").textContent = `v${status.current_version}`;
-      document.querySelector("#update-status").textContent = view.title;
+      installedVersion.textContent = status.current_version ? `v${status.current_version}` : "";
+      statusText.textContent = view.title;
       detail.textContent = view.detail;
       check.disabled = view.checkDisabled;
       install.hidden = !view.install;
@@ -84,11 +111,21 @@
           method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
         } : {});
         const status = await response.json();
-        if (!response.ok) throw new Error(status.error || "Couldn't check for updates.");
+        if (!response.ok) {
+          if (action === "install" && response.status === 409) {
+            // The desktop server refused the install while another page was running a task.
+            lockWorkflows(false);
+            check.disabled = false;
+            install.disabled = false;
+            detail.textContent = status.error || "Wait for the current task to finish before updating.";
+            return;
+          }
+          throw new Error(status.error || "Couldn't check for updates.");
+        }
         render(status);
       } catch (error) {
         detail.textContent = error.message + " You can keep using HALO and try again.";
-        document.querySelector("#update-status").textContent = "Update check unavailable";
+        statusText.textContent = "Update check unavailable";
         check.disabled = false;
         install.hidden = true;
         clearTimeout(timer);
@@ -111,5 +148,9 @@
 
   const api = { describe, start, isInstalling: () => updating };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.HaloUpdates = api;
+  else {
+    root.HaloUpdates = api;
+    // Only the native local server adds this marker, never the hosted pages.
+    if (document.querySelector("[data-public-desktop-updates]")) start(() => false);
+  }
 })(typeof globalThis === "undefined" ? this : globalThis);

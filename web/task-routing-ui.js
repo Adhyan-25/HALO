@@ -136,6 +136,19 @@ function installLocalTaskModels(names) {
     });
   }
 }
+async function refreshInstalledTaskModels() {
+  const response = await fetch("/api/models", { cache: "no-store", signal: AbortSignal.timeout(6500) });
+  if (!response.ok) throw new Error("Couldn’t refresh installed models.");
+  const data = await response.json();
+  runtimeInfo.local_model = data.local_model || "";
+  runtimeInfo.local_models = data.local_models || [];
+  runtimeInfo.local_model_versions = data.local_model_versions || {};
+  installLocalTaskModels(runtimeInfo.local_models);
+  renderRoutingPool();
+  renderSlotControls();
+  syncForm();
+  return runtimeInfo.local_models;
+}
 function renderTaskDetails(run, target) {
   const section=element("section","task-progress");
   section.append(element("h3","","Task steps"));
@@ -176,12 +189,8 @@ function initTaskControls() {
   document.querySelector("#refresh-models").addEventListener("click",async()=>{
     if(runtimeInfo.runtime!=="local"){showNotice("Installed models are available in HALO Desktop or the local server.");return;}
     try {
-      const r=await fetch("/api/models");if(!r.ok)throw new Error("Local model discovery failed.");
-      const data=await r.json();runtimeInfo.local_model=data.local_model||"";
-      runtimeInfo.local_models = data.local_models || [];
-      runtimeInfo.local_model_versions = data.local_model_versions || {};
-      installLocalTaskModels(data.local_models);renderRoutingPool();renderSlotControls();syncForm();
-      showNotice(data.local_models?.length?"Installed model list refreshed.":"No installed Ollama models found. Start Ollama and install a model.");
+      const models = await refreshInstalledTaskModels();
+      showNotice(models.length ? "Installed model list refreshed." : "No installed Ollama models found. Start Ollama and install a model.");
     }catch(err){showNotice(err.message);}
   });
 }

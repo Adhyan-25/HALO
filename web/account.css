@@ -1,10 +1,10 @@
 .account-page .account-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   align-items: start;
-  gap: clamp(2.25rem, 7vw, 6.5rem);
-  width: min(960px, calc(100% - 40px));
-  padding-block: clamp(3rem, 10vh, 7rem);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  width: min(830px, calc(100% - 40px));
+  padding-block: clamp(2.5rem, 8vh, 5rem);
 }
 .account-intro { min-width: 0; }
 .account-orbit {
@@ -23,7 +23,7 @@
   font: 700 .7rem/1.25 var(--sans);
   letter-spacing: .17em;
 }
-.account-intro h1 { margin: 0 0 1rem; font-size: clamp(2.85rem, 5.5vw, 4.65rem); }
+.account-intro h1 { margin: 0 0 .8rem; font: 650 clamp(1.7rem, 3.5vw, 2.3rem)/1.15 var(--sans); letter-spacing: -.04em; }
 .account-intro > p:not(.account-kicker) {
   max-width: 34ch; margin: 0; color: var(--muted); font-size: 1.02rem; line-height: 1.6;
 }
@@ -35,11 +35,12 @@
 .account-privacy strong { color: var(--ink); }
 .account-page .account-panel {
   min-width: 0; margin: 0; padding: clamp(1.1rem, 4vw, 2rem);
-  border-radius: 16px; box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: var(--line-soft); border-radius: 16px; box-shadow: none;
 }
+:root .account-page .account-panel:hover { scale: none; box-shadow: none; }
 .account-panel h2 {
   margin: 0 0 .45rem; color: var(--ink);
-  font: 400 clamp(1.65rem, 3vw, 2.15rem)/1.1 Georgia, serif;
+  font: 650 clamp(1.35rem, 2.5vw, 1.7rem)/1.2 var(--sans);
   letter-spacing: -.035em; scroll-margin-block-start: 7rem;
 }
 #account-status, .account-vault-note {
@@ -48,10 +49,10 @@
 #account-status:empty { margin-block: 0; }
 .account-panel form { display: grid; gap: .9rem; margin-block: 1rem 0; }
 .account-panel label { display: grid; gap: .4rem; min-width: 0; font-weight: 650; font-size: .875rem; }
-.account-panel input {
+.account-page .account-panel input {
   width: 100%; min-width: 0; min-height: 48px; padding: .65rem .75rem;
   color: var(--ink); background: var(--paper); border: 1px solid var(--line);
-  border-radius: 8px; font: 400 1rem/1.35 var(--sans);
+  border-radius: 12px; font: 400 16px/1.35 var(--sans);
 }
 .account-panel input:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 .account-panel form button[type=submit] { justify-content: center; width: 100%; min-height: 46px; margin-top: .15rem; }
@@ -69,7 +70,7 @@
 .account-panel summary { min-height: 44px; padding-block: .7rem; cursor: pointer; }
 @media (max-width: 720px) {
   .account-page .account-main { grid-template-columns: minmax(0, 1fr); gap: 1.35rem; width: min(480px, calc(100% - 32px)); padding-block: 1.6rem 2.6rem; }
-  .account-intro h1 { font-size: clamp(2.15rem, 9vw, 3.2rem); margin-bottom: .55rem; }
+  .account-intro h1 { margin-bottom: .55rem; }
   .account-intro > p:not(.account-kicker) { max-width: none; font-size: .93rem; }
   .account-orbit, .account-privacy { display: none; }
 }

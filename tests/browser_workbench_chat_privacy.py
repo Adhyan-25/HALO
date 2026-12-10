@@ -43,7 +43,7 @@ def test_page(browser, base, width):
     outbound = []
     page.on("request", lambda req: outbound.append((req.url, req.post_data)) if req.method == "POST" else None)
     page.goto(base + "/workbench")
-    page.wait_for_function("historyBackendReady && runtimeInfo.runtime === 'local'")
+    page.wait_for_function("() => typeof historyBackendReady !== 'undefined' && historyBackendReady && runtimeInfo.runtime === 'local'")
     def configure():
         page.evaluate("""() => {
           routingPool['ollama:fixture:latest'] = {enabled:true};
@@ -93,7 +93,7 @@ def test_page(browser, base, width):
     assert page.locator("#chat-list .saved-chat-row").first.inner_text().startswith("First fixture question")
     assert db_rows() == after_edit
     page.reload()
-    page.wait_for_function("historyBackendReady")
+    page.wait_for_function("() => typeof historyBackendReady !== 'undefined' && historyBackendReady")
     configure()
     if width < 760:
         page.get_by_role("button", name="Open Workbench menu").click()
@@ -151,7 +151,7 @@ def test_page(browser, base, width):
     send("Third " + PRIVATE_TOKEN)
     page.locator("#goal").fill("Unsent " + PRIVATE_TOKEN)
     page.reload()
-    page.wait_for_function("historyBackendReady")
+    page.wait_for_function("() => typeof historyBackendReady !== 'undefined' && historyBackendReady")
     assert page.locator("#private-chat-note").is_hidden()
     assert page.locator("#goal").input_value() == ""
     assert page.evaluate("(token) => !JSON.stringify(runs).includes(token)", PRIVATE_TOKEN)

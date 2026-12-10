@@ -66,6 +66,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/guide.js": ("guide.js", "text/javascript"),
           "/cloud-usage.js": ("cloud-usage.js", "text/javascript"),
           "/desktop-updates.js": ("desktop-updates.js", "text/javascript"),
+          "/desktop-updates.css": ("desktop-updates.css", "text/css"),
           "/halo-logo.svg": ("halo-logo.svg", "image/svg+xml"),
           "/halo-wordmark.svg": ("halo-wordmark.svg", "image/svg+xml"),
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
@@ -175,19 +176,37 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):
                 return self.respond(403, {"error": "Open the inventory from HALO Desktop."})
             self.respond(200, local_models.installed_inventory())
+        elif self.path == "/api/local-models/setup":
+            if not getattr(self.server, "desktop", False):
+                return self.respond(404, {"error": "Model setup is available in HALO Desktop."})
+            if (self.headers.get("X-HALO-Setup") != "1"
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Open Model setup from HALO Desktop."})
+            self.respond(200, local_models.desktop_setup())
         elif self.path == "/api/local-models":
             self.respond(200, local_models.overview())
         elif self.path in ASSETS:
             filename, mime = ASSETS[self.path]
             content = (WEB / filename).read_bytes()
             if mime == "text/html" and getattr(self.server, "desktop", False):
+                content = content.replace(b"<html ", b"<html data-halo-desktop ", 1)
                 # Mark as hidden in the first document, not after runtime bootstrap.
                 content = content.replace(b"<a data-halo-install ", b"<a hidden data-halo-install ")
                 if filename != "workbench.html" and getattr(self.server, "updater", None) is not None:
-                    # Workbench already owns the native updater control and dialog.
+                    # Public pages use the same in-place updater as the Workbench.
                     nav = b'<div class="halo-nav-actions">'
-                    link = b'<a class="updates-nav" href="/workbench#updates">Updates</a>'
-                    content = content.replace(nav, nav + link, 1)
+                    button = (b'<button type="button" id="updates-open" class="updates-nav" '
+                              b'data-public-desktop-updates aria-haspopup="dialog" aria-controls="desktop-updates-dialog">'
+                              b'Update</button>')
+                    if nav in content:
+                        content = content.replace(nav, nav + button, 1)
+                    elif filename in ("effort.html", "harness.html"):
+                        theme = b'<button class="theme-toggle"' if filename == "harness.html" else b'<button type="button" class="theme-toggle"'
+                        content = content.replace(theme, button + theme, 1)
+                    if button in content:
+                        assets = (b'<link rel="stylesheet" href="/desktop-updates.css">'
+                                  b'<script defer src="/desktop-updates.js"></script>')
+                        content = content.replace(b"</head>", assets + b"</head>", 1)
             self.respond(200, content, mime)
         else:
             self.respond(404, {"error": "Unknown route."})
@@ -258,6 +277,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        if self.path == "/api/desktop-appearance":
+            appearance = getattr(self.server, "desktop_appearance", None)
+            if not getattr(self.server, "desktop", False) or appearance is None:
+                return self.respond(404, {"applied": False})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"applied": False})
+            try:
+                body = self._read_json(64)
+                if not isinstance(body, dict) or set(body) != {"theme"} or body["theme"] not in ("light", "dark"):
+                    return self.respond(400, {"applied": False})
+                return self.respond(200, {"applied": appearance(body["theme"])})
+            except (ValueError, UnicodeError, TypeError):
+                return self.respond(400, {"applied": False})
         if self.path == "/api/desktop-hardware":
             if not getattr(self.server, "desktop", False):
                 return self.respond(404, {"error": "Hardware scan is available in HALO Desktop."})
@@ -371,10 +404,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(status, {"error": str(exc)})
             except (ValueError, TypeError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
-        if self.path == "/api/local-models/pull":
+        if self.path in ("/api/local-models/pull", "/api/local-models/cancel"):
+            if not getattr(self.server, "desktop", False):
+                return self.respond(404, {"error": "Model setup is available in HALO Desktop."})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Start Model setup from HALO Desktop."})
             try:
                 body = self._read_json(1024)
-                return self.respond(200, local_models.PULLS.start(str(body.get("model", "")) if isinstance(body, dict) else ""))
+                if self.path.endswith("/cancel") and body == {}:
+                    return self.respond(200, local_models.PULLS.cancel())
+                if self.path.endswith("/pull") and isinstance(body, dict) and set(body) == {"model"}:
+                    return self.respond(200, local_models.start_desktop_pull(body["model"]))
+                return self.respond(400, {"error": "Choose a recommended model before downloading."})
             except (ValueError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
         if self.path == "/api/history/delete":
