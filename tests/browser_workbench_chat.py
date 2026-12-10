@@ -82,7 +82,7 @@ def verify(browser, base, width):
       !call.prompt.includes('prior_turns') && !call.prompt.includes('First answer'))""",sent)
     assert "Earlier turns were not sent" in page.locator("#chat-context-note").inner_text()
 
-    page.locator("#new-chat").click()
+    page.locator("#new-chat" if width <= 760 else "#sidebar-new-chat").click()
     assert page.locator("#previous-turns").is_hidden()
     assert page.evaluate("document.activeElement.id") == "goal"
     sent = page.evaluate("calls.length")

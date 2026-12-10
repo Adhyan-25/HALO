@@ -344,6 +344,26 @@ GROQ_EFFORT_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
 GROQ_EFFORTS = ("low", "medium", "high")
 
 
+def _object_schema(properties):
+    return {"type": "object", "properties": properties, "required": list(properties),
+            "additionalProperties": False}
+
+
+_TEXT = {"type": "string"}
+_ANSWER_SCHEMA = _object_schema({"answer": _TEXT, "handoff": _TEXT})
+_ASSESS_SCHEMA = _object_schema({"passed": {"type": "boolean"}, "explanation": _TEXT,
+                                 "issues": {"type": "array", "items": _TEXT, "maxItems": 8}})
+_PLAN_SCHEMA = _object_schema({"steps": {"type": "array", "minItems": 1, "maxItems": 5,
+    "items": _object_schema({
+        "id": _TEXT, "title": _TEXT, "instruction": _TEXT,
+        "depends_on": {"type": "array", "items": _TEXT},
+        "criteria": {"type": "array", "items": _TEXT, "minItems": 1, "maxItems": 5},
+        "effort": {"type": "string", "enum": ["low", "medium", "high"]},
+    })}})
+_QWEN_CONTRACTS = {"solve": _ANSWER_SCHEMA, "synthesize": _ANSWER_SCHEMA,
+                   "assess": _ASSESS_SCHEMA, "plan": _PLAN_SCHEMA}
+
+
 def relay_stage(
     provider: str,
     model: str,
@@ -355,6 +375,7 @@ def relay_stage(
     expected_local_digest: str | None = None,
     *, reasoning_effort: str | None = None, quick_greeting: bool = False,
     progress: Callable[[str], None] | None = None,
+    local_context: int | None = None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against Ollama or a cloud provider."""
     provider = provider.strip()
@@ -375,6 +396,8 @@ def relay_stage(
         provider != "groq" or model not in GROQ_EFFORT_MODELS or reasoning_effort not in GROQ_EFFORTS
     ):
         raise ValueError("Set reasoning effort only for Groq GPT-OSS 20B or 120B (low, medium, high).")
+    if local_context is not None and (provider != "ollama" or type(local_context) is not int or not 1024 <= local_context <= 32768):
+        raise ValueError("Local context must be between 1,024 and 32,768 tokens for Ollama.")
     if quick_greeting and (provider != "ollama" or stage != "solve"
                            or not re.fullmatch(r"(hi|hello|hey)[.!?]*", prompt, re.IGNORECASE)):
         raise ValueError("Quick greetings require a local Ollama solve request.")
@@ -395,24 +418,29 @@ def relay_stage(
         body["format"] = "json"
         if os.environ.get("RELAY_OLLAMA_CPU") == "1":
             body["options"].update(num_gpu=0, num_ctx=4096)
+        if local_context is not None:
+            body["options"]["num_ctx"] = local_context
         timeout = 420 if os.environ.get("RELAY_OLLAMA_CPU") == "1" else 90
+        qwen3 = bool(re.match(r"^qwen3(?:[.:-]|$)", resolved.lower()))
         if quick_greeting:
             timeout = 30
-            body["options"].update(num_predict=min(limit, 96), num_ctx=2048)
-            body["format"] = {
-                "type": "object",
-                "properties": {"answer": {"type": "string"}, "handoff": {"type": "string"}},
-                "required": ["answer", "handoff"],
-                "additionalProperties": False,
-            }
+            body["options"].update(num_predict=min(limit, 96), num_ctx=min(local_context or 2048, 2048))
+            body["format"] = _ANSWER_SCHEMA
             body["messages"].insert(0, {
                 "role": "system",
                 "content": ('You are HALO. Respond warmly to the greeting in one short sentence that offers help. '
                             'Return JSON only. Example: {"answer":"Hi! What can I help you with?",'
                             '"handoff":"Greeted the user."}'),
             })
-            if re.match(r"^qwen3(?:[.:-]|$)", resolved.lower()):
-                body["think"] = False
+        elif qwen3 and stage in _QWEN_CONTRACTS:
+            # Thinking can consume the output limit before a chat answer has been emitted.
+            body["format"] = _QWEN_CONTRACTS[stage]
+            body["messages"].insert(0, {
+                "role": "system",
+                "content": "You are HALO, an AI assistant. Follow the current task and return the requested JSON fields only.",
+            })
+        if qwen3 and stage in _QWEN_CONTRACTS:
+            body["think"] = False
         before = _ollama_tags().get(resolved) if expected_local_digest else None
         started = time.monotonic()
         payload = (_local_ollama_with_progress(body, resolved, timeout, progress) if progress is not None

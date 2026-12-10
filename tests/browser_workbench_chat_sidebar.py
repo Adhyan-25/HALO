@@ -1,0 +1,118 @@
+"""Local-only browser regression for the Workbench sidebar and saved chat playback."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+from browser_workbench_chat import FIXTURE, QuietHandler
+
+
+def verify(browser, base, width):
+    mobile = width <= 760
+    page = browser.new_page(viewport={"width": width, "height": 860}, has_touch=mobile,
+                            is_mobile=mobile, reduced_motion="reduce")
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + """
+      window.savedRuns = [];
+      const mockFetch = window.fetch;
+      window.fetch = (url, options) => {
+        if (url === '/api/record') savedRuns.push(JSON.parse(options.body));
+        return mockFetch(url, options);
+      };
+    """)
+    page.goto(base + "/workbench.html")
+    page.wait_for_function("runtimeInfo.runtime === 'local'")
+    local_selection = """() => {
+      installLocalTaskModels(['fixture:latest']);
+      routingPool['ollama:fixture:latest']={enabled:true};
+      selectedSlots.primary='ollama:fixture:latest';
+      form.elements.policy.value='local';
+      renderSlotControls();syncForm();
+    }"""
+    page.evaluate(local_selection)
+
+    def send(message):
+        page.locator("#goal").fill(message)
+        page.locator("#run-button").click()
+        page.wait_for_function("!busy && selectedRun?.status === 'completed'")
+
+    def open_sidebar():
+        if mobile and not page.locator("#workbench-menu").evaluate("e => e.open"):
+            page.locator("#workbench-menu-open").click()
+        assert page.locator("#chat-sidebar").is_visible()
+        assert page.locator("#chat-sidebar").count() == 1
+
+    open_sidebar()
+    assert page.locator("#sidebar-new-chat").is_visible()
+    assert page.locator("#chat-list").get_by_text("No saved chats yet").is_visible()
+    if mobile:
+        assert page.locator("#chat-sidebar-toggle").is_hidden()
+        page.keyboard.press("Escape")
+        assert not page.locator("#workbench-menu").evaluate("e => e.open")
+    else:
+        assert page.locator("#new-chat").is_hidden()
+        page.locator("#chat-sidebar-toggle").click()
+        assert page.locator("#chat-sidebar").is_hidden()
+        page.locator("#chat-sidebar-toggle").click()
+        assert page.locator("#chat-sidebar").is_visible()
+
+    send("Hi")
+    send("Who are you?")
+    assert page.evaluate("runs[0].conversation_id === runs[1].conversation_id")
+    assert page.evaluate("runs[0].conversation_title === 'Hi'")
+    assert page.evaluate("savedRuns.length === 2 && savedRuns.every(run => !Object.hasOwn(run,'conversation_id'))")
+    page.evaluate("mergeRuns(savedRuns)")
+    assert page.evaluate("runs[0].conversation_id === runs[1].conversation_id && Boolean(runs[0].conversation_id)")
+    assert page.evaluate("calls.length") == 3
+    assert page.evaluate("JSON.parse(calls[1].prompt.split(String.fromCharCode(10))[1]).prior_turns[0].user") == "Hi"
+    open_sidebar()
+    assert page.locator("#chat-list button").count() == 1
+
+    # Revisiting the site does not turn the old chat into active model context.
+    page.reload()
+    page.wait_for_function("runtimeInfo.runtime === 'local'")
+    page.evaluate(local_selection)
+    open_sidebar()
+    page.locator("#chat-list button").first.click()
+    assert page.locator("#chat-context-note").get_by_text("Saved chat · read-only",exact=False).is_visible()
+    assert page.locator("#previous-turns").get_by_text("Hi", exact=True).is_visible()
+    assert page.locator("#trace").get_by_text("Follow-up answer", exact=True).is_visible()
+    assert page.evaluate("calls.length") == 0
+    if mobile:
+        assert not page.locator("#workbench-menu").evaluate("e => e.open")
+    send("Independent question")
+    assert page.evaluate("calls.length === 2 && calls.every(call => !call.prompt.includes('prior_turns'))")
+    assert page.evaluate("runs[0].conversation_id !== runs[1].conversation_id")
+    open_sidebar()
+    assert page.locator("#chat-list button > span").all_inner_texts() == ["Independent question", "Hi"]
+
+    # Old ungrouped records remain distinct, and can be opened without fabricating chats.
+    page.evaluate("""mergeRuns([{id:'legacy-fixture',goal:'Legacy run',result:'Saved older turn',
+      status:'completed',policy:'local',created_at:'2000-01-01T00:00:00Z'}]);""")
+    assert page.locator("#chat-list").get_by_text("Earlier individual runs").is_visible()
+    assert page.locator("#chat-list button").count() == 3
+    assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
+    page.screenshot(path=f"/tmp/halo-chat-sidebar-{width}.png")
+    page.locator("#sidebar-new-chat").focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.id") == "goal"
+    assert page.locator("#previous-turns").is_hidden()
+    assert page.locator("#trace").is_hidden()
+    assert page.evaluate("runs.length") == 4
+    page.close()
+    print(f"PASS {width}px: one sidebar, local grouping across reload, read-only playback, legacy rows, keyboard New chat")
+
+
+if __name__ == "__main__":
+    assets = Path(__file__).resolve().parents[1] / "web"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))
+            for width in (320, 390, 768, 1440):
+                verify(browser, f"http://127.0.0.1:{server.server_port}", width)
+            browser.close()
+        server.shutdown()

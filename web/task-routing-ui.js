@@ -27,6 +27,25 @@ function addTaskModel(provider,model,persist=true) {
   }
   return id;
 }
+const DEFAULT_LOCAL_CONTEXT = 4096;
+const MAX_LOCAL_CONTEXT = 32768;
+function modelRunLimits(model, cfg) {
+  const whole = (value,min,max) => {
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n>=min && n<=max ? n : null;
+  };
+  const local=model.provider==="ollama" && !model.isCloud;
+  const catalogue = !local && typeof modelCatalogue !== "undefined" && modelCatalogue.current().status==="fresh"
+    ? catalogueMetadata(model) : null;
+  const automaticContext=local ? DEFAULT_LOCAL_CONTEXT : whole(catalogue?.contextTokens,512,2000000);
+  const manualContext=whole(cfg.context,local?1024:512,local?MAX_LOCAL_CONTEXT:2000000);
+  const publishedOutput=whole(catalogue?.maxOutputTokens,32,2000000);
+  const manualOutput=whole(cfg.reply,32,4096);
+  return {
+    contextTokens:manualContext!==null ? Math.min(manualContext, !local && automaticContext!==null ? automaticContext : Infinity) : automaticContext,
+    maxOutputTokens:manualOutput!==null ? Math.min(manualOutput,publishedOutput ?? Infinity) : publishedOutput,
+  };
+}
 function taskModels(policy=form.elements.policy.value) {
   return MODELS.filter(m => {
     if(policy==="local")return m.id===selectedSlots.primary;
@@ -42,7 +61,7 @@ function taskModels(policy=form.elements.policy.value) {
     return {...m,model,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
       adapterEfforts:HaloRoutingPreferences.adapterEfforts(m.provider, model),
       rates:input!==null && output!==null ? {in:input,out:output} : null,
-      freeConfirmed:cfg.free===true,contextTokens:Number(cfg.context)||null};
+      freeConfirmed:cfg.free===true,...modelRunLimits(m,cfg)};
   });
 }
 function taskCloudActive(policy) {
@@ -75,19 +94,24 @@ function renderRoutingPool() {
     row.append(head);
     const fields=element("div","pool-fields");
     fields.append(element("p","field-note",model.provider+" · "+model.model));
+    const inputs = [
+      ["context", "Context window (tokens)", model.isCloud ? 512 : 1024, model.isCloud ? 2000000 : MAX_LOCAL_CONTEXT, 1, undefined],
+      ["reply", "Maximum reply (tokens)", 32, 4096, 1, undefined],
+    ];
+    if (model.isCloud) inputs.push(["input","Input $ / 1M",0,100000,.001,model.rates?.in],
+      ["output","Output $ / 1M",0,100000,.001,model.rates?.out]);
+    for(const [key,title,min,max,step,base] of inputs) {
+      const wrapper=element("label","pool-field",title);
+      const input=element("input");input.type="number";input.min=min;input.max=max;input.step=step;
+      input.placeholder=["context","reply"].includes(key)?"Automatic":"Unknown";
+      input.value=cfg[key] ?? base ?? "";
+      input.addEventListener("change",()=>{
+        if(!input.checkValidity()){input.reportValidity();return;}
+        routingPool[model.id]={...(routingPool[model.id]||{}),[key]:input.value};storeTaskSettings();
+      });
+      wrapper.append(input);fields.append(wrapper);
+    }
     if(model.isCloud) {
-      for(const [key,title,base] of [["input","Input $ / 1M",model.rates?.in],["output","Output $ / 1M",model.rates?.out],["context","Context tokens",undefined]]) {
-        const wrapper=element("label","pool-field",title);
-        const input=element("input");input.type="number";input.min=key==="context"?"512":"0";
-        input.max=key==="context"?"2000000":"100000";input.step=key==="context"?"1":"0.001";
-        input.placeholder=key==="context"?"Provider limit":"Unknown";
-        input.value=cfg[key] ?? base ?? "";
-        input.addEventListener("change",()=>{
-          if(!input.checkValidity()){input.reportValidity();return;}
-          routingPool[model.id]={...(routingPool[model.id]||{}),[key]:input.value};storeTaskSettings();
-        });
-        wrapper.append(input);fields.append(wrapper);
-      }
       const free=element("label","pool-toggle");
       const check=element("input");check.type="checkbox";check.checked=cfg.free===true;
       check.addEventListener("change",()=>{
@@ -95,7 +119,7 @@ function renderRoutingPool() {
       });
       free.append(check,element("span","","My account provides this model free (quota still applies)"));
       fields.append(free);
-    } else fields.append(element("p","field-note","Runs on your device. No API charge; hardware use and latency still count."));
+    } else fields.append(element("p","field-note","Runs on your device. Larger context settings may need more memory and run more slowly."));
     row.append(fields);root.append(row);
   }
 }
