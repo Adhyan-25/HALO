@@ -85,11 +85,18 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
     if (selected.id!==modelId || selected.provider!=="ollama" || await installedDigest(signal)!==digest) {
       throw new Error("Local model selection changed.");
     }
+    const available=getCurrentTools(context.messages);
+    const phasedDocument = available.some(tool=>tool.name==="propose_document_edit");
+    const readFinished = phasedDocument && context.messages.some(item=>
+      item.role==="toolResult" && item.toolName==="read_approved_excerpt" && !item.isError);
+    const tools=phasedDocument
+      ? available.filter(tool=>tool.name===(readFinished ? "propose_document_edit" : "read_approved_excerpt"))
+      : available;
     const payload={model:modelId,messages:serialize(context),stream:false,
-      tools:getCurrentTools(context.messages).map(({name,description,parameters})=>({type:"function",function:{name,description,parameters}})),
+      tools:tools.map(({name,description,parameters})=>({type:"function",function:{name,description,parameters}})),
       options:{num_ctx:4096,num_predict:Math.min(Number.isInteger(maxTokens)&&maxTokens>0 ? maxTokens : 900,900)},
     };
-    if (/^qwen3(?:[.:/]|$)/i.test(modelId)) payload.think=false;
+    if (/^qwen3(?:[.:/]|$)/i.test(modelId)) payload.think=phasedDocument;
     const out=await request("/api/chat",payload,signal,256*1024);
     const row=out.message;
     if (out.model!==modelId || out.done!==true || row?.role!=="assistant" ||
@@ -99,7 +106,8 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
     }
     const content=row.content ? [{type:"text",text:row.content}] : [];
     for (const {function:fn} of row.tool_calls || []) {
-      if (typeof fn?.name!=="string" || !/^[\w-]{1,64}$/.test(fn.name) || !fn.arguments ||
+      if (typeof fn?.name!=="string" || !/^[\w-]{1,64}$/.test(fn.name) ||
+          (phasedDocument && !tools.some(tool=>tool.name===fn.name)) || !fn.arguments ||
           typeof fn.arguments!=="object" || Array.isArray(fn.arguments) ||
           Buffer.byteLength(JSON.stringify(fn.arguments),"utf8")>13000) {
         throw new Error("The model returned an invalid tool call.");
@@ -107,7 +115,7 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
       content.push({type:"toolCall",id:"ollama-"+ ++sequence,name:fn.name,arguments:fn.arguments});
     }
     const input=tokens(out.prompt_eval_count), output=tokens(out.eval_count);
-    const stopReason=row.tool_calls?.length ? "toolUse" : out.done_reason==="length" ? "length" : "stop";
+    const stopReason=out.done_reason==="length" ? "length" : row.tool_calls?.length ? "toolUse" : "stop";
     const message={role:"assistant",content,api:model.api,provider:model.provider,model:modelId,
       usage:{input,output,cacheRead:0,cacheWrite:0,totalTokens:input+output,cost:{...noCost,total:0}},
       stopReason,timestamp:Date.now()};

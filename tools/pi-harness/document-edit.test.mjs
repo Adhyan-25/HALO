@@ -23,7 +23,9 @@ test("selected Qwen edits the approved attached Markdown in Pi without overwriti
   assert.equal(result.status,"document-edit-ready");
   assert.deepEqual(result.documentEdit,{name:"notes.md", before:original, after:revised, saved:false});
   assert.equal(result.proposal,null);
-  assert.deepEqual(calls[0].tools.map(tool=>tool.function.name),["read_approved_excerpt","propose_document_edit"]);
+  assert.deepEqual(calls[0].tools.map(tool=>tool.function.name),["read_approved_excerpt"]);
+  assert.deepEqual(calls[1].tools.map(tool=>tool.function.name),["propose_document_edit"]);
+  assert.equal(calls[0].think,true);
   assert.ok(!JSON.stringify(calls[0]).includes("Keep this note"));
   assert.equal(calls[1].messages.at(-1).content,original);
 });
