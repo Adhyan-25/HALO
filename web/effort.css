@@ -1,6 +1,8 @@
 .effort-page { min-height: 100vh; }
 .effort-bar, .effort-shell { width: min(70rem, calc(100% - 2rem)); margin-inline: auto; }
 .effort-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.3rem; padding-block: .9rem; border-bottom: 1px solid var(--line); }
+.effort-bar > a { display: inline-flex; align-items: center; min-height: 44px; }
+.effort-bar .theme-toggle { width: 44px; height: 44px; flex: none; }
 .effort-bar > a:first-child { margin-inline-end: auto; font-weight: 700; letter-spacing: .15em; }
 .effort-bar a, .effort-panel a { text-decoration: underline; text-underline-offset: .2em; }
 .effort-shell { padding-block: clamp(1.8rem, 6vw, 4.2rem); }
@@ -13,6 +15,7 @@
 .effort-panel select { max-width: 100%; min-height: 44px; margin-top: .35rem; padding: .35rem .65rem; }
 #effort-endpoint, #effort-version { color: var(--muted); font-family: var(--mono); font-size: .82rem; }
 .effort-table-wrap { overflow-x: auto; }
+.effort-table-wrap:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 .effort-table { border-collapse: collapse; min-width: 40rem; width: 100%; color: var(--ink); font-size: .88rem; }
 .effort-table th, .effort-table td { text-align: start; vertical-align: top; padding: .8rem .6rem; border-bottom: 1px solid var(--line-soft); }
 .effort-table thead { background: var(--paper-band); }

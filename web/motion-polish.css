@@ -5,8 +5,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   --halo-control-height: 48px;
   --halo-control-radius: 10px;
   --halo-card-radius: 20px;
-  --halo-hover-scale: 1.05;
-  --halo-card-lift: 0 14px 32px #28231926;
   --halo-section-space: clamp(3.25rem, 7vw, 7rem);
   --halo-content-gap: clamp(1rem, 2.5vw, 2rem);
 }
@@ -21,41 +19,22 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .home-page .button { padding-inline: 21px; }
 .halo-minimal .minimal-actions a { padding-inline: 20px; }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .home-page .button,
-  .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
-    .star-link, .theme-toggle, .dispatch-control button) {
-    transition: transform 220ms ease, background-color 180ms ease;
-  }
-
-  .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
-    .desktop-heading h2, .closing h2),
-  .halo-minimal .minimal-title {
-    transform-origin: left center;
-    transition: transform 260ms cubic-bezier(.2,.8,.2,1);
-  }
-  .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
-    .desktop-heading h2, .closing h2):hover,
-  .halo-minimal .minimal-title:hover {
-    transform: scale(1.035);
-  }
-
-  .home-page .button:hover,
-  .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
-    .star-link, .theme-toggle, .dispatch-control button):hover {
-    z-index: 2;
-    transform: translateY(-1px) scale(1.025);
-  }
-  .home-page .button:active,
-  .halo-minimal :is(.minimal-actions a, .button, .quiet-button,
-    .workbench-link, .star-link, .dispatch-control button):active {
-    transform: translateY(0) scale(.98);
+/* Press feedback belongs to controls, not headings or static cards. */
+:where(.home-page, .halo-minimal) :is(.button, .minimal-actions a, .quiet-button,
+  .halo-nav-actions > :is(a, button), .dispatch-control button) {
+  touch-action: manipulation;
+}
+:where(.home-page, .halo-minimal) :is(.button, .minimal-actions a, .quiet-button,
+  .halo-nav-actions > :is(a, button), .dispatch-control button):not(:disabled):active {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 28%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.home-page, .halo-minimal) :is(.button, .minimal-actions a, .quiet-button,
+    .halo-nav-actions > :is(a, button), .dispatch-control button):not(:disabled):active {
+    scale: .98;
   }
 }
 
-:root[data-theme="dark"] {
-  --halo-card-lift: 0 15px 34px #0007;
-}
 :root .halo-card.halo-card {
   position: relative;
   border-radius: var(--halo-card-radius);
@@ -93,11 +72,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* Reveal translation and hover scale use separate properties so they can coexist. */
 @media (prefers-reduced-motion: no-preference) {
-  :root .halo-card.halo-card,
   html.halo-motion-enabled .halo-scroll-reveal {
     transition: opacity 440ms ease-out var(--halo-reveal-delay, 0ms),
-      translate 480ms cubic-bezier(.2,.75,.25,1) var(--halo-reveal-delay, 0ms),
-      scale 210ms cubic-bezier(.2,.75,.25,1), box-shadow 210ms ease-out;
+      translate 480ms cubic-bezier(.2,.75,.25,1) var(--halo-reveal-delay, 0ms);
   }
   html.halo-motion-enabled .halo-scroll-reveal:not(.halo-scroll-visible, :focus-within) {
     opacity: 0;
@@ -116,15 +93,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     translate: 0 18px;
   }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root .halo-card.halo-card:hover:not(:has(.halo-card:hover)) {
-    z-index: 2;
-    scale: var(--halo-hover-scale);
-    box-shadow: var(--halo-card-lift);
+/* On touch, content stays put as it fades in. */
+@media (hover: none), (pointer: coarse) {
+  html.halo-motion-enabled .halo-scroll-reveal:not(.halo-scroll-visible, :focus-within),
+  html.halo-motion-enabled .halo-scroll-reveal[data-reveal-repeat]:not(.halo-scroll-visible, :focus-within) > :is(.console-face, figcaption) {
+    translate: none;
   }
-}
-@media (max-width: 760px) {
-  :root { --halo-hover-scale: 1.025; }
 }
 
 /* The same navigation bar sits above each page's own controls. */
@@ -137,7 +111,7 @@ body > .halo-header.site-header {
   backdrop-filter: none;
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  @media (prefers-reduced-transparency: no-preference) {
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
     body > .halo-header.site-header {
       background: linear-gradient(180deg,
         color-mix(in srgb, color-mix(in srgb, var(--paper) 96%, white) 97%, transparent),
@@ -166,6 +140,8 @@ body > .halo-header.site-header {
   margin-inline: auto;
 }
 .halo-nav > .halo-nav-brand {
+  min-inline-size: 44px;
+  min-block-size: 44px;
   justify-self: start;
   color: var(--ink);
   font: 650 .85rem/1.2 "Segoe UI", sans-serif;
@@ -184,7 +160,7 @@ body > .halo-header.site-header {
   align-items: center;
   justify-content: center;
   gap: .35rem;
-  min-height: 38px;
+  min-height: 44px;
   padding: .45rem .65rem;
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   border-radius: 8px;
@@ -202,15 +178,14 @@ body > .halo-header.site-header {
 .halo-nav-actions .updates-nav[data-state="available"] { color: var(--paper); background: var(--rust); border-color: var(--rust); }
 .halo-nav-actions .updates-nav[data-state="up_to_date"] { color: var(--pass); }
 .halo-nav-actions .theme-toggle {
-  width: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  height: 34px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
   margin-left: .1rem;
   border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--paper) 78%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--paper-soft);
 }
 .halo-nav-actions [hidden] { display: none !important; }
 body > .halo-header .halo-nav nav {
@@ -222,6 +197,9 @@ body > .halo-header .halo-nav nav {
   gap: .25rem clamp(.65rem, 2vw, 1.5rem);
 }
 body > .halo-header .halo-nav nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: .5rem 0;
   color: var(--muted);
   font: 500 .875rem/1.25 "Segoe UI", sans-serif;
@@ -234,10 +212,10 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
 }
 .halo-header .halo-nav .theme-toggle {
   justify-self: end;
-  width: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  height: 38px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--ink) 58%, var(--paper));
   background: color-mix(in srgb, var(--paper) 94%, var(--ink));
@@ -413,7 +391,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   .halo-nav-actions { grid-row: 1; grid-column: 2; }
   .halo-nav-actions .repo-star,
   .halo-nav-actions .nav-download,
-  .halo-nav-actions .updates-nav { min-height: 38px; padding: .35rem .5rem; font-size: .68rem; }
+  .halo-nav-actions .updates-nav { padding: .35rem .5rem; font-size: .68rem; }
 }
 .model-option .model-option-action {
   width: auto;
@@ -433,7 +411,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   .halo-nav-actions .repo-star > span:last-child,
   .halo-nav-actions .nav-download > span:first-child { display: none; }
   .halo-nav-actions .repo-star,
-  .halo-nav-actions .nav-download { width: 34px; padding-inline: 0; }
+  .halo-nav-actions .nav-download { width: 44px; padding-inline: 0; }
 }
 
 /* Shared spacing and type for the page sections and Workbench panels. */
@@ -462,7 +440,7 @@ html, body :where(*) { scrollbar-width: thin; scrollbar-color: var(--halo-scroll
 .halo-minimal select,
 .halo-minimal input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"]),
 .halo-minimal textarea:not(#goal) {
-  min-block-size: 42px;
+  min-block-size: 44px;
   border-radius: var(--halo-control-radius);
   color: var(--ink);
   background-color: var(--paper-input, var(--paper-soft));
@@ -473,7 +451,8 @@ html, body :where(*) { scrollbar-width: thin; scrollbar-color: var(--halo-scroll
 .halo-minimal input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .halo-minimal select:is(:hover, :open, :focus-visible) { background-color: var(--paper-band); }
 .halo-minimal select:focus-visible,
-.workbench-page .model-picker-dialog button:focus-visible { outline: 1px solid var(--line); outline-offset: 1px; }
+.workbench-page .model-picker-dialog button:focus-visible,
+body > .halo-header .halo-nav :is(a, button):focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 .sr-only {
   position: absolute;
   inline-size: 1px;
