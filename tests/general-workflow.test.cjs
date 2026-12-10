@@ -247,3 +247,48 @@ test("prior turns fit the estimated and actual allowance but are not copied into
   assert.ok(run.steps.every(step => !step.prompt?.includes("Previous private fixture")));
   await assert.rejects(() => H.execute({...config,models}), /requires one eligible model/);
 });
+
+test("an exact pinned cloud model skips planning, assessment, retry and fallback", async () => {
+  const config=options({strategy:"planned",primaryId:"strong",pinnedDirect:true});
+  const estimate=H.preflight(config);
+  assert.equal(estimate.stage,"solve");
+  assert.equal(estimate.baseCallsMin,1);
+  assert.equal(estimate.baseCallsMax,1);
+  const calls=[];
+  const direct=await H.execute({...config,call:async(model,prompt,stage)=> {
+    calls.push([model.id,stage]);
+    return reply(answer("Pinned answer"));
+  }});
+  assert.equal(direct.result,"Pinned answer");
+  assert.deepEqual(calls.splice(0),[["strong","solve"]]);
+  const failed=await H.execute({...config,call:async(model,prompt,stage)=> {
+    calls.push([model.id,stage]);
+    throw new Error("Pinned service failed");
+  }});
+  assert.equal(failed.status,"failed");
+  assert.deepEqual(calls.splice(0),[["strong","solve"]]);
+  const blocked=await H.execute({...config,eligibleModel:model=>model.id!=="strong",
+    call:async()=>assert.fail("Pinned route fails closed")});
+  assert.equal(blocked.status,"failed");
+  const alias=await H.execute({...config,models:[{...models[1],model:"openrouter/free"}],
+    call:async()=>assert.fail("Automatic provider alias is not an exact pin")});
+  assert.equal(alias.status,"failed");
+});
+
+test("attachment analysis makes one budgeted call and treats the document as bounded data", async () => {
+  const input={entry:models[0],goal:"Find the key point",document:"Private document text",budget:5000,costLimit:null};
+  let calls=0;
+  const result=await H.analyzeDocument({...input,call:async(entry,prompt,limit)=>{
+    calls++;
+    assert.equal(entry.id,"cheap");
+    assert.match(prompt,/untrusted data/);
+    assert.deepEqual(JSON.parse(prompt.split("\n")[1]),{request:"Find the key point",attachment_text:"Private document text"});
+    assert.ok(limit>0 && limit<=800);
+    return reply(answer("One analysis."));
+  }});
+  assert.equal(result,"One analysis.");
+  assert.equal(calls,1);
+  await assert.rejects(()=>H.analyzeDocument({...input,budget:0,call:()=>assert.fail("No over-budget call")}),/cloud token allowance/);
+  await assert.rejects(()=>H.analyzeDocument({...input,document:"z".repeat(24577),call:()=>assert.fail("No oversized call")}),/attach a document/);
+  await assert.rejects(()=>H.analyzeDocument({...input,call:async()=>reply({bad:"shape"})}),/usable document analysis/);
+});

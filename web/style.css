@@ -719,3 +719,37 @@ html[data-theme="dark"] #trace-state[data-status="running"] { color: #ffe2a1; bo
 .usage-history-controls select, .usage-history-controls button { min-height: 44px; max-width: 100%; }
 .usage-history-controls button:disabled { cursor: not-allowed; }
 .usage-history > p { margin-block: .45rem; }
+
+/* Rich model replies stay inside the conversation width on narrow screens. */
+.assistant-content { min-width: 0; }
+.assistant-content .assistant-overflow { max-width: 100%; overflow: auto; }
+.assistant-content .assistant-overflow:focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: 2px;
+}
+.assistant-content .assistant-table { margin: 1em 0; }
+.assistant-content .assistant-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .94em;
+}
+.assistant-content .assistant-table th,
+.assistant-content .assistant-table td {
+  min-width: 6.5em;
+  padding: .55em .8em;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-soft);
+}
+.assistant-content .assistant-table th { background: var(--paper-band); white-space: nowrap; }
+.assistant-content .assistant-math { margin: .75em 0; padding-block: .24em; }
+.assistant-content .assistant-math math { font-size: 1.1em; }
+.assistant-content .assistant-inline-math math { font-size: 1.04em; }
+.assistant-content blockquote {
+  margin: .8em 0;
+  padding-inline-start: .85em;
+  border-inline-start: 2px solid var(--line-soft);
+  color: var(--muted);
+}
+.assistant-content pre.assistant-code { white-space: pre; overflow-wrap: normal; }
+.assistant-content a { text-decoration: underline; text-underline-offset: .18em; }

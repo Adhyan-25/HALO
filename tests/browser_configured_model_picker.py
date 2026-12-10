@@ -49,18 +49,18 @@ def verify(browser, base, width):
       navigate("workbench");
       renderSlotControls();
     }""")
-    page.get_by_role("button", name="Choose a model", exact=True).click()
+    page.get_by_role("button", name="Choose a model, current: Smart routing", exact=True).click()
     options = page.locator("#model-results .model-option")
     assert options.count() == 3
     assert set(options.evaluate_all("rows=>rows.map(r=>r.dataset.modelId)")) == {
-        "gemini:gemini-2.5-flash-lite", "openrouter:openrouter/free", "ollama:llama3.2:3b"
+        "gemini:gemini-2.5-flash-lite", "smart-routing", "ollama:llama3.2:3b"
     }
     assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
     page.get_by_role("button", name="llama3.2:3b", exact=False).click()
     assert not page.locator("#model-picker").evaluate("el=>el.open")
     assert "llama3.2:3b" in page.locator("#primary-label").inner_text()
     assert "POST" not in calls
-    print(f"PASS empty route and three configured choices at {width}px", flush=True)
+    print(f"PASS legacy empty route, Smart and exact configured choices at {width}px", flush=True)
     page.close()
 
 
