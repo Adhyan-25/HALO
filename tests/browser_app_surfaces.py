@@ -73,7 +73,7 @@ def verify(page, base, width, theme):
     goto("workbench.html#models", "Add models")
     title = page.get_by_role("heading", name="Add models")
     assert title.evaluate("e => parseFloat(getComputedStyle(e).fontSize) <= 38")
-    filters = page.get_by_text("Filters and catalogue tools", exact=True)
+    filters = page.get_by_text("More filters and catalogue tools", exact=True)
     filters.focus()
     filters.press("Enter")
     expect(page.get_by_label("Sort by")).to_be_visible()

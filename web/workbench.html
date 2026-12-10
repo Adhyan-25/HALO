@@ -262,7 +262,7 @@
       <header class="model-library-header">
         <div>
           <h1 id="model-library-title" class="minimal-title" tabindex="-1">Add models</h1>
-          <p>Connect a provider or set up Ollama, then choose a model for Workbench.</p>
+          <p>Choose a model that runs on your PC or connect a free or paid cloud model.</p>
         </div>
         <a class="text-link model-library-back" href="#workbench" data-view="workbench">Back to Workbench</a>
       </header>
@@ -271,26 +271,28 @@
         <a class="button button-secondary compact" href="/guide#topic-local">Set up Ollama</a>
         <button id="library-custom" class="text-button" type="button" aria-haspopup="dialog">Add by model ID</button>
       </div>
-      <label class="field model-library-search" for="library-search">
-        <span class="field-title">Search catalogue</span>
-        <input id="library-search" type="search" placeholder="Search models or providers" autocomplete="off">
-      </label>
       <details class="model-library-advanced model-library-fit">
         <summary>Local model fit</summary>
         <div class="local-fit-panel" data-halo-local-fit></div>
       </details>
-      <details class="model-library-advanced">
-        <summary>Filters and catalogue tools</summary>
-        <div class="model-library-controls">
-        <label class="field" for="library-access"><span class="field-title">Access</span>
+      <div class="model-library-controls model-library-browse">
+        <label class="field" for="library-access"><span class="field-title">Model type</span>
           <select id="library-access">
             <option value="all">All models</option>
-            <option value="offline">Offline</option>
+            <option value="offline">Local models</option>
             <option value="free">Free cloud</option>
             <option value="paid">Paid cloud</option>
             <option value="unknown">Pricing unverified</option>
           </select>
         </label>
+        <label class="field model-library-search" for="library-search">
+          <span class="field-title">Search catalogue</span>
+          <input id="library-search" type="search" placeholder="Search models or providers" autocomplete="off">
+        </label>
+      </div>
+      <details class="model-library-advanced">
+        <summary>More filters and catalogue tools</summary>
+        <div class="model-library-controls">
         <label class="field" for="library-company"><span class="field-title">Company</span>
           <select id="library-company"><option value="">All companies</option></select>
         </label>
