@@ -218,6 +218,37 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Send a JSON request body.")
         return json.loads(self.rfile.read(length))
 
+    def stream_local_relay(self, args, digest, effort):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def event(payload):
+            try:
+                self.wfile.write(json.dumps(payload, allow_nan=False).encode() + b"\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                # Stop working once the Workbench has disconnected.
+                raise ConnectionAbortedError from None
+
+        try:
+            event({"phase": "accepted"})
+            try:
+                result = relay_stage(*args, expected_local_digest=digest,
+                                     progress=lambda phase: event({"phase": phase}), **effort)
+            except ProviderError as exc:
+                event({"error": str(exc), "status": getattr(exc, "http_status", 502)})
+            except (ValueError, TypeError, UnicodeError):
+                event({"error": "The local model request was invalid or could not be prepared.", "status": 400})
+            else:
+                event({"result": result})
+        except ConnectionAbortedError:
+            pass
+
     def do_POST(self):
         if not self.local_request():
             return
@@ -313,20 +344,14 @@ class Handler(BaseHTTPRequestHandler):
                     fields = {"provider", "model", "prompt", "max_output_tokens", "stage", "api_key", "strict_zero_cost"}
                     if body.keys() - fields - fields_for_local:
                         raise ValueError("Strict Zero Cost accepts only a single text model and no add-ons or fallbacks.")
+                args = (provider, model, str(body.get("prompt", "")), int(body.get("max_output_tokens", 1200)),
+                        str(body.get("stage", "solve")), body.get("api_key"), strict)
                 if not RUN_LOCK.acquire(blocking=False):
-                    return self.respond(409, {"error": "A model request is running. Try the update again when it finishes."})
+                    return self.respond(409, {"error": "A model request is already running. Wait for it to finish."})
                 try:
-                    result = relay_stage(
-                        provider,
-                        model,
-                        str(body.get("prompt", "")),
-                        int(body.get("max_output_tokens", 1200)),
-                        str(body.get("stage", "solve")),
-                        body.get("api_key"),
-                        strict,
-                        expected_local_digest=digest,
-                        **effort,
-                    )
+                    if provider == "ollama" and self.headers.get("Accept") == "application/x-ndjson":
+                        return self.stream_local_relay(args, digest, effort)
+                    result = relay_stage(*args, expected_local_digest=digest, **effort)
                 finally:
                     RUN_LOCK.release()
                 return self.respond(200, result)

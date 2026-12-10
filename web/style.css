@@ -592,6 +592,9 @@ dialog :focus-visible { outline-offset: 2px; }
 .workflow-step[data-state="failed"] .workflow-step-icon,
 .workflow-step[data-state="rejected"] .workflow-step-icon { color: var(--rust); }
 .workflow-step[data-state="skipped"] .workflow-step-icon { color: var(--muted); }
+.workflow-request-phases { grid-column: 2 / -1; margin: 0; padding: 0; list-style: none; color: var(--muted); font: 11px/1.55 var(--mono); }
+.workflow-request-phases:empty { display: none; }
+.workflow-request-phase::before { content: "> "; color: var(--rust); }
 .workflow-terminal-word { animation: workflow-terminal-type 80ms steps(1, end) var(--terminal-delay, 0ms) both; }
 @keyframes workflow-terminal-type { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {

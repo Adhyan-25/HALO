@@ -140,6 +140,65 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     print(f"PASS {provider} {width}px {'provider failure' if fail else 'Hi'}")
 
 
+def verify_local_request_events(browser, base, fail):
+    page = browser.new_page(viewport={"width": 390, "height": 800})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+    page.add_init_script("""
+    const originalFetch = window.fetch;
+    const json = data => new Response(JSON.stringify(data), {headers:{"Content-Type":"application/json"}});
+    window.fetch = (url, options) => {
+      if (url === "/api/relay" && options?.method === "POST") {
+        window.fixtureHeaders = options.headers;
+        const stream = new ReadableStream({start(controller) { window.fixtureEvents = controller; }});
+        return Promise.resolve(new Response(stream, {headers:{"Content-Type":"application/x-ndjson"}}));
+      }
+      if (url === "/api/relay") return Promise.resolve(json({runtime:"local", local_model:"qwen3:4b", local_models:["qwen3:4b"]}));
+      if (url === "/api/state") return Promise.resolve(json({settings:{local_model:"qwen3:4b"},runs:[]}));
+      if (url === "/api/account" || url === "/api/vault" || url === "/api/record") return Promise.resolve(json({}));
+      return originalFetch(url, options);
+    };
+    window.fixtureEvent = event => fixtureEvents.enqueue(new TextEncoder().encode(JSON.stringify(event)+"\\n"));
+    """)
+    page.goto(f"{base}/workbench.html")
+    page.wait_for_function("runtimeInfo.local_models?.includes('qwen3:4b')")
+    page.evaluate("""() => {
+      selectedSlots.primary = "ollama:qwen3:4b";
+      routingPool["ollama:qwen3:4b"] = {enabled:true};
+      renderSlotControls();
+      syncForm();
+    }""")
+    page.locator("#goal").fill("hi")
+    page.locator("#run-button").click()
+    page.wait_for_function("window.fixtureHeaders?.Accept === 'application/x-ndjson'")
+    page.evaluate("""() => {
+      fixtureEvent({phase:"accepted"});
+      fixtureEvent({phase:"connecting"});
+    }""")
+    rail = page.locator("#crt-rail")
+    rail.get_by_text("Connecting to Ollama", exact=True).wait_for()
+    assert rail.get_by_text("Connected to Ollama", exact=True).count() == 0
+    if fail:
+        page.evaluate("""fixtureEvent({error:"Could not connect to Ollama. Check that the local Ollama service is running."})""")
+        page.locator(".result-ticket .step-error").get_by_text("Could not connect to Ollama", exact=False).wait_for()
+    else:
+        page.evaluate("""() => {
+          for (const phase of ["connected","sending","waiting"]) fixtureEvent({phase});
+        }""")
+        rail.get_by_text("Waiting for Ollama’s response", exact=True).wait_for()
+        assert rail.get_by_text("Connected to Ollama", exact=True).is_visible()
+        assert not page.locator(".assistant-content").count()
+        page.evaluate("""() => {
+          fixtureEvent({phase:"receiving"});
+          fixtureEvent({result:{model:"qwen3:4b",text:JSON.stringify({answer:"Hello!",handoff:"Greeting"})}});
+        }""")
+        page.locator(".assistant-content").get_by_text("Hello!", exact=True).wait_for()
+    trace = page.locator(".run-explanation .trace-step").first
+    trace.locator(":scope > summary").click()
+    trace.get_by_text("Connecting to Ollama", exact=True).wait_for()
+    assert bool(trace.get_by_text("Connected to Ollama", exact=True).count()) is not fail
+    page.close()
+
+
 if __name__ == "__main__":
     assets = Path(__file__).resolve().parents[1] / "web"
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
@@ -154,6 +213,9 @@ if __name__ == "__main__":
                 verify(browser, base, "gemini", "gemini-2.5-flash-lite", 320, True)
                 verify(browser, base, "groq", "openai/gpt-oss-20b", 390, True, effort="high")
                 verify(browser, base, "openrouter", "openrouter/free", 390, True, fail=True)
+                verify_local_request_events(browser, base, fail=False)
+                verify_local_request_events(browser, base, fail=True)
+                print("PASS local progress milestones and connection failure")
         finally:
             server.shutdown()
             thread.join()

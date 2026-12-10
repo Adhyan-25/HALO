@@ -562,6 +562,38 @@ followOutput.addEventListener("click", () => {
   form.elements.goal.focus({ preventScroll: true });
 });
 
+const requestPhaseText = Object.freeze({
+  dispatch: "Sending the request to HALO",
+  accepted: "HALO accepted the request",
+  connecting: "Connecting to Ollama",
+  connected: "Connected to Ollama",
+  sending: "Sending the request to Ollama",
+  waiting: "Waiting for Ollama’s response",
+  receiving: "Receiving Ollama’s response",
+  checking: "Checking the model response"
+});
+
+function requestPhaseLabels(step) {
+  const phases = Array.isArray(step?.request_phases) ? step.request_phases.slice(0, 8) : [];
+  return phases.filter(phase => typeof phase === "string" && Object.hasOwn(requestPhaseText, phase))
+    .map(phase => requestPhaseText[phase]);
+}
+
+function renderRequestPhases(list, step) {
+  const labels = requestPhaseLabels(step);
+  if (list.childElementCount === labels.length) return;
+  for (const label of labels.slice(list.childElementCount)) {
+    const row = element("li", "workflow-request-phase");
+    for (const [i, word] of label.split(" ").entries()) {
+      if (i) row.append(document.createTextNode(" "));
+      const token = element("span", "workflow-terminal-word", word);
+      token.style.setProperty("--terminal-delay", `${i * 26}ms`);
+      row.append(token);
+    }
+    list.append(row);
+  }
+}
+
 function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
   readOutputScroll();
   workflowRail.hidden = status !== "running";
@@ -596,7 +628,7 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
       const icon = element("span", "workflow-step-icon");
       icon.setAttribute("aria-hidden", "true");
       item.append(icon, element("span", "workflow-step-title"), element("span", "workflow-step-status"),
-        element("span", "workflow-step-note"));
+        element("span", "workflow-step-note"), element("ol", "workflow-request-phases"));
       workflowSteps.append(item);
     }
     const state = step?.status || "running";
@@ -617,7 +649,12 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
         line.append(token);
       }
     }
-    if (index === current || (current < 0 && index === rows.length - 1)) announcement = `${title}. ${caption}. ${note}`;
+    const phaseList = item.children[4];
+    // Row zero is reused when the initial placeholder becomes the first real attempt.
+    renderRequestPhases(phaseList, step);
+    const latestPhase = requestPhaseLabels(step).at(-1);
+    if (index === current || (current < 0 && index === rows.length - 1))
+      announcement = `${title}. ${caption}. ${latestPhase || note}`;
   }
   while (workflowSteps.children.length > rows.length) workflowSteps.lastElementChild.remove();
   setRail(`${labels}: ${announcement}`, last ? (PROVIDERS[last.provider]?.name || "HALO Router") : "HALO Router");
@@ -1451,7 +1488,33 @@ providerDialog.addEventListener("close", () => {
   document.querySelector("#provider-panel").replaceChildren();
 });
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default") {
+async function readLocalRelayEvents(response, progress) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("HALO did not provide the local model response.");
+  const decoder = new TextDecoder();
+  let buffer = "", total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 2_500_000) throw new Error("The local model response exceeded the size limit.");
+      buffer += decoder.decode(value, {stream:true});
+      for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
+        const event = JSON.parse(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
+        else if (event.result) return event.result;
+        else if (typeof event.error === "string") return { error: event.error };
+      }
+    }
+    throw new Error("The HALO connection closed before a model response arrived.");
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}) {
   const resolved = resolvedModelName(entry);
   const apiKey = getStoredKey(entry.provider);
   const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1462,9 +1525,11 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     (entry.provider === "ollama" || runtimeInfo.server_providers?.[entry.provider]);
   if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const quickGreeting = context?.quickGreeting === true && entry.provider === "ollama";
+  const localEvents = localServerProvider && entry.provider === "ollama";
+  progress("dispatch");
   const res = await fetch("/api/relay", {
     signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json" },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
       max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined, strict_zero_cost: strictZeroCost || isVerifiedFree(entry),
       reasoning_effort: effort === "default" ? undefined : effort,
@@ -1474,9 +1539,10 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   }).catch(error => {
     if (quickGreeting && error.name === "TimeoutError")
       throw new Error("The local model timed out. Try again once it has finished loading.");
-    throw error;
+    throw new Error("Could not reach HALO to send this model request.");
   });
-  const data = await res.json().catch(() => null);
+  const streamed = res.ok && localEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
+  const data = streamed ? await readLocalRelayEvents(res, progress) : await res.json().catch(() => null);
   if (!res.ok || !data || data.error) {
     const err = new Error(data?.error || `Provider request failed (${res.status}).`);
     err.code = data?.code;
@@ -1484,6 +1550,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     err.output_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
     throw err;
   }
+  progress("checking");
   const note = HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
@@ -1520,6 +1587,12 @@ function renderStep(step) {
   if (typeof step.reason === "string" && step.reason && (step.route || !step.reason.startsWith("Lowest estimated API cost")))
     info.append(element("p", "", step.reason));
   if (step.error) info.append(element("p", "step-error", step.error));
+  const phases = requestPhaseLabels(step);
+  if (phases.length) {
+    const list = element("ol", "workflow-request-phases");
+    for (const phase of phases) list.append(element("li", "workflow-request-phase", phase));
+    info.append(list);
+  }
   if (step.task_title) info.append(element("p", "", "Task: " + step.task_title));
   if (step.check_method) info.append(element("p", "", step.check_method + ": " + step.assessment.explanation));
   if (step.tier !== "builtin" && step.status !== "skipped") {
@@ -2138,7 +2211,13 @@ async function runExecution(compare) {
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },routingPrefs.samples(),compare ? {...prefs,learn:false} : prefs,price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit, strictZeroCost, prefs.learn && !compare, prefs.effort),
+    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit,
+      strictZeroCost, prefs.learn && !compare, prefs.effort, phase => {
+        const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
+        if (!attempt || attempt.request_phases?.includes(phase)) return;
+        (attempt.request_phases ??= []).push(phase);
+        if (!compare) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
+      }),
     onProgress: current => {
       usageProgress = current;
       if (compare) return;
