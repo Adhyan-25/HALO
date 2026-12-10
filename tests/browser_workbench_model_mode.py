@@ -67,7 +67,7 @@ def check(browser, host, width):
     # A pinned model is a plain answer even if default advanced strategy is planned.
     page.evaluate("document.querySelector('#task-strategy').value='planned'")
     send("Private local fixture")
-    assert page.evaluate("calls.length === 1 && calls[0].provider === 'ollama' && calls[0].stage === 'solve'")
+    assert page.evaluate("calls.length === 1 && calls[0].provider === 'ollama' && calls[0].stage === 'reply'")
     send("Who are you?")
     assert page.evaluate("""() => calls.length===2 && calls[1].provider==='ollama'
       && JSON.parse(calls[1].prompt.split(String.fromCharCode(10))[1]).prior_turns[0].user==='Private local fixture'""")
@@ -83,7 +83,7 @@ def check(browser, host, width):
     assert changes.all_inner_texts() == [cloud_notice]
     assert page.locator("#conversation-prompt").locator(".conversation-model-change + .conversation-user-message").inner_text().startswith("Separate cloud question")
     assert page.evaluate("""() => calls.length===3 && calls[2].provider==='gemini'
-      && calls[2].stage==='solve' && !calls[2].prompt.includes('prior_turns')
+      && calls[2].stage==='reply' && !calls[2].prompt.includes('prior_turns')
       && !calls[2].prompt.includes('Private local fixture')""")
     send("Synthetic pin failure", "failed")
     assert changes.all_inner_texts() == [cloud_notice]

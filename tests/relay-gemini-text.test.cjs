@@ -55,3 +55,44 @@ test("Gemini setup and model list recommend the current exact model but keep exi
   assert.match(currentEntry.tag, /recommended/i);
   assert.match(MODELS.find(entry => entry.model === pinned).tag, /retired/i);
 });
+
+test("hosted pinned text preserves markdown and free-route constraints without forcing JSON", async t => {
+  const {POST} = await import("../api/relay.mjs");
+  const markdown = "```json\n{\"requested\":true}\n```";
+  const directProviders = [
+    ["openai","gpt-4.1-mini"], ["groq","openai/gpt-oss-20b"],
+    ["openrouter","openrouter/free"], ["anthropic","claude-fixture"], ["gemini",current],
+  ];
+  const captured=[];
+  const mock=t.mock.method(globalThis,"fetch",async (url, request)=>{
+    const body = JSON.parse(request.body);
+    captured.push([url,body]);
+    assert.equal(body.response_format,undefined);
+    if (url.includes("generativelanguage")) {
+      assert.equal(body.generationConfig.responseMimeType,"text/plain");
+      return Response.json({candidates:[{content:{parts:[{text:markdown}]}}]});
+    }
+    if (url.includes("anthropic")) {
+      assert.match(body.system,/text or Markdown/);
+      return Response.json({content:[{type:"text",text:markdown}]});
+    }
+    assert.match(body.messages[0].content,/text or Markdown/);
+    if (url.includes("openrouter")) {
+      assert.equal(body.provider.allow_fallbacks,false);
+      assert.equal(body.provider.max_price.completion,0);
+      assert.ok(body.plugins.every(plugin=>!plugin.enabled));
+    }
+    return Response.json({choices:[{message:{content:markdown}}]});
+  });
+  for (const [provider,model] of directProviders) {
+    const res=await POST(new Request("https://halo.example/api/relay", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({
+        provider, model, api_key:apiKey, prompt:"Please show a JSON example.", max_output_tokens:128,
+        stage:"reply", strict_zero_cost:provider==="openrouter"
+      })
+    }));
+    assert.equal(res.status,200,provider);
+    assert.equal((await res.json()).text,markdown,provider);
+  }
+  assert.equal(mock.mock.callCount(),directProviders.length);
+});
