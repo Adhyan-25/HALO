@@ -14,6 +14,12 @@ START = "    <!-- BEGIN GENERATED BENCHMARK PANEL -->"
 END = "    <!-- END GENERATED BENCHMARK PANEL -->"
 
 
+def case_outcome(case):
+    if not case["completed"]:
+        return "Stopped: " + case["failure"].replace("_", " ")
+    return "Exact citations" if case["citation_score"]["exact"] else "Citation mismatch"
+
+
 def panel(report):
     count = report["brief_count"]
     local = report["policies"]["local_first"]["totals"]
@@ -31,6 +37,14 @@ def panel(report):
         f'<td>{fmt(cloud[key])}{suffix}</td></tr>'
         for label, key, suffix, fmt in metrics
     )
+    local_cases = report["policies"]["local_first"]["cases"]
+    cloud_cases = {case["id"]: case for case in report["policies"]["cloud_only"]["cases"]}
+    case_rows = "\n".join(
+        f'            <tr data-benchmark-brief="{escape(case["id"])}">'
+        f'<th scope="row">{escape(case["id"].replace("-", " ").capitalize())}</th>'
+        f'<td>{escape(case_outcome(case))}</td><td>{escape(case_outcome(cloud_cases[case["id"]]))}</td></tr>'
+        for case in local_cases
+    )
     version = escape(report["fixture_version"])
     return f'''{START}
     <section class="harness-panel" aria-labelledby="benchmark-title">
@@ -43,6 +57,16 @@ def panel(report):
 {rows}
         </tbody>
       </table>
+      <details class="harness-detail">
+        <summary>See each brief</summary>
+        <table class="harness-benchmark">
+          <caption>Simulated outcomes by brief</caption>
+          <thead><tr><th scope="col">Brief</th><th scope="col">Local-first</th><th scope="col">Cloud-only</th></tr></thead>
+          <tbody>
+{case_rows}
+          </tbody>
+        </table>
+      </details>
       <p class="harness-detail">Exact citation counts include failed briefs in the denominator. Mock cost excludes local compute and subscriptions. <a href="https://github.com/Adhyan-25/HALO/blob/main/tools/workflow_benchmark.py">View the fixtures and replay command</a>.</p>
     </section>
 {END}'''

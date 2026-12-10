@@ -105,6 +105,25 @@
           <tr><th scope="row">Mock cloud cost</th><td>$0.004338</td><td>$0.014742</td></tr>
         </tbody>
       </table>
+      <details class="harness-detail">
+        <summary>See each brief</summary>
+        <table class="harness-benchmark">
+          <caption>Simulated outcomes by brief</caption>
+          <thead><tr><th scope="col">Brief</th><th scope="col">Local-first</th><th scope="col">Cloud-only</th></tr></thead>
+          <tbody>
+            <tr data-benchmark-brief="maintenance-window"><th scope="row">Maintenance window</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="rotation"><th scope="row">Rotation</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="storage-retention"><th scope="row">Storage retention</th><td>Citation mismatch</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="event-venue"><th scope="row">Event venue</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="delivery-threshold"><th scope="row">Delivery threshold</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="handoff-coverage"><th scope="row">Handoff coverage</th><td>Stopped: token cap</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="change-approval"><th scope="row">Change approval</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="report-timezone"><th scope="row">Report timezone</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="queue-priority"><th scope="row">Queue priority</th><td>Exact citations</td><td>Exact citations</td></tr>
+            <tr data-benchmark-brief="rollback-window"><th scope="row">Rollback window</th><td>Stopped: token cap</td><td>Stopped: cloud call cap</td></tr>
+          </tbody>
+        </table>
+      </details>
       <p class="harness-detail">Exact citation counts include failed briefs in the denominator. Mock cost excludes local compute and subscriptions. <a href="https://github.com/Adhyan-25/HALO/blob/main/tools/workflow_benchmark.py">View the fixtures and replay command</a>.</p>
     </section>
     <!-- END GENERATED BENCHMARK PANEL -->
