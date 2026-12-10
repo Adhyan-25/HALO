@@ -53,6 +53,7 @@ def check(browser, host, width):
         page.locator("#run-button").click()
         page.wait_for_function("(state) => !busy && selectedRun?.status === state", arg=expected_status)
 
+    changes = page.locator(".conversation-model-change")
     open_picker()
     assert page.locator('#model-results [aria-pressed="true"]').get_attribute("data-model-id") == "smart-routing"
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -69,15 +70,21 @@ def check(browser, host, width):
     assert page.evaluate("""() => calls.length===2 && calls[1].provider==='ollama'
       && JSON.parse(calls[1].prompt.split(String.fromCharCode(10))[1]).prior_turns[0].user==='Private local fixture'""")
 
+    assert changes.count() == 0
     open_picker()
     choose("gemini:gemini-2.5-pro")
     assert "Gemini 2.5 Pro" in page.locator("#primary-label").inner_text()
     assert page.evaluate("selectedSlots.primary") == "ollama:fixture:latest"
+    assert changes.count() == 0  # Selection alone is not a transcript event.
     send("Separate cloud question")
+    cloud_notice = "Model changed from fixture:latest to Gemini 2.5 Pro."
+    assert changes.all_inner_texts() == [cloud_notice]
+    assert page.locator("#conversation-prompt").locator(".conversation-model-change + .conversation-user-message").inner_text().startswith("Separate cloud question")
     assert page.evaluate("""() => calls.length===3 && calls[2].provider==='gemini'
       && calls[2].stage==='solve' && !calls[2].prompt.includes('prior_turns')
       && !calls[2].prompt.includes('Private local fixture')""")
     send("Synthetic pin failure", "failed")
+    assert changes.all_inner_texts() == [cloud_notice]
     assert page.evaluate("calls.length===4 && calls.at(-1).provider==='gemini'")
 
     page.evaluate("strictZeroCostControl.checked=true; strictZeroCostControl.dispatchEvent(new Event('change'));")
@@ -92,9 +99,17 @@ def check(browser, host, width):
     choose("smart-routing")
     assert page.locator("#primary-label").inner_text() == "Smart routing"
     send("A new smart routing question")
+    smart_notice = "Switched from Gemini 2.5 Pro to Smart routing."
+    assert changes.all_inner_texts() == [cloud_notice, smart_notice]
     assert page.evaluate("""() => calls.length===6 && calls[4].stage==='solve' &&
       calls[5].stage==='assess' && !calls[4].prompt.includes('prior_turns') &&
       !calls[4].prompt.includes('Separate cloud question')""")
+    page.locator("#new-chat" if width < 760 else "#sidebar-new-chat").click()
+    assert changes.count() == 0
+    if width < 760:
+        page.locator("#workbench-menu-open").click()
+    page.locator("#chat-list").get_by_role("button", name="Private local fixture").click()
+    assert changes.all_inner_texts() == [cloud_notice, smart_notice]
     page.locator("#new-chat" if width < 760 else "#sidebar-new-chat").click()
     page.evaluate("""() => {
       runtimeInfo.local_models=['deepseek-r1:latest','fixture:latest'];

@@ -49,6 +49,7 @@
     if (!host || !goal || host.dataset.templatesReady) return false;
     const doc = host.ownerDocument;
     const inline = Object.hasOwn(host.dataset, "templateInline");
+    const dialog = inline ? host.closest("dialog") : null;
     const group = doc.createElement(inline ? "div" : "details");
     const summary = doc.createElement(inline ? "p" : "summary");
     summary.textContent = "Task templates";
@@ -56,6 +57,7 @@
     label.textContent = inline ? "" : "Choose a template ";
     const picker = doc.createElement("select");
     if (inline) picker.setAttribute("aria-label", "Choose a task template");
+    if (dialog) picker.autofocus = true;
     label.append(picker);
     for (const template of templates) {
       const option = doc.createElement("option");
@@ -66,6 +68,7 @@
     const button = doc.createElement("button");
     button.type = "button";
     button.textContent = "Insert into request";
+    if (dialog) button.className = "button button-primary compact";
     const status = doc.createElement("p");
     status.setAttribute("role", "status");
     button.addEventListener("click", () => {
@@ -76,11 +79,8 @@
       }
       const start = goal.value.trim() ? goal.value.trimEnd().length + 2 : 0;
       goal.value = result.value;
-      if (inline) {
-        const tools = host.closest("#composer-tools");
-        if (tools) tools.open = false;
-        status.textContent = "";
-      }
+      if (dialog) dialog.close();
+      if (inline) status.textContent = "";
       const placeholder = result.value.indexOf("[replace", start);
       goal.focus();
       const end = placeholder >= 0 ? result.value.indexOf("]", placeholder) + 1 : result.value.length;
@@ -89,7 +89,7 @@
       const announcement = inline ? doc.querySelector("#composer-tool-status") : status;
       if (announcement) announcement.textContent = "Template inserted. Replace the placeholders and review before sending.";
     });
-    group.append(summary, label, button, status);
+    group.append(...(dialog ? [] : [summary]), label, button, status);
     host.append(group);
     host.dataset.templatesReady = "true";
     return true;
@@ -105,8 +105,48 @@
         const tools = document.querySelector("#composer-tools");
         if (!tools) return;
         const summary = tools.querySelector("summary");
+        const panel = tools.querySelector(".composer-tools-panel");
+        const templatesDialog = document.querySelector("#task-templates");
+        const viewport = window.visualViewport;
+
+        const placeMenu = () => {
+          if (!tools.open || !panel) return;
+          const anchor = summary.getBoundingClientRect();
+          const x = viewport?.offsetLeft ?? 0;
+          const y = viewport?.offsetTop ?? 0;
+          const width = viewport?.width ?? innerWidth;
+          const height = viewport?.height ?? innerHeight;
+          const gap = 6, edge = 8;
+          if (anchor.bottom < y || anchor.top > y + height) { tools.open = false; return; }
+          const above = Math.max(0, anchor.top - y - gap - edge);
+          const below = Math.max(0, y + height - anchor.bottom - gap - edge);
+          panel.style.maxWidth = Math.max(0, Math.floor(width - 2 * edge)) + "px";
+          const needed = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+          // Keep the draft unobscured when the centered composer has room below.
+          const opensAbove = below < needed && above > below;
+          panel.style.maxHeight = Math.floor(opensAbove ? above : below) + "px";
+          panel.style.left = Math.max(x + edge, Math.min(anchor.left, x + width - panel.offsetWidth - edge)) + "px";
+          panel.style.top = (opensAbove ? anchor.top - gap - panel.offsetHeight : anchor.bottom + gap) + "px";
+        };
+
+        // Flush position on activation, scroll, resize, and keyboard viewport changes.
+        tools.addEventListener("toggle", placeMenu);
+        addEventListener("resize", placeMenu, { passive: true });
+        addEventListener("scroll", placeMenu, { passive: true });
+        viewport?.addEventListener("resize", placeMenu);
+        viewport?.addEventListener("scroll", placeMenu);
+        document.querySelector("#task-templates-open")?.addEventListener("click", () => {
+          if (!templatesDialog || templatesDialog.open) return;
+          tools.open = false;
+          summary.focus();
+          templatesDialog.querySelector('[role="status"]').textContent = "";
+          templatesDialog.showModal();
+        });
         document.addEventListener("pointerdown", event => {
           if (tools.open && !tools.contains(event.target) && !event.target.closest("dialog[open]")) tools.open = false;
+        });
+        document.addEventListener("focusin", event => {
+          if (tools.open && !tools.contains(event.target)) tools.open = false;
         });
         tools.addEventListener("keydown", event => {
           if (event.key === "Escape" && tools.open) {

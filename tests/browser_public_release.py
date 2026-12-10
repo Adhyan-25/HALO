@@ -30,6 +30,7 @@ def verify(browser, width, height, theme, origin):
                             is_mobile=width < 500, has_touch=width < 500,
                             color_scheme=theme, reduced_motion="reduce",
                             service_workers="block")
+    page.add_init_script(f"try {{ localStorage.setItem('halo-theme', '{theme}'); }} catch {{}}")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
 
@@ -57,6 +58,22 @@ def verify(browser, width, height, theme, origin):
                 viewport: window.innerWidth,
             })""")
             assert bounds["wide"] <= bounds["viewport"] + 1, (path, width, theme, bounds)
+
+            if path in ("/", "/why-halo", "/guide"):
+                assert page.locator("html").get_attribute("data-theme") == theme
+                header = page.locator(".halo-header")
+                controls = header.locator(".halo-nav-brand, .nav a:visible, .halo-nav-actions > :visible")
+                for control in controls.all():
+                    box = control.bounding_box()
+                    assert box and min(box["width"], box["height"]) >= 44, (path, width, theme, box)
+                    assert 0 <= box["x"] <= box["x"] + box["width"] <= width + 1
+                page.keyboard.press("Tab")
+                expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
+                page.keyboard.press("Tab")
+                expect(header.locator(".halo-nav-brand")).to_be_focused()
+                assert header.locator(".halo-nav-brand").evaluate(
+                    """el => getComputedStyle(el).outlineStyle === 'solid' &&
+                             parseFloat(getComputedStyle(el).outlineWidth) >= 2""")
 
             if path == "/":
                 assert page.locator(".gold-orbit").count() == 1
@@ -125,8 +142,9 @@ def run_matrix(origin):
         browser = playwright.chromium.launch(
             executable_path=os.getenv("HALO_TEST_CHROMIUM") or None, args=["--no-sandbox"])
         try:
-            for width, height, theme in ((320, 600, "light"), (390, 844, "dark"), (1280, 840, "light")):
-                verify(browser, width, height, theme, origin)
+            for width, height in ((320, 600), (390, 844), (1280, 840)):
+                for theme in ("light", "dark"):
+                    verify(browser, width, height, theme, origin)
         finally:
             browser.close()
 

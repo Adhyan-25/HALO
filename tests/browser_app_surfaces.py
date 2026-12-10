@@ -33,6 +33,43 @@ def verify(page, base, width, theme):
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         assert page.locator("html").get_attribute("data-theme") == theme
 
+    page.goto(base + "/workbench.html")
+    if width < 760:
+        page.locator("#workbench-menu-open").click()
+    page.locator("#settings-open").click()
+    settings = page.get_by_role("dialog", name="Settings")
+    expect(settings).to_be_visible()
+    close = settings.get_by_role("button", name="Close settings")
+    assert close.evaluate("e => Math.min(e.offsetWidth, e.offsetHeight) >= 44")
+    advanced = settings.get_by_text("Advanced settings", exact=True)
+    advanced.focus()
+    advanced.press("Enter")
+    expect(settings.get_by_text("Routing", exact=True)).to_be_visible()
+    settings.evaluate("e => e.scrollTop = e.scrollHeight")
+    assert close.evaluate("""e => { const r = e.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }""")
+    close.click()
+    expect(settings).to_be_hidden()
+    if width < 760 and not page.locator("#workbench-menu").evaluate("e => e.open"):
+        page.locator("#workbench-menu-open").click()
+    page.locator("#settings-open").click()
+    page.locator("#providers-open").click()
+    connections = page.get_by_role("dialog", name="Connections")
+    expect(connections).to_be_visible()
+    for tab in connections.get_by_role("tab").all():
+        assert tab.evaluate("e => e.offsetHeight >= 44")
+    active_tab = connections.locator('[role=tab][aria-selected=true]')
+    active_tab.focus()
+    page.keyboard.press("End")
+    expect(active_tab).to_have_text("Local Ollama")
+    expect(active_tab).to_be_focused()
+    expect(connections.get_by_role("tabpanel", name="Local Ollama")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(connections).to_be_hidden()
+    if settings.is_visible():
+        page.keyboard.press("Escape")
+    expect(settings).to_be_hidden()
+
     goto("workbench.html#models", "Add models")
     title = page.get_by_role("heading", name="Add models")
     assert title.evaluate("e => parseFloat(getComputedStyle(e).fontSize) <= 38")
