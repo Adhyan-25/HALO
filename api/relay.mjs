@@ -243,7 +243,8 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
       body: JSON.stringify({
         contents: [{ role: "user", parts: imagePart ? [{text: prompt}, imagePart] : [{text: prompt}] }],
         generationConfig: {
-          temperature: 0,
+          // Gemini 3.5 Flash-Lite deprecates sampling parameters.
+          ...(model !== "gemini-3.5-flash-lite" && { temperature: 0 }),
           maxOutputTokens,
           responseMimeType: "application/json",
         },

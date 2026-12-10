@@ -543,13 +543,16 @@ def relay_stage(
 
     if provider == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='')}:generateContent"
+        generation_config = {"maxOutputTokens": limit, "responseMimeType": "application/json"}
+        if model != "gemini-3.5-flash-lite":
+            generation_config["temperature"] = 0
         payload = _relay_request(
             provider,
             url,
             {"Content-Type": "application/json", "x-goog-api-key": key},
             {
                 "contents": [{"role": "user", "parts": [{"text": prompt}] + ([image_part] if image_part else [])}],
-                "generationConfig": {"temperature": 0, "maxOutputTokens": limit, "responseMimeType": "application/json"},
+                "generationConfig": generation_config,
             },
             model,
         )
