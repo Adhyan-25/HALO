@@ -34,7 +34,7 @@
     </header>
     <section class="harness-panel" aria-labelledby="capability-title">
       <h2 id="capability-title">Readiness evidence</h2>
-      <label for="harness-model-select">Configured model
+      <label class="harness-field harness-model-field" for="harness-model-select">Configured model
         <select id="harness-model-select"><option value="">Select a model</option></select>
       </label>
       <p id="harness-config-note" class="harness-detail">Open this page from Workbench → Models to see your configured model names.</p>
@@ -51,8 +51,8 @@
     <section class="harness-panel" aria-labelledby="fixture-title">
       <h2 id="fixture-title">Try the validator offline</h2>
       <p>Check a built-in sample without sending a prompt. A sample result does not verify any model.</p>
-      <form id="harness-fixture">
-        <label for="harness-fixture-choice">Built-in sample
+      <form class="harness-choice-row" id="harness-fixture">
+        <label class="harness-field" for="harness-fixture-choice">Built-in sample
           <select id="harness-fixture-choice">
             <option value="valid">Valid answer and handoff</option>
             <option value="missing-handoff">Missing handoff</option>
@@ -79,10 +79,12 @@
     <section class="harness-panel" aria-labelledby="controller-demo-title">
       <h2 id="controller-demo-title">Try the controller loop</h2>
       <p>Two built-in controller fixtures use the same read-only tools on a sample document. Neither is a live model test.</p>
-      <label for="harness-controller-style">Fixture
-        <select id="harness-controller-style"><option value="search-first">Search, then read</option><option value="direct-read">Read the named section</option></select>
-      </label>
-      <button class="button button-secondary" type="button" id="harness-controller-run">Run offline example</button>
+      <div class="harness-choice-row">
+        <label class="harness-field" for="harness-controller-style">Controller example
+          <select id="harness-controller-style"><option value="search-first">Search, then read</option><option value="direct-read">Read the named section</option></select>
+        </label>
+        <button class="button button-secondary" type="button" id="harness-controller-run">Run offline example</button>
+      </div>
       <p id="harness-controller-result" role="status"></p>
       <details class="harness-custom">
         <summary>Check a pasted tool sequence</summary>

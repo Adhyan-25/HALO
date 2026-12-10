@@ -16,6 +16,7 @@ def verify(browser, base, width, theme):
     page = browser.new_page(viewport={"width": width, "height": 820},
                             has_touch=width < 500, color_scheme=theme,
                             reduced_motion="reduce")
+    page.add_init_script(f"try {{ localStorage.setItem('halo-theme', '{theme}'); }} catch {{}}")
     failures, file_requests, api_requests = [], [], []
     page.on("pageerror", lambda error: failures.append(str(error)))
 
@@ -48,6 +49,24 @@ def verify(browser, base, width, theme):
     }""")
     page.get_by_role("link", name="Check harness compatibility").click()
     expect(page.locator("#harness-connection")).to_have_text("Configured")
+    assert page.locator("html").get_attribute("data-theme") == theme
+    for selector in ("#harness-model-select", "#harness-fixture-choice", "#harness-controller-style"):
+        field = page.locator(selector)
+        assert field.bounding_box()["height"] >= 44, selector
+        assert field.evaluate("el => parseFloat(getComputedStyle(el).borderRadius) >= 8"), selector
+        assert field.evaluate("el => getComputedStyle(el).appearance === 'auto'"), selector
+        field.focus()
+        assert field.evaluate("el => getComputedStyle(el).outlineStyle === 'solid'"), selector
+    for field, action in (("#harness-fixture-choice", "#harness-fixture button"),
+                          ("#harness-controller-style", "#harness-controller-run")):
+        f, a = page.locator(field).bounding_box(), page.locator(action).bounding_box()
+        if width < 500:
+            assert abs(f["x"] - a["x"]) < 1 and abs(f["width"] - a["width"]) < 1
+            assert a["y"] >= f["y"] + f["height"]
+        else:
+            assert abs(f["y"] + f["height"] - a["y"] - a["height"]) < 1
+            assert a["x"] > f["x"] + f["width"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     expect(page.locator("#harness-contract")).to_have_text("Not tested")
     assert page.evaluate("""() => !sessionStorage.getItem('halo.harness.entries.v1').includes('fixture-only')""")
     page.get_by_role("button", name="Check sample").click()

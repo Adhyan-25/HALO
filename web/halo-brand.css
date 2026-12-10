@@ -73,12 +73,12 @@
 @keyframes halo-emit { 0% { opacity: 0; transform: translate3d(0,0,0); } 12% { opacity: .95; } 65% { opacity: .65; } 100% { opacity: 0; transform: translate3d(var(--drift),var(--fall),0); } }
 @keyframes halo-fall { 0% { opacity: 0; transform: translate3d(0,0,0); } 10% { opacity: .65; } 80% { opacity: .45; } 100% { opacity: 0; transform: translate3d(var(--drift),calc(100vh + 24px),0); } }
 @media (max-width: 760px) { .halo-atmosphere i:nth-child(even) { display: none; } .hero-halo { margin-bottom: 15px; } .hero-halo-mark { width: 106px; height: 47px; } .hero-halo-name { font-size: 20px; } }
-/* A wider, shallow orbit crowns the name without changing its layout height. */
+/* The small wordmark uses the same tilted gold mark as the app icon. */
 .brand-mark {
   width: 96px !important;
   background-image: url("./halo-wordmark.svg") !important;
-  background-size: 100% auto !important;
-  background-position: center calc(50% + 3px) !important;
+  background-size: auto 84% !important;
+  background-position: center !important;
 }
 .brand .brand-mark::before {
   content: "";
@@ -111,8 +111,8 @@ a.halo-nav-brand::before {
   content: "";
   width: 100%;
   min-width: 34px;
-  height: 14px;
-  background: center / 36px auto no-repeat url("./halo-wordmark.svg");
+  height: 18px;
+  background: center / auto 100% no-repeat url("./halo-wordmark.svg");
 }
 body.home-page a.halo-nav-brand::before { background-image: none; }
 body.home-page .home-halo-anchor {

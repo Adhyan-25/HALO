@@ -36,10 +36,28 @@
 .harness-evidence dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
 .harness-evidence dd:not(.harness-detail) { font-weight: 650; }
 .harness-evidence .harness-detail, .harness-panel > .harness-detail, .harness-shell > .harness-detail { font-size: .87rem; }
-#harness-fixture { display: flex; flex-wrap: wrap; gap: .55rem; align-items: end; }
-#harness-fixture label { display: grid; gap: .3rem; min-width: 0; max-width: 100%; font-size: .88rem; }
-#harness-fixture :is(select,button) { min-height: 44px; }
-#harness-fixture select { width: 100%; }
+.harness-choice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) auto;
+  gap: .6rem;
+  align-items: end;
+  justify-content: start;
+}
+.harness-field { display: grid; gap: .3rem; min-width: 0; font-size: .88rem; }
+.harness-model-field { max-width: 24rem; }
+.harness-panel :is(select, input:not([type]), input[type="text"], input[type="number"], textarea) {
+  width: 100%; min-height: 44px; min-width: 0; box-sizing: border-box;
+  padding: .55rem .7rem; border: 1px solid var(--line-soft); border-radius: 8px;
+  color: var(--ink); background: var(--paper); font: inherit;
+}
+.harness-field select { -webkit-appearance: auto; appearance: auto; }
+.harness-panel :is(select, input, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--rust); outline-offset: 2px;
+}
+.harness-panel button { min-height: 44px; }
+@media (max-width: 500px) {
+  .harness-choice-row { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+}
 .harness-fixture-result { min-height: 1.55em; margin: .55rem 0 0; }
 .harness-shell > .harness-detail a { text-decoration: underline; }
 @media (max-width: 700px) {
@@ -60,11 +78,9 @@
 .harness-custom summary { cursor: pointer; padding: .7rem 0; font-weight: 650; line-height: 1.4; }
 #harness-document-trial { display: grid; gap: .7rem; align-items: start; justify-items: start; }
 #harness-document-trial label { display: grid; gap: .25rem; width: 100%; font-size: .88rem; }
-#harness-document-trial :is(input, textarea), #harness-manual-reply {
-  width: 100%; box-sizing: border-box; min-height: 44px; padding: .55rem .7rem; border-radius: 8px;
-  border: 1px solid var(--line-soft); color: var(--ink); background: var(--paper);
-}
-#harness-document-trial textarea, #harness-manual-reply { resize: vertical; }
+.harness-panel textarea { resize: vertical; }
+#harness-action-replay { display: grid; gap: .75rem; justify-items: start; }
+#harness-action-replay label { display: grid; gap: .25rem; width: 100%; font-size: .88rem; }
 #harness-manual-trial { display: grid; gap: 0.75rem; justify-items: start; }
 #harness-manual-trial label { display: grid; gap: .25rem; width: 100%; font-size: .88rem; }
 #harness-manual-trial button { min-height: 44px; }

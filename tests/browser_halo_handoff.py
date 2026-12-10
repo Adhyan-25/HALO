@@ -57,7 +57,10 @@ if __name__ == "__main__":
                 dock = ring.bounding_box()
                 word = brand.bounding_box()
                 assert abs(dock["x"] + dock["width"]/2 - (word["x"] + word["width"]/2)) < 2
-                assert word["y"] <= dock["y"] <= word["y"] + 3 and dock["height"] <= 14.1
+                assert word["y"] <= dock["y"] <= word["y"] + 3
+                crown_height = brand.evaluate("e => parseFloat(getComputedStyle(e, '::before').height)")
+                assert crown_height == 18, crown_height
+                assert abs(dock["height"] - crown_height) < 0.15
                 assert int(ring.evaluate("e=>getComputedStyle(e).zIndex")) > int(header.evaluate("e=>getComputedStyle(e).zIndex"))
                 assert ring.evaluate("e=>getComputedStyle(e).pointerEvents") == "none"
                 assert "halo-wordmark.svg" in ring.evaluate("e=>getComputedStyle(e).backgroundImage")

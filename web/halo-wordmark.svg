@@ -1,13 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="9 12 122 43" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 58" fill="none">
   <defs>
-    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="16" y1="44" x2="123" y2="20">
-      <stop stop-color="#a97934"/>
-      <stop offset=".52" stop-color="#d1a451"/>
-      <stop offset="1" stop-color="#b98638"/>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="6" y1="29" x2="91" y2="29">
+      <stop stop-color="#956621"/>
+      <stop offset=".32" stop-color="#bc8b37"/>
+      <stop offset=".63" stop-color="#e3bb6f"/>
+      <stop offset="1" stop-color="#a67527"/>
     </linearGradient>
   </defs>
-  <g stroke-linecap="round" stroke-linejoin="round">
-    <path d="M16.93 38.98 L18.04 37.40 L19.99 35.89 L22.71 34.49 L26.12 33.19 L30.16 31.98 L34.72 30.85 L39.73 29.76 L45.11 28.68 L50.77 27.59 L56.65 26.47 L62.66 25.32 L68.73 24.14 L74.81 22.96 L80.82 21.82 L86.70 20.77 L92.39 19.86 L97.83 19.14 L102.94 18.68 L107.66 18.50 L111.91 18.64 L115.62 19.13 L118.70 19.94 L121.07 21.08 L122.66 22.49" stroke="#b28540" stroke-width="8"/>
-    <path d="M122.66 22.49 L123.39 24.15 L123.20 26.00 L122.04 27.99 L119.88 30.07 L116.72 32.19 L112.57 34.31 L107.49 36.39 L101.57 38.41 L94.91 40.32 L87.67 42.10 L80.01 43.72 L72.12 45.12 L64.18 46.27 L56.40 47.12 L48.96 47.65 L42.02 47.83 L35.74 47.64 L30.24 47.10 L25.61 46.23 L21.92 45.08 L19.20 43.71 L17.48 42.20 L16.73 40.59 L16.93 38.98" stroke="url(#gold)" stroke-width="11"/>
+  <g transform="rotate(-32 48 29)">
+    <ellipse cx="48" cy="29" rx="44.5" ry="10.5" stroke="url(#gold)" stroke-width="4.4"/>
+    <ellipse cx="48" cy="28.65" rx="44.1" ry="10.35" stroke="#ffe7ad" stroke-width="1.05" opacity=".85"/>
+    <ellipse cx="48" cy="29.35" rx="44.9" ry="11.9" stroke="#bf8d39" stroke-width=".7" opacity=".74"/>
   </g>
 </svg>
