@@ -149,7 +149,8 @@ def wait_for_process(pid, cancelled=None):
     return True
 
 
-def wait_for_helper(process, directory, timeout=40):
+def wait_for_helper(process, directory, timeout=120):
+    # Windows can take over a minute to start the bundled one-file installer.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if process.poll() is not None:

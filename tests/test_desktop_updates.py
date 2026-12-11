@@ -167,6 +167,38 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b'old HALO')
             self.assertTrue((folder / 'Updates' / 'last-error.txt').exists())
 
+    def test_wait_for_helper_accepts_measured_slow_windows_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            clock = [0.0]
+            process = unittest.mock.Mock()
+            process.poll.return_value = None
+
+            def advance(seconds):
+                clock[0] += seconds
+                if clock[0] >= 86:
+                    (directory / 'helper-ready').touch()
+
+            with patch.object(updates.time, 'monotonic', side_effect=lambda: clock[0]), \
+                 patch.object(updates.time, 'sleep', side_effect=advance):
+                updates.wait_for_helper(process, directory)
+            self.assertGreaterEqual(clock[0], 86)
+
+    def test_wait_for_helper_still_times_out_if_not_ready(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clock = [0.0]
+            process = unittest.mock.Mock()
+            process.poll.return_value = None
+
+            def advance(seconds):
+                clock[0] += seconds
+
+            with patch.object(updates.time, 'monotonic', side_effect=lambda: clock[0]), \
+                 patch.object(updates.time, 'sleep', side_effect=advance):
+                with self.assertRaisesRegex(TimeoutError, 'did not become ready'):
+                    updates.wait_for_helper(process, Path(folder), timeout=0.25)
+            self.assertLess(clock[0], 0.36)
+
     def test_helper_failure_does_not_close_running_app(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
