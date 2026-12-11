@@ -196,7 +196,13 @@
         const rates = ratesFor(model);
         return rates ? rates.in + rates.out : Infinity;
       };
-      if (preferred) choices.sort((a, b) => (price(a) - price(b)) || Number(a.id === preferred) - Number(b.id === preferred));
+      if (preferred) {
+        // Check with another model at least as costly as the solver (price is the only capability
+        // signal); never a cheaper one. Allowances below still apply, falling back to the solver.
+        const floor = price(available.find(m => m.id === preferred) || {});
+        const order = m => m.id === preferred ? 1 : price(m) >= floor ? 0 : 2;
+        choices.sort((a, b) => order(a) - order(b) || (price(a) - price(b)) || 0);
+      }
       const explained = !quick && !direct && rankHistory ? rankHistory(choices,{stage,policy,complexity:run.complexity},price) : choices.map(entry=>({entry,reason:""}));
       for(const [position,{entry,reason:historyReason}] of explained.entries()) {
         for(let retry=0;retry<(quick||direct?1:2);retry++) {

@@ -341,3 +341,21 @@ test("pinned direct rejects a blank answer without another request", async () =>
   assert.equal(result.status,"failed");
   assert.match(result.error,/did not send a reply/);
 });
+test("assessment prefers another model at least as costly as the solver, within allowances",async()=>{
+  const local={...models[0],id:"local",model:"local",provider:"ollama",isCloud:false,rates:null};
+  const local2={...local,id:"local2",model:"local2"};
+  const assessor=async opts=>{
+    const r=await H.execute(options({...opts,call:async(m,p,s)=>
+      s==="solve"&&m.id==="local"&&opts.failLocal ? reply({wrong:true}) : reply(s==="assess"?judge:answer("Answer"))}));
+    const step=r.steps.find(s=>s.stage==="assess"&&s.status==="ok");
+    return [r.steps.find(s=>s.stage==="solve"&&s.status==="ok").model_id,step.model_id,step.check_method];
+  };
+  // A free local answer is checked by an eligible priced peer, not by itself.
+  assert.deepEqual(await assessor({models:[local,models[1]]}),["local","strong","Separate model assessment"]);
+  // A cloud answer is never checked by a cheaper, weaker local model.
+  assert.deepEqual(await assessor({models:[local,models[1]],failLocal:true}),["strong","strong","Same model assessment"]);
+  // Two free local peers check each other.
+  assert.deepEqual(await assessor({models:[local,local2]}),["local","local2","Separate model assessment"]);
+  // Allowances still decide: without room for the cloud check, the solver checks itself.
+  assert.deepEqual(await assessor({models:[local,models[1]],budget:100}),["local","local","Same model assessment"]);
+});
