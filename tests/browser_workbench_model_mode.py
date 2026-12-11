@@ -56,6 +56,8 @@ def check(browser, host, width):
     changes = page.locator(".conversation-model-change")
     open_picker()
     assert page.locator('#model-results [aria-pressed="true"]').get_attribute("data-model-id") == "smart-routing"
+    label = page.locator('#model-results [data-model-id="ollama:fixture:latest"] .model-evidence').inner_text()
+    assert "Ready for chat" in label and "Tools not tested" in label and "Vision not tested" in label
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     assert not page.locator('#model-results [data-model-id^="anthropic:"]').count()
     assert not page.locator('#model-results [data-model-id="openrouter:openrouter/free"]').count()

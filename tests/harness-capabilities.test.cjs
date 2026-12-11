@@ -92,3 +92,21 @@ test("offline sample separates the answer format from the expected value", () =>
   assert.deepEqual(checkManualTrial("x".repeat(64001)),
     { state: "failed", issue: "response-size", answer: "not-checked" });
 });
+
+test("picker evidence scopes declarations and never promotes answer text to tool or vision proof", () => {
+  const {capabilityRegistryEntry: entry, recordWorkbenchAnswer} = require("../web/harness-capabilities.js");
+  const record = {...makeRecord(["tools","structured_outputs"]), input:["text","image"]};
+  const observation = recordWorkbenchAnswer({selection, returnedModel:model, stage:"solve", response:text, at:10});
+  const args = {selection, catalogue:{status:"fresh",record}, contextTokens:4096, observation};
+  const result = entry(args, 20);
+  assert.deepEqual([result.tools,result.vision,result.schema,result.answer,result.contextTokens],
+    ["declared","declared","provider-declared","verified",4096]);
+  assert.equal(entry({...args,catalogue:{status:"stale",record}},20).tools,"not tested");
+  assert.equal(entry({...args,selection:{...selection,model:"openrouter/free"}},20).vision,"not tested");
+  const local = {provider:"ollama",model:"qwen3:4b",configured:true,version:"sha256:"+"a".repeat(64)};
+  const note = recordWorkbenchAnswer({selection:local, returnedModel:local.model, stage:"solve",response:text,at:10});
+  const guided = entry({selection:local,observation:note},20);
+  assert.deepEqual([guided.answer,guided.tools,guided.vision],["verified","not tested","not tested"]);
+  assert.equal(entry({selection:{...local,version:"sha256:"+"b".repeat(64)},observation:note},20).answer,"not tested");
+  assert.equal(entry(args,1000000).answer,"not tested");
+});

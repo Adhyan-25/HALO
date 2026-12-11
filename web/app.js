@@ -776,14 +776,14 @@ document.querySelector("#open-harness-compatibility").addEventListener("click", 
     .slice(0, 60).map(entry => {
       const model = resolvedModelName(entry);
       const meta = catalogueMetadata(entry);
-      const selection = { provider: entry.provider, model, configured: true };
+      const selection = pickerEvidenceSelection(entry, model);
       const note = workbenchContractEvidence.get(contractKey(selection.provider, selection.model));
-      return { label: entry.label.slice(0, 120), selection,
+      return { label: entry.label.slice(0, 120), selection, contextTokens: modelRunLimits(entry, routingPool[entry.id] || {}).contextTokens,
         lastCheck: HaloHarness.recentWorkbenchContract(selection, note) === "not-tested" ? null : note,
         catalogue: meta && state.status === "fresh" ? { status: "fresh", record: {
-          model: meta.model, input: meta.input?.includes("text") ? ["text"] : [],
+          model: meta.model, input: ["text", "image"].filter(kind => meta.input?.includes(kind)),
           output: meta.output?.includes("text") ? ["text"] : [],
-          parameters: meta.parameters?.filter(p => ["structured_outputs", "response_format"].includes(p)) || [],
+          parameters: meta.parameters?.filter(p => ["structured_outputs", "response_format", "tools"].includes(p)) || [],
         } } : null };
     });
   try {
@@ -1101,6 +1101,32 @@ function renderModelLibrary({ focusNext = false } = {}) {
   else restoredFocus?.focus({ preventScroll: true });
 }
 
+function pickerEvidenceSelection(entry, model) {
+  const version = entry.provider === "ollama" && HaloRoutingPreferences.ollamaVersion(runtimeInfo.local_model_versions?.[model]);
+  return {provider: entry.provider, model, configured: isModelReady(entry), ...(version ? {version} : {})};
+}
+
+function renderPickerEvidence(button, entry) {
+  const selection = pickerEvidenceSelection(entry, resolvedModelName(entry));
+  const route = taskModels("local", entry.id)[0];
+  const evidence = HaloHarness.capabilityRegistryEntry({
+    selection, catalogue: {status: modelCatalogue.current().status, record: catalogueMetadata(entry)},
+    observation: workbenchContractEvidence.get(contractKey(selection.provider, selection.model)),
+    contextTokens: route?.contextTokens,
+    blocked: strictZeroCostControl.checked && !allowsStrictModel(entry) ? "Blocked by Strict Zero Cost" :
+      route && HaloRoutingPreferences.routeBlock(route, routingPrefs.get()),
+  });
+  const format = {"provider-declared":"schema declared", "format-only":"JSON mode declared", unknown:"not tested"};
+  const description = [evidence.chat, "Tools " + evidence.tools, "Vision " + evidence.vision,
+    "Structured output: " + format[evidence.schema], "Answer format " + evidence.answer,
+    evidence.contextTokens ? evidence.contextTokens + " context tokens" : "Context limit unknown"];
+  if (evidence.version) description.push("Installed " + evidence.version);
+  const label = element("small", "model-evidence", description.join(" · "));
+  label.setAttribute("aria-hidden", "true");
+  button.querySelector(".model-option-name").append(label);
+  button.setAttribute("aria-description", label.textContent);
+}
+
 function renderModelResults() {
   const list = document.querySelector("#model-results");
   const composer = pickerSlot === "primary";
@@ -1142,6 +1168,7 @@ function renderModelResults() {
     button.append(element("span", "model-option-name", model.label));
     button.append(element("span", "model-option-provider", model.provider === "ollama"
       ? model.community ? "Community · Ollama" : "Local" : PROVIDERS[model.provider].name));
+    if (composer) renderPickerEvidence(button, model);
     if (model.community) button.title = model.sub;
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
@@ -1829,7 +1856,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   }
   progress("checking");
   const note = !privateRun && HaloHarness.recordWorkbenchAnswer({
-    selection: { provider: entry.provider, model: resolved, configured: true },
+    selection: { provider: entry.provider, model: resolved, configured: true, ...(data.model_version ? {version:data.model_version} : {}) },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
   });
   if (note) {

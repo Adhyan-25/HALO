@@ -595,3 +595,5 @@
 .attachment-preview button:focus-visible { outline: 2px solid var(--rust); outline-offset: -2px; }
 .attachment-status { margin: 0 0 .45rem; color: var(--rust); font-size: .83rem; }
 .attachment-status:empty { display: none; }
+
+#model-picker .model-evidence { display: block; white-space: normal; overflow-wrap: anywhere; font-weight: normal; font-size: .75rem; line-height: 1.35; }

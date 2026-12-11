@@ -4,14 +4,18 @@
 
 **Product direction:** HALO is an everyday AI assistant with direct local or cloud chat, Smart routing and visible model choices. Coding help, learning, writing and everyday questions are primary; attachments, usage controls and developer diagnostics are optional. The Windows document editor is not a general repo-editing agent.
 
-### Know what shipped
+### Capability evidence in Workbench
+
+The model picker and Harness readiness view use the shared registry in `web/harness-capabilities.js`. Fresh exact OpenRouter catalogue records can declare tools, image input and structured output. The picker reports routing constraints and effective context limits. A recent matching answer can verify the answer-format contract only. Local version evidence is limited to the digest supplied by the runtime. These labels make no provider calls. Direct and Smart behavior are covered by offline routing and Workbench browser fixtures. Live tool, vision and cross-model qualification remain open.
+
+### Delivery baseline before capability evidence
 
 | Surface | Verified baseline | What still needs checking |
 | --- | --- | --- |
-| GitHub `main` | At the December 12, 2026 audit, `main` is [`4f17b33`](https://github.com/Adhyan-25/HALO/commit/4f17b33a3157bc44f6eab1bc6f500c1308600ae5), including [#110 OpenRouter rate-limit help](https://github.com/Adhyan-25/HALO/pull/110) and [#111 product audit cleanup](https://github.com/Adhyan-25/HALO/pull/111). | Recheck the tip before branching. A merged commit, green fixtures, and a downloadable build are separate evidence. |
-| Windows installer | [v0.3.97](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.97) targets the same `4f17b33` commit and includes `HALO.exe`, `SHA256SUMS.txt`, and `Third-Party-Notices.txt`. | A published package is not a physical laptop test. Verify its checksum and test it on supported Windows hardware. |
-| GitHub Pages | The [preview workflow](../.github/workflows/pages-preview.yml) succeeded for #111 ([`ebe1f5d` run](https://github.com/Adhyan-25/HALO/actions/runs/48570578429)). It is not the full app. | Verify the workflow run/SHA. Pages has no production relay, auth, vault, admin or native services. Do not use it to infer production state. |
-| Vercel production | [Public app](https://halo-adhyan-25.vercel.app/) is separate from GitHub and Windows; source presence does not verify production. | Maintainer checks the deployment SHA, promotes only the intended build, then smoke-tests guest Workbench and any changed live services. No production parity is inferred here. |
+| GitHub `main` | [`5a01175`](https://github.com/Adhyan-25/HALO/commit/5a01175b4fc840e4361562c279301551ddc85731) consolidated the historical plans. | Resolve the remote tip before starting work. |
+| Windows portable app | [v0.3.98](https://github.com/Adhyan-25/HALO/releases/tag/desktop-v0.3.98) published the EXE, checksum and notices from that SHA. | Physical-device smoke testing is separate. |
+| GitHub Pages | [Static preview at `4f17b33`](https://github.com/Adhyan-25/HALO/actions/runs/48741373247). | Web path changes trigger a new preview. |
+| Production website | [Vercel deployment at `5a01175`](https://vercel.com/adhyan-25/halo/9QjW49dVhuHuLqp43ndD6KknTxJB) served the production alias. | Resolve the public alias and compare its SHA with each new desktop release. |
 
 ### Feature status and evidence
 

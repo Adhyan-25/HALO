@@ -19,6 +19,11 @@
     const entry = models.value === "" ? null : entries[Number(models.value)];
     const readiness = HaloHarness.assessCompatibility({ selection: entry?.selection, catalogue: entry?.catalogue });
     readiness.contract = HaloHarness.recentWorkbenchContract(entry?.selection, entry?.lastCheck);
+    const evidence = HaloHarness.capabilityRegistryEntry({...entry, observation: entry?.lastCheck});
+    document.querySelector("#harness-model-details").textContent = entry ?
+      [evidence.locality === "local" ? "Local" : "Cloud", "Tools " + evidence.tools, "Vision " + evidence.vision,
+        evidence.contextTokens ? evidence.contextTokens + " context tokens" : "Context limit unknown", evidence.version]
+        .filter(Boolean).join(" · ") : "Select a configured model";
     for (const [key, state] of Object.entries(readiness)) {
       document.querySelector("#harness-" + key).textContent = labels[key][state];
     }

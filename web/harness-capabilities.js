@@ -1,4 +1,4 @@
-/* Evidence for one structured-response contract, not tool execution or model ranking. */
+/* Route evidence for display. Declarations and answer format do not authorize tools. */
 (function (root, factory) {
   "use strict";
   if (typeof module === "object" && module.exports) {
@@ -79,21 +79,41 @@
         returnedModel !== selection.model || !["solve", "synthesize"].includes(stage) ||
         typeof response !== "string" || !Number.isFinite(at)) return null;
     return { kind: "workbench-contract", provider: selection.provider, model: selection.model,
-      state: checkStructuredAnswer(response).state, at };
+      ...(selection.version ? {version: selection.version} : {}), state: checkStructuredAnswer(response).state, at };
   }
 
   function recentWorkbenchContract(selection, observation, now = Date.now()) {
     if (!isIdentified(selection) || isRoutingAlias(selection) || selection.configured !== true ||
         observation?.kind !== "workbench-contract" || observation.provider !== selection.provider ||
-        observation.model !== selection.model || !["passed", "failed"].includes(observation.state) ||
+        observation.model !== selection.model || observation.version !== selection.version || !["passed", "failed"].includes(observation.state) ||
         !Number.isFinite(observation.at) || !Number.isFinite(now) ||
         now < observation.at || now - observation.at > 15 * 60 * 1000) return "not-tested";
     return observation.state;
+  }
+
+  function capabilityRegistryEntry({selection, catalogue, observation, contextTokens, blocked}, now = Date.now()) {
+    const exact = isIdentified(selection) && !isRoutingAlias(selection);
+    const record = exact && selection.provider === "openrouter" && catalogue?.status === "fresh" &&
+      catalogue.record?.model === selection.model ? catalogue.record : null;
+    const version = selection?.provider === "ollama" && /^sha256:[a-f0-9]{64}$/.test(selection.version)
+      ? selection.version : null;
+    const answer = selection?.provider === "ollama" && !version ? "not-tested" :
+      recentWorkbenchContract(selection, observation, now);
+    return {
+      provider: selection?.provider, model: selection?.model, version,
+      locality: selection?.provider === "ollama" ? "local" : "cloud",
+      contextTokens: Number.isSafeInteger(contextTokens) && contextTokens > 0 ? contextTokens : null,
+      chat: blocked || (selection?.configured ? "Ready for chat" : "Connection required"),
+      tools: record?.parameters?.includes("tools") ? "declared" : "not tested",
+      vision: record?.input?.includes("image") ? "declared" : "not tested",
+      schema: assessCompatibility({selection, catalogue}).declaration,
+      answer: answer === "passed" ? "verified" : answer === "failed" ? "failed" : "not tested",
+    };
   }
 
   function runFixture(id) {
     return Object.hasOwn(fixtures, id) ? checkStructuredAnswer(fixtures[id]) : null;
   }
 
-  return Object.freeze({ assessCompatibility, checkStructuredAnswer, recordWorkbenchAnswer, recentWorkbenchContract, runFixture, checkManualTrial });
+  return Object.freeze({ capabilityRegistryEntry, assessCompatibility, checkStructuredAnswer, recordWorkbenchAnswer, recentWorkbenchContract, runFixture, checkManualTrial });
 });
