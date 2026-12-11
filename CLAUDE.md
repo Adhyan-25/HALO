@@ -4,7 +4,7 @@
 
 HALO is a general-purpose AI assistant for coding help, writing, learning, and everyday questions. Workbench lets people choose a local or cloud model or use Smart routing. Files, cost controls, and developer tools are optional. Do not assume a general autonomous coding agent or an account-to-desktop key sync exists.
 
-**Read first:** [current handoff, release evidence and next tasks](docs/IMPLEMENTATION_PROGRESS.md#current-handoff), then [README](README.md) for the feature you touch. Keep status in the implementation log instead of starting a separate task list. The baseline documents Windows **v0.3.92** separately from hosted deployment; check GitHub Releases and the exact deployed commits before claiming something shipped.
+**Read first:** [current handoff, release evidence and next tasks](docs/IMPLEMENTATION_PROGRESS.md#current-handoff), then [README](README.md) for the feature you touch. Keep status in the implementation log instead of starting a separate task list. Release and deployment evidence changes over time; check GitHub Releases and the exact deployed commits before claiming something shipped.
 
 ## Run and test
 
