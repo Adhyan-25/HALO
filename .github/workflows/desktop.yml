@@ -15,7 +15,18 @@ permissions:
   contents: write
 
 jobs:
+  cli-projects:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.2"
+      - run: python3 -m unittest discover -s tests -p 'test_cli_projects.py'
   build:
+    needs: cli-projects
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,12 +91,27 @@ jobs:
           if (!$notices.Contains('Node.js runtime') -or !$notices.Contains('pi-agent-core')) {
             throw 'Document runtime licensing notices are incomplete'
           }
+      - name: Package read-only CLI with private Node runtime
+        shell: pwsh
+        run: |
+          $cli = New-Item -ItemType Directory build/cli
+          New-Item -ItemType Directory "$cli/tools", "$cli/web"
+          Copy-Item tools/halo-cli.cjs "$cli/tools"
+          Copy-Item web/general-workflow.js,web/routing-preferences.js "$cli/web"
+          Copy-Item (Get-Command node.exe).Source "$cli/node.exe"
+          Copy-Item dist/Third-Party-Notices.txt,docs/HALO_CLI.md $cli
+          & "$cli/node.exe" "$cli/tools/halo-cli.cjs" --help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path "$cli/*" -DestinationPath dist/HALO-CLI-Windows-x64.zip
+          $hash = (Get-FileHash dist/HALO-CLI-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Add-Content dist/SHA256SUMS.txt "$hash  HALO-CLI-Windows-x64.zip" -Encoding utf8
       - name: Upload desktop package
         uses: actions/upload-artifact@v4
         with:
           name: HALO-Windows-x64
           path: |
             dist/HALO.exe
+            dist/HALO-CLI-Windows-x64.zip
             dist/SHA256SUMS.txt
             dist/Third-Party-Notices.txt
           if-no-files-found: error
@@ -95,7 +121,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = python -c "from app_version import VERSION; print(VERSION)"
-          gh release create $env:GITHUB_REF_NAME dist/HALO.exe dist/SHA256SUMS.txt dist/Third-Party-Notices.txt --verify-tag --title "HALO Desktop $version" --notes-file RELEASE_NOTES.md
+          gh release create $env:GITHUB_REF_NAME dist/HALO.exe dist/HALO-CLI-Windows-x64.zip dist/SHA256SUMS.txt dist/Third-Party-Notices.txt --verify-tag --title "HALO Desktop $version" --notes-file RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { throw "Could not publish the desktop release" }
       - name: Publish automatic desktop release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -103,5 +129,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "desktop-v$env:HALO_DESKTOP_VERSION"
-          gh release create $tag dist/HALO.exe dist/SHA256SUMS.txt dist/Third-Party-Notices.txt --target $env:GITHUB_SHA --title "HALO Desktop $env:HALO_DESKTOP_VERSION" --generate-notes
+          gh release create $tag dist/HALO.exe dist/HALO-CLI-Windows-x64.zip dist/SHA256SUMS.txt dist/Third-Party-Notices.txt --target $env:GITHUB_SHA --title "HALO Desktop $env:HALO_DESKTOP_VERSION" --generate-notes
           if ($LASTEXITCODE -ne 0) { throw "Could not publish automatic desktop release $tag" }

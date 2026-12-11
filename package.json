@@ -1,6 +1,9 @@
 {
   "name": "halo-workbench",
   "private": true,
+  "bin": {
+    "halo": "tools/halo-cli.cjs"
+  },
   "engines": {
     "node": "22.x"
   },

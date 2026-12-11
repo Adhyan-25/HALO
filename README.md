@@ -4,7 +4,7 @@
 
 **HALO (Hybrid Adaptive Local-first Orchestration)** is a general-purpose AI assistant for coding help, learning, writing, and everyday questions. Chat in one Workbench with local or cloud models. Pick a model for a direct answer, or let **Smart routing** choose among your connected and eligible models and show what it used. Documents are optional: attach them when you want answers grounded in your own material.
 
-This README describes the current repository. [HALO Desktop releases](https://github.com/Adhyan-25/HALO/releases) list published installers; the hosted website may be on an earlier build. The [CLI smart router and coding plugins](#roadmap-cli-smart-router-and-coding-plugins) are planned, not available to install yet.
+The [read-only CLI](docs/HALO_CLI.md) runs direct or Smart tasks on approved excerpts through the local HALO server. [Windows releases](https://github.com/Adhyan-25/HALO/releases) include the desktop app and a separate CLI download.
 
 **Contributing with your own GitHub or Claude Code?** Start at [CLAUDE.md](CLAUDE.md) and the [handoff and release matrix](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
 
@@ -61,12 +61,7 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## Roadmap: CLI smart router and coding plugins
 
-**Planned.** HALO can route prompts in Workbench today, and the repository has [an offline routing simulator](tools/routing_what_if.py). A live terminal router, a Pi-based coding integration, and HALO plugins for Codex and Claude Code are not shipped. Workbench can help with code you share, but it does not autonomously edit or run your project. The proposed order is:
-
-1. **Build the CLI router first.** Let developers request a single model or let HALO route an explicit task among configured local and cloud models. Respect privacy, model availability and spending limits. Show which model was selected and why, and report time and usage when the provider supplies them.
-2. **Add focused project context.** Start with read-only search in a user-approved folder. Send relevant excerpts and source references instead of the whole repository, and keep cloud sharing opt-in.
-3. **Bring the router into Codex and Claude Code.** Start with a small skill and an optional read-only MCP tool. The coding assistant could ask HALO to route a subtask such as locating relevant code or reviewing a diff. HALO returns the result and its sources; it does not replace the host assistant’s model or take over the session. The first version would not run shell commands or write to the repository.
-4. **Measure whether routing helps.** Compare the same tasks with single-model and fallback-only baselines. Track task success, time, tokens, and reported cost before expanding to more complex handoffs.
+Use the [read-only CLI](docs/HALO_CLI.md) with an approved POSIX project or an explicitly piped excerpt. Codex and Claude Code integrations remain planned.
 
 [Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
 
