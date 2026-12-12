@@ -28,7 +28,7 @@ def check(browser, host, width):
       };
     """)
     page.goto(host + "/workbench.html")
-    page.wait_for_function("runtimeInfo.runtime === 'local'")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'")
     page.evaluate("""() => {
       installLocalTaskModels(['fixture:latest']);
       providerKeyStore.set('gemini','fixture-key');
@@ -137,6 +137,52 @@ def check(browser, host, width):
     print(f"PASS {width}: keyboard, configured pins, direct cloud/local, privacy and Smart routing restore")
 
 
+def check_assignment_evidence(browser, host):
+    page = browser.new_page()
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + """
+      const relay = window.fetch;
+      const version = "sha256:" + "a".repeat(64);
+      function json(data) { return Promise.resolve(new Response(JSON.stringify(data))); }
+      window.fetch = (url, options) => {
+        if (url === "/api/models") return json({local_model_versions:{"second:latest":version}});
+        if (url === "/api/relay" && options?.method === "POST") {
+          const request = JSON.parse(options.body);
+          if (request.stage === "plan") {
+            calls.push(request);
+            return json({model:request.model,text:JSON.stringify({steps:[
+              {id:"outline",title:"Outline",instruction:"Outline the response.",depends_on:[],criteria:["Clear outline"],effort:"low"},
+              {id:"draft",title:"Draft",instruction:"Write the response.",depends_on:["outline"],criteria:["Uses the outline"],effort:"high"}
+            ]})});
+          }
+        }
+        return relay(url, options);
+      };
+    """)
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'")
+    page.evaluate("""() => {
+      runtimeInfo.local_models=['first:latest','second:latest'];
+      installLocalTaskModels(runtimeInfo.local_models);
+      for (const model of runtimeInfo.local_models) routingPool['ollama:'+model]={enabled:true};
+      document.querySelector('#task-strategy').value='planned';
+      form.elements.policy.value='adaptive';
+      routingPrefs.save({...routingPrefs.get(), learn:true});
+      workbenchContractEvidence.set('ollama:second:latest',{
+        kind:'workbench-contract',provider:'ollama',model:'second:latest',
+        version:'sha256:'+'a'.repeat(64),state:'passed',at:Date.now()
+      });
+    }""")
+    page.locator("#goal").fill("Plan a synthetic itinerary and draft it.")
+    page.locator("#run-button").click()
+    page.wait_for_function("!busy && selectedRun?.status === 'completed'")
+    solves = page.evaluate("calls.filter(call=>call.stage==='solve').map(({model,prompt})=>({model,prompt}))")
+    assert [call["model"] for call in solves] == ["first:latest", "second:latest"], solves
+    assert "Fixture handoff" in solves[1]["prompt"]
+    page.close()
+    print("PASS planned Smart uses exact recent answer evidence and passes the completed dependency")
+
+
 if __name__ == "__main__":
     web = Path(__file__).resolve().parents[1] / "web"
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=web)) as server:
@@ -145,5 +191,6 @@ if __name__ == "__main__":
             browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))
             for viewport in (320, 390, 1440):
                 check(browser, f"http://127.0.0.1:{server.server_port}", viewport)
+            check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}")
             browser.close()
         server.shutdown()

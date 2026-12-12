@@ -98,6 +98,31 @@
       contextBlocked:prompt.length>50000 || (contextLimit!==null && remaining<32),
       dollars:rates ? (reserve*rates.in+limit*rates.out)/1e6 : null};
   }
+  function prioritizeAssignment(rows,prompt,stage) {
+    const desired=LIMITS[stage];
+    const score=row=>{
+      const entry=row.entry, fit=admissionFor(entry,prompt,stage,desired);
+      const headroom=fit.contextLimit===null?null:fit.contextLimit-fit.input;
+      const contextFit=fit.contextBlocked?-2:headroom===null?1:headroom>=desired?2:headroom>=32?1:0;
+      const outputFit=Number.isSafeInteger(entry.maxOutputTokens)&&entry.maxOutputTokens>=32?entry.maxOutputTokens>=desired?2:0:1;
+      const evidence=entry.assignmentEvidence || {};
+      const answer=evidence.answer==="verified"?2:evidence.answer==="failed"?-1:0;
+      const schema=evidence.schema==="provider-declared"?1:evidence.schema==="format-only"?0.5:0;
+      return [contextFit+outputFit,answer+schema];
+    };
+    const positions=new Map(), ordered=[...rows];
+    for(const tier of [false,true]) {
+      const slots=[];
+      for(let i=0;i<rows.length;i++) if(Boolean(rows[i].entry.isCloud)===tier) slots.push(i);
+      const ranked=slots.map(index=>({row:rows[index],index,score:score(rows[index])})).sort((a,b)=>
+        b.score[0]-a.score[0]||b.score[1]-a.score[1]||a.index-b.index);
+      slots.forEach((slot,i)=>{
+        ordered[slot]=ranked[i].row;
+        if(ranked[i].index!==slot) positions.set(ranked[i].row.entry.id,"High-effort assignment: ordered by prompt fit and any available response-format evidence.");
+      });
+    }
+    return ordered.map(row=>({...row,assignmentReason:positions.get(row.entry.id)||""}));
+  }
   function describeRoute(step) {
     const route=step?.route;
     if (!route || route.version !== 1) return {summary:"",details:[],cloudFallback:false};
@@ -206,7 +231,14 @@
         choices.sort((a, b) => order(a) - order(b) || (price(a) - price(b)) || 0);
       }
       const explained = !quick && !direct && rankHistory ? rankHistory(choices,{stage,policy,complexity:run.complexity},price) : choices.map(entry=>({entry,reason:""}));
-      for(const [position,{entry,reason:historyReason}] of explained.entries()) {
+      const assignmentEligible=stage==="solve"&&run.complexity==="planned"&&policy==="adaptive"&&task.effort==="high"&&!override;
+      let ordered=explained;
+      if(assignmentEligible) {
+        const assignmentFeedback=feedback || (lastError===noEligibleMessage?"":lastError);
+        const assignmentPrompt=priorTurns?.length?stagePrompt(goal,stage,task,context,assignmentFeedback,priorTurns):stagePrompt(goal,stage,task,context,assignmentFeedback);
+        ordered=prioritizeAssignment(explained,assignmentPrompt,stage);
+      }
+      for(const [position,{entry,reason:historyReason,assignmentReason=""}] of ordered.entries()) {
         for(let retry=0;retry<(quick||direct?1:2);retry++) {
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
           const feedbackText=feedback || (lastError === noEligibleMessage ? "" : lastError);
@@ -217,7 +249,7 @@
           const previous=lastCall && !lastCall.assessment && ["failed","rejected"].includes(lastCall.status) ? lastCall : null;
           const step={stage,task_id:task.id,task_title:task.title,slot:entry.id===primaryId?"primary":"cloud",
             model_id:entry.id,model:entry.model,requested_model:entry.model,provider:entry.provider,tier:entry.isCloud?"cloud":"local",
-            rates,status:"skipped",reason:override ? "Model selected during the run." : historyReason || "",
+            rates,status:"skipped",reason:override ? "Model selected during the run." : [historyReason,assignmentReason].filter(Boolean).join(" "),
             route:{version:1, choice:override || policy==="local"?"primary":policy==="strong"?"fallback":
                 position===0 && !entry.isCloud && available.some(m=>m.isCloud)?"local":"pool",
               context:contextBlocked?"blocked":contextLimit===null?"unknown":"fits",

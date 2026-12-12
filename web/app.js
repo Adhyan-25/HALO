@@ -1106,12 +1106,18 @@ function pickerEvidenceSelection(entry, model) {
   return {provider: entry.provider, model, configured: isModelReady(entry), ...(version ? {version} : {})};
 }
 
+function workbenchRouteEvidence(entry, selection, {contextTokens,blocked,includeObservation=true}={}) {
+  return HaloHarness.capabilityRegistryEntry({
+    selection, catalogue: {status: modelCatalogue.current().status, record: catalogueMetadata(entry)},
+    observation: includeObservation ? workbenchContractEvidence.get(contractKey(selection.provider, selection.model)) : null,
+    contextTokens, blocked,
+  });
+}
+
 function renderPickerEvidence(button, entry) {
   const selection = pickerEvidenceSelection(entry, resolvedModelName(entry));
   const route = taskModels("local", entry.id)[0];
-  const evidence = HaloHarness.capabilityRegistryEntry({
-    selection, catalogue: {status: modelCatalogue.current().status, record: catalogueMetadata(entry)},
-    observation: workbenchContractEvidence.get(contractKey(selection.provider, selection.model)),
+  const evidence = workbenchRouteEvidence(entry, selection, {
     contextTokens: route?.contextTokens,
     blocked: strictZeroCostControl.checked && !allowsStrictModel(entry) ? "Blocked by Strict Zero Cost" :
       route && HaloRoutingPreferences.routeBlock(route, routingPrefs.get()),
@@ -3247,6 +3253,14 @@ async function runExecution(compare) {
   }
   const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const choice = compare ? null : submittedModelChoice(route);
+  const plannedSmart = !route.pinnedId && (compare || policy === "adaptive") &&
+    HaloTasks.complexity(goalText, strategy);
+  const withAssignmentEvidence = entry => {
+    const selection = {provider:entry.provider,model:entry.model,configured:entry.connected,
+      ...(entry.verifiedVersion ? {version:entry.verifiedVersion} : {})};
+    const {answer,schema} = workbenchRouteEvidence(entry,selection,{includeObservation:useLearning});
+    return {...entry,assignmentEvidence:{answer,schema}};
+  };
   const previousChoice = chatTurns.at(-1)?.choice;
   const modelChange = choice && previousChoice && choice.id !== previousChoice.id
     ? [previousChoice.label, choice.label] : undefined;
@@ -3254,7 +3268,9 @@ async function runExecution(compare) {
     const startedAt = performance.now();
     const result = await HaloTasks.execute({
     ...values, strategy, costLimit, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
-    models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot).filter(model => !conversation.pinned || model.id === conversation.pinned.id),
+    models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
+      .filter(model => !conversation.pinned || model.id === conversation.pinned.id)
+      .map(model => plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },privateRun ? [] : routingPrefs.samples(),useLearning ? prefs : {...prefs,learn:false},price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,

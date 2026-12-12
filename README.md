@@ -19,7 +19,7 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 ### Try a direct answer and Smart routing
 
 1. In the composer model menu, pick one connected model and ask a simple question. HALO uses that model only.
-2. Switch to **Smart routing** and send a task with several parts. HALO picks from the models allowed by your settings. A quick reply may take one step; a larger task can be split into steps and checked.
+2. Switch to **Smart routing** and send a task with several parts. HALO can assign demanding steps to a model with more room for the prompt and reply, or with evidence that it can return the required answer format. It checks step outputs and passes the results to steps that need them.
 3. Open **Worked for…** to see the models and steps that actually ran. To see time, token counts and estimated cost for an individual stage, expand that stage. To jump back to the latest reply while reading a long chat, choose **Latest**.
 
 ## Workbench
@@ -61,7 +61,7 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## Roadmap: CLI smart router and coding plugins
 
-Run `halo run "Draft a weekly study plan"` for Smart routing, or add `--model PROVIDER:MODEL` to pin a model. Use `/model` in an interactive Smart run to change upcoming stages. Excerpts and citations apply only when you opt into project sources. See the [CLI guide](docs/HALO_CLI.md) and the [routing milestones](docs/HALO_FEATURE_ROADMAP.md#smart-routing-milestones). Codex and Claude Code integrations remain planned.
+Run `halo run "Draft a weekly study plan"` and choose Smart routing or a model. Add `--smart` or `--model PROVIDER:MODEL` to skip the menu. Use `/model` in an interactive Smart run to change upcoming stages. Excerpts and citations apply only when you opt into project sources. See the [CLI guide](docs/HALO_CLI.md) and the [routing milestones](docs/HALO_FEATURE_ROADMAP.md#smart-routing-milestones). Codex and Claude Code integrations remain planned.
 
 [Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
 

@@ -124,6 +124,63 @@ test("task dependencies are not rerun when the later task needs escalation",asyn
   }}));
   assert.equal(r.status,"completed");assert.equal(counts.s1,1);assert.equal(counts.s2,3);
 });
+test("high-effort assignments use fit and evidence while retaining completed handoffs",async()=>{
+  const calls=[];
+  const evidenceModels=[
+    {...models[0], assignmentEvidence:{answer:"not tested",schema:"unknown"}},
+    {...models[1], assignmentEvidence:{answer:"verified",schema:"provider-declared"}}
+  ];
+  const r=await H.execute(options({strategy:"planned",models:evidenceModels,call:async(m,p,s)=>{
+    calls.push({model:m.id,stage:s,prompt:p});
+    if(s==="plan")return reply({steps:[
+      {id:"s1",title:"Prepare",instruction:"Prepare the first result",depends_on:[],criteria:["Useful result"],effort:"low"},
+      {id:"s2",title:"Synthesize",instruction:"Use the first result",depends_on:["s1"],criteria:["Uses the result"],effort:"high"}
+    ]});
+    if(s==="assess")return reply(judge);
+    if(s==="synthesize")return reply(answer("Combined"));
+    const task=JSON.parse(p.slice(p.indexOf("\n")+1)).task;
+    return reply(answer(task.id==="s1"?"first handoff":"second result"));
+  }}));
+  assert.equal(r.status,"completed",r.error);
+  const solves=calls.filter(c=>c.stage==="solve");
+  assert.deepEqual(solves.map(c=>c.model),["cheap","strong"]);
+  const second=JSON.parse(solves[1].prompt.slice(solves[1].prompt.indexOf("\n")+1));
+  assert.deepEqual(second.context.dependencies,[{id:"s1",result:"first handoff"}]);
+  assert.match(r.steps.find(s=>s.stage==="solve"&&s.task_id==="s2").reason,/prompt fit and any available response-format evidence/);
+});
+test("high-effort output fit outranks evidence but low effort keeps the existing price order",async()=>{
+  const candidates=[
+    {...models[0],maxOutputTokens:900,assignmentEvidence:{answer:"verified",schema:"provider-declared"}},
+    {...models[1],maxOutputTokens:1000,assignmentEvidence:{answer:"not tested",schema:"unknown"}}
+  ];
+  const chosen=async effort=>{
+    const calls=[];
+    const r=await H.execute(options({strategy:"planned",models:candidates,call:async(m,p,s)=>{
+      calls.push([m.id,s]);
+      if(s==="plan")return reply({steps:[{id:"s1",title:"Write",instruction:"Write a result",depends_on:[],criteria:["Useful result"],effort}]});
+      return reply(s==="assess"?judge:answer("Result"));
+    }}));
+    assert.equal(r.status,"completed",r.error);
+    return calls.find(([,stage])=>stage==="solve")[0];
+  };
+  assert.equal(await chosen("high"),"strong");
+  assert.equal(await chosen("low"),"cheap");
+});
+test("high-effort reordering cannot bypass a dollar limit",async()=>{
+  const candidates=[
+    {...models[0],rates:{in:0.01,out:0.02}},
+    {...models[1],rates:{in:0.1,out:0.2},assignmentEvidence:{answer:"verified",schema:"provider-declared"}}
+  ];
+  const calls=[];
+  const r=await H.execute(options({strategy:"planned",models:candidates,costLimit:0.0001,call:async(m,p,s)=>{
+    calls.push([m.id,s]);
+    if(s==="plan")return reply({steps:[{id:"s1",title:"Write",instruction:"Write a result",depends_on:[],criteria:["Useful result"],effort:"high"}]});
+    return reply(s==="assess"?judge:answer("Result"));
+  }}));
+  assert.ok(["completed","partial"].includes(r.status));
+  assert.ok(calls.some(([,stage])=>stage==="solve"));
+  assert.ok(calls.every(([id])=>id!=="strong"),"the high-evidence cloud candidate must remain blocked by the dollar limit");
+});
 test("persistent quality failure escalates the answer to another eligible model",async()=>{
   let author;
   const r=await H.execute(options({call:async(m,p,s)=>{

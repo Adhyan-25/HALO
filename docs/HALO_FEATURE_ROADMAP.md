@@ -5,7 +5,7 @@ Use the [current handoff](IMPLEMENTATION_PROGRESS.md#current-handoff) to see wha
 ## Start here
 
 1. Verify the current Windows artifact and live web application separately, including guest chat, the local document editor and the reported OpenRouter rate-limit behavior. Record exact SHAs and what was only fixture-tested.
-2. Claim one remaining task, branch from current upstream `main`, and test it through the actual entrypoint before opening a PR.
+2. Start from current `main`, test through the actual entrypoint, and record the tested SHA. For owner-directed work, commit and push focused changes directly to `main`; use a branch or PR only when the owner asks for one.
 3. Keep coding help, writing, study and everyday questions as the primary experience. Advanced tools should support that experience, not replace it. Expand Pi or project permissions only with an explicit, reviewed scope.
 
 ## Smart routing milestones
@@ -13,8 +13,8 @@ Use the [current handoff](IMPLEMENTATION_PROGRESS.md#current-handoff) to see wha
 The primary workflow starts with a plain task. Smart chooses among eligible models. Direct pins the chosen model. Project excerpts are an optional source workflow, with approval and citations scoped to that workflow.
 
 1. **Delivered.** Prompt-only CLI commands use the shared Workbench router. Direct mode pins one model. During an interactive Smart run, /model changes upcoming stages and preserves the current run's results and budget.
-2. **Next.** Build on the shared router's existing planning and text handoffs. Select models for individual assignments using each step's capabilities and limits. Retain completed steps so the next model gets the context it needs.
-3. **After that.** Continue unfinished steps across context limits, output cutoffs, or provider quotas when another eligible model fits. Honor the run's permissions and budget. Verify with a prompt-only offline task that assigns work to multiple models, simulates a limit, and resumes with the remaining work. Connect bounded Pi tool steps to the same runner after that behavior is proven.
+2. **Delivered in source; offline fixtures pass.** For planned adaptive runs, high-effort text assignments rank eligible models using the composed prompt's output/context fit first, then available response-format evidence. Ranking stays within existing local/cloud slots and retains the prior order for ties. Lower-effort assignments retain the existing price/history order. Dependent steps receive the completed handoff. This can place a higher-priced cloud model ahead of a cheaper peer for a high-effort assignment; recipient approval, Strict Zero Cost, local-only, token and cost limits still apply. No live provider quality is established. Workbench evidence may include a recent exact-format result only when opt-in learning is enabled; CLI currently has configured local context and no Workbench checked-answer evidence. Assessment, planning, synthesis and direct/manual choices are unchanged.
+3. **Next.** Continue unfinished steps across context limits, output cutoffs, or provider quotas when another eligible model fits. Honor the run's permissions and budget. Verify with a prompt-only offline task that simulates a limit and resumes only unfinished work. Connect bounded Pi tool steps to the same runner after that behavior is proven.
 
 ## Next features
 
@@ -43,7 +43,7 @@ The primary workflow starts with a plain task. Smart chooses among eligible mode
 | --- | --- | --- |
 | 12 | **Community local-model onboarding** | [Desktop inventory](HALO_COMMUNITY_MODELS.md) already lists installed Ollama tags and lets users record a publisher label, source link, and optional license against an exact digest. The inventory does not download models or change routing eligibility. Physical verification and any separate install or execution approval flow remain open. |
 | 13 | **Offline what-if simulator** | The [offline CLI](../tools/routing_what_if.py) already simulates quotas, failures and retries. The Harness page also compares hypothetical outcomes in the browser without touching actual quotas, history or provider connections. Real usage forecasting is out of scope. |
-| 14 | **Access a saved account connection from Windows** | [Proposed device authorization](windows-saved-connection-decision.md) is documented but not implemented. Hosted saved connections and Windows Credential Manager remain separate. Decide whether to pilot pairing before building it; never export provider keys. |
+| 14 | **Access a saved account connection from Windows** | Desktop pairing remains proposed and is not implemented. A separate CLI pairing pilot exists in source but is disabled; its npm publication is pending. Do not infer Windows Desktop key access. Hosted saved connections and Windows Credential Manager remain separate. See the [device authorization decision](windows-saved-connection-decision.md); never export provider keys. |
 
 ## Model harness and Projects
 
