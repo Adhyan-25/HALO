@@ -28,7 +28,7 @@ Install Python Playwright and its Chromium first for browser tests. Add the feat
 
 ## Collaborating with your own GitHub and Claude
 
-Use your own account and a fork if permitted, or a maintainer-approved feature branch. Fetch current upstream `main`, create a new branch, and open a pull request against `Adhyan-25/HALO:main`. Do not push to `main`, release, deploy, or change permissions without the maintainer's approval. Work from your checkout root so Claude Code can load this file; `/memory` lets you verify which project instructions are active.
+Follow the owner's requested delivery path. If the owner explicitly asks for a direct merge, fetch current upstream `main`, make the focused change, and commit/push directly to `main` without creating a pull request. Otherwise, use a permitted fork or feature branch and open a pull request against `Adhyan-25/HALO:main`. Release, deployment, and permission changes still require the applicable owner approval. Work from your checkout root so Claude Code can load this file; `/memory` lets you verify which project instructions are active.
 
 Only committed files follow the branch. Personal Claude history/memory, GitHub permissions, provider credentials, databases and deployment access are not shared automatically. Do not put credentials, real prompts, local account data, or personal machine paths in files, screenshots, commits, or PRs.
 
