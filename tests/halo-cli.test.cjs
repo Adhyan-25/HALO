@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {Readable, PassThrough} = require("node:stream");
 const {spawn} = require("node:child_process");
 const http = require("node:http");
-const {run} = require("../tools/halo-cli.cjs");
+const {run,discoverLocalModels} = require("../tools/halo-cli.cjs");
 const {execute} = require("../web/general-workflow.js");
 
 const question = "What color?";
@@ -13,6 +13,23 @@ const model = "fixture:1";
 const local = "ollama:" + model, cloud = "gemini:fixture";
 const digest = "a".repeat(64);
 const project = ["--project","p1","--excerpt","notes.md:2-2"];
+
+test("local inventory lists exact installed model IDs without calling inference",async()=>{
+  const result = await discoverLocalModels(async(url,init)=>{
+    assert.equal(url,"http://127.0.0.1:11434/api/tags");
+    assert.equal(init.method,undefined);
+    return Response.json({models:[
+      {name:"zeta:latest",digest},
+      {model:"alpha:4b",digest},
+      {name:"hosted:cloud",digest},
+      {name:"remote:1",digest,details:{remote_host:"elsewhere"}},
+      {name:"bad:1",digest:"unknown"},
+      {name:"duplicate:1",digest},
+      {name:"duplicate:1",digest},
+    ]});
+  });
+  assert.deepEqual(result.local_models,["alpha:4b","zeta:latest"]);
+});
 function reply(stage, answer = "Blue [S1]") {
   const value = stage === "assess" ? {passed:true,explanation:"matches",issues:[]} : {answer,handoff:answer};
   return {text:stage === "reply" ? answer : JSON.stringify(value),input_tokens:8,output_tokens:4};

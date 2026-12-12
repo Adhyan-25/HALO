@@ -21,12 +21,12 @@ const help = `█   █   ███   █        ███
 HALO CLI
 
 Quick start
-  halo run "Your task"          Choose Smart routing or a model
-  halo run --smart "Your task"   Let HALO choose eligible models
-  halo help                     Show this guide
-  halo run --help               Show all run options
+  halo run "Your task"
+  halo run --smart "Your task"
+  halo run --model MODEL_ID "Your task"
 
-Local runs need Ollama and an installed model. Run ollama list to see your models.`;
+  halo models      List detected local models
+  halo run --help  Show all run options`;
 
 const runHelp = `HALO CLI · Run a task
 
@@ -119,24 +119,62 @@ function modelRoute(id) {
   return {id, provider, model, isCloud:provider !== "ollama"};
 }
 
+async function readJson(request, url, init, timeout = 120000) {
+  const response = await request(url,{...init, redirect:"error", signal:AbortSignal.timeout(timeout)});
+  if (!response.ok) throw new Error("HALO request failed (HTTP " + response.status + ").");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    requireInput(size <= 2_500_000, "Local service response exceeds the size limit.");
+    chunks.push(Buffer.from(chunk));
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+async function discoverLocalModels(request = fetch) {
+  const tags = await readJson(request,ollama+"/api/tags",undefined,1500);
+  requireInput(Array.isArray(tags.models), "Invalid Ollama model list.");
+  const counts = new Map();
+  for (const row of tags.models) {
+    if (!row || typeof tagName(row) !== "string") continue;
+    const name = tagName(row);
+    counts.set(name,(counts.get(name) || 0)+1);
+  }
+  const rows = tags.models.filter(row => {
+    if (!row) return false;
+    const name = tagName(row);
+    return counts.get(name) === 1 && modelRoute("ollama:"+name) && localTag(row) &&
+      (!row.model || row.model === name) && /^sha256:[0-9a-f]{64}$/.test(tagDigest(row)) &&
+      !/(?:^|[-:./])cloud(?:$|[-:./])/i.test(name);
+  });
+  return {
+    local_models: rows.map(tagName).sort(),
+    local_model_versions: Object.fromEntries(rows.map(row => [tagName(row),tagDigest(row)])),
+  };
+}
+
+async function showModels() {
+  console.log("Local models");
+  try {
+    const {local_models:models} = await discoverLocalModels();
+    if (!models.length) {
+      console.log("  No local models detected. Install a model in Ollama, then run halo models.");
+      return;
+    }
+    for (const model of models) console.log("  ollama:"+model);
+  } catch {
+    console.log("  Could not read Ollama models. Start Ollama, then run halo models.");
+  }
+}
+
 async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, requireMode, report = () => {}} = {}) {
   const {v, ids, port, budget, costLimit, question} = options(argv);
   requireInput(!requireMode || v.smart || ids.length || (chooseModel && v.stdin === undefined),
     "Choose --smart or --model PROVIDER:MODEL. See halo help.");
   const origin = "http://127.0.0.1:" + port;
   const standalone = v.port === undefined && !v.project && !v["allow-cloud"].length;
-  async function json(url, init) {
-    const response = await request(url, {...init, redirect:"error", signal:AbortSignal.timeout(120000)});
-    if (!response.ok) throw new Error("HALO request failed (HTTP " + response.status + ").");
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of response.body) {
-      size += chunk.byteLength;
-      requireInput(size <= 2_500_000, "Local service response exceeds the size limit.");
-      chunks.push(Buffer.from(chunk));
-    }
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  }
+  const json = (url,init) => readJson(request,url,init);
   const sources = [];
   for (const spec of v.stdin !== undefined ? [v.stdin] : v.excerpt) {
     const range = sourceRange(spec);
@@ -159,14 +197,9 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   let inventory = {};
   if (!explicit.length || explicit.some(m => !m.isCloud)) {
     if (standalone) {
-      const tags = await json(ollama+"/api/tags").catch(error => {
+      inventory = await discoverLocalModels(request).catch(error => {
         throw new Error("Cannot read local models. Start Ollama and check `ollama list`: " + error.message);
       });
-      const rows = (tags.models || []).filter(row => localTag(row) && (!row.model || row.model === tagName(row)));
-      inventory = {
-        local_models: rows.map(tagName),
-        local_model_versions: Object.fromEntries(rows.map(row => [tagName(row), tagDigest(row)])),
-      };
     } else inventory = await json(origin+"/api/models");
   }
   const models = explicit.length ? explicit : [...new Set([
@@ -249,7 +282,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     steps, usage:run.metrics, stopReason:valid?null:run.error || "Answer lacks valid approved excerpt citations."};
 }
 
-module.exports = {run};
+module.exports = {run,discoverLocalModels};
 async function chooseInTerminal(models) {
   const readline = createInterface({input:process.stdin, output:process.stderr});
   process.stderr.write("Choose how to run this task:\n1. Smart routing\n");
@@ -272,7 +305,10 @@ if (require.main === module) {
   const wantsRunHelp = (args[0] === "run" && args.slice(1).some(arg => arg === "--help" || arg === "-h")) ||
     (args[0] === "help" && args[1] === "run");
   if (wantsRunHelp) console.log(runHelp);
-  else if (!args.length || ["help","--help","-h"].includes(args[0])) console.log(help);
+  else if (!args.length || ["help","--help","-h"].includes(args[0])) {
+    console.log(help+"\n");
+    void showModels();
+  } else if (args.length === 1 && args[0] === "models") void showModels();
   else run(args, {
     commands: process.stdin.isTTY ? process.stdin : undefined,
     chooseModel: process.stdin.isTTY && !args.includes("--json") ? chooseInTerminal : undefined,
