@@ -61,7 +61,7 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## Roadmap: CLI smart router and coding plugins
 
-Use the [HALO CLI](docs/HALO_CLI.md) with a prompt and optional approved excerpts. Codex and Claude Code integrations remain planned.
+Run `halo run "Draft a weekly study plan"` for Smart routing, or add `--model PROVIDER:MODEL` to pin a model. Use `/model` in an interactive Smart run to change upcoming stages. Excerpts and citations apply only when you opt into project sources. See the [CLI guide](docs/HALO_CLI.md) and the [routing milestones](docs/HALO_FEATURE_ROADMAP.md#smart-routing-milestones). Codex and Claude Code integrations remain planned.
 
 [Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
 

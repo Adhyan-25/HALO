@@ -5,6 +5,8 @@
 ## Keep changes focused
 
 - HALO is a general-purpose assistant. Keep everyday chat and model choice clear; place experiments and advanced controls out of the default path.
+- A plain task is the default Smart routing input in Workbench and the CLI. Keep that path usable with zero files, excerpts, or citation tokens. Apply excerpt approval and citation validation only when the caller explicitly opts into project or source context.
+- Keep Smart routing, model selection, and handoffs in the shared Workbench router. Treat citation metrics from source workflows as evidence for those workflows. Use a prompt-only fixture when verifying general routing behavior.
 - Use the `ponytail` skill if available. Otherwise, inspect what the change touches, reuse existing code, and avoid unrelated refactors or dependencies. Keep necessary tests, validation, accessibility, and security checks.
 - Use a feature branch and synthetic prompts, files, and provider fixtures. Never commit credentials, local user data, or private machine paths. Preserve Incognito, explicit cloud selection, Strict Zero Cost, and approval for document edits.
 

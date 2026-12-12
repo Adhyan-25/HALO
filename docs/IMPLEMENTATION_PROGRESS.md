@@ -6,7 +6,7 @@
 
 ### Smart routing CLI
 
-The [CLI](HALO_CLI.md) uses the existing Workbench router and local relay. A bare `halo run "task"` discovers eligible installed local models. `--model` pins the run, while an interactive Smart run accepts `/model` to change upcoming stages. Offline fixtures compare direct and Smart requests, routing decisions and token accounting. POSIX end-to-end coverage checks root approval and excerpt bounds. Project excerpts and citations are optional. Windows accepts excerpts through stdin. Live provider quality and physical Windows use require separate verification.
+The [CLI](HALO_CLI.md) uses the existing Workbench router and local relay. A bare `halo run "task"` discovers eligible installed local models. `--model` pins the run, while an interactive Smart run accepts `/model` to change upcoming stages. Offline fixtures compare direct and Smart requests, routing decisions and token accounting. POSIX end-to-end coverage checks root approval and excerpt bounds. Plain tasks use the same runner without a source requirement. Citation validation applies only when a run includes approved excerpts. Windows accepts excerpts through stdin. Live provider quality and physical Windows use require separate verification.
 
 ### Capability evidence in Workbench
 
