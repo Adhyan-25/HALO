@@ -12,13 +12,19 @@ const tagName = row => row.name || row.model;
 const tagDigest = row => "sha256:" + String(row.digest).replace(/^sha256:/,"").toLowerCase();
 const post = body => ({method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
 
-const help = `HALO CLI
+const help = `█   █   ███   █        ███
+█   █  █   █  █       █   █
+█████  █████  █       █   █
+█   █  █   █  █       █   █
+█   █  █   █  █████    ███
+
+HALO CLI
 
 Quick start
   halo run "Your task"          Choose Smart routing or a model
-  halo run --smart "Your task"  Let HALO choose eligible models
-  halo help                    Show this guide
-  halo run --help              Show all run options
+  halo run --smart "Your task"   Let HALO choose eligible models
+  halo help                     Show this guide
+  halo run --help               Show all run options
 
 Local runs need Ollama and an installed model. Run ollama list to see your models.`;
 
@@ -28,8 +34,8 @@ Usage
   halo run [options] "Your task"
 
 Model selection
-  --smart                    Choose models automatically
-  --model PROVIDER:MODEL     Pin one exact model for the run
+  --smart                     Choose models automatically
+  --model PROVIDER:MODEL      Pin one exact model for the run
   --candidate PROVIDER:MODEL  Add a model to the Smart pool (repeatable)
 
   Interactive runs ask you to choose a mode when no selection is supplied.
