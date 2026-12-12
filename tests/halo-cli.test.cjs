@@ -167,3 +167,18 @@ test("prompt-only --model stays pinned even with an interactive input",async()=>
   assert.equal(result.answer,"Blue.");
   assert.deepEqual(f.calls.map(([provider,,stage])=>[provider,stage]),[["gemini","reply"]]);
 });
+
+test("interactive chooser can pin a model without sending a Smart planning request",async()=>{
+  const f = fixture("Blue.");
+  const result = await run(["run","--port","8765",question],{
+    ...f,
+    requireMode:true,
+    chooseModel:async models=>{
+      assert.deepEqual(models.map(model=>model.id),[local]);
+      return local;
+    },
+  });
+  assert.equal(result.status,"completed",result.stopReason);
+  assert.deepEqual(f.calls.map(call=>call.slice(0,3)),[["ollama",model,"reply"]]);
+  await assert.rejects(run(["run",question],{...f,requireMode:true}),/Choose --smart or --model/);
+});

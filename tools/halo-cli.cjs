@@ -12,13 +12,15 @@ const tagName = row => row.name || row.model;
 const tagDigest = row => "sha256:" + String(row.digest).replace(/^sha256:/,"").toLowerCase();
 const post = body => ({method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
 
-const help = `halo run [--model PROVIDER:MODEL | --smart [--candidate PROVIDER:MODEL ...]]
+const help = `halo help
+halo run [--model PROVIDER:MODEL | --smart [--candidate PROVIDER:MODEL ...]]
   [--project p1 --excerpt PATH:FIRST-LAST ... | --stdin SOURCE:FIRST-LAST]
   [--allow-cloud PROVIDER:MODEL ...] [--local-only] [--strict-zero-cost]
   [--budget TOKENS] [--cost-limit USD] [--port PORT] [--json] "QUESTION"
 
-Smart routing is the default. It discovers installed local models and considers
-cloud models named with --allow-cloud. Use --candidate to narrow the pool.
+Interactive runs ask you to choose Smart routing or a model. Specify --smart,
+--candidate, or --model to skip the menu. Smart discovers installed local models
+and considers cloud models named with --allow-cloud. Scripts must choose a mode.
 --model pins one model for the run. In an interactive Smart run, enter
 /model PROVIDER:MODEL to pin upcoming stages or /model smart to resume routing.
 
@@ -83,8 +85,10 @@ function modelRoute(id) {
   return {id, provider, model, isCloud:provider !== "ollama"};
 }
 
-async function run(argv, {request = fetch, stdin = process.stdin, commands, report = () => {}} = {}) {
+async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, requireMode, report = () => {}} = {}) {
   const {v, ids, port, budget, costLimit, question} = options(argv);
+  requireInput(!requireMode || v.smart || ids.length || (chooseModel && v.stdin === undefined),
+    "Choose --smart or --model PROVIDER:MODEL. See halo help.");
   const origin = "http://127.0.0.1:" + port;
   const standalone = v.port === undefined && !v.project && !v["allow-cloud"].length;
   async function json(url, init) {
@@ -144,10 +148,16 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, repo
   const block = (m, attempts) => routeBlock(m,{privacy:v["local-only"] ? "local-only":"hybrid"},attempts) ||
     (m.isCloud && !v["allow-cloud"].includes(m.id) ? "Explicit cloud recipient approval required." : null) ||
     (m.isCloud && v["strict-zero-cost"] && !(m.provider === "openrouter" && m.model.endsWith(":free")) ? "Blocked by Strict Zero Cost." : null);
-  const available = rankModels(models.filter(m => m.connected && !block(m))).slice(0, 12);
+  const eligible = rankModels(models.filter(m => m.connected && !block(m)));
+  const available = eligible.slice(0, 12);
+  let pinnedModel = v.model;
+  if (chooseModel && available.length && v.stdin === undefined && !v.smart && !ids.length) {
+    pinnedModel = await chooseModel(eligible);
+    requireInput(!pinnedModel || models.some(m => m.id === pinnedModel && m.connected && !block(m)), "Choose an eligible model.");
+  }
   let selected;
   let terminal;
-  if (commands && !v.model && v.stdin === undefined) {
+  if (commands && !pinnedModel && v.stdin === undefined) {
     terminal = createInterface({input: commands});
     terminal.on("line", line => {
       const match = /^\/model(?:\s+(\S+))?$/.exec(line.trim());
@@ -163,7 +173,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, repo
       }
     });
   }
-  const run = await execute({goal, models, primaryId:ids[0], pinnedDirect:!!v.model, policy:v.model?"local":"adaptive",
+  const run = await execute({goal, models, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
     routeBlock:block, budget, costLimit, noEligibleMessage:standalone ?
       "No eligible local model. Check `ollama list` and the exact model tag, or install a local model." :
       "No connected, approved model is eligible for these limits.",
@@ -206,11 +216,30 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, repo
 }
 
 module.exports = {run};
+async function chooseInTerminal(models) {
+  const readline = createInterface({input:process.stdin, output:process.stderr});
+  process.stderr.write("Choose how to run this task:\n1. Smart routing\n");
+  models.forEach((model, index) => process.stderr.write(`${index+2}. ${model.id}\n`));
+  try {
+    for (;;) {
+      const value = await new Promise(resolve => readline.question("Enter a number: ", resolve));
+      if (!/^\d+$/.test(value.trim())) continue;
+      const index = Number(value)-2;
+      if (index === -1) return undefined;
+      if (models[index]) return models[index].id;
+    }
+  } finally {
+    readline.close();
+  }
+}
+
 if (require.main === module) {
   const args = process.argv.slice(2);
-  if (args.includes("--help")) console.log(help);
+  if (!args.length || args[0] === "help" || args.includes("--help") || args[0] === "-h") console.log(help);
   else run(args, {
     commands: process.stdin.isTTY ? process.stdin : undefined,
+    chooseModel: process.stdin.isTTY && !args.includes("--json") ? chooseInTerminal : undefined,
+    requireMode: true,
     report: message => console.error(message),
   }).then(result => {
     if (args.includes("--json")) console.log(JSON.stringify(result));

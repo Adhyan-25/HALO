@@ -2,6 +2,8 @@
 
 Give HALO a task with `halo run "task"`. Smart uses the Workbench router and connects directly to a running Ollama with eligible local models installed. Use `--candidate` to narrow the Smart pool, or `--model` to pin one exact model for the run. CLI settings are independent of browser storage. HALO does not save CLI runs to Workbench history.
 
+At the terminal prompt, choose Smart routing or a model. For scripts and piped input, choose explicitly with `--smart` or `--model`. Run `halo help` to see the options.
+
 In an interactive Smart run, type `/model` to list eligible models, `/model PROVIDER:MODEL` to pin upcoming stages, or `/model smart` to resume automatic selection. The switch takes effect at the next stage boundary. The active request finishes, and the run keeps its existing results and budget. Commands are available while the task is running in a terminal. Runs that read a piped excerpt use stdin for the excerpt.
 
 ## Run a task
@@ -30,7 +32,7 @@ node tools/halo-cli.cjs run --project p1 --excerpt README.md:1-5 "What is the pr
 ```
 
 ```powershell
-'The build target is Windows x64.' | .\halo.cmd run --port 18765 --stdin build-notes.md:8-8 "What is the build target?"
+'The build target is Windows x64.' | .\halo.cmd run --smart --port 18765 --stdin build-notes.md:8-8 "What is the build target?"
 ```
 
 Source runs send only the selected lines and opaque citation IDs, then validate the answer's citations against those excerpts. Approve up to six project ranges of up to 80 lines, or one piped excerpt of up to 3,000 bytes. The assembled task must fit 4,000 bytes.
