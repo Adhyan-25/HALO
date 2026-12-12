@@ -102,7 +102,6 @@ test("terminal entry point reads stdin and returns cited JSON over the local rel
 
 test("bare halo run discovers local models and matches Smart Workbench without citations",async()=>{
   const f = fixture("Blue.");
-  const result = await run(["run",question],f);
   const expected = [];
   const workbench = await execute({
     goal:question, policy:"adaptive", models:[{id:local,model,provider:"ollama",connected:true,isCloud:false,contextTokens:4096}],
@@ -111,6 +110,18 @@ test("bare halo run discovers local models and matches Smart Workbench without c
       return {...reply(stage,"Blue."),model:m.model};
     },
   });
+  const result = await run(["run",question],{request:async(url,init)=>{
+    const path = new URL(url).pathname;
+    assert.equal(new URL(url).origin,"http://127.0.0.1:11434");
+    if (path !== "/api/chat") return f.request(url,init);
+    const body = JSON.parse(init.body);
+    const stage = expected[f.calls.length][2];
+    assert.equal(body.format,stage === "reply" ? undefined : "json");
+    assert.equal(body.stream,false);
+    f.calls.push(["ollama",body.model,stage,body.messages[0].content,body.options.num_predict]);
+    const response = reply(stage,"Blue.");
+    return Response.json({model,message:{content:response.text},prompt_eval_count:8,eval_count:4});
+  }});
   assert.equal(result.status,"completed",result.stopReason);
   assert.equal(result.answer,workbench.result);
   assert.deepEqual(result.sources,[]);

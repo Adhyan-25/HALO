@@ -1,19 +1,19 @@
 # HALO CLI
 
-Give HALO a task with `halo run "task"`. Smart uses the Workbench router and discovers eligible installed Ollama models through the local HALO server. Add exact cloud model IDs with `--allow-cloud` when you approve using those models. Use `--candidate` to narrow the Smart pool, or `--model` to pin one exact model for the run. CLI settings are independent of browser storage. HALO does not save CLI runs to Workbench history.
+Give HALO a task with `halo run "task"`. Smart uses the Workbench router and connects directly to a running Ollama with eligible local models installed. Use `--candidate` to narrow the Smart pool, or `--model` to pin one exact model for the run. CLI settings are independent of browser storage. HALO does not save CLI runs to Workbench history.
 
 In an interactive Smart run, type `/model` to list eligible models, `/model PROVIDER:MODEL` to pin upcoming stages, or `/model smart` to resume automatic selection. The switch takes effect at the next stage boundary. The active request finishes, and the run keeps its existing results and budget. Commands are available while the task is running in a terminal. Runs that read a piped excerpt use stdin for the excerpt.
 
 ## Run a task
 
-Start the local HALO server. From a source checkout, use Node 22 and run either command below. After `npm link`, you can use `halo run` in place of `node tools/halo-cli.cjs run`.
+With Node 22 or later, install with `npm install -g halo-workbench`. Start Ollama and check that `ollama list` shows a local model. From a source checkout, you can use `node tools/halo-cli.cjs run` in place of `halo run`.
 
 ```sh
-node tools/halo-cli.cjs run "Draft a weekly study plan"
-node tools/halo-cli.cjs run --model ollama:qwen3:4b "Draft a weekly study plan"
+halo run "Draft a weekly study plan"
+halo run --model ollama:qwen3:4b "Draft a weekly study plan"
 ```
 
-On Windows, start the matching HALO.exe and extract `HALO-CLI-Windows-x64.zip` from the same release. The ZIP includes Node. From the extracted directory in PowerShell, run the CLI against HALO Desktop on port 18765.
+On Windows, the release's `HALO-CLI-Windows-x64.zip` includes Node. From the extracted directory in PowerShell, run `.\halo.cmd run "Draft a weekly study plan"` to connect directly to Ollama. To use Desktop as a relay, start `HALO.exe` and specify its port.
 
 ```powershell
 .\halo.cmd run --port 18765 "Draft a weekly study plan"

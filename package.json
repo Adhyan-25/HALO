@@ -9,6 +9,7 @@
   },
   "scripts": {
     "admin:owner": "node scripts/admin-owner.mjs",
+    "pack:cli": "node scripts/pack-cli.mjs",
     "stage:pdf": "node scripts/stage-pdf-assets.mjs"
   },
   "dependencies": {

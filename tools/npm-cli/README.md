@@ -1,0 +1,23 @@
+# HALO CLI
+
+Install with Node.js 22 or later:
+
+```sh
+npm install -g halo-workbench
+```
+
+With Ollama running and at least one local model installed, run:
+
+```sh
+halo run "Draft a weekly study plan"
+```
+
+For cloud models and approved project roots, use a local HALO server. If you use [HALO Desktop](https://github.com/Adhyan-25/HALO/releases) as your relay, use port 18765:
+
+```sh
+halo run --port 18765 "Draft a weekly study plan"
+```
+
+Smart routing uses eligible installed Ollama models by default. Use `--model ollama:qwen3:4b` to pin that model if installed. During an interactive Smart run, enter `/model` to list eligible models or `/model PROVIDER:MODEL` to switch at the next stage.
+
+See the [HALO CLI guide](https://github.com/Adhyan-25/HALO/blob/main/docs/HALO_CLI.md) for cloud opt-in and other options.
