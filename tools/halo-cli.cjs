@@ -12,24 +12,49 @@ const tagName = row => row.name || row.model;
 const tagDigest = row => "sha256:" + String(row.digest).replace(/^sha256:/,"").toLowerCase();
 const post = body => ({method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
 
-const help = `halo help
-halo run [--model PROVIDER:MODEL | --smart [--candidate PROVIDER:MODEL ...]]
-  [--project p1 --excerpt PATH:FIRST-LAST ... | --stdin SOURCE:FIRST-LAST]
-  [--allow-cloud PROVIDER:MODEL ...] [--local-only] [--strict-zero-cost]
-  [--budget TOKENS] [--cost-limit USD] [--port PORT] [--json] "QUESTION"
+const help = `HALO CLI
 
-Interactive runs ask you to choose Smart routing or a model. Specify --smart,
---candidate, or --model to skip the menu. Smart discovers installed local models
-and considers cloud models named with --allow-cloud. Scripts must choose a mode.
---model pins one model for the run. In an interactive Smart run, enter
-/model PROVIDER:MODEL to pin upcoming stages or /model smart to resume routing.
+Quick start
+  halo run "Your task"          Choose Smart routing or a model
+  halo run --smart "Your task"  Let HALO choose eligible models
+  halo help                    Show this guide
+  halo run --help              Show all run options
 
-Plain runs use local Ollama directly. Start Ollama and install a local model first.
-For cloud approval or project roots, start the local HALO server (default 8765).
-Use --port 18765 to route through a running HALO Desktop.
-Project IDs come from the server's startup-approved roots. Stdin is the exact UTF-8 excerpt,
-with a user-supplied relative label and inclusive line range. No files are opened by the CLI.
-Each --allow-cloud approves that recipient for the question, excerpts and derived answers.`;
+Local runs need Ollama and an installed model. Run ollama list to see your models.`;
+
+const runHelp = `HALO CLI · Run a task
+
+Usage
+  halo run [options] "Your task"
+
+Model selection
+  --smart                    Choose models automatically
+  --model PROVIDER:MODEL     Pin one exact model for the run
+  --candidate PROVIDER:MODEL  Add a model to the Smart pool (repeatable)
+
+  Interactive runs ask you to choose a mode when no selection is supplied.
+  For scripts, choose --smart, --candidate, or --model explicitly.
+  In a Smart run, /model lists eligible models. Use /model PROVIDER:MODEL
+  to pin upcoming stages or /model smart to resume automatic routing.
+
+Cloud and limits
+  --allow-cloud PROVIDER:MODEL  Approve a cloud recipient (repeatable)
+  --local-only                  Block cloud requests
+  --strict-zero-cost            Require local or verified free routes
+  --budget TOKENS               Limit cloud tokens
+  --cost-limit USD              Set the estimated cloud spend limit
+
+Sources and runtime
+  --project ID                  Select a root approved at server startup
+  --excerpt PATH:FIRST-LAST     Approve project lines (repeatable)
+  --stdin SOURCE:FIRST-LAST     Read the approved excerpt from stdin
+  --port PORT                   Use a local HALO relay
+  --json                        Print machine-readable results
+
+  Local runs connect directly to Ollama. Cloud models and approved project
+  roots need a local HALO server. The source server uses port 8765 by default.
+  For HALO Desktop, use --port 18765.
+  Cloud approval includes the task, supplied excerpts, and derived results.`;
 
 function requireInput(ok, message) { if (!ok) throw new Error(message); }
 
@@ -61,11 +86,14 @@ function options(argv) {
     "allow-cloud":many, "local-only":flag, "strict-zero-cost":flag, budget:string,
     "cost-limit":string, port:string, json:flag,
   }});
-  requireInput(positionals.length === 2 && positionals[0] === "run" && positionals[1].trim(), help);
-  requireInput(!v.model || !v.smart && !v.candidate.length, help);
+  requireInput(positionals.length === 2 && positionals[0] === "run" && positionals[1].trim(),
+    'Use halo run "Your task". See halo help for commands.');
+  requireInput(!v.model || !v.smart && !v.candidate.length,
+    "Choose --model by itself, or use Smart routing. See halo run --help.");
   requireInput(v.stdin !== undefined ? !v.project && !v.excerpt.length :
     v.project !== undefined || v.excerpt.length ?
-      /^p[1-8]$/.test(v.project) && v.excerpt.length >= 1 && v.excerpt.length <= 6 : true, help);
+      /^p[1-8]$/.test(v.project) && v.excerpt.length >= 1 && v.excerpt.length <= 6 : true,
+    "Use --project with one to six excerpts, or use --stdin. See halo run --help.");
   const ids = [...new Set(v.model ? [v.model] : v.candidate)];
   requireInput(ids.length <= 12 && ids.every(id => modelRoute(id)), "Choose up to 12 exact provider:model IDs.");
   requireInput(v["allow-cloud"].length <= 12 && v["allow-cloud"].every(id =>
@@ -235,7 +263,10 @@ async function chooseInTerminal(models) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  if (!args.length || args[0] === "help" || args.includes("--help") || args[0] === "-h") console.log(help);
+  const wantsRunHelp = (args[0] === "run" && args.slice(1).some(arg => arg === "--help" || arg === "-h")) ||
+    (args[0] === "help" && args[1] === "run");
+  if (wantsRunHelp) console.log(runHelp);
+  else if (!args.length || ["help","--help","-h"].includes(args[0])) console.log(help);
   else run(args, {
     commands: process.stdin.isTTY ? process.stdin : undefined,
     chooseModel: process.stdin.isTTY && !args.includes("--json") ? chooseInTerminal : undefined,

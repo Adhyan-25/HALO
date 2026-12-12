@@ -4,6 +4,14 @@ Give HALO a task with `halo run "task"`. Smart uses the Workbench router and con
 
 At the terminal prompt, choose Smart routing or a model. For scripts and piped input, choose explicitly with `--smart` or `--model`. Run `halo help` to see the options.
 
+To install and see the quick start immediately, paste this into PowerShell:
+
+```powershell
+npm install -g halo-workbench; if ($LASTEXITCODE -eq 0) { halo help }
+```
+
+Run `halo` or `halo help` to see the command guide again. Run `halo run --help` for all run flags.
+
 In an interactive Smart run, type `/model` to list eligible models, `/model PROVIDER:MODEL` to pin upcoming stages, or `/model smart` to resume automatic selection. The switch takes effect at the next stage boundary. The active request finishes, and the run keeps its existing results and budget. Commands are available while the task is running in a terminal. Runs that read a piped excerpt use stdin for the excerpt.
 
 ## Run a task

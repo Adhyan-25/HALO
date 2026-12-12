@@ -1,12 +1,12 @@
 # HALO CLI
 
-Install with Node.js 22 or later:
+Install with Node.js 22 or later, then open the quick start:
 
-```sh
-npm install -g halo-workbench
+```powershell
+npm install -g halo-workbench; if ($LASTEXITCODE -eq 0) { halo help }
 ```
 
-With Ollama running and at least one local model installed, run:
+Run `halo help` to see the quick start again, or `halo run --help` for all options. With Ollama running and at least one local model installed, run:
 
 ```sh
 halo run "Draft a weekly study plan"
