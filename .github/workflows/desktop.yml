@@ -91,16 +91,17 @@ jobs:
           if (!$notices.Contains('Node.js runtime') -or !$notices.Contains('pi-agent-core')) {
             throw 'Document runtime licensing notices are incomplete'
           }
-      - name: Package read-only CLI with private Node runtime
+      - name: Package HALO CLI with private Node runtime
         shell: pwsh
         run: |
           $cli = New-Item -ItemType Directory build/cli
           New-Item -ItemType Directory "$cli/tools", "$cli/web"
           Copy-Item tools/halo-cli.cjs "$cli/tools"
+          Copy-Item tools/halo.cmd $cli
           Copy-Item web/general-workflow.js,web/routing-preferences.js "$cli/web"
           Copy-Item (Get-Command node.exe).Source "$cli/node.exe"
           Copy-Item dist/Third-Party-Notices.txt,docs/HALO_CLI.md $cli
-          & "$cli/node.exe" "$cli/tools/halo-cli.cjs" --help
+          & "$cli/halo.cmd" --help
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Compress-Archive -Path "$cli/*" -DestinationPath dist/HALO-CLI-Windows-x64.zip
           $hash = (Get-FileHash dist/HALO-CLI-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()

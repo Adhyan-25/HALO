@@ -161,7 +161,7 @@
   async function execute(options) {
     const { goal, policy = "adaptive", budget = 5000, strategy = "auto", primaryId, cloudId,
       call, onProgress = () => {}, costLimit = null, eligibleModel = () => true,
-      routeBlock = () => null, rankHistory = null,
+      routeBlock = () => null, rankHistory = null, selectStageModel,
       noEligibleMessage = "No connected model is eligible. Enable models in Settings → Routing pool." } = options;
     if (!text(goal,4000)) throw new Error("Enter a task up to 4,000 characters.");
     if (!["adaptive","local","strong"].includes(policy) || !Number.isInteger(budget) || budget < 0 || budget > 100000
@@ -190,7 +190,9 @@
     const emit=()=>{run.metrics.latency_ms=Math.round(now()-started); onProgress(run);};
     async function attemptStage(stage, task, context, validate, feedback="", preferred=null, excluded=new Set()) {
       let lastError=noEligibleMessage;
-      const available=ranked.filter(m=>!excluded.has(m.id));
+      const override = !direct && !quick ? selectStageModel?.() : undefined;
+      const available = ranked.filter(m => !excluded.has(m.id) && (!override || m.id === override));
+      if (override && !available.length) throw new Error("The requested model cannot run this stage.");
       const choices = quick ? quick.filter(entry => available.includes(entry)) : [...available];
       const price = model => {
         const rates = ratesFor(model);
@@ -215,8 +217,8 @@
           const previous=lastCall && !lastCall.assessment && ["failed","rejected"].includes(lastCall.status) ? lastCall : null;
           const step={stage,task_id:task.id,task_title:task.title,slot:entry.id===primaryId?"primary":"cloud",
             model_id:entry.id,model:entry.model,requested_model:entry.model,provider:entry.provider,tier:entry.isCloud?"cloud":"local",
-            rates,status:"skipped",reason:historyReason || "",
-            route:{version:1, choice:policy==="local"?"primary":policy==="strong"?"fallback":
+            rates,status:"skipped",reason:override ? "Model selected during the run." : historyReason || "",
+            route:{version:1, choice:override || policy==="local"?"primary":policy==="strong"?"fallback":
                 position===0 && !entry.isCloud && available.some(m=>m.isCloud)?"local":"pool",
               context:contextBlocked?"blocked":contextLimit===null?"unknown":"fits",
               price:entry.isCloud?(rates?"known":"unknown"):null, cloudTokens:null,

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {Readable} = require("node:stream");
+const {Readable, PassThrough} = require("node:stream");
 const {spawn} = require("node:child_process");
 const http = require("node:http");
 const {run} = require("../tools/halo-cli.cjs");
@@ -66,9 +66,9 @@ test("privacy, price and token gates precede disclosure",async()=>{
     assert.equal(result.status,"failed"); assert.equal(f.calls.length,0);
   }
 });
-test("reject missing grants, invalid ranges, missing and unapproved citations",async()=>{
+test("reject incomplete grants, invalid ranges, missing and unapproved citations",async()=>{
   const base = ["run","--model",local];
-  await assert.rejects(run([...base,question],fixture()));
+  await assert.rejects(run([...base,"--project","p1",question],fixture()));
   await assert.rejects(run([...base,"--project","p1","--excerpt","../notes.md:1-1",question],fixture()));
   await assert.rejects(run([...base,"--stdin","note:1-2",question],{...fixture(),stdin:Readable.from(["one"])}));
   for (const text of ["Blue","Blue [S1] [S9]"]) {
@@ -98,4 +98,61 @@ test("terminal entry point reads stdin and returns cited JSON over the local rel
   child.stdin.end(excerpt);
   let output=""; for await(const chunk of child.stdout) output+=chunk;
   assert.equal(JSON.parse(output).sources[0].first,3);
+});
+
+test("bare halo run discovers local models and matches Smart Workbench without citations",async()=>{
+  const f = fixture("Blue.");
+  const result = await run(["run",question],f);
+  const expected = [];
+  const workbench = await execute({
+    goal:question, policy:"adaptive", models:[{id:local,model,provider:"ollama",connected:true,isCloud:false,contextTokens:4096}],
+    call:async(m,prompt,stage,context,max)=>{
+      expected.push([m.provider,m.model,stage,prompt,max]);
+      return {...reply(stage,"Blue."),model:m.model};
+    },
+  });
+  assert.equal(result.status,"completed",result.stopReason);
+  assert.equal(result.answer,workbench.result);
+  assert.deepEqual(result.sources,[]);
+  assert.deepEqual(f.calls,expected);
+  assert.deepEqual(result.steps.map(s=>s.route),workbench.steps.map(s=>s.route));
+});
+
+test("interactive /model switches the next Smart stage and preserves its handoff",async()=>{
+  const f = fixture("Blue.");
+  const commands = new PassThrough();
+  const messages = [];
+  const plan = {steps:[{id:"one",title:"First",instruction:"Draft",depends_on:[],criteria:["Draft"]},
+    {id:"two",title:"Second",instruction:"Finish",depends_on:["one"],criteria:["Finish"]}]};
+  const result = await run(["run","--allow-cloud",cloud,"--budget","30000","Compare the options and recommend one."],{
+    commands, report:message=>messages.push(message),
+    request:async(url,init)=>{
+      const response = await f.request(url,init);
+      if (!url.endsWith("/api/relay") || init.method !== "POST") return response;
+      const body = JSON.parse(init.body);
+      if (body.stage === "plan") return Response.json({text:JSON.stringify(plan),input_tokens:20,output_tokens:20});
+      if (body.stage === "solve" && body.provider === "ollama") {
+        commands.write("/model gemini:unapproved\n");
+        commands.write("/model "+cloud+"\n");
+      }
+      return response;
+    },
+  });
+  assert.equal(result.status,"completed",result.stopReason);
+  assert.ok(messages.some(message=>message.includes("unapproved")));
+  assert.deepEqual(f.calls.map(([provider,,stage])=>[provider,stage]),[
+    ["ollama","plan"],["ollama","solve"],["gemini","assess"],["gemini","solve"],["gemini","assess"],
+    ["gemini","synthesize"],["gemini","assess"],
+  ]);
+  assert.match(f.calls[3][3], /"dependencies":\[\{"id":"one","result":"Blue\."\}\]/);
+  assert.equal(result.steps[2].reason,"Model selected during the run.");
+});
+
+test("prompt-only --model stays pinned even with an interactive input",async()=>{
+  const f = fixture("Blue.");
+  const commands = new PassThrough();
+  commands.write("/model "+local+"\n");
+  const result = await run(["run","--model",cloud,"--allow-cloud",cloud,question],{...f,commands});
+  assert.equal(result.answer,"Blue.");
+  assert.deepEqual(f.calls.map(([provider,,stage])=>[provider,stage]),[["gemini","reply"]]);
 });

@@ -4,7 +4,7 @@
 
 **HALO (Hybrid Adaptive Local-first Orchestration)** is a general-purpose AI assistant for coding help, learning, writing, and everyday questions. Chat in one Workbench with local or cloud models. Pick a model for a direct answer, or let **Smart routing** choose among your connected and eligible models and show what it used. Documents are optional: attach them when you want answers grounded in your own material.
 
-The [read-only CLI](docs/HALO_CLI.md) runs direct or Smart tasks on approved excerpts through the local HALO server. [Windows releases](https://github.com/Adhyan-25/HALO/releases) include the desktop app and a separate CLI download.
+The [HALO CLI](docs/HALO_CLI.md) runs tasks through the local HALO server. Smart routing is the default, and you can pin a model or switch models during an interactive Smart run. [Windows releases](https://github.com/Adhyan-25/HALO/releases) include the desktop app and a separate CLI download.
 
 **Contributing with your own GitHub or Claude Code?** Start at [CLAUDE.md](CLAUDE.md) and the [handoff and release matrix](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
 
@@ -61,7 +61,7 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## Roadmap: CLI smart router and coding plugins
 
-Use the [read-only CLI](docs/HALO_CLI.md) with an approved POSIX project or an explicitly piped excerpt. Codex and Claude Code integrations remain planned.
+Use the [HALO CLI](docs/HALO_CLI.md) with a prompt and optional approved excerpts. Codex and Claude Code integrations remain planned.
 
 [Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
 
