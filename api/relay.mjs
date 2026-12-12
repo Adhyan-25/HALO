@@ -226,6 +226,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   if (provider === "anthropic") {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      redirect: "error",
       signal,
       headers: {
         "content-type": "application/json",
@@ -261,7 +262,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     const response = await fetch(url, {
       method: "POST",
       signal,
-      ...(imagePart ? {redirect: "error"} : {}),
+      redirect: "error",
       headers: {
         "content-type": "application/json",
         "x-goog-api-key": apiKey,
@@ -334,7 +335,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   }
   const response = await fetch(endpoints[provider], {
     method: "POST",
-    redirect: guarded ? "error" : "follow",
+    redirect: "error",
     signal,
     headers,
     body: JSON.stringify(body),

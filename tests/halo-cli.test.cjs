@@ -97,6 +97,51 @@ test("privacy, price and token gates precede disclosure",async()=>{
     assert.equal(result.status,"failed"); assert.equal(f.calls.length,0);
   }
 });
+
+test("hosted BYOK sends one pinned cloud request without local relay or cookies",async()=>{
+  const key = "fixture-example-key";
+  let calls = 0;
+  const result = await run(["run","--hosted","--model",cloud,"--allow-cloud",cloud,question],{
+    getCloudKey:async provider=>{
+      assert.equal(provider,"gemini");
+      return key;
+    },
+    request:async(url,init)=>{
+      calls++;
+      assert.equal(url,"https://halo-adhyan-25.vercel.app/api/relay");
+      assert.equal(init.redirect,"error");
+      assert.equal(init.credentials,"omit");
+      const body = JSON.parse(init.body);
+      assert.equal(body.api_key,key);
+      assert.equal(body.model,"fixture");
+      assert.equal(body.provider,"gemini");
+      assert.equal(body.stage,"reply");
+      assert.ok(body.prompt.endsWith("\n"+question));
+      return Response.json(reply("reply","Blue."));
+    },
+  });
+  assert.equal(result.status,"completed",result.stopReason);
+  assert.equal(calls,1);
+  assert.doesNotMatch(JSON.stringify(result),/fixture-example-key/);
+});
+
+test("hosted BYOK applies admission rules before reading a key or sending a request",async()=>{
+  const unexpected = async()=>assert.fail("Unexpected credential or network access");
+  const dependencies = {getCloudKey:unexpected,request:unexpected};
+  const base = ["run","--hosted","--model",cloud];
+  await assert.rejects(run([...base,question],dependencies),/--allow-cloud/);
+  for (const flags of [["--local-only"],["--port","8765"]]) {
+    await assert.rejects(run([...base,"--allow-cloud",cloud,...flags,question],dependencies),/omit --hosted/);
+  }
+  for (const flags of [["--budget","1"],["--cost-limit","1"],["--strict-zero-cost"]]) {
+    const result = await run([...base,"--allow-cloud",cloud,...flags,question],dependencies);
+    assert.equal(result.status,"failed");
+    assert.equal(result.usage.cloud_calls,0);
+  }
+  const result = await run([...base,"--allow-cloud",cloud,question],{...dependencies,getCloudKey:async()=>undefined});
+  assert.equal(result.status,"failed");
+  assert.match(result.stopReason,/GEMINI_API_KEY/);
+});
 test("reject incomplete grants, invalid ranges, missing and unapproved citations",async()=>{
   const base = ["run","--model",local];
   await assert.rejects(run([...base,"--project","p1",question],fixture()));

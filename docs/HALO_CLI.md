@@ -29,7 +29,17 @@ On Windows, the release's `HALO-CLI-Windows-x64.zip` includes Node. From the ext
 .\halo.cmd run --port 18765 "Draft a weekly study plan"
 ```
 
-Configure cloud provider keys in the local HALO server environment. Name every approved cloud model with `--allow-cloud PROVIDER:MODEL`. That approval covers the task, any excerpts you attach, and derived results that the run sends to that model.
+## Use a cloud model
+
+Pass `--hosted` to use your own API key with HALO's hosted HTTPS relay, without starting Desktop. Pass `--allow-cloud` for each exact model you approve. For example:
+
+```sh
+halo run --hosted --model gemini:gemini-2.5-flash --allow-cloud gemini:gemini-2.5-flash "Draft a weekly study plan"
+```
+
+HALO reads the provider's key from the environment or prompts for it without echoing it when a cloud step needs it. Use `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY` for scripts, JSON output, and piped source input. HALO sends the key to its hosted relay for the approved provider request and keeps the key in memory for the run. The relay receives the prompt, any attached excerpt, and any derived results sent to that recipient.
+
+Use `--smart` instead of `--model` to let HALO route between local and explicitly approved cloud models. For a local HALO relay, omit `--hosted` and configure keys in the server environment as before. CLI sign-in for saved account connections is planned separately.
 
 ## Optional project sources and citations
 
@@ -47,6 +57,6 @@ Source runs send only the selected lines and opaque citation IDs, then validate 
 
 ## Limits and output
 
-`--local-only` blocks cloud calls. `--strict-zero-cost` permits local routes and explicitly approved, server-verified free OpenRouter routes. `--budget` limits cloud tokens. `--cost-limit` rejects paid routes with unknown prices. This CLI does not import Workbench price overrides. Ctrl+C stops the client and prevents further steps. An already dispatched provider request can finish and incur usage. The client accepts only a local loopback port; use a trusted HALO process.
+`--local-only` blocks cloud calls. `--strict-zero-cost` permits local routes and explicitly approved, server-verified free OpenRouter routes. `--budget` limits cloud tokens. `--cost-limit` rejects paid routes with unknown prices. This CLI does not import Workbench price overrides. Ctrl+C stops the client and prevents further steps. An already dispatched provider request can finish and incur usage. Use a trusted HALO process with `--port` or the fixed HTTPS relay with `--hosted`.
 
 Human-readable output includes the answer, source ranges, models, route decisions and usage. JSON includes cited ranges and SHA-256 digests of the normalized excerpt text. Exit 0 means a completed answer, 1 means a routing or citation failure, and 2 means invalid input, source, or setup. The CLI exposes no model tools, shell execution, repository writes, or host-assistant integration.

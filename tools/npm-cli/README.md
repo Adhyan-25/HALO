@@ -12,7 +12,7 @@ Run `halo` or `halo help` to see the quick start and local models. HALO starts O
 halo run "Draft a weekly study plan"
 ```
 
-For cloud models and approved project roots, use a local HALO server. If you use [HALO Desktop](https://github.com/Adhyan-25/HALO/releases) as your relay, use port 18765:
+For cloud models, add `--hosted --allow-cloud PROVIDER:MODEL` to use HALO's hosted relay with your own key. The CLI reads the provider's key from the environment or prompts without echoing it. For approved project roots, use a local HALO server. If you use [HALO Desktop](https://github.com/Adhyan-25/HALO/releases) as your relay, use port 18765:
 
 ```sh
 halo run --port 18765 "Draft a weekly study plan"

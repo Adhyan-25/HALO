@@ -8,9 +8,15 @@ const { spawn } = require("node:child_process");
 const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
+const { Writable } = require("node:stream");
 const { execute, describeRoute, rankModels } = require("../web/general-workflow.js");
 const { routeBlock } = require("../web/routing-preferences.js");
 const ollama = "http://127.0.0.1:11434";
+const hostedRelay = "https://halo-adhyan-25.vercel.app/api/relay";
+const cloudKeyVars = {
+  openai:"OPENAI_API_KEY", anthropic:"ANTHROPIC_API_KEY", gemini:"GEMINI_API_KEY",
+  groq:"GROQ_API_KEY", openrouter:"OPENROUTER_API_KEY",
+};
 const localTag = row => ![row, row?.details].some(value => value?.remote_model || value?.remote_host);
 const tagName = row => row.name || row.model;
 const tagDigest = row => "sha256:" + String(row.digest).replace(/^sha256:/,"").toLowerCase();
@@ -48,6 +54,7 @@ Model selection
   to pin upcoming stages or /model smart to resume automatic routing.
 
 Cloud and limits
+  --hosted                      Use HALO's hosted relay with your own key
   --allow-cloud PROVIDER:MODEL  Approve a cloud recipient (repeatable)
   --local-only                  Block cloud requests
   --strict-zero-cost            Require local or verified free routes
@@ -61,8 +68,11 @@ Sources and runtime
   --port PORT                   Use a local HALO relay
   --json                        Print machine-readable results
 
-  HALO starts installed Ollama for local runs. Cloud models and approved project
-  roots need a local HALO server. The source server uses port 8765 by default.
+  HALO starts installed Ollama for local runs. --hosted sends approved cloud
+  steps and their provider keys through HALO's HTTPS relay. The CLI asks for
+  keys without echoing them, or reads them from provider environment variables.
+  For approved project roots or a local cloud relay, use a local HALO server.
+  The source server uses port 8765 by default.
   For HALO Desktop, use --port 18765.
   Cloud approval includes the task, supplied excerpts, and derived results.`;
 
@@ -93,7 +103,7 @@ function options(argv) {
   const string = {type:"string"}, many = {type:"string", multiple:true, default:[]}, flag = {type:"boolean"};
   const {values:v, positionals} = parseArgs({args:argv, allowPositionals:true, options:{
     model:string, smart:flag, candidate:many, project:string, excerpt:many, stdin:string,
-    "allow-cloud":many, "local-only":flag, "strict-zero-cost":flag, budget:string,
+    "allow-cloud":many, hosted:flag, "local-only":flag, "strict-zero-cost":flag, budget:string,
     "cost-limit":string, port:string, json:flag,
   }});
   requireInput(positionals.length === 2 && positionals[0] === "run" && positionals[1].trim(),
@@ -108,6 +118,8 @@ function options(argv) {
   requireInput(ids.length <= 12 && ids.every(id => modelRoute(id)), "Choose up to 12 exact provider:model IDs.");
   requireInput(v["allow-cloud"].length <= 12 && v["allow-cloud"].every(id =>
     modelRoute(id)?.isCloud && (!ids.length || ids.includes(id))), "Cloud approval must name an exact cloud model in the routing pool.");
+  requireInput(!v.hosted || (v["allow-cloud"].length && !v["local-only"] && !v.project && v.port === undefined),
+    "Use --hosted with --allow-cloud. For --local-only, --project, or a relay port, omit --hosted.");
   const port = Number(v.port ?? 8765), budget = Number(v.budget ?? 5000);
   const costLimit = v["cost-limit"] === undefined ? null : Number(v["cost-limit"]);
   requireInput(Number.isInteger(port) && port > 0 && port <= 65535 && Number.isInteger(budget) && budget >= 0 &&
@@ -163,10 +175,12 @@ function startOllama() {
     ? join(process.env.LOCALAPPDATA,"Programs","Ollama","ollama.exe")
     : null;
   const executable = windowsInstall && existsSync(windowsInstall) ? windowsInstall : "ollama";
+  const keyNames = new Set(Object.values(cloudKeyVars));
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !keyNames.has(name.toUpperCase())));
   return new Promise((resolve,reject)=>{
     const child = spawn(executable,["serve"],{
       detached:true, stdio:"ignore", windowsHide:true,
-      env:{...process.env, OLLAMA_HOST:"127.0.0.1:11434", OLLAMA_NO_CLOUD:"1"},
+      env:{...environment, OLLAMA_HOST:"127.0.0.1:11434", OLLAMA_NO_CLOUD:"1"},
     });
     child.once("error",reject);
     child.once("spawn",()=>{
@@ -223,12 +237,12 @@ async function showModels() {
   }
 }
 
-async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, requireMode, report = () => {}} = {}) {
+async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, getCloudKey, requireMode, report = () => {}} = {}) {
   const {v, ids, port, budget, costLimit, question} = options(argv);
   requireInput(!requireMode || v.smart || ids.length || (chooseModel && v.stdin === undefined),
     "Choose --smart or --model PROVIDER:MODEL. See halo help.");
   const origin = "http://127.0.0.1:" + port;
-  const standalone = v.port === undefined && !v.project && !v["allow-cloud"].length;
+  const standalone = v.hosted || (v.port === undefined && !v.project && !v["allow-cloud"].length);
   const json = (url,init) => readJson(request,url,init);
   const sources = [];
   for (const spec of v.stdin !== undefined ? [v.stdin] : v.excerpt) {
@@ -253,6 +267,10 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   if (!explicit.length || explicit.some(m => !m.isCloud)) {
     if (standalone) {
       inventory = await availableLocalModels({request,report}).catch(error => {
+        if (v.hosted) {
+          report("Local models unavailable. You can use the approved cloud models.");
+          return {};
+        }
         throw new Error("Cannot read local models. " + error.message);
       });
     } else inventory = await json(origin+"/api/models");
@@ -261,7 +279,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     ...(inventory.local_models || []).map(model => "ollama:" + model), ...v["allow-cloud"],
   ])].map(modelRoute).filter(Boolean);
   for (const m of models) {
-    m.connected = m.isCloud ? info.server_providers?.[m.provider] === true :
+    m.connected = m.isCloud ? v.hosted || info.server_providers?.[m.provider] === true :
       inventory.local_models?.includes(m.model) && /^sha256:[0-9a-f]{64}$/.test(inventory.local_model_versions?.[m.model]) && !/(?:^|[-:./])cloud(?:$|[-:./])/i.test(m.model);
     if (!m.isCloud) m.contextTokens = 4096;
     // The relay rechecks current free pricing before every :free provider call.
@@ -277,9 +295,11 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     pinnedModel = await chooseModel(eligible);
     requireInput(!pinnedModel || models.some(m => m.id === pinnedModel && m.connected && !block(m)), "Choose an eligible model.");
   }
+  const cloudKeys = new Map();
   let selected;
   let terminal;
-  if (commands && !pinnedModel && v.stdin === undefined) {
+  function listenForModelCommands() {
+    if (!commands || pinnedModel || v.stdin !== undefined) return;
     terminal = createInterface({input: commands});
     terminal.on("line", line => {
       const match = /^\/model(?:\s+(\S+))?$/.exec(line.trim());
@@ -295,14 +315,34 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
       }
     });
   }
+  listenForModelCommands();
   const run = await execute({goal, models, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
-    routeBlock:block, budget, costLimit, noEligibleMessage:standalone ?
+    routeBlock:block, budget, costLimit, noEligibleMessage:standalone && !v.hosted ?
       "No eligible local model. Check `ollama list` and the exact model tag, or install a local model." :
       "No connected, approved model is eligible for these limits.",
     selectStageModel: terminal ? () => selected : undefined,
     call:async (m,prompt,stage,context,max_output_tokens) => {
       if (terminal) report(stage + " · " + m.id + " · /model to switch upcoming stages");
       requireInput(!block(m), "Recipient unavailable.");
+      if (v.hosted && m.isCloud) {
+        if (!cloudKeys.has(m.provider)) {
+          terminal?.close();
+          terminal = undefined;
+          try {
+            const key = await getCloudKey?.(m.provider,{canPrompt:v.stdin === undefined && !v.json});
+            requireInput(typeof key === "string" && /^[!-~]{1,2048}$/.test(key),
+              "Set "+cloudKeyVars[m.provider]+" or enter a valid key in an interactive terminal.");
+            cloudKeys.set(m.provider,key);
+          } finally {
+            listenForModelCommands();
+          }
+        }
+        const api_key = cloudKeys.get(m.provider);
+        return json(hostedRelay,{...post({
+          provider:m.provider, model:m.model, prompt, stage, max_output_tokens,
+          strict_zero_cost:!!v["strict-zero-cost"], api_key,
+        }), credentials:"omit"});
+      }
       if (!m.isCloud) {
         const tags = await json(ollama+"/api/tags");
         const matches = tags.models?.filter(row => tagName(row) === m.model);
@@ -338,6 +378,24 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
 }
 
 module.exports = {run,discoverLocalModels,availableLocalModels};
+async function readCloudKey(provider,{canPrompt}) {
+  const configured = process.env[cloudKeyVars[provider]];
+  if (configured || !canPrompt || !process.stdin.isTTY) return configured;
+  const hidden = new Writable({write(_chunk,_encoding,done) { done(); }});
+  const terminal = createInterface({input:process.stdin, output:hidden, terminal:true, historySize:0});
+  process.stderr.write("Enter your "+provider+" API key (hidden): ");
+  try {
+    return await new Promise((resolve,reject)=>{
+      terminal.once("SIGINT",()=>reject(new Error("Cloud key entry canceled.")));
+      terminal.once("close",()=>reject(new Error("Cloud key entry canceled.")));
+      terminal.question("",answer=>resolve(answer.trim()));
+    });
+  } finally {
+    terminal.close();
+    process.stderr.write("\n");
+  }
+}
+
 async function chooseInTerminal(models) {
   const readline = createInterface({input:process.stdin, output:process.stderr});
   process.stderr.write("Choose how to run this task:\n1. Smart routing\n");
@@ -367,6 +425,7 @@ if (require.main === module) {
   else run(args, {
     commands: process.stdin.isTTY ? process.stdin : undefined,
     chooseModel: process.stdin.isTTY && !args.includes("--json") ? chooseInTerminal : undefined,
+    getCloudKey: readCloudKey,
     requireMode: true,
     report: message => console.error(message),
   }).then(result => {
