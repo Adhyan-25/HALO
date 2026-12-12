@@ -12,7 +12,8 @@ const { Writable } = require("node:stream");
 const { execute, describeRoute, rankModels } = require("../web/general-workflow.js");
 const { routeBlock } = require("../web/routing-preferences.js");
 const ollama = "http://127.0.0.1:11434";
-const hostedRelay = "https://halo-adhyan-25.vercel.app/api/relay";
+const hostedOrigin = "https://halo-adhyan-25.vercel.app";
+const hostedRelay = hostedOrigin+"/api/relay";
 const cloudKeyVars = {
   openai:"OPENAI_API_KEY", anthropic:"ANTHROPIC_API_KEY", gemini:"GEMINI_API_KEY",
   groq:"GROQ_API_KEY", openrouter:"OPENROUTER_API_KEY",
@@ -55,6 +56,7 @@ Model selection
 
 Cloud and limits
   --hosted                      Use HALO's hosted relay with your own key
+  --saved-connection            Approve one cloud reply with a saved account key
   --allow-cloud PROVIDER:MODEL  Approve a cloud recipient (repeatable)
   --local-only                  Block cloud requests
   --strict-zero-cost            Require local or verified free routes
@@ -103,7 +105,7 @@ function options(argv) {
   const string = {type:"string"}, many = {type:"string", multiple:true, default:[]}, flag = {type:"boolean"};
   const {values:v, positionals} = parseArgs({args:argv, allowPositionals:true, options:{
     model:string, smart:flag, candidate:many, project:string, excerpt:many, stdin:string,
-    "allow-cloud":many, hosted:flag, "local-only":flag, "strict-zero-cost":flag, budget:string,
+    "allow-cloud":many, hosted:flag, "saved-connection":flag, "local-only":flag, "strict-zero-cost":flag, budget:string,
     "cost-limit":string, port:string, json:flag,
   }});
   requireInput(positionals.length === 2 && positionals[0] === "run" && positionals[1].trim(),
@@ -120,6 +122,10 @@ function options(argv) {
     modelRoute(id)?.isCloud && (!ids.length || ids.includes(id))), "Cloud approval must name an exact cloud model in the routing pool.");
   requireInput(!v.hosted || (v["allow-cloud"].length && !v["local-only"] && !v.project && v.port === undefined),
     "Use --hosted with --allow-cloud. For --local-only, --project, or a relay port, omit --hosted.");
+  requireInput(!v["saved-connection"] || (v.model && modelRoute(v.model)?.isCloud &&
+    v["allow-cloud"].length === 1 && !v.hosted && !v["local-only"] && !v.project &&
+    v.stdin === undefined && v.port === undefined && !v.json),
+  "Use --saved-connection with one cloud --model and the same --allow-cloud ID, in a plain text run.");
   const port = Number(v.port ?? 8765), budget = Number(v.budget ?? 5000);
   const costLimit = v["cost-limit"] === undefined ? null : Number(v["cost-limit"]);
   requireInput(Number.isInteger(port) && port > 0 && port <= 65535 && Number.isInteger(budget) && budget >= 0 &&
@@ -237,12 +243,47 @@ async function showModels() {
   }
 }
 
-async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, getCloudKey, requireMode, report = () => {}} = {}) {
+function openPairingPage() {
+  const command = process.platform === "win32" ? "explorer.exe" : process.platform === "darwin" ? "open" : "xdg-open";
+  const browser = spawn(command,[hostedOrigin+"/cli-pair.html"],{detached:true,stdio:"ignore",windowsHide:true});
+  browser.on("error",()=>{});
+  browser.unref();
+}
+
+async function pairForReply({request,model,report,openPage = openPairingPage,wait = delay}) {
+  const pair = body => readJson(request,hostedOrigin+"/api/cli-pair",{...post(body),credentials:"omit"},8000);
+  let approval;
+  try {
+    approval = await pair({action:"start",provider:model.provider,model:model.model});
+  } catch {
+    throw new Error("Could not start HALO account pairing. If it is unavailable, use --hosted with your own key.");
+  }
+  requireInput(approval.status === "pending" && /^[0-9a-f]{10}$/.test(approval.user_code || "") &&
+    /^[A-Za-z0-9_-]{43}$/.test(approval.device_code || ""), "HALO account pairing is unavailable.");
+  report("Open "+hostedOrigin+"/cli-pair.html and sign in to HALO.");
+  report("Enter code "+approval.user_code+" and approve one request to "+model.id+".");
+  openPage();
+  let interval = 5000;
+  const deadline = Date.now()+300000;
+  while (Date.now()+interval < deadline) {
+    await wait(interval);
+    const result = await pair({action:"poll",device_code:approval.device_code});
+    if (result.status === "authorized" && /^[A-Za-z0-9_-]{43}$/.test(result.token || "")) return result.token;
+    if (result.status === "slow_down") interval += 5000;
+    else if (result.status === "denied") throw new Error("HALO account pairing was declined.");
+    else if (result.status === "expired") break;
+    else requireInput(result.status === "pending","HALO account pairing is unavailable.");
+  }
+  throw new Error("HALO account pairing expired. Run the command again for a new code.");
+}
+
+async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, getCloudKey, pairReply = pairForReply, requireMode, report = () => {}} = {}) {
   const {v, ids, port, budget, costLimit, question} = options(argv);
   requireInput(!requireMode || v.smart || ids.length || (chooseModel && v.stdin === undefined),
     "Choose --smart or --model PROVIDER:MODEL. See halo help.");
   const origin = "http://127.0.0.1:" + port;
-  const standalone = v.hosted || (v.port === undefined && !v.project && !v["allow-cloud"].length);
+  const hosted = v.hosted || v["saved-connection"];
+  const standalone = hosted || (v.port === undefined && !v.project && !v["allow-cloud"].length);
   const json = (url,init) => readJson(request,url,init);
   const sources = [];
   for (const spec of v.stdin !== undefined ? [v.stdin] : v.excerpt) {
@@ -279,7 +320,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     ...(inventory.local_models || []).map(model => "ollama:" + model), ...v["allow-cloud"],
   ])].map(modelRoute).filter(Boolean);
   for (const m of models) {
-    m.connected = m.isCloud ? v.hosted || info.server_providers?.[m.provider] === true :
+    m.connected = m.isCloud ? hosted || info.server_providers?.[m.provider] === true :
       inventory.local_models?.includes(m.model) && /^sha256:[0-9a-f]{64}$/.test(inventory.local_model_versions?.[m.model]) && !/(?:^|[-:./])cloud(?:$|[-:./])/i.test(m.model);
     if (!m.isCloud) m.contextTokens = 4096;
     // The relay rechecks current free pricing before every :free provider call.
@@ -317,13 +358,23 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   }
   listenForModelCommands();
   const run = await execute({goal, models, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
-    routeBlock:block, budget, costLimit, noEligibleMessage:standalone && !v.hosted ?
+    routeBlock:block, budget, costLimit, noEligibleMessage:standalone && !hosted ?
       "No eligible local model. Check `ollama list` and the exact model tag, or install a local model." :
       "No connected, approved model is eligible for these limits.",
     selectStageModel: terminal ? () => selected : undefined,
     call:async (m,prompt,stage,context,max_output_tokens) => {
       if (terminal) report(stage + " · " + m.id + " · /model to switch upcoming stages");
       requireInput(!block(m), "Recipient unavailable.");
+      if (v["saved-connection"]) {
+        requireInput(stage === "reply" && m.id === v.model, "Saved connections require one pinned text reply.");
+        const token = await pairReply({request,model:m,report});
+        const init = post({provider:m.provider,model:m.model,prompt,stage,max_output_tokens,strict_zero_cost:!!v["strict-zero-cost"]});
+        try {
+          return await json(hostedRelay,{...init,credentials:"omit",headers:{...init.headers,Authorization:"HaloDevice "+token}});
+        } catch {
+          throw new Error("The saved-connection request could not complete. Run the command again to request fresh approval.");
+        }
+      }
       if (v.hosted && m.isCloud) {
         if (!cloudKeys.has(m.provider)) {
           terminal?.close();
@@ -377,7 +428,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     steps, usage:run.metrics, stopReason:valid?null:run.error || "Answer lacks valid approved excerpt citations."};
 }
 
-module.exports = {run,discoverLocalModels,availableLocalModels};
+module.exports = {run,discoverLocalModels,availableLocalModels,pairForReply};
 async function readCloudKey(provider,{canPrompt}) {
   const configured = process.env[cloudKeyVars[provider]];
   if (configured || !canPrompt || !process.stdin.isTTY) return configured;

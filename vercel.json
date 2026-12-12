@@ -33,7 +33,7 @@
       ]
     },
     {
-      "source": "/:page(account|account\\.html|admin|admin\\.html)",
+      "source": "/:page(account|account\\.html|admin|admin\\.html|cli-pair\\.html)",
       "headers": [
         {"key": "Cache-Control", "value": "no-store"},
         {"key": "Referrer-Policy", "value": "no-referrer"},

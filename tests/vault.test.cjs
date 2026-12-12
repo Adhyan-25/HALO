@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { randomBytes } = require("node:crypto");
+const { randomBytes,createHash } = require("node:crypto");
 
 const origin = "https://halo.example";
 const userA = "00000000-0000-4000-8000-000000000001";
@@ -15,6 +15,57 @@ const env = {
   HALO_VAULT_KEYS: JSON.stringify({ "1": randomBytes(32).toString("base64"), "2": randomBytes(32).toString("base64") }),
   HALO_VAULT_ACTIVE_VERSION: "2",
 };
+
+test("CLI pairing sends only digests to the authority and decrypts only a consumed saved connection", async () => {
+  const { createCliPairHandler, resolveCliCredential, sealProviderKey } = await import("../api/vault.mjs");
+  const cliOrigin = "https://halo-adhyan-25.vercel.app";
+  const cliEnv = {...env, HALO_AUTH_ORIGINS:cliOrigin, HALO_CLI_PAIRING_ENABLED:"1"};
+  const hash = value => createHash("sha256").update(value).digest("hex");
+  const provider = "gemini", model = "fixture";
+  const sealed = sealProviderKey({key:JSON.parse(env.HALO_VAULT_KEYS)["2"],version:2,userId:userA,provider,secret:keyA});
+  const calls = [];
+  const fetcher = async (url,options) => {
+    const path = new URL(url).pathname;
+    if (path === "/auth/v1/user") {
+      assert.equal(options.headers.Authorization,"Bearer browser-session");
+      return Response.json({id:userA,email_confirmed_at:"verified"});
+    }
+    assert.equal(path,"/rest/v1/rpc/halo_cli_pair");
+    assert.equal(options.redirect,"error");
+    const call = JSON.parse(options.body);
+    calls.push(call);
+    const responses = {
+      start:{status:"pending"}, inspect:{status:"ok",provider,model},
+      approve:{status:"approved"}, poll:{status:"authorized"},
+      consume:{status:"ok",connection:{...sealed,user_id:userA,provider}},
+    };
+    return Response.json(responses[call.op]);
+  };
+  const pair = (body,headers={}) => new Request(cliOrigin+"/api/cli-pair",{
+    method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body),
+  });
+  const handler = createCliPairHandler({env:cliEnv,fetcher});
+  assert.equal((await createCliPairHandler({env:{...cliEnv,HALO_CLI_PAIRING_ENABLED:""},fetcher})(pair({}))).status,503);
+  assert.equal((await handler(pair({action:"start",provider,model},{origin:cliOrigin}))).status,403);
+  const start = await (await handler(pair({action:"start",provider,model},{"x-forwarded-for":"192.0.2.1"}))).json();
+  assert.equal(start.status,"pending");
+  assert.equal(calls[0].data.device_hash,hash(start.device_code));
+  assert.equal(calls[0].data.user_hash,hash(start.user_code));
+  const inspect = {action:"inspect",user_code:start.user_code};
+  const approval = {action:"approve",user_code:start.user_code,provider,model};
+  assert.equal((await handler(pair(inspect,{origin:cliOrigin}))).status,401);
+  const browser = {origin:cliOrigin,cookie:"__Host-halo-access=browser-session"};
+  assert.equal((await handler(pair(approval,{...browser,origin:"https://elsewhere.example"}))).status,403);
+  assert.deepEqual(await (await handler(pair(inspect,browser))).json(),{status:"pending",provider,model});
+  assert.deepEqual(await (await handler(pair(approval,browser))).json(),{status:"approved"});
+  const grant = await (await handler(pair({action:"poll",device_code:start.device_code}))).json();
+  assert.equal(grant.status,"authorized");
+  assert.equal(calls.at(-1).data.token_hash,hash(grant.token));
+  assert.equal(await resolveCliCredential(new Request(cliOrigin+"/api/relay"),provider,model,grant.token,{env:cliEnv,fetcher}),keyA);
+  assert.deepEqual(calls.map(call=>call.op),["start","inspect","approve","poll","consume"]);
+  assert.ok(!JSON.stringify(calls).includes(grant.token));
+  assert.ok(!JSON.stringify(calls).includes(keyA));
+});
 
 function service() {
   const users = new Map([["alice-session", userA], ["bob-session", userB]]);

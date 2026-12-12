@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 
 const ACCESS_COOKIE = "__Host-halo-access";
 const MAX_BODY = 4096;
@@ -6,6 +7,10 @@ const PROVIDERS = new Set(["anthropic", "gemini", "groq", "openai", "openrouter"
 const AUTH_REQUIRED = "Sign in to manage account connections.";
 const VAULT_UNAVAILABLE = "HALO account connections are unavailable on this deployment.";
 const relayUseBuckets = new Map();
+const cliOrigin = "https://halo-adhyan-25.vercel.app";
+const cliToken = /^[A-Za-z0-9_-]{43}$/;
+const cliModel = /^[a-zA-Z0-9._:/-]{1,120}$/;
+const digest = value => createHash("sha256").update(value).digest("hex");
 
 class VaultError extends Error {
   constructor(status, message) {
@@ -292,6 +297,88 @@ export function createVaultHandler({ env = process.env, fetcher = (...args) => f
 }
 
 export const sealProviderKey = encryptRecord;
+
+function cliConfiguration(request,env) {
+  const config = configuration(request,env);
+  if (!config || config.requestOrigin !== cliOrigin || env.HALO_CLI_PAIRING_ENABLED !== "1") {
+    throw new VaultError(503,"CLI saved connections are unavailable.");
+  }
+  return config;
+}
+
+function validCliTarget(provider,model) {
+  return PROVIDERS.has(provider) && typeof model === "string" && cliModel.test(model) &&
+    model !== "auto" && !(provider === "openrouter" && model.startsWith("openrouter/"));
+}
+
+async function cliPairRpc(config,fetcher,op,data) {
+  const response = await supabaseFetch(fetcher,`${config.url}/rest/v1/rpc/halo_cli_pair`,{
+    method:"POST",
+    headers:{apikey:config.secret,Authorization:`Bearer ${config.secret}`,"Content-Type":"application/json"},
+    body:JSON.stringify({op,data}),
+  });
+  if (!response.ok) throw new VaultError(503,"CLI saved connections are unavailable.");
+  const result = await response.json();
+  if (!result || typeof result.status !== "string") throw new VaultError(503,"CLI saved connections are unavailable.");
+  return result;
+}
+
+export function createCliPairHandler({env=process.env,fetcher=(...args)=>fetch(...args)}={}) {
+  return async function handle(request) {
+    const send = (data,status=200) => Response.json(data,{status,headers:baseHeaders()});
+    try {
+      const config = cliConfiguration(request,env);
+      if (request.method !== "POST") return send({error:"Use POST."},405);
+      const body = await readBody(request);
+      const exactFields = (...keys) => Object.keys(body).length === keys.length && keys.every(key=>Object.hasOwn(body,key));
+      const {action,provider,model} = body;
+      if (action === "start" && exactFields("action","provider","model") && validCliTarget(provider,model)) {
+        if (request.headers.has("origin")) throw new VaultError(403,"Start pairing from the HALO CLI.");
+        const ip = (request.headers.get("x-forwarded-for") || "").trim();
+        if (!isIP(ip)) throw new VaultError(503,"CLI pairing is unavailable.");
+        const user_code = randomBytes(5).toString("hex");
+        const device_code = randomBytes(32).toString("base64url");
+        const result = await cliPairRpc(config,fetcher,"start",{
+          user_hash:digest(user_code),device_hash:digest(device_code),provider,model,
+          client_bucket:createHmac("sha256",config.secret).update(ip).digest("hex"),
+        });
+        return result.status === "pending"
+          ? send({status:"pending",user_code,device_code})
+          : send({status:result.status,error:"Could not start CLI pairing."},result.status === "slow_down" ? 429 : 503);
+      }
+      if (action === "poll" && exactFields("action","device_code") && typeof body.device_code === "string" && cliToken.test(body.device_code)) {
+        if (request.headers.has("origin")) throw new VaultError(403,"Check pairing from the HALO CLI.");
+        const token = randomBytes(32).toString("base64url");
+        const result = await cliPairRpc(config,fetcher,"poll",{device_hash:digest(body.device_code),token_hash:digest(token)});
+        return send(result.status === "authorized" ? {status:"authorized",token} : {status:result.status});
+      }
+      const inspecting = action === "inspect" && exactFields("action","user_code");
+      const deciding = ["approve","deny"].includes(action) && exactFields("action","user_code","provider","model") && validCliTarget(provider,model);
+      if ((inspecting || deciding) && typeof body.user_code === "string" && /^[0-9a-f]{10}$/.test(body.user_code)) {
+        if (request.headers.get("origin") !== cliOrigin) throw new VaultError(403,"Open HALO's pairing page.");
+        const identity = await verifiedIdentity(request,config,fetcher);
+        if (!identity) throw new VaultError(401,"Sign in to your HALO account first.");
+        const result = await cliPairRpc(config,fetcher,action,{
+          user_hash:digest(body.user_code),user_id:identity.id,...(deciding ? {provider,model} : {}),
+        });
+        return send(result.status === "ok" && inspecting ? {status:"pending",provider:result.provider,model:result.model} : {status:result.status});
+      }
+      return send({error:"Invalid CLI pairing request."},400);
+    } catch (error) {
+      return send({error:error instanceof VaultError ? error.message : "CLI pairing is unavailable."},
+        error instanceof VaultError ? error.status : 503);
+    }
+  };
+}
+
+export async function resolveCliCredential(request,provider,model,token,{env=process.env,fetcher=(...args)=>fetch(...args)}={}) {
+  if (typeof token !== "string" || !cliToken.test(token) || !validCliTarget(provider,model)) return null;
+  const config = cliConfiguration(request,env);
+  const result = await cliPairRpc(config,fetcher,"consume",{provider,model,token_hash:digest(token)});
+  if (result.status !== "ok") return null;
+  const row = result.connection;
+  return openProviderKey({keyring:config.keyring,userId:row.user_id,provider,record:row});
+}
 
 const handle = createVaultHandler();
 export const GET = handle;

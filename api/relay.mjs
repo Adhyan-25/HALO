@@ -1,4 +1,4 @@
-import { resolveVaultCredential } from "./vault.mjs";
+import { resolveCliCredential, resolveVaultCredential } from "./vault.mjs";
 
 const PROVIDER_LABELS = {
   anthropic: "Anthropic Claude",
@@ -383,6 +383,15 @@ export async function POST(request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonResponse({ error: "Expected a JSON object." }, 400);
   }
+  const deviceHeader = request.headers.get("authorization");
+  const deviceToken = /^HaloDevice ([A-Za-z0-9_-]{43})$/.exec(deviceHeader || "")?.[1];
+  if (deviceHeader && (/^HaloDevice\b/i.test(deviceHeader))) {
+    const fields = new Set(["provider","model","prompt","stage","max_output_tokens","strict_zero_cost"]);
+    if (!deviceToken || imageRequest || request.headers.has("cookie") || request.headers.has("origin") ||
+        body.stage !== "reply" || Object.keys(body).some(field => !fields.has(field))) {
+      return jsonResponse({error:"Use the CLI approval for one direct text request."},400);
+    }
+  }
   if (!imageRequest && ("image" in body || "image_cloud_consent" in body)) {
     return jsonResponse({error: "Use HALO’s image attachment send flow."}, 400);
   }
@@ -440,7 +449,7 @@ export async function POST(request) {
   if (useSavedConnection && userKey) {
     return jsonResponse({ error: "Choose either a temporary key or your saved account connection." }, 400);
   }
-  if (!userKey && !useSavedConnection) {
+  if (!userKey && !useSavedConnection && !deviceToken) {
     return jsonResponse(
       {
         error: `Link your ${PROVIDER_LABELS[provider]} API key to unlock ${model}.`,
@@ -463,7 +472,14 @@ export async function POST(request) {
   }
   if (guarded && !await verifiedFreeModel(model)) return jsonResponse({ error: ZERO_COST_ERROR }, 400);
   let resolvedKey = userKey;
-  if (useSavedConnection) {
+  if (deviceToken) {
+    try {
+      resolvedKey = await resolveCliCredential(request,provider,model,deviceToken);
+    } catch {
+      return jsonResponse({error:"CLI saved connections are unavailable."},503);
+    }
+    if (!resolvedKey) return jsonResponse({error:"CLI approval expired, was used, or does not match this connection."},401);
+  } else if (useSavedConnection) {
     const origin = request.headers.get("origin");
     if (!origin || origin !== new URL(request.url).origin) return jsonResponse({ error: "Open HALO from the account page." }, 403);
     try {
@@ -478,7 +494,7 @@ export async function POST(request) {
     const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart, plainReply: body.stage === "reply" });
     return jsonResponse({
       ...result,
-      auth_source: useSavedConnection ? "account" : "byok",
+      auth_source: useSavedConnection || deviceToken ? "account" : "byok",
     });
   } catch (error) {
     const status = error?.name === "TimeoutError" ? 504 : Number.isInteger(error?.status) ? error.status : 502;

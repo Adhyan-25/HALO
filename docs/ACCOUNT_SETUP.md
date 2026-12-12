@@ -30,6 +30,10 @@ HALO already runs on Vercel with a local SQLite history database. Supabase was s
 7. On Windows, open **Account → Open sign-in in browser**. HALO.exe defaults to the official account page at `https://halo-adhyan-25.vercel.app/account`. Owners can override it by setting `HALO_ACCOUNT_ORIGIN` to an approved HTTPS origin with no path before launch; an explicitly empty value disables browser sign-in. The standalone `python app.py` server remains guest-only unless configured. The executable receives no Supabase keys or session tokens.
 8. On a configured and authorized preview, open **Account** and test registration, email verification, sign-in, display-name updates after reload, sign-out, recovery, and deletion of the disposable test account. Check that a second test account has its own profile. In the Workbench, explicitly opt in to save a connection in the encrypted account vault, then test use, replacement and removal. The vault returns only masked metadata to the browser and only the signed-in account can invoke its connection through HALO. Browser-held provider keys are memory-only and clear when the tab closes; legacy plaintext browser keys are removed on load and offered for this-tab use, Windows Credential Manager saving, or deletion. Use a guest window to check the Workbench independently.
 
+## CLI saved-connection pilot
+
+The pilot is disabled by default. Apply the pairing migration to the hosted HALO Supabase project and confirm the vault is available on the canonical production origin before enabling the Vercel flag. Follow the [activation and verification steps](windows-saved-connection-decision.md#before-any-cli-rollout).
+
 ## Local and mocked testing
 
 `npm ci` and `node --test tests/*.test.cjs` exercise the hosted handler against mocked Supabase endpoints, plus the profile migration against an in-memory Postgres instance. `python -m unittest discover -s tests -p 'test_*.py'` covers desktop guest mode and the browser handoff. No project credentials are needed for these checks.

@@ -20,4 +20,6 @@ halo run --port 18765 "Draft a weekly study plan"
 
 Choose Smart routing or an installed model at the prompt. Use `--smart` to select automatic routing or `--model ollama:qwen3:4b` to pin that model if installed. During an interactive Smart run, enter `/model` to list eligible models or `/model PROVIDER:MODEL` to switch at the next stage. Run `halo help` for commands and options.
 
+The saved-connection pilot requires an enabled hosted deployment, an existing verified HALO account, and browser approval of the exact provider and model for one direct text request.
+
 See the [HALO CLI guide](https://github.com/Adhyan-25/HALO/blob/main/docs/HALO_CLI.md) for cloud opt-in and other options.

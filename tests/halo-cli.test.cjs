@@ -142,6 +142,63 @@ test("hosted BYOK applies admission rules before reading a key or sending a requ
   assert.equal(result.status,"failed");
   assert.match(result.stopReason,/GEMINI_API_KEY/);
 });
+
+const saved = ["run","--saved-connection","--model",cloud,"--allow-cloud",cloud];
+
+test("saved connection pairs for exactly one pinned reply and keeps the grant out of results",async()=>{
+  const token = "t".repeat(43);
+  const seen = [];
+  const result = await run([...saved,question],{
+    pairReply:async({model:route})=>{
+      seen.push("pair");
+      assert.equal(route.id,cloud);
+      return token;
+    },
+    getCloudKey:async()=>assert.fail("Saved connection must not read a BYOK key"),
+    request:async(url,init)=>{
+      seen.push("relay");
+      assert.equal(url,"https://halo-adhyan-25.vercel.app/api/relay");
+      assert.equal(init.redirect,"error");
+      assert.equal(init.credentials,"omit");
+      assert.equal(init.headers.Authorization,"HaloDevice "+token);
+      const body = JSON.parse(init.body);
+      assert.deepEqual(Object.keys(body).sort(),[
+        "max_output_tokens","model","prompt","provider","stage","strict_zero_cost",
+      ]);
+      assert.equal(body.provider,"gemini");
+      assert.equal(body.model,"fixture");
+      assert.equal(body.stage,"reply");
+      assert.ok(body.prompt.endsWith("\n"+question));
+      return Response.json(reply("reply","Blue."));
+    },
+  });
+  assert.equal(result.status,"completed",result.stopReason);
+  assert.equal(result.answer,"Blue.");
+  assert.deepEqual(seen,["pair","relay"]);
+  assert.equal(JSON.stringify(result).includes(token),false);
+});
+
+test("saved connection rejects unsupported modes and applies budget before pairing",async()=>{
+  const unexpected = async()=>assert.fail("Unexpected pairing, credential, or network access");
+  const dependencies = {pairReply:unexpected,getCloudKey:unexpected,request:unexpected};
+  for (const flags of [
+    project, ["--stdin","note:1-1"], ["--port","8765"], ["--hosted"], ["--json"],
+  ]) {
+    await assert.rejects(run([...saved,...flags,question],dependencies),/--saved-connection/);
+  }
+  for (const flags of [["--budget","1"],["--cost-limit","1"],["--strict-zero-cost"]]) {
+    const result = await run([...saved,...flags,question],dependencies);
+    assert.equal(result.status,"failed");
+    assert.equal(result.usage.cloud_calls,0);
+  }
+  const declined = await run([...saved,question],{
+    ...dependencies,
+    pairReply:async()=>{ throw new Error("HALO account pairing was declined."); },
+  });
+  assert.equal(declined.status,"failed");
+  assert.match(declined.stopReason,/pairing was declined/);
+});
+
 test("reject incomplete grants, invalid ranges, missing and unapproved citations",async()=>{
   const base = ["run","--model",local];
   await assert.rejects(run([...base,"--project","p1",question],fixture()));

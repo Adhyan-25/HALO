@@ -39,7 +39,19 @@ halo run --hosted --model gemini:gemini-2.5-flash --allow-cloud gemini:gemini-2.
 
 HALO reads the provider's key from the environment or prompts for it without echoing it when a cloud step needs it. Use `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY` for scripts, JSON output, and piped source input. HALO sends the key to its hosted relay for the approved provider request and keeps the key in memory for the run. The relay receives the prompt, any attached excerpt, and any derived results sent to that recipient.
 
-Use `--smart` instead of `--model` to let HALO route between local and explicitly approved cloud models. For a local HALO relay, omit `--hosted` and configure keys in the server environment as before. CLI sign-in for saved account connections is planned separately.
+Use `--smart` instead of `--model` to let HALO route between local and explicitly approved cloud models. For a local HALO relay, omit `--hosted` and configure keys in the server environment as before.
+
+## Use a saved account connection
+
+The saved-connection pilot requires the hosted deployment to enable CLI pairing. Once enabled, use one provider connection already saved to your verified HALO account:
+
+```sh
+halo run --saved-connection --model gemini:gemini-2.5-flash --allow-cloud gemini:gemini-2.5-flash "Prompt"
+```
+
+This pilot is limited to one direct text request. HALO shows the fixed `halo-adhyan-25.vercel.app/cli-pair.html` address and a 10-character code, then opens the system browser when available. Sign in to the existing verified HALO account and approve the exact provider and model shown. The pairing code expires after five minutes, and the in-memory token expires two minutes after redemption or after its first use. HALO does not save or refresh the token or expose the provider key. Removing or rotating that provider connection invalidates the grant. Browser sign-out does not immediately revoke an issued single-use grant.
+
+This feature is planned and is not yet available. The account vault migration and production availability, plus a live test with a verified disposable account, must be confirmed before calling it shipped. CLI account sign-in does not sync browser sessions, prompts, or history.
 
 ## Optional project sources and citations
 
