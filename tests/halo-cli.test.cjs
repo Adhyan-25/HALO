@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {Readable, PassThrough} = require("node:stream");
 const {spawn} = require("node:child_process");
 const http = require("node:http");
-const {run,discoverLocalModels} = require("../tools/halo-cli.cjs");
+const {run,discoverLocalModels,availableLocalModels} = require("../tools/halo-cli.cjs");
 const {execute} = require("../web/general-workflow.js");
 
 const question = "What color?";
@@ -13,6 +13,20 @@ const model = "fixture:1";
 const local = "ollama:" + model, cloud = "gemini:fixture";
 const digest = "a".repeat(64);
 const project = ["--project","p1","--excerpt","notes.md:2-2"];
+
+test("local discovery starts Ollama once only when the loopback port refuses connections",async()=>{
+  let starts = 0;
+  let probes = 0;
+  const request = async () => {
+    if (++probes === 1) throw new Error("fetch failed",{cause:{code:"ECONNREFUSED"}});
+    return Response.json({models:[{name:model,digest}]});
+  };
+  const start = async()=>{ starts++; };
+  assert.deepEqual((await availableLocalModels({request,start})).local_models,[model]);
+  assert.deepEqual((await availableLocalModels({request,start})).local_models,[model]);
+  await assert.rejects(availableLocalModels({request:async()=>new Response(null,{status:503}),start}),/503/);
+  assert.equal(starts,1);
+});
 
 test("local inventory lists exact installed model IDs without calling inference",async()=>{
   const result = await discoverLocalModels(async(url,init)=>{

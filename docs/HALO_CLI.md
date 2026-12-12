@@ -16,7 +16,7 @@ In an interactive Smart run, type `/model` to list eligible models, `/model PROV
 
 ## Run a task
 
-With Node 22 or later, install with `npm install -g halo-workbench`. Start Ollama and check that `ollama list` shows a local model. From a source checkout, you can use `node tools/halo-cli.cjs run` in place of `halo run`.
+With Node 22 or later, install with `npm install -g halo-workbench`. HALO starts an installed Ollama and lists local models when you run `halo` or `halo models`. If you have no models yet, choose and install one in Ollama. From a source checkout, you can use `node tools/halo-cli.cjs run` in place of `halo run`.
 
 ```sh
 halo run "Draft a weekly study plan"

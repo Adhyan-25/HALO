@@ -6,7 +6,7 @@ Install with Node.js 22 or later, then open the quick start:
 npm install -g halo-workbench; if ($LASTEXITCODE -eq 0) { halo help }
 ```
 
-Run `halo` or `halo help` to see the quick start and detected local models. Use `halo models` to list the models again or `halo run --help` for all options. With Ollama running and at least one local model installed, run:
+Run `halo` or `halo help` to see the quick start and local models. HALO starts Ollama if installed. Use `halo models` to list models or `halo run --help` for all options. With a local Ollama model installed, run:
 
 ```sh
 halo run "Draft a weekly study plan"

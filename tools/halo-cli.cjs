@@ -4,6 +4,10 @@
 const { parseArgs, stripVTControlCharacters } = require("node:util");
 const { createInterface } = require("node:readline");
 const { createHash } = require("node:crypto");
+const { spawn } = require("node:child_process");
+const { existsSync } = require("node:fs");
+const { join } = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
 const { execute, describeRoute, rankModels } = require("../web/general-workflow.js");
 const { routeBlock } = require("../web/routing-preferences.js");
 const ollama = "http://127.0.0.1:11434";
@@ -21,9 +25,9 @@ const help = `█   █   ███   █        ███
 HALO CLI
 
 Quick start
-  halo run "Your task"
-  halo run --smart "Your task"
-  halo run --model MODEL_ID "Your task"
+  halo run "Prompt"
+  halo run --smart "Prompt"
+  halo run --model MODEL_ID "Prompt"
 
   halo models      List detected local models
   halo run --help  Show all run options`;
@@ -31,7 +35,7 @@ Quick start
 const runHelp = `HALO CLI · Run a task
 
 Usage
-  halo run [options] "Your task"
+  halo run [options] "Prompt"
 
 Model selection
   --smart                     Choose models automatically
@@ -57,7 +61,7 @@ Sources and runtime
   --port PORT                   Use a local HALO relay
   --json                        Print machine-readable results
 
-  Local runs connect directly to Ollama. Cloud models and approved project
+  HALO starts installed Ollama for local runs. Cloud models and approved project
   roots need a local HALO server. The source server uses port 8765 by default.
   For HALO Desktop, use --port 18765.
   Cloud approval includes the task, supplied excerpts, and derived results.`;
@@ -93,7 +97,7 @@ function options(argv) {
     "cost-limit":string, port:string, json:flag,
   }});
   requireInput(positionals.length === 2 && positionals[0] === "run" && positionals[1].trim(),
-    'Use halo run "Your task". See halo help for commands.');
+    'Use halo run "Prompt", halo models, or halo help.');
   requireInput(!v.model || !v.smart && !v.candidate.length,
     "Choose --model by itself, or use Smart routing. See halo run --help.");
   requireInput(v.stdin !== undefined ? !v.project && !v.excerpt.length :
@@ -154,17 +158,68 @@ async function discoverLocalModels(request = fetch) {
   };
 }
 
+function startOllama() {
+  const windowsInstall = process.platform === "win32" && process.env.LOCALAPPDATA
+    ? join(process.env.LOCALAPPDATA,"Programs","Ollama","ollama.exe")
+    : null;
+  const executable = windowsInstall && existsSync(windowsInstall) ? windowsInstall : "ollama";
+  return new Promise((resolve,reject)=>{
+    const child = spawn(executable,["serve"],{
+      detached:true, stdio:"ignore", windowsHide:true,
+      env:{...process.env, OLLAMA_HOST:"127.0.0.1:11434", OLLAMA_NO_CLOUD:"1"},
+    });
+    child.once("error",reject);
+    child.once("spawn",()=>{
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+async function availableLocalModels({request = fetch, start = startOllama, report = () => {}} = {}) {
+  let needsStart = false;
+  try {
+    return await discoverLocalModels(request);
+  } catch (error) {
+    needsStart = error.cause?.code === "ECONNREFUSED";
+    if (!needsStart && error.name !== "TimeoutError") throw error;
+  }
+  if (needsStart) {
+    try {
+      await start();
+    } catch (error) {
+      if (error.code === "ENOENT") {
+        throw new Error("Ollama is not installed or on PATH. Install it from https://ollama.com/download, then run halo models.");
+      }
+      throw new Error("Could not start Ollama: " + error.message);
+    }
+    report("Starting Ollama…");
+  } else {
+    report("Waiting for Ollama to respond…");
+  }
+  const deadline = Date.now()+20000;
+  do {
+    try {
+      return await discoverLocalModels(request);
+    } catch (error) {
+      if (error.cause?.code !== "ECONNREFUSED" && error.name !== "TimeoutError") throw error;
+      await delay(250);
+    }
+  } while (Date.now() < deadline);
+  throw new Error("Ollama did not respond. Try halo models again shortly. If it keeps failing, check Ollama's server log.");
+}
+
 async function showModels() {
   console.log("Local models");
   try {
-    const {local_models:models} = await discoverLocalModels();
+    const {local_models:models} = await availableLocalModels({report:console.error});
     if (!models.length) {
       console.log("  No local models detected. Install a model in Ollama, then run halo models.");
       return;
     }
     for (const model of models) console.log("  ollama:"+model);
-  } catch {
-    console.log("  Could not read Ollama models. Start Ollama, then run halo models.");
+  } catch (error) {
+    console.log("  "+stripVTControlCharacters(error.message));
   }
 }
 
@@ -197,8 +252,8 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   let inventory = {};
   if (!explicit.length || explicit.some(m => !m.isCloud)) {
     if (standalone) {
-      inventory = await discoverLocalModels(request).catch(error => {
-        throw new Error("Cannot read local models. Start Ollama and check `ollama list`: " + error.message);
+      inventory = await availableLocalModels({request,report}).catch(error => {
+        throw new Error("Cannot read local models. " + error.message);
       });
     } else inventory = await json(origin+"/api/models");
   }
@@ -282,7 +337,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     steps, usage:run.metrics, stopReason:valid?null:run.error || "Answer lacks valid approved excerpt citations."};
 }
 
-module.exports = {run,discoverLocalModels};
+module.exports = {run,discoverLocalModels,availableLocalModels};
 async function chooseInTerminal(models) {
   const readline = createInterface({input:process.stdin, output:process.stderr});
   process.stderr.write("Choose how to run this task:\n1. Smart routing\n");
