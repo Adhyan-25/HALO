@@ -2552,6 +2552,8 @@ function renderChatSidebar() {
 }
 
 function showSavedTrace(run, earlier = [], key) {
+  if (projectFolder && busy) return;
+  disconnectProject();
   if (privateChat) { showNotice("Exit incognito before opening a saved chat."); return; }
   cancelPromptEdit();
   removeWorkbenchImageResult();
@@ -2571,6 +2573,7 @@ function showSavedTrace(run, earlier = [], key) {
 
 function startNewChat({ preserveView = false } = {}) {
   if (busy) return;
+  disconnectProject();
   removeWorkbenchImageResult();
   cancelPromptEdit(false);
   clearWorkbenchDocument();
@@ -3239,14 +3242,60 @@ async function runWorkbenchImage(attachment, compare) {
   }
 }
 
+let projectFolder = null;
+async function folderRequest(body) {
+  const response = await fetch("/api/project-folder", {method:"POST", redirect:"error",
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Could not open that folder.");
+  return result;
+}
+
+function disconnectProject() {
+  if (!projectFolder || busy) return;
+  const previous = projectFolder;
+  projectFolder = null;
+  documentUI("project-selection").hidden = true;
+  documentUI("project-name").textContent = "";
+  documentUI("document-result").hidden = true;
+  documentUI("document-result").replaceChildren();
+  updatePiToggle();
+  void folderRequest({remove:previous.id}).catch(() => showNotice("Folder disconnected from this chat. Restart HALO to clear the desktop selection."));
+}
+
+async function chooseProject() {
+  if (busy || workbenchDocumentsLoading) return;
+  documentUI("composer-tools").open = false;
+  if (workbenchDocument || getWorkbenchImageAttachment() || pendingPromptEdit) {
+    showNotice("Remove the attachment or finish editing the prompt before choosing a folder.");
+    return;
+  }
+  const button = documentUI("choose-project");
+  button.disabled = true;
+  try {
+    const selected = await folderRequest({action:"choose"});
+    if (selected.cancelled) return;
+    projectFolder = selected;
+    documentUI("project-name").textContent = selected.name;
+    documentUI("project-selection").hidden = false;
+    documentUI("document-result").hidden = true;
+    documentUI("document-result").replaceChildren();
+    showNotice();
+    updatePiToggle();
+    form.elements.goal.focus();
+  } catch (error) { showNotice(error.message); }
+  finally { button.disabled = false; }
+}
+
 function isAgentPrompt(value) { return /^\/agent(?:\s|$)/i.test(value.trim()); }
 
 function updatePiToggle() {
   const toggle = document.querySelector("#pi-toggle");
   if (toggle.hidden) return;
-  const active = workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(form.elements.goal.value);
+  const active = !!projectFolder || (workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(form.elements.goal.value));
   toggle.setAttribute("aria-pressed", String(active));
-  document.querySelector("#pi-scope").hidden = !active || !!workbenchDocument;
+  toggle.disabled = !!projectFolder;
+  document.querySelector("#pi-scope").hidden = !active || !!workbenchDocument || !!projectFolder;
 }
 const imageSetupHint = "No matching local model reported both vision and tools. Enable one in the routing pool or run ollama pull qwen3-vl:4b in a terminal, then refresh models.";
 
@@ -3308,7 +3357,7 @@ function piDocumentText(attachment) {
   return text;
 }
 
-async function callPiStage(entry, prompt, maxTokens, attachments) {
+async function callPiStage(entry, prompt, maxTokens, attachments, audit) {
   if (!localAgentModel(entry)) throw new Error("Choose a local model for Pi tools.");
   const engine = engineAgentModel(entry);
   const stop = entry.provider === "ssd" && document.querySelector("#stop-ssd");
@@ -3317,10 +3366,16 @@ async function callPiStage(entry, prompt, maxTokens, attachments) {
     method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
     body:JSON.stringify({modelId:entry.model, ...(engine ? {provider:entry.provider} : {expectedDigest:entry.verifiedVersion}),
       cli:true,prompt,maxTokens,...attachments}),
-    signal:engine ? undefined : AbortSignal.timeout(145000)
+    signal:engine || attachments.project ? undefined : AbortSignal.timeout(145000)
   }).finally(() => {
     if (stop) { stop.hidden = true; runButton.hidden = false; }
   });
+  if (attachments.project) {
+    const result = await response.json();
+    audit.push(...(result.actions || []));
+    if (!response.ok) throw new Error(result.error || "The project request stopped.");
+    return result;
+  }
   if (!response.ok && engine) throw new Error((await response.json()).error || "The local engine could not finish.");
   if (!response.ok) throw new Error(attachments?.image ? "Choose a local model with both vision and tools, and check the image." : "Local Pi stage failed. Check installed model tools support and refresh your models.");
   return response.json();
@@ -3345,8 +3400,15 @@ async function runExecution(compare) {
   const imageAttachment = typeof getWorkbenchImageAttachment === "function" && getWorkbenchImageAttachment();
   const submittedGoal = form.elements.goal.value.trim();
   const documentAgent = workbenchDocument && documentUI("document-agent-mode").checked;
-  const agent = isAgentPrompt(submittedGoal) || !!documentAgent;
-  const agentAttachment = agent && (imageAttachment || workbenchDocument);
+  const project = projectFolder;
+  if (project && (imageAttachment || workbenchDocument || !composerPinnedId || compare)) {
+    showNotice("Choose a single local model and remove other attachments to work on this folder.");
+    return;
+  }
+  const agent = !!project || isAgentPrompt(submittedGoal) || !!documentAgent;
+  const agentAttachment = agent && (project || imageAttachment || workbenchDocument);
+  const currentAttachment = () => projectFolder || getWorkbenchImageAttachment() || workbenchDocument;
+  const audit = [];
   if (agent && workbenchDocument && !documentAgent) {
     showNotice("Select Local Pi agent in Document mode to let the model read the attachment. Nothing was sent.");
     return;
@@ -3443,8 +3505,8 @@ async function runExecution(compare) {
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },privateRun ? [] : routingPrefs.samples(),useLearning ? prefs : {...prefs,learn:false},price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => agent ? (agentAttachment && agentAttachment !== (getWorkbenchImageAttachment() || workbenchDocument)
-      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments)) : callModelStage(entry, prompt, stage, context, limit,
+    call: (entry, prompt, stage, context, limit) => agent ? (agentAttachment && agentAttachment !== currentAttachment()
+      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments, audit)) : callModelStage(entry, prompt, stage, context, limit,
       strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running" && step.model_id===entry.id);
         if (!attempt || attempt.request_phases?.includes(phase)) return;
@@ -3481,14 +3543,16 @@ async function runExecution(compare) {
   };
   if (agentAttachment) {
     const panel = imageAttachment ? imageResultPanel() : documentUI("document-result");
-    const current = () => agentAttachment === (getWorkbenchImageAttachment() || workbenchDocument);
+    const current = () => agentAttachment === currentAttachment();
     showNotice();
     busy = true;
     runButton.disabled = true;
     panel.hidden = false;
-    panel.replaceChildren(element("p", "", "Local Pi is checking the attachment…"));
+    documentUI("remove-project").disabled = true;
+    panel.replaceChildren(element("p", "", project ? "Local Pi is working. Review project requests in the Windows approval window." : "Local Pi is checking the attachment…"));
     try {
-      if (imageAttachment) attachments.image = await fileImageBase64(imageAttachment.file);
+      if (project) attachments.project = project.id;
+      else if (imageAttachment) attachments.image = await fileImageBase64(imageAttachment.file);
       else attachments.document = piDocumentText(agentAttachment);
       if (!current() || form.elements.goal.value.trim() !== submittedGoal || composerPinnedId !== route.pinnedId)
         throw new Error("The attachment or model changed. Review your selection and send again.");
@@ -3505,6 +3569,20 @@ async function runExecution(compare) {
     } finally {
       busy = false;
       runButton.disabled = false;
+      documentUI("remove-project").disabled = false;
+      if (project && current()) {
+        panel.append(element("h3", "", audit.length ? "Project activity" : "No project actions completed."));
+        for (const action of audit) {
+          if (typeof action === "string") panel.append(element("p", "field-note", action));
+          else {
+            const details = element("details", "project-command");
+            details.open = action.exit !== 0;
+            details.append(element("summary", "", action.command + " · Exit " + action.exit),
+              element("pre", "", (action.output || "No output") + (action.truncated ? "\n[Output truncated]" : "")));
+            panel.append(details);
+          }
+        }
+      }
       if (current()) panel.scrollIntoView({block:"nearest"});
       else if (imageAttachment) panel.remove();
     }
@@ -3660,7 +3738,7 @@ function openPreflight() {
   try {
     const route=workbenchModelRoute(false);
     const { policy, models }=route;
-    if (isAgentPrompt(form.elements.goal.value) || (workbenchDocument && documentUI("document-agent-mode").checked)) {
+    if (projectFolder || isAgentPrompt(form.elements.goal.value) || (workbenchDocument && documentUI("document-agent-mode").checked)) {
       const local = runtimeInfo.runtime === "local" && runtimeInfo.pi_agent &&
         models.some(m => m.connected && localAgentModel(m));
       content.append(add(local
@@ -3707,6 +3785,8 @@ function openPreflight() {
 }
 
 /* Wire UI interactions */
+documentUI("choose-project").onclick = chooseProject;
+documentUI("remove-project").onclick = () => { disconnectProject(); form.elements.goal.focus(); };
 document.querySelector("#pi-toggle").onclick = () => {
   if (busy) return;
   const goal = form.elements.goal;
@@ -4178,6 +4258,7 @@ async function bootstrap() {
     };
   }
   document.querySelector("#pi-toggle").hidden = !(runtimeInfo.pi_agent && runtimeInfo.runtime === "local");
+  documentUI("choose-project").hidden = !(runtimeInfo.pi_projects && runtimeInfo.desktop && runtimeInfo.runtime === "local");
   document.querySelector("#desktop-tools").hidden = runtimeInfo.runtime === "local";
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);

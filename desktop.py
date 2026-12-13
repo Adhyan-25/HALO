@@ -129,6 +129,53 @@ def watch_window(form, busy, updating):
         LIFECYCLE.info("WebView2 ready")
 
 
+def review_project_action(window, root, model, action, detail):
+    """Modal WinForms review on the existing WebView UI thread. Closing defaults to deny."""
+    from System import Action
+    from System.Drawing import Size
+    from System.Windows.Forms import (Button, DialogResult, DockStyle, FlowDirection, FlowLayoutPanel,
+                                      Form, FormStartPosition, ScrollBars, TextBox)
+    approved = False
+
+    def show():
+        nonlocal approved
+        dialog = Form()
+        try:
+            dialog.Text = "HALO · Review project action"
+            dialog.StartPosition = FormStartPosition.CenterParent
+            dialog.ClientSize = Size(660, 435)
+            dialog.MinimumSize = Size(420, 300)
+            dialog.MinimizeBox = False
+            controls = FlowLayoutPanel()
+            controls.Dock = DockStyle.Bottom
+            controls.FlowDirection = FlowDirection.RightToLeft
+            controls.Height = 52
+            allow, deny = Button(), Button()
+            for button, label, result in ((allow, "Allow once", DialogResult.OK), (deny, "Deny", DialogResult.Cancel)):
+                button.Text = label
+                button.Size = Size(120, 40)
+                button.DialogResult = result
+                controls.Controls.Add(button)
+            dialog.CancelButton = deny
+            dialog.AcceptButton = deny
+            review = TextBox()
+            review.Multiline = review.ReadOnly = True
+            review.ScrollBars = ScrollBars.Both
+            review.Dock = DockStyle.Fill
+            review.MaxLength = 0
+            review.Text = (f"{action}\n\nFolder: {root}\nModel: {model}\n\n{detail}").replace("\r\n", "\n").replace("\n", "\r\n")
+            review.Select(0, 0)
+            dialog.Controls.Add(review)
+            dialog.Controls.Add(controls)
+            dialog.ActiveControl = deny
+            approved = dialog.ShowDialog(window.native) == DialogResult.OK
+        finally:
+            dialog.Dispose()
+
+    window.native.Invoke(Action(show))
+    return approved
+
+
 def acquire_instance():
     """Keep one desktop process so its browser profile cannot be opened twice."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -243,6 +290,8 @@ def main():
                                               file_types=("GGUF model (*.gguf)",)),
         )
         server.engine = ram_engine.engine
+        server.pick_project = lambda: window.create_file_dialog(webview.FileDialog.FOLDER, allow_multiple=False)
+        server.review_project = lambda *args: review_project_action(window, *args)
         server.desktop_appearance = lambda theme: sync_window_caption(window, theme)
         server.updater = UpdateManager(
             VERSION, sys.executable if getattr(sys, "frozen", False) else None,

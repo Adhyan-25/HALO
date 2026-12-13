@@ -183,6 +183,12 @@
           <span id="edit-prompt-note"></span>
           <button type="button" class="chip-button" id="cancel-prompt-edit">Cancel edit</button>
         </div>
+        <section id="project-selection" aria-label="Selected project" hidden>
+          <div><strong id="project-name"></strong>
+            <p class="field-note">Choose one local model. Review each folder listing, file read, edit and command in Windows. Answers stay out of history.</p>
+          </div>
+          <button type="button" class="chip-button" id="remove-project">Disconnect</button>
+        </section>
         <input id="attach-document-file" type="file" multiple accept=".txt,.md,text/plain,text/markdown,image/png,image/jpeg,image/webp" hidden>
         <section id="document-options" class="document-options" aria-labelledby="attached-document-name" hidden>
           <div class="document-options-head">
@@ -237,6 +243,9 @@
                 <div class="composer-tools-panel">
                   <button class="text-button" id="desktop-tools" type="button" hidden aria-haspopup="dialog" aria-controls="local-picker">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 8l2 2-2 2m5 0h4"/></svg><span>Local models &amp; tools</span>
+                  </button>
+                  <button class="text-button" type="button" id="choose-project" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg><span>Project folder</span>
                   </button>
                   <button class="text-button" id="attach-document" type="button" title="Attach a text file or image">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach files</span>
@@ -557,7 +566,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>Run a model in RAM or from SSD with HALO for Windows. Choose Tools beside the prompt to let a local model use the calculator, check JavaScript or process text with CLI commands.</p>
+        <p>Run a model in RAM or from SSD with HALO for Windows. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>

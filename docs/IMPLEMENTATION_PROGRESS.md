@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Project tools on Windows
+
+The Workbench folder picker grants no automatic file reads. Each list, read, replacement and [developer command](HALO_PROJECTS.md) requires a native review. Project runs stay out of chat history. The host reports completed actions even on a later denial. Direct file edits check the reviewed contents before replacing a file. Approved test and build scripts run with the user's Windows permissions.
+
+Source verification on Windows used a temporary folder and synthetic approvals with Qwen2.5 3B in Ollama. Pi listed the folder, read and edited a text file and ran the Node version command. The model incorrectly described the version check as an update, so the activity view includes actual command output and exit status. Separate checks exercised the native default denial, a sample npm test and build, and the Workbench with simulated engine replies at 390 and 1366 px.
+
 ### Local tools and the Workbench picker
 
 Workbench offers RAM and SSD selection beside the prompt on Windows. The picker reuses the desktop engine and its existing download and model discovery controls. Loading a selected GGUF pins it while the picker stays open. Closing the picker cancels automatic selection. The hosted Workbench links to the Windows release under Attachments and tools.

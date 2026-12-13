@@ -21,6 +21,7 @@ from providers import (
 from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
 import projects
+import project_tools
 import pi_document
 
 
@@ -222,6 +223,7 @@ class Handler(BaseHTTPRequestHandler):
                 "pi_document_preview": pi_document.available(),
                 "pi_agent": pi_document.available() and all((pi_document.ROOT / name).is_file() for name in ("run-agent.mjs", "agent.mjs")),
                 "pi_engine": pi_document.available() and bool(getattr(self.server, "engine", None)),
+                "pi_projects": pi_document.available() and hasattr(self.server, "pick_project"),
                 "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,
@@ -339,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
-        if self.path in ("/api/pi-document-edit", "/api/pi-agent"):
+        if self.path in ("/api/pi-document-edit", "/api/pi-agent", "/api/project-folder"):
             agent = self.path == "/api/pi-agent"
             if not pi_document.available():
                 return self.respond(404, {"error": "Pi execution is not enabled." if agent else "Pi document editing is not enabled."})
@@ -351,12 +353,42 @@ class Handler(BaseHTTPRequestHandler):
                 if not RUN_LOCK.acquire(blocking=False):
                     return self.respond(409, {"error": "Another HALO task is running."})
                 try:
-                    result = pi_document.agent_stage(payload) if agent else pi_document.edit(payload)
+                    if self.path == "/api/project-folder":
+                        if not getattr(self.server, "desktop", False) or not hasattr(self.server, "pick_project"):
+                            return self.respond(404, {"error": "Choose a folder in HALO Desktop."})
+                        if payload == {"action":"choose"}:
+                            selected = self.server.pick_project()
+                            if not selected:
+                                return self.respond(200, {"cancelled":True})
+                            folder = project_tools.Folder(selected[0], self.server.review_project)
+                            self.server.project_folder = folder
+                            return self.respond(200, {"id":folder.token, "name":folder.root.name})
+                        folder = getattr(self.server, "project_folder", None)
+                        if folder and payload == {"remove":folder.token}:
+                            self.server.project_folder = None
+                            return self.respond(200, {"removed":True})
+                        raise ValueError()
+                    if agent and isinstance(payload, dict) and "project" in payload:
+                        folder = getattr(self.server, "project_folder", None)
+                        if not folder or not folder.matches(payload.pop("project")):
+                            return self.respond(400, {"error":"Choose the project folder again."})
+                        actions = project_tools.Actions(folder, payload.get("modelId"), pi_document._node_executable())
+                        try:
+                            result = pi_document.agent_stage(payload, actions)
+                        except (project_tools.Refused, pi_document.EditError) as exc:
+                            return self.respond(400, {"error":str(exc), "actions":actions.audit})
+                        result["actions"] = actions.audit
+                    else:
+                        result = pi_document.agent_stage(payload) if agent else pi_document.edit(payload)
                 finally:
                     RUN_LOCK.release()
                 return self.respond(200, result)
             except pi_document.EditError as exc:
                 return self.respond(400, {"error": str(exc)})
+            except project_tools.Refused as exc:
+                return self.respond(400, {"error": str(exc)})
+            except OSError:
+                return self.respond(400, {"error":"The selected project is unavailable."})
             except (ValueError, UnicodeError, TypeError):
                 return self.respond(400, {"error": "Invalid Pi request." if agent else "Invalid document edit."})
         if self.path == "/api/ram-engine":

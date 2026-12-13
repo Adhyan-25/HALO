@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import project_tools
+import projects
 
 
 ROOT = Path(__file__).resolve().parent / "tools" / "pi-harness"
@@ -86,16 +88,16 @@ def edit(body, *, runner=None):
     return {"text": proposed["after"], **({"method": "guided-local"} if result.get("method") == "guided-local" else {})}
 
 
-def _engine_stage(body):
+def _interactive_stage(body, actions=None):
     """Keep model selection, engine lifetime and inference credentials in the desktop host."""
     import ram_engine
     from providers import ProviderError, relay_stage
 
     node = _node_executable()
     engine = ram_engine.engine
-    provider = body["provider"]
+    provider = body.get("provider")
     process = engine and engine.process
-    if not node or not process or bool(engine.mapped) != (provider == "ssd"):
+    if not node or (provider and (not process or bool(engine.mapped) != (provider == "ssd"))):
         raise EditError("Choose a running RAM or SSD model in Workbench.")
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "TEMP", "TMP") if key in os.environ}
     try:
@@ -103,10 +105,11 @@ def _engine_stage(body):
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as child:
             try:
-                reply = body
-                for turn in range(7):
+                reply = dict(body, projectCommands=project_tools.COMMANDS) if actions else body
+                inferences = 0
+                for turn in range(12):
                     # Limit time spent on Pi itself. The existing engine owns inference timeouts and Stop.
-                    timer = threading.Timer(30, child.kill)
+                    timer = threading.Timer(30 if provider else 180, child.kill)
                     timer.start()
                     try:
                         child.stdin.write(json.dumps(reply, ensure_ascii=False).encode("utf-8") + b"\n")
@@ -114,13 +117,20 @@ def _engine_stage(body):
                         event = json.loads(child.stdout.readline(300000))
                     finally:
                         timer.cancel()
-                    if engine.process is not process or process.poll() is not None:
+                    if provider and (engine.process is not process or process.poll() is not None):
                         raise EditError("The local engine stopped.")
                     if isinstance(event, dict) and "result" in event:
                         return event["result"]
-                    if (turn == 6 or not isinstance(event, dict) or
+                    if actions and isinstance(event, dict) and "action" in event:
+                        try:
+                            reply = actions.perform(event["action"], event.get("args"))
+                        except (projects.ProjectError, OSError, UnicodeError, ValueError):
+                            raise project_tools.Refused("Cannot access this project item. Check the relative path and file type.") from None
+                        continue
+                    if (not provider or inferences >= 6 or not isinstance(event, dict) or
                             not _valid_text(event.get("inference"), 50000)):
                         break
+                    inferences += 1
                     reply = relay_stage(provider, body["modelId"], event["inference"],
                                         min(body["maxTokens"], 900), "reply", strict_zero_cost=True)
             finally:
@@ -133,8 +143,8 @@ def _engine_stage(body):
     raise EditError("Local tools could not finish. Try a shorter task or another model.")
 
 
-def agent_stage(body):
-    if isinstance(body, dict) and set(body) == {"candidates", "vision"}:
+def agent_stage(body, actions=None):
+    if not actions and isinstance(body, dict) and set(body) == {"candidates", "vision"}:
         rows = body["candidates"]
         if (type(body["vision"]) is not bool or not isinstance(rows, list) or not 1 <= len(rows) <= 48
                 or any(not isinstance(row, dict) or set(row) != {"modelId", "expectedDigest"}
@@ -159,8 +169,10 @@ def agent_stage(body):
             or (not engine and (not isinstance(body.get("expectedDigest"), str)
                                 or not re.fullmatch(r"sha256:[0-9a-f]{64}", body["expectedDigest"])))):
         raise EditError("Invalid local agent request.")
-    if engine:
-        return _engine_stage(body)
+    if actions and ("image" in body or "document" in body or not re.fullmatch(r"[a-zA-Z0-9._:/-]+",body["modelId"])):
+        raise EditError("Choose a single project and a local model.")
+    if engine or actions:
+        return _interactive_stage(body, actions)
     try:
         result = _run(body, ROOT / "run-agent.mjs")
     except EditError:

@@ -1,4 +1,21 @@
-# Local Projects: read-only preview
+# Local projects
+
+## Windows Workbench
+
+Choose a local Ollama model with tools or a built-in RAM or SSD model, then **+ → Project folder**. The native picker selects a local folder for up to 30 minutes. Select it again to renew. Disconnect or start a new chat to remove it. Project requests use one pinned local model and up to five tool calls. The hosted website links to Windows. The standalone CLI retains its separate excerpt and attachment workflows.
+
+Windows asks before each folder listing, file read, edit and developer command. Denying or closing a review stops that request. Each approved read shares up to 4,000 characters of a UTF-8 text file up to 128 KiB. The model can ask for another offset. HALO skips hidden, generated, linked and sensitive-looking names. Review ordinary files for private information before approving. A file edit replaces one unique passage from the latest approved read. HALO checks the original contents again after approval. A command invalidates previous reads for editing.
+
+Supported commands include
+
+- `git status --short`, `git diff --stat`, `git diff --cached --stat`, `git log -5 --oneline`
+- `node --version`, `node --test`, `npm test`, and `npm run` with test, build, lint, typecheck or check
+- `python -m pytest -q`, `python -m unittest discover`, `python -m unittest discover -s tests`
+- `cargo check`, `cargo test`, `cargo build`, `go test ./...`, `go build ./...`, `dotnet build`, `dotnet test`
+
+The bundled Node executable is available. Other tools require the corresponding installation. Project commands run with Windows user permissions and a two-minute timeout. Scripts can read or write outside the folder and access the network. Only approve scripts you trust. The local model and the activity view receive up to 4,096 bytes of combined command output. The file tool's path and file type limits apply to direct file actions. They cannot restrict what a script does.
+
+## Read-only POSIX preview
 
 Start the local Workbench on a supported POSIX machine and approve a specific folder manually:
 
@@ -6,7 +23,7 @@ Start the local Workbench on a supported POSIX machine and approve a specific fo
 python app.py --project-root /absolute/path/to/repo
 ```
 
-Repeat `--project-root` for each folder (up to eight). HALO accepts roots only when the local process starts. Stop and restart without that root to remove access. Approve only directories you trust, stored on a local disk. Use a specific repository folder, not an entire personal directory or drive. Hosted HALO and the packaged Windows app do not expose project contents; a Windows folder picker and safe Windows file handling are not implemented.
+Repeat `--project-root` for each folder (up to eight). HALO accepts roots only when the local process starts. Stop and restart without that root to remove access. Approve only specific repository folders you trust on a local disk.
 
 The local API uses same-origin GETs and the explicit `X-HALO-Project: read-only` request header. Routes:
 

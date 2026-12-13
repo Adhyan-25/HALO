@@ -126,6 +126,15 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## CLI and Pi tools
 
+### Work on a project in Windows
+
+1. In Workbench, choose one installed local model, then **+ → Project folder**. Select a folder you trust. This enables project tools for that folder.
+2. Try “Read README.md, correct the spelling of Workbench, then run npm test.”
+3. Check the folder, model and action in each Windows prompt. **Allow once** grants just that action. **Deny** stops the request. Review the diff before allowing an edit.
+4. Open **Project activity** to see what finished. Expand a command to see the exit code and output. Earlier approved changes remain on disk even if you deny a later step. Choose **Disconnect** to finish.
+
+Commands start in the selected folder. Tests and builds run project code with your Windows permissions, which can access other folders and the network. Project answers and activity stay out of saved chat history. See [project limits and supported commands](docs/HALO_PROJECTS.md).
+
 For the terminal, install the [npm CLI](https://www.npmjs.com/package/halo-workbench) with Node, or download the [Windows CLI ZIP with Node and Pi](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-CLI-Windows-x64.zip) and use `.\halo.cmd` from the extracted folder.
 
 ```sh

@@ -633,9 +633,11 @@ function initWorkbenchDocuments() {
     const image = item?.getAsFile();
     if (!image) return;
     event.preventDefault();
+    if (projectFolder) { showNotice("Disconnect the project before attaching an image."); return; }
     attachWorkbenchImage(image);
   });
   documentUI("attach-document").addEventListener("click", () => {
+    if (projectFolder) { showNotice("Disconnect the project before attaching files."); return; }
     if (pendingPromptEdit) {
       showNotice("Send or cancel the edited message before attaching a document.");
       return;
