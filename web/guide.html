@@ -64,8 +64,8 @@
 <div class="tab-list"><label for="path-click">Click through</label><label for="path-cli">Advanced: Command line</label></div>
 <section class="tab-panel click-panel"><ol class="setup-steps">
 <li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO-Setup.exe</code>.</p></div></li>
-<li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Run HALO-Setup.exe, then open HALO from Start. Setup includes the local engine and gets WebView2 from Microsoft if needed.</p></div></li>
-<li><span class="step-number">03</span><div><h3>Choose a model</h3><p>In Workbench, choose a model. If the list is empty, select Add models.</p></div></li>
+<li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Run HALO-Setup.exe, then open HALO from Start. Leave Ollama selected to install it automatically if missing (about 2 GB). Setup also includes Magnitude and gets WebView2 from Microsoft if needed.</p></div></li>
+<li><span class="step-number">03</span><div><h3>Choose a model</h3><p>Choose <strong>Add models → Download model</strong>, pick a size and confirm. When it’s ready, select <strong>Use in Workbench</strong>.</p></div></li>
 <li><span class="step-number">04</span><div><h3>Run your request</h3><p>Type a question and press Send. If you pick one model, only that model answers. Choose Smart routing to let HALO pick.</p></div></li></ol></section>
 <section class="tab-panel cli-panel"><ol class="setup-steps">
 <li><span class="step-number">01</span><div><h3>Download the release</h3><p>Install <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a> if needed. Then run this in PowerShell:</p><pre><code>gh release download --repo Adhyan-25/HALO --pattern HALO.exe</code></pre></div></li>
@@ -93,11 +93,11 @@
 <div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>In the installed app, open <strong>Add models → Run in RAM</strong>. Start the engine to find compatible local models, or choose a trusted GGUF folder. Select a model and click <strong>Use in chat</strong>. HALO uses a compatible GPU automatically. The first reply can take several minutes. Refresh to check RAM and VRAM allocations. Stop the engine to free memory or switch to <strong>Start with CPU only</strong>. Model weights are separate and can be several gigabytes. Ollama is optional.</p></div>
 <div class="local-setup-choices">
 <article class="local-card halo-card">
-<p class="label">EASIEST SETUP</p><h3>Find a model that fits your PC.</h3>
+<p class="label">EASIEST SETUP</p><h3>Download a model in HALO.</h3>
 <ol class="numbered-list">
-<li>In HALO Desktop, open <strong>Add models</strong> and choose <strong>Scan this PC</strong>.</li>
-<li>If HALO asks for Ollama, choose <strong>Get Ollama for Windows</strong>. Open the installer, finish setup, then choose <strong>Check again</strong> in HALO.</li>
-<li>HALO shows one starter model and about how much it will download. Choose <strong>Download model</strong> if you want it.</li>
+<li>Open <strong>Add models → Download model</strong>. HALO starts Ollama if needed.</li>
+<li>Choose a model, or use <strong>Local model fit → Scan this PC</strong> for a suggestion.</li>
+<li>Review the size and available space. Select <strong>Download model</strong> to start. You can cancel and retry.</li>
 <li>When it’s ready, choose <strong>Use in Workbench</strong>. Try: “Help me make a study plan.”</li>
 </ol>
 <p>The model runs on your computer. You need an internet connection to download it the first time, but ordinary local chats don’t need one after that.</p>
@@ -150,7 +150,7 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
 <section class="troubleshooting" id="help" aria-labelledby="help-title"><div class="wrap guide-section troubleshooting-layout"><div><h2 id="help-title" class="sr-only">Troubleshooting</h2><p>Pick the problem you’re seeing to find the next step.</p></div><div class="trouble-list">
 <details class="halo-card"><summary>HALO says WebView2 is missing</summary><p>Install the Microsoft Edge WebView2 Evergreen Runtime from the <a href="https://developer.microsoft.com/microsoft-edge/webview2/" target="_blank" rel="noopener noreferrer">official WebView2 page</a>. Reopen HALO after the installer completes. WebView2 is separate from the full Edge browser.</p></details>
 <details class="halo-card"><summary>HALO doesn’t open or says port 18765 is busy</summary><p>Check whether another HALO window is already running and close it normally. If the port remains busy, restart Windows before trying again. Don’t stop an unknown process or change firewall settings.</p></details>
-<details class="halo-card"><summary>My local model isn’t listed</summary><p>Open Ollama from the Start menu. In HALO Desktop, open Add models and choose Check again if shown. If you downloaded a model elsewhere, refresh the installed list.</p></details>
+<details class="halo-card"><summary>My local model isn’t listed</summary><p>Open Add models → Download model. If you skipped Ollama, rerun HALO-Setup.exe and select it. For a custom installation, open Ollama from the Start menu and choose Check again. If you downloaded a model elsewhere, refresh the installed list.</p></details>
 <details class="halo-card"><summary>Why didn’t the cloud model answer?</summary><p>Check that your model is connected. Open “Worked for…” or “Stopped after…” to see what went wrong. If the service is busy or your account has hit a limit, try again later or choose another model.</p></details>
 <details class="halo-card"><summary>Why is my downloaded model slow?</summary><p>Try a smaller model or close other apps you don’t need. You can also choose an online model; check its price first.</p></details>
 <details class="halo-card"><summary>Can’t download the release?</summary><p>The download is public. Check your connection, then open the latest release and download HALO-Setup.exe. If an in-app update fails, HALO stays available so you can retry; a manual download also works.</p></details>

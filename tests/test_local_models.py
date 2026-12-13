@@ -204,6 +204,29 @@ class PullTests(unittest.TestCase):
             local_models.start_desktop_pull("qwen2.5:3b")
             pull.assert_called_once_with("qwen2.5:3b")
 
+    def test_ollama_is_reused_and_never_started_by_discovery(self):
+        with patch.object(local_models, "installed_inventory", return_value={"state": "ready", "models": []}), \
+                patch.object(local_models.subprocess, "Popen") as launch:
+            self.assertTrue(local_models.desktop_setup()["running"])
+            self.assertTrue(local_models.start_desktop_ollama()["running"])
+            launch.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows desktop launcher")
+    def test_ollama_start_uses_only_known_program_and_local_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / "Programs/Ollama/ollama.exe"
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            with patch.dict(os.environ, LOCALAPPDATA=temp, GEMINI_API_KEY="fixture"), \
+                    patch.object(local_models, "installed_inventory", side_effect=[{"state": "unavailable"}, {"state": "ready"}]), \
+                    patch.object(local_models.subprocess, "Popen") as launch:
+                self.assertTrue(local_models.start_desktop_ollama()["running"])
+                args, kwargs = launch.call_args
+                self.assertEqual(args[0], [str(exe), "serve"])
+                self.assertNotIn("GEMINI_API_KEY", kwargs["env"])
+                self.assertEqual(kwargs["env"]["OLLAMA_HOST"], "127.0.0.1:11434")
+                self.assertEqual(kwargs["env"]["OLLAMA_NO_CLOUD"], "1")
+
     def test_only_catalog_models(self):
         with self.assertRaises(ValueError):
             local_models.PullManager().start("../../evil")
@@ -223,9 +246,11 @@ class RouteTests(unittest.TestCase):
         self.server.server_close()
         self.folder.cleanup()
 
-    def request(self, method, path, body=None, origin=None):
+    def request(self, method, path, body=None, origin=None, setup=False):
         client = http.client.HTTPConnection("127.0.0.1", self.server.server_port)
         headers = {"Content-Type": "application/json", **({"Origin": origin} if origin else {})}
+        if setup:
+            headers["X-HALO-Setup"] = "1"
         client.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
         response = client.getresponse()
         result = response.status, json.loads(response.read())
@@ -269,6 +294,18 @@ class RouteTests(unittest.TestCase):
             self.server.desktop = True
             self.assertEqual(self.request("POST", path, {"model": "qwen2.5:3b"})[0], 403)
             start.assert_not_called()
+
+    def test_start_requires_same_origin_desktop_action(self):
+        path = "/api/local-models/start"
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        with patch.object(local_models, "start_desktop_ollama", return_value={"running": True}) as start:
+            self.assertEqual(self.request("POST", path, {}, origin, True)[0], 404)
+            self.server.desktop = True
+            self.assertEqual(self.request("POST", path, {}, "https://example.org", True)[0], 403)
+            self.assertEqual(self.request("POST", path, {}, origin)[0], 400)
+            self.assertEqual(self.request("POST", path, {"path": "fixture"}, origin, True)[0], 400)
+            self.assertEqual(self.request("POST", path, {}, origin, True)[0], 200)
+            start.assert_called_once_with()
 
     def test_cancel_only_affects_halo_manager(self):
         with patch.object(local_models.PULLS, "cancel", return_value={"state": "canceling"}) as cancel:

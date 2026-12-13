@@ -2,6 +2,14 @@
 
 ## Current handoff
 
+### Windows setup and in-app downloads
+
+The per-user installer offers Ollama by default when missing. It checks the default location, PATH and Ollama’s registered install folder. The installer downloads the upstream v0.40.22 Windows setup, requires its pinned SHA-256 and offers a way back to skip it on failure. An existing installation remains separate. The portable updater only updates HALO.exe. WebView2 remains a prerequisite that setup can supply.
+
+Desktop exposes **Add models → Download model** and per-card download actions for eight allowlisted local tags. A hardware scan is optional. The picker can start Ollama from the default Windows location over a desktop-only action. The existing loopback pull manager still checks storage, accepts one transfer at a time, supports cancellation and refreshes inventory. Model selection in Workbench remains explicit. Hosted HALO offers the setup guide.
+
+The regular Windows smoke test skips the optional 2 GB dependency. Run the desktop workflow manually with **test_ollama** to exercise clean Ollama setup, a Gemma 3 270M pull and inventory verification on a disposable runner. See [Windows quick start](../README.md#windows-quick-start).
+
 ### GPU acceleration and Windows measurements
 
 The bundled Magnitude service now uses automatic device selection by default. On Windows laptops with AMD Radeon and NVIDIA adapters, HALO restricts Vulkan discovery to the NVIDIA driver for the private process. This avoids the repeated incomplete enumeration seen with both drivers on the test laptop. No global driver setting is changed. **Start with CPU only** uses the original device configuration. No CUDA runtime is bundled.

@@ -84,6 +84,18 @@
 .model-library-aids { margin-top: .8rem; }
 .model-library-aids > :is(details,button) { margin: 0; border-top: 1px solid var(--line-soft); }
 .model-library-aids .quiet-button { min-height: 44px; margin: .5rem 0; }
+#model-downloads {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  scroll-margin-block: 5rem;
+}
+#model-downloads .field { margin: 0; max-width: 32rem; }
+#model-downloads select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+#model-downloads progress { width: 100%; accent-color: var(--rust); }
+#model-downloads .settings-actions { flex-wrap: wrap; margin: .5rem 0 0; }
+#model-downloads button { min-height: 42px; max-width: 100%; white-space: normal; }
 .local-fit-panel [data-detected-profile] { overflow-wrap: anywhere; }
 .local-fit-panel [data-use-detected-hardware] { min-height: 44px; }
 #models .model-library-action { justify-self: start; margin-top: .5rem; }

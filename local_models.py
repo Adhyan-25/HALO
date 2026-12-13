@@ -10,7 +10,9 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -27,8 +29,12 @@ CATALOG = [
     {"model": "qwen2.5:7b", "size_gb": 4.7, "note": "Higher reasoning capacity for complex tasks."},
     {"model": "qwen2.5:14b", "size_gb": 9.0, "note": "Best quality; needs a large GPU or lots of RAM."},
 ]
-CATALOG_NAMES = {entry["model"] for entry in CATALOG}
 CATALOG_BYTES = {entry["model"]: round(entry["size_gb"] * 1e9) for entry in CATALOG}
+# Additional downloads don't change which Qwen size the fit estimator recommends.
+CATALOG_BYTES.update({"gemma3:270m": 292_000_000, "llama3.2:1b": 1_300_000_000,
+                      "qwen3:4b": 2_500_000_000, "deepseek-r1:7b": 4_700_000_000})
+CATALOG_NAMES = set(CATALOG_BYTES)
+_START_LOCK = threading.Lock()
 DISK_HEADROOM = 1_000_000_000
 
 
@@ -52,6 +58,33 @@ def desktop_setup():
             "models": [entry["name"] for entry in inventory["models"]
                        if entry["name"] in CATALOG_NAMES and not entry["cloud_hint"]],
             "free_bytes": model_disk_free(), "pull": PULLS.snapshot()}
+
+
+def start_desktop_ollama():
+    """Only start the default per-user install, never a command supplied by a page."""
+    with _START_LOCK:
+        if installed_inventory()["state"] == "ready":
+            return {"running": True}
+        executable = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama.exe"
+        if os.name != "nt" or not executable.is_absolute() or not executable.is_file():
+            raise ValueError("Open your Ollama installation, or run HALO-Setup.exe with Ollama selected.")
+        env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA",
+                                           "APPDATA", "PROGRAMDATA", "OLLAMA_MODELS") if k in os.environ}
+        env.update(OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1")
+        try:
+            proc = subprocess.Popen([str(executable), "serve"], cwd=executable.parent, env=env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            raise ValueError("Could not start Ollama. Open it from the Start menu and check again.") from None
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            time.sleep(.35)
+            if installed_inventory()["state"] == "ready":
+                return {"running": True}
+            if proc.poll() is not None:
+                break
+        raise ValueError("Ollama isn’t ready. Wait a moment and check again.")
 
 
 def start_desktop_pull(model):

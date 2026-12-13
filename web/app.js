@@ -932,9 +932,10 @@ const libraryPublishers = {
   openrouter: "OpenRouter", qwen: "Qwen", xai: "xAI", "x-ai": "xAI", "z-ai": "Z.ai"
 };
 // Show the same starter sizes as the desktop recommendations without adding them to routing.
-const starterOllamaModels = ["1.5b", "3b", "7b", "14b"].map(size => ({
-  id: "ollama:qwen2.5:" + size, provider: "ollama", model: "qwen2.5:" + size,
-  label: "Qwen 2.5 " + size.toUpperCase(), suggestedDownload: true
+const starterOllamaModels = HaloLocalFit.downloads.map(([name, size]) => ({
+  id: "ollama:" + name, provider: "ollama", model: name, size,
+  label: HaloLocalFit.modelLabel(name),
+  suggestedDownload: true
 }));
 
 function libraryRecord(model, status) {
@@ -996,6 +997,15 @@ function renderLibraryCard(record) {
 
   if (model.provider === "magnitude") {
     card.append(element("p","field-note","Local text model. Magnitude manages RAM, GPU and disk usage."));
+  } else if (access === "offline" && runtimeInfo.desktop && runtimeInfo.runtime === "local") {
+    if (model.suggestedDownload || model.model === "auto") {
+      const label = model.suggestedDownload ? "Download · " + HaloLocalFit.sizeLabel(model.size) : "Download model";
+      const button = element("button", "button button-secondary compact model-library-action", label);
+      button.type = "button";
+      button.setAttribute("aria-label", label + " · " + model.label);
+      button.addEventListener("click", () => HaloLocalFit.openDownloads(model.suggestedDownload ? model.model : null));
+      card.append(button);
+    }
   } else if (access === "offline") {
     const setup = element("details", "model-library-setup");
     setup.append(element("summary", "", "Setup guide"));
@@ -4096,8 +4106,11 @@ async function bootstrap() {
     window.HaloLocalFit?.enableScan(async (model, use) => {
       const installed = await refreshInstalledTaskModels();
       if (!installed.includes(model)) throw new Error("Model is not ready.");
+      renderModelLibrary();
       if (use) {
-        selectSlotModel("primary", "ollama:" + model);
+        if (busy) throw new Error("Finish the current task first.");
+        pickComposerRoute("ollama:" + model);
+        if (composerPinnedId !== "ollama:" + model) throw new Error("Choose this model in Workbench.");
         navigate("workbench");
         document.querySelector("#goal").focus();
       }

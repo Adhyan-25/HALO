@@ -2,17 +2,39 @@
 
 [Open HALO](https://halo-adhyan-25.vercel.app) · [Download HALO for Windows](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe) · [Setup guide](https://halo-adhyan-25.vercel.app/guide)
 
-**HALO (Hybrid Adaptive Local-first Orchestration)** is a general-purpose AI assistant for coding help, learning, writing, and everyday questions. Chat in one Workbench with local or cloud models. Pick a model for a direct answer, or let **Smart routing** choose among your connected and eligible models and show what it used. Documents are optional: attach them when you want answers grounded in your own material.
+HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional.
 
-Try **Smart routing** with “Extract the seat count from Room Amber, Seats 24. Then calculate the total cost at $15 per seat.” HALO can give each step to a different eligible model, review the answers and combine them. Two independent text steps can run in parallel on different providers. See [how assignments work](docs/SMART_ASSIGNMENTS.md) for the automatic matches and how to choose preferred work.
+## Windows quick start
 
-Install the [HALO CLI](docs/HALO_CLI.md) with `npm install -g halo-workbench` and run `halo help` for the quick start. HALO starts an installed Ollama and lists local models. Use `halo run "Prompt"` and choose Smart routing or a model in the terminal. [Windows releases](https://github.com/Adhyan-25/HALO/releases) include a separate CLI download with Node bundled.
+1. [Download HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). Close older copies of HALO, then run setup on Windows 10 22H2 or Windows 11 x64.
+2. Leave **Download and install Ollama** selected if offered. Setup reuses an existing installation. On a new PC it downloads the official Windows installer (about 2 GB) and checks its SHA-256 before running it. Setup also gets Microsoft WebView2 if it is missing.
+3. Open **HALO** from Start and go to **Workbench → Add models → Download model**. Choose **Qwen 2.5 3B** for a first chat or **Gemma 3 270M** for the smallest download.
+4. Check the size, click **Download model**, then **Use in Workbench**. Try “Give me three ways to remember a new word.”
 
-**Contributing with your own GitHub or Claude Code?** Start at [CLAUDE.md](CLAUDE.md) and the [handoff and release matrix](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
+No terminal, separate Python, Node, Pi setup or API key is required for local chat. The installer includes HALO, the Magnitude runtime, Pi tools and the PDF reader. Ollama installs separately for your Windows account. Allow [at least 4 GB for Ollama](https://docs.ollama.com/windows), extra space for setup and room for the model you choose. Windows may warn about the unsigned HALO installer.
+
+### Download a model inside HALO
+
+The picker starts a stopped default Ollama installation on demand. Select a model in the picker or click **Download** on its catalogue card. HALO shows the estimated download and checks disk space before transferring weights. Use **Cancel download** to stop or retry. Already installed models can be used immediately. Downloads never start just because you opened the picker.
+
+| Ollama model | Approximate download |
+| --- | ---: |
+| Gemma 3 270M | 292 MB |
+| Qwen 2.5 1.5B | 990 MB |
+| Llama 3.2 1B | 1.3 GB |
+| Qwen 2.5 3B | 1.9 GB |
+| Qwen 3 4B | 2.5 GB |
+| Qwen 2.5 7B | 4.7 GB |
+| DeepSeek R1 7B | 4.7 GB |
+| Qwen 2.5 14B | 9 GB |
+
+Unsure which size to try? Choose **Local model fit → Scan this PC** for a Qwen suggestion, or enter memory manually. Download size and working memory differ. Model availability, sizes and license terms depend on the [Ollama library](https://ollama.com/library). A chat model may lack tools, image input or support for a particular routing step.
+
+If you skipped Ollama, rerun HALO-Setup.exe and select it, or use Magnitude below. If you installed Ollama in a custom folder, open it from Start and select **Check again**. For an external download, refresh **Settings → Routing pool → Refresh local models**.
 
 ## Run a model in RAM on Windows
 
-1. Close any portable copy and run [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). Open HALO from Start.
+1. Use the installed Windows app. You can skip Ollama when using this path.
 2. Open **Add models → Run in RAM → Start engine**. HALO checks the default Ollama, Magnitude and Hugging Face folders. Use **Choose GGUF folder** for other trusted local files. The engine scans that folder for the current session.
 3. Choose a compatible model and select **Use in chat**. For Smart, enable the model in **Settings → Routing pool** and select **Local only** to exclude cloud providers. Stop the engine to release memory.
 
@@ -22,19 +44,15 @@ Model weights are separate. Reuse your own compatible files or choose the option
 
 The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe), source server and [standalone CLI](docs/HALO_CLI.md#magnitude) can still use a separately running Magnitude service. Run `magnitude serve` and refresh local models. Desktop uses that service only when the built-in engine is off.
 
-## Get started
+## Web and cloud models
 
-1. **On the web:** Start a draft on [Home](https://halo-adhyan-25.vercel.app/) and choose **Continue** to review it in Workbench. The draft stays in this tab and HALO waits for you to send it. To connect a model first, open [Add models](https://halo-adhyan-25.vercel.app/workbench#models). Use **Model type** to browse local, free cloud, or paid cloud options. To connect a cloud model, choose **Connect a provider** and enter your API key. The hosted site cannot use Ollama installed on your computer.
-2. **On Windows:** Run the unsigned installer on Windows 10 or 11 x64. Setup installs WebView2 from Microsoft if needed, which requires internet access. If Windows blocks the installer, the hosted Workbench supports cloud models.
-3. **Send a first message:** Ask why a Python loop skips the last item, make a study plan, or draft an email. Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
+Open [Workbench](https://halo-adhyan-25.vercel.app/workbench) and choose **Add models → Connect a provider**. Connect Gemini, OpenAI, Anthropic, Groq or OpenRouter with your own credentials. The hosted site supports cloud models. Install HALO Desktop for local downloads, hardware detection and private inference.
 
-The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Gemini, Groq, or OpenRouter, or add a supported model by ID. The composer lists configured choices rather than the whole catalogue. A cloud API account, subscription, free tier, and available quota are separate; confirm pricing with the provider before sending a request.
+## Try Smart routing
 
-### Try a direct answer and Smart routing
+Ask “Extract the seat count from Room Amber, Seats 24. Then calculate the total cost at $15 per seat.” Smart can assign steps by task type, model preferences, available context and cost. It can run two independent text steps in parallel on different providers. A context, output or quota limit can trigger a handoff to another eligible model. A direct choice stays pinned. See [how assignments work](docs/SMART_ASSIGNMENTS.md).
 
-1. In the composer model menu, pick one connected model and ask a simple question. HALO uses that model only.
-2. Switch to **Smart routing** and send a task with several parts. HALO can assign demanding steps to a model with more room for the prompt and reply, or with evidence that it can return the required answer format. It checks step outputs and passes the results to steps that need them.
-3. Open **Worked for…** to see the models and steps that actually ran. To see time, token counts and estimated cost for an individual stage, expand that stage. To jump back to the latest reply while reading a long chat, choose **Latest**.
+Use **Local only** to keep all steps on your computer. Cloud steps can receive intermediate answers from earlier models. **Strict Zero Cost** restricts paid routes. Open **Worked for…** to inspect which models ran, elapsed time, token usage and estimated cost.
 
 ## Workbench
 
@@ -57,7 +75,7 @@ The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Ge
 
 ## Local models, accounts, and updates
 
-- **Find a local model that fits:** Install and open Ollama. In HALO Desktop, open **Add models → Local model fit → Scan this PC**. HALO can suggest a starter model and show an approximate download size. Confirm **Download model** or use a model you already have. In the composer, select the installed model or include it in the Smart routing pool. Fit is an estimate, not a speed or memory guarantee. Downloads can take several gigabytes; downloaded local models can run without a cloud provider. See the [Ollama setup steps](https://halo-adhyan-25.vercel.app/guide#topic-local).
+- **Local setup** is covered in the [Windows quick start](#windows-quick-start). For offline chat, use a downloaded model and select **Local only**.
 - **Community models in Desktop chat:** Two reviewed Dolphin and Huihui installs display a friendly publisher name and a **Community · Ollama** badge when the exact installed tag and full manifest match. Other installs keep their regular tag. Picking one does not change routing, model permissions, or Incognito.
 - **Community inventory:** **Settings → Community models on desktop → Load inventory** reads installed Ollama tags. You can record publisher labels, including an uncensored label, for the exact installed model. HALO does not verify those labels or enable, download, or change routing from this inventory. It is separate from the guided starter-model download. See [what the inventory does](docs/HALO_COMMUNITY_MODELS.md).
 - **Provider connections:** A session key stays in the current tab. Windows can optionally remember a device key in Windows Credential Manager. Where the hosted account vault is configured, you can explicitly save an encrypted connection to your HALO account. Connected API keys are kept out of saved run traces. Desktop opens sign-in in the system browser and cannot use web-vault keys in native Workbench. Copying a saved vault key is not part of this release. See [account setup and verification](docs/ACCOUNT_SETUP.md).
@@ -71,17 +89,32 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 - **Compatibility checks:** Use **Add models → Developer diagnostics → Check harness compatibility** after configuring models. This shows available provider-declared structured-output support and any verified evidence from that Workbench session. The offline controller example uses a sample with bounded mock search and read tools. This is not a live multi-model agent: the checks do not grant shell, Git, write, or file-upload access to a model.
 - **Optional comparisons:** [Compare models and usage](https://halo-adhyan-25.vercel.app/workbench#compare) in Workbench (live requests can incur charges). The compatibility page also offers an offline simulator and synthetic workflow replay; neither measures live quality, usage, or prices. The [reasoning effort explorer](web/effort.html) and [plans and API costs comparison](web/plan-comparison.html) show documented settings and a dated pricing snapshot.
-- **Projects:** The [read-only Projects preview](docs/HALO_PROJECTS.md) can show approved text files and local Git branch/commit metadata on supported POSIX systems started with `--project-root`. It does not run Git, write files, or upload your folder. Hosted HALO and the Windows EXE do not offer native folder access.
+- **Projects:** The [read-only Projects preview](docs/HALO_PROJECTS.md) can show approved text files and local Git branch/commit metadata on supported POSIX systems started with `--project-root`. It does not run Git, write files, or upload your folder. Project access is unavailable in hosted HALO and Windows Desktop. The Windows GGUF folder picker only locates model files.
 
-## Roadmap: CLI smart router and coding plugins
+## CLI and Pi tools
+
+For the terminal, install the [npm CLI](https://www.npmjs.com/package/halo-workbench) with Node, or download the [Windows CLI ZIP with Node and Pi](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-CLI-Windows-x64.zip) and use `.\halo.cmd` from the extracted folder.
+
+```sh
+npm install -g halo-workbench
+halo help
+halo models
+halo run "Draft a weekly study plan"
+halo run --smart "Compare two approaches and check your conclusion"
+halo run --model ollama:qwen2.5:3b "Write a short welcome message"
+```
+
+Choose Smart or a model interactively. In a Smart run, use `/model` to list choices, `/model PROVIDER:MODEL` to pin upcoming stages and `/model smart` to resume routing. Only explicit project sources require excerpts. The [CLI guide](docs/HALO_CLI.md) covers limits, local models, cloud approvals and per-step preferences.
 
 On Windows Desktop, try `/agent Use the calculator to multiply 18 by 24` in a plain chat. In the [Windows CLI ZIP](https://github.com/Adhyan-25/HALO/releases/latest), use `.\halo.cmd run --agent --smart "Calculate 18 times 24"`. These opt-in Pi runs use installed local Ollama models that report native tools support. Attach a PNG, JPEG or WebP and use `/agent Describe this image` with a local model that supports vision and tools. For text, Markdown or searchable PDFs, pick **Local Pi agent** under Document mode to let Pi read and search the selected text. Attachment answers are unsaved. In the CLI, use `--image chart.png` or `--document notes.md`, or combine them. See the [limits and examples](docs/HALO_CLI.md#local-pi-agent). Hosted chat and the published npm version do not run this agent.
 
-Run `halo run "Draft a weekly study plan"` and choose Smart routing or a model. Add `--smart` or `--model PROVIDER:MODEL` to skip the menu. Use `/model` in an interactive Smart run to change upcoming stages. Excerpts and citations apply only when you opt into project sources. See the [CLI guide](docs/HALO_CLI.md) and the [routing milestones](docs/HALO_FEATURE_ROADMAP.md#smart-routing-milestones). Codex and Claude Code integrations remain planned.
+The npm release is versioned separately. Codex and Claude Code integrations remain planned.
 
 [Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
 
 ## Run or build from source
+
+See [contributor setup](CLAUDE.md) and the [implementation handoff](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
 
 The local service requires Python 3.10 or newer. To test searchable PDFs, use Node 22 and stage the pinned PDF worker:
 
@@ -109,7 +142,7 @@ The build writes `dist/HALO.exe`, SHA-256 checksums, and third-party notices. Lo
 
 After the desktop build, run `./tools/build_installer.ps1` in the activated environment with Inno Setup 6 installed. The Windows workflow builds HALO-Setup.exe, validates the installed engine and removes the test install before publishing. The release includes checksums and third-party notices. The installer is unsigned.
 
-Setup installs for the current Windows user under %LOCALAPPDATA%\Programs\HALO. The existing updater replaces HALO.exe only. Run the latest installer to add, repair or upgrade the bundled engine. Close HALO before switching versions. To roll back, run a prior compatible installer from the releases page. Uninstall through Windows Settings. The WebView profile, Credential Manager entries, history and model files remain separate, including optional downloads under %LOCALAPPDATA%\Relay\LocalEngine\models. Portable copies remain in place.
+Setup installs for the current Windows user under %LOCALAPPDATA%\Programs\HALO. The existing updater replaces HALO.exe only. Run the latest installer to add, repair or upgrade the bundled engine. Close HALO before switching versions. To roll back, run a prior compatible installer from the releases page. Uninstall through Windows Settings. Uninstalling HALO leaves Ollama and its downloaded models in place. The WebView profile, Credential Manager entries, history and model files remain separate, including optional downloads under %LOCALAPPDATA%\Relay\LocalEngine\models. Portable copies remain in place.
 
 ## Verification
 
@@ -117,6 +150,9 @@ With Python Playwright and Chromium installed, run these credential-free checks 
 
 ```sh
 python tests/browser_public_release.py
+python tests/browser_local_model_setup.py
+python tests/browser_local_model_fit.py
+python tests/browser_workbench_model_mode.py
 python tests/browser_workbench_chat_privacy.py
 python tests/browser_workbench_clear_history.py
 python tests/browser_workbench_documents.py

@@ -31,6 +31,12 @@ def verify(browser, base, width):
         if path == "/api/local-models/setup":
             assert req.request.headers.get("x-halo-setup") == "1"
             return req.fulfill(json=state)
+        if path == "/api/local-models/start":
+            assert req.request.post_data_json == {}
+            assert req.request.headers["x-halo-setup"] == "1"
+            mutations.append("start")
+            state["running"] = True
+            return req.fulfill(json={"running": True})
         if path == "/api/local-models/pull":
             assert req.request.post_data_json == {"model": MODEL}
             mutations.append("pull")
@@ -49,6 +55,24 @@ def verify(browser, base, width):
 
     page.route("**/*", route)
     page.goto(base + "/workbench.html#models")
+    browse = page.locator("#library-download")
+    state["installed"] = True
+    browse.click()
+    picker = page.locator("[data-download-choice]")
+    expect(picker.locator("option")).to_have_count(8)
+    expect(page.locator("[data-model-download]")).to_be_visible()
+    assert mutations == ["start"]
+    picker.select_option("gemma3:270m")
+    expect(page.locator("[data-model-download]")).to_contain_text("292 MB")
+    browse.click()
+    page.locator("#library-search").fill("deepseek-r1:7b")
+    page.get_by_role("button", name="Download · 4.7 GB · DeepSeek R1 7B").click()
+    expect(picker).to_have_value("deepseek-r1:7b")
+    expect(page.locator("[data-model-download]")).to_contain_text("4.7 GB")
+    assert mutations == ["start"]
+    browse.click()
+    state.update(running=False, installed=False)
+    mutations.clear()
     page.get_by_text("Local model fit", exact=True).click()
     scan = page.get_by_role("button", name="Scan this PC", exact=True)
     expect(page.locator("[data-manual-fit]")).not_to_have_attribute("open", "")
@@ -79,6 +103,7 @@ def verify(browser, base, width):
     page.wait_for_function("location.hash === '#workbench'")
     expect(page.locator("#goal")).to_be_focused()
     assert page.evaluate("selectedSlots.primary") == "ollama:" + MODEL
+    assert page.evaluate("composerPinnedId") == "ollama:" + MODEL
     assert mutations == ["pull", "cancel", "pull"]
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     print(f"PASS guided model setup at {width}px", flush=True)

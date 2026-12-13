@@ -1,6 +1,11 @@
 name: Build Windows desktop app
 on:
   workflow_dispatch:
+    inputs:
+      test_ollama:
+        description: "Exercise clean Ollama setup and a real 292 MB model download on the disposable runner"
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -117,6 +122,8 @@ jobs:
         shell: pwsh
         run: ./tools/build_installer.ps1
       - name: Check clean install, private engine and uninstall on the disposable runner
+        env:
+          HALO_TEST_OLLAMA: ${{ inputs.test_ollama && '1' || '0' }}
         run: python tools/check_installer.py
       - name: Upload desktop package
         uses: actions/upload-artifact@v4
