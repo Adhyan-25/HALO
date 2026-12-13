@@ -2,13 +2,21 @@
 
 ## Current handoff
 
-### Windows installer and private RAM engine
+### GPU acceleration and Windows measurements
+
+The bundled Magnitude service now uses automatic device selection by default. On Windows laptops with AMD Radeon and NVIDIA adapters, HALO restricts Vulkan discovery to the NVIDIA driver for the private process. This avoids the repeated incomplete enumeration seen with both drivers on the test laptop. No global driver setting is changed. **Start with CPU only** uses the original device configuration. No CUDA runtime is bundled.
+
+**Run in RAM** shows the selected device and estimated memory. After a reply, Refresh shows the ready instance’s model, compute, context and auxiliary allocations summed separately for system RAM and GPU memory. These are engine allocations, not total process or device usage. Resident eligibility still requires compatible installed files, a fitting plan and free system memory with headroom.
+
+On an AMD Ryzen 5 3550H laptop with a GTX 1650, the native Windows Vulkan test returned 23 for 14 + 9 using LFM3 1.7B Q8. The first GPU request took 316 seconds including preparation, so the GPU response deadline is now 15 minutes. The 35B model exceeded the available VRAM plan even with a 4,096-token context. Magnitude rejected the installed DeepSeek R1 7B architecture. The installed v0.3.127 app ran it locally through Ollama with a 2,048-token context and returned 42 for 23 + 19. Ollama reported a 55% CPU and 45% GPU split. Other GPU families remain unverified.
+
+### Earlier Windows installer and private RAM engine
 
 The Windows workflow builds a per-user Inno Setup installer alongside the portable EXE. The installer packages the pinned Magnitude 0.3.29 native CPU service, planner and VC runtime. It verifies the archive and extracted files and carries upstream license texts in third-party notices. No service, model weights, cloud keys or Magnitude desktop application ship. Use the installer for engine revisions. The EXE updater preserves its existing size limit.
 
 Desktop starts an owned process only on request. The process binds an ephemeral loopback port, requires a per-launch capability and exits on parent pipe closure. Discovery intersects local files, resident plans, memory headroom and the servable list before using the existing Magnitude provider. Desktop limits custom discovery to a native folder choice. The optional starter download is explicit, size-capped and SHA-256 checked. Hosted clients cannot control the engine.
 
-Windows source Workbench with the staged engine reused an existing LFM3 1.7B Q8 file, estimated 3.5 GiB and returned 21 for 17 + 4 with zero cloud calls. The larger model on the same PC exceeded free memory and was excluded. The full starter transfer, GPU acceleration, very large live generations and clean physical-device installation remain unverified. The workflow checks installation and uninstall on a disposable Windows runner. See the [user guide](../README.md#run-a-model-in-ram-on-windows).
+Windows source Workbench with the staged engine reused an existing LFM3 1.7B Q8 file, estimated 3.5 GiB and returned 21 for 17 + 4 with zero cloud calls. The larger model on the same PC exceeded free memory and was excluded. At this checkpoint the full starter transfer, GPU acceleration, very large live generations and physical installation had not been tested. The workflow checks installation and uninstall on a disposable Windows runner. See the [user guide](../README.md#run-a-model-in-ram-on-windows).
 
 ### Earlier Magnitude adapter and performance audit
 

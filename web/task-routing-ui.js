@@ -13,7 +13,7 @@ function initRamEngine() {
     if (action !== "status") polls = 0;
     const buttons = panel.querySelectorAll("button");
     buttons.forEach(button => { button.disabled = true; });
-    const messages = {start:"Starting the local engine…", stop:"Releasing memory…",
+    const messages = {cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
       folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
       download:"Connecting to Hugging Face…"};
     if (messages[action]) status.textContent = messages[action];
@@ -33,6 +33,7 @@ function initRamEngine() {
       toggle.hidden = !running && state !== "off" && !downloading;
       toggle.textContent = downloading ? "Cancel download" : running ? "Stop engine" : "Start engine";
       get("install").hidden = !portable;
+      get("cpu").hidden = state !== "off";
       get("folder").hidden = portable || downloading;
       get("refresh").hidden = !running;
       get("choices").hidden = !rows.length;
@@ -42,16 +43,22 @@ function initRamEngine() {
       } else if (downloading) {
         status.textContent = "Downloading LFM3 · " + data.progress + "%";
       } else if (!running) {
-        status.textContent = "Find compatible GGUF models in Ollama, Hugging Face and Magnitude on this PC. No downloads.";
+        status.textContent = "Use a compatible GPU automatically or run on CPU. Scans local Ollama, Hugging Face and Magnitude models.";
         if (action === "stop" || previous === "running") await refreshInstalledTaskModels();
       } else {
         const current = select.value;
-        select.replaceChildren(...rows.map(row => new Option(row.name + " · ~" + row.ram + " GiB", row.id)));
+        select.replaceChildren(...rows.map(row => new Option(row.name, row.id)));
         if (rows.some(row => row.id === current)) select.value = current;
-        const memory = data.available == null ? "" : data.available + " GiB available. ";
-        status.textContent = memory + (rows.length
-          ? "Showing models that fit. The first reply can take a few minutes."
-          : data.scanning && polls < 20 ? "Checking local models…"
+        const device = (data.device || "CPU") + (data.available == null ? "" : " · " + data.available + " GiB RAM free");
+        select.onchange = () => {
+          const row = rows[select.selectedIndex];
+          if (!row) return;
+          const usage = row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
+          status.textContent = device + ". " + (row.loaded ? "Allocated " : "Estimated ") + usage + "."
+            + (row.loaded ? "" : " First load can take several minutes.");
+        };
+        if (rows.length) select.onchange();
+        else status.textContent = device + ". " + (data.scanning && polls < 20 ? "Checking local models…"
           : data.found ? "No compatible model fits right now. Free some memory or choose a smaller GGUF."
           : "No models found. Choose a GGUF folder or get the starter model.");
         runtimeInfo.magnitude_models = rows;
@@ -72,6 +79,7 @@ function initRamEngine() {
 
   refreshRamEngine = () => update("status");
   toggle.onclick = () => update(state === "downloading" ? "cancel" : state === "running" ? "stop" : "start");
+  get("cpu").onclick = () => update("cpu");
   get("folder").onclick = () => update("folder");
   get("refresh").onclick = () => { polls = 0; refreshRamEngine(); };
   get("download").onclick = () => update("download");

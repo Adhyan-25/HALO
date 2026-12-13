@@ -1,4 +1,4 @@
-"""Private CPU-only Magnitude inference for the Windows installer."""
+"""Private local Magnitude inference for the Windows installer."""
 import hashlib
 import http.client
 import json
@@ -11,7 +11,7 @@ import threading
 import urllib.request
 from tempfile import NamedTemporaryFile
 
-from local_models import _ram_gb
+from local_models import _dxgi_adapters, _ram_gb
 
 BUILD = "0.1.0+src.3697f81e4f79e21fbf3bf793"
 FILES = {
@@ -51,14 +51,48 @@ def ready_port(line, pid):
     raise ValueError("The local engine could not start. Run HALO-Setup.exe to repair it.")
 
 
-def resident_bytes(state):
+def resident_plan(state):
     if state.get("_tag") == "Assessed":
         for plan in state.get("profiles", []):
             if plan.get("_tag") == "Fits" and plan.get("residency", {}).get("_tag") == "Resident":
-                for item in plan.get("memory", []):
-                    if item.get("memoryDomainId") == "system":
-                        return item.get("requiredBytes")
-    return None
+                return plan.get("memory", [])
+    return []
+
+
+def accelerator_label(hardware):
+    ids = hardware.get("selected_executors", [])
+    devices = [f"{e['name']} ({e['backend'].upper()})" for device in hardware["physical_devices"]
+               if device["kind"] == "gpu" for e in device["executors"]
+               if e["id"] in ids and e["availability"]["type"] == "available"]
+    return " + ".join(devices) or "CPU"
+
+
+def memory_usage(plan, lifecycle, available):
+    """Return GiB by memory domain. Only a ready instance has measured allocations."""
+    ready = lifecycle.get("_tag") == "Ready"
+    if ready:
+        domains = lifecycle["allocation"]["memoryDomains"]
+        sizes = [(d["memoryDomainId"], sum(d[k] for k in
+                  ("modelBytes", "contextBytes", "computeBytes", "auxiliaryBytes"))) for d in domains]
+    else:
+        if any(d["requiredBytes"] > d.get("capacityBytes", d["requiredBytes"]) for d in plan):
+            return None
+        sizes = [(d["memoryDomainId"], d["requiredBytes"]) for d in plan]
+    ram = sum(n for key, n in sizes if key == "system")
+    vram = sum(n for key, n in sizes if key.startswith("device-memory:"))
+    if not plan or not (ram or vram) or any(n < 0 for _, n in sizes):
+        return None
+    if not ready and lifecycle.get("_tag") != "Loading" and (available is None or ram / 2**30 + .5 > available):
+        return None
+    return dict(ram=round(ram / 2**30, 2), vram=round(vram / 2**30, 2), loaded=ready)
+
+
+def prefer_discrete_vulkan(env):
+    # Mixed AMD/NVIDIA ICDs can loop on VK_INCOMPLETE during Vulkan enumeration.
+    # Filter only this child process, leaving driver configuration untouched.
+    names = {a["name"].lower() for a in _dxgi_adapters()}
+    if any("nvidia" in name for name in names) and any("amd radeon" in name for name in names):
+        env["VK_LOADER_DRIVERS_SELECT"] = "*nv-vk64.json"
 
 
 class Engine:
@@ -67,6 +101,8 @@ class Engine:
         self.process = self.port = self.token = None
         self.lock = threading.RLock()
         self.closed = False
+        self.cpu_only = False
+        self.device = "CPU"
         self.folder = None
         self.cancel = threading.Event()
         self.progress = self.download_error = None
@@ -137,11 +173,14 @@ class Engine:
         config.write_text(json.dumps(dict(roots=roots, added=[], hidden=[], drafters=[])), encoding="utf8")
         args = [str(self.root / EXE), "serve", "--installation", str(self.root / "installation.json"),
                 "--bind", "127.0.0.1:0", "--exit-on-stdin-eof", "--model-store", str(self.data / "store"),
-                "--cache-root", str(self.data / "cache"), "--local-models-config", str(config),
-                "--devices-config", str(self.root / "cpu.json")]
+                "--cache-root", str(self.data / "cache"), "--local-models-config", str(config)]
         self.token = secrets.token_hex(32)
         env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
                if k in os.environ}
+        if self.cpu_only:
+            args.extend(["--devices-config", str(self.root / "cpu.json")])
+        else:
+            prefer_discrete_vulkan(env)
         env["MAGNITUDE_ICN_AUTH_TOKEN"] = self.token
         try:
             if self.closed:
@@ -154,6 +193,7 @@ class Engine:
             timer.start()
             try:
                 self.port = ready_port(proc.stdout.readline(2048), proc.pid)
+                self.device = accelerator_label(self.request("/api/v1/hardware"))
             finally:
                 timer.cancel()
         except Exception:
@@ -166,7 +206,9 @@ class Engine:
         proc, port, token = self.process, self.port, self.token
         if not port or proc.poll() is not None:
             raise OSError("Engine stopped")
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=300 if body else 4)
+        # First-run Vulkan compilation exceeded five minutes on the GTX 1650.
+        inference_timeout = 900 if self.device != "CPU" else 300
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=inference_timeout if body else 8)
         try:
             conn.request("POST" if body else "GET", path, json.dumps(body) if body else None,
                          {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
@@ -185,27 +227,29 @@ class Engine:
         local = self.request("/api/v1/local-models")
         states = {x["subject"]["modelId"]: x["state"] for x in
                   self.request("/api/v1/model-assessments")["models"].get("entries", [])}
-        loaded = {x["modelId"] for x in self.request("/api/v1/instances")["instances"]
-                  if x["lifecycle"]["_tag"] in ("Loading", "Ready")}
+        instances = {x["modelId"]: x["lifecycle"] for x in self.request("/api/v1/instances")["instances"]}
         available = _ram_gb(available=True)
         installed = {x["modelId"] for x in local["models"] if x["files"]}
         ready = []
         for row in self.request("/v1/models")["data"]:
             key = row["id"]
-            need = resident_bytes(states.get(key, {}))
-            if key not in installed or not need:
+            if key not in installed:
                 continue
-            if key not in loaded and (available is None or need / 2**30 + .5 > available):
-                continue
-            ready.append(dict(row, ram=round(need / 2**30, 1)))
+            usage = memory_usage(resident_plan(states.get(key, {})), instances.get(key, {}), available)
+            if usage:
+                ready.append(dict(row, **usage))
         scanning = not local["reconciliationComplete"] or any(
             states.get(key, {}).get("_tag") in (None, "Assessing") for key in installed)
-        return dict(data=ready, scanning=scanning, available=available, found=len(installed))
+        return dict(data=ready, scanning=scanning, available=available, found=len(installed),
+                    device=self.device)
 
     def control(self, action):
         with self.lock:
             if not (self.root / EXE).is_file():
                 return {"state": "portable"}
+            if action in ("start", "cpu") and not self.process:
+                self.cpu_only = action == "cpu"
+                action = "start"
             if action == "cancel":
                 self.cancel.set()
             if self.progress is not None:
@@ -228,6 +272,7 @@ class Engine:
             if action == "stop":
                 self.stop()
                 self.folder = None
+                self.cpu_only = False
             if action == "folder":
                 picked = self.picker()
                 if picked:

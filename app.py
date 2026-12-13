@@ -366,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(403, {"error": "Open Add models in HALO Desktop."})
             try:
                 body = self._read_json(128)
-                if body not in [{"action": a} for a in ("start", "stop", "status", "folder", "download", "cancel")]:
+                if body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel")]:
                     raise ValueError()
             except (ValueError, TypeError):
                 return self.respond(400, {"error": "Choose an engine action."})

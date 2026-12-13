@@ -260,8 +260,8 @@ def check_ram_engine(browser, host):
         if (url === '/api/models') return json({local_models:[],magnitude_models:models});
         if (url !== '/api/ram-engine') return base(url,opts);
         const {action} = JSON.parse(opts.body);
-        if (action === 'folder') models=[{id:'local:fixture',name:'Tiny fixture',context:8192,ram:2.5}];
-        if (action === 'start' || action === 'folder') state = 'running';
+        if (action === 'folder') models=[{id:'local:fixture',name:'Tiny fixture',context:8192,ram:2.5,vram:1.2,loaded:true}];
+        if (['start','cpu','folder'].includes(action)) state = 'running';
         if (action === 'download') state = 'downloading';
         if (action === 'cancel') state = 'running';
         if (action === 'stop') { state = 'off'; models = []; }
@@ -271,11 +271,14 @@ def check_ram_engine(browser, host):
     page.goto(host + "/workbench.html")
     page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.desktop")
     page.evaluate("navigate('models')")
-    page.locator("#ram-toggle").click()
+    page.locator("#ram-cpu").click()
+    page.locator("#ram-toggle", has_text="Stop engine").click()
+    page.locator("#ram-toggle", has_text="Start engine").click()
     page.locator("#ram-download").click()
     page.locator("#ram-toggle", has_text="Cancel download").click()
     page.locator("#ram-folder").click()
-    assert "2.5 GiB" in page.locator("#ram-model option").inner_text()
+    page.locator("#ram-chat").wait_for()
+    assert "Allocated 2.5 GiB RAM + 1.2 GiB VRAM" in page.locator("#ram-status").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#ram-chat").click()
     assert page.evaluate("composerPinnedId==='magnitude:local:fixture' && !document.querySelector('#workbench').hidden")

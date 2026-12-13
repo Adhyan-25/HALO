@@ -113,7 +113,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash = (Get-FileHash dist/HALO-CLI-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           Add-Content dist/SHA256SUMS.txt "$hash  HALO-CLI-Windows-x64.zip" -Encoding utf8
-      - name: Build per-user installer with verified Magnitude CPU engine
+      - name: Build per-user installer with verified Magnitude CPU and Vulkan engine
         shell: pwsh
         run: ./tools/build_installer.ps1
       - name: Check clean install, private engine and uninstall on the disposable runner

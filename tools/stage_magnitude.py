@@ -1,4 +1,4 @@
-"""Prepare the CPU subset of the pinned official Windows x64 release for Inno Setup."""
+"""Prepare the CPU and Vulkan subset of the pinned official Windows x64 release for Inno Setup."""
 from hashlib import sha256
 import json
 from pathlib import Path

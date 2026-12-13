@@ -26,7 +26,11 @@ if __name__ == "__main__":
         engine = Engine(target / "engine", Path(temp) / "data", None)
         try:
             assert engine.control("start")["state"] == "running"
-            assert isinstance(engine.inventory()["data"], list)
+            inventory = engine.inventory()
+            assert inventory["device"] and isinstance(inventory["data"], list)
+            engine.stop()
+            assert engine.control("cpu")["state"] == "running"
+            assert engine.device == "CPU"
         finally:
             engine.close()
         run(target / "unins000.exe")

@@ -59,7 +59,9 @@ class EngineTests(unittest.TestCase):
             self.assertEqual([x["id"] for x in providers.magnitude_models()], [keys[0]])
             free.return_value = 1
             self.assertEqual(providers.magnitude_models(), [])
-            loaded.append({"modelId": keys[0], "lifecycle": {"_tag": "Ready"}})
+            loaded.append({"modelId": keys[0], "lifecycle": {"_tag": "Ready", "allocation": {
+                "memoryDomains": [dict(memoryDomainId="system", modelBytes=2**30, contextBytes=2**30,
+                                       computeBytes=0, auxiliaryBytes=0)]}}})
             self.assertEqual(providers.magnitude_models()[0]["ram"], 2)
             with self.assertRaises(providers.ProviderError):
                 providers.relay_stage("magnitude", keys[1], "synthetic", 32)
@@ -67,6 +69,23 @@ class EngineTests(unittest.TestCase):
             with patch("http.client.HTTPConnection") as conn:
                 self.assertEqual(providers.magnitude_models(), [])
                 conn.assert_not_called()
+
+    def test_gpu_memory_and_selection(self):
+        plan = [dict(memoryDomainId="system", requiredBytes=2**30),
+                dict(memoryDomainId="device-memory:fixture", requiredBytes=3*2**30, capacityBytes=4*2**30)]
+        self.assertEqual(ram.memory_usage(plan, {}, 2), dict(ram=1, vram=3, loaded=False))
+        self.assertIsNone(ram.memory_usage(plan, {}, 1))
+        plan[1]["capacityBytes"] = 2**30
+        self.assertIsNone(ram.memory_usage(plan, {}, 6))
+        executor = dict(name="Fixture", id="gpu1", backend="vulkan", availability={"type": "available"})
+        hw = dict(selected_executors=["gpu1"], physical_devices=[dict(kind="gpu", executors=[executor])])
+        self.assertEqual(ram.accelerator_label(hw), "Fixture (VULKAN)")
+        hw["selected_executors"] = ["host-cpu"]
+        self.assertEqual(ram.accelerator_label(hw), "CPU")
+        with patch.object(ram, "_dxgi_adapters", return_value=[dict(name="AMD Radeon"), dict(name="NVIDIA GTX")]):
+            env = {}
+            ram.prefer_discrete_vulkan(env)
+            self.assertEqual(env, {"VK_LOADER_DRIVERS_SELECT": "*nv-vk64.json"})
 
     def test_starter_integrity_and_cancel(self):
         models = self.root / "models"

@@ -502,7 +502,7 @@ def magnitude_entries(rows):
         reasoning = row.get("reasoning")
         models[model] = {
             "id": model, "name": str(row.get("name") or model)[:120],
-            **({"ram": row["ram"]} if "ram" in row else {}),
+            **{k: row[k] for k in ("ram", "vram", "loaded") if k in row},
             "context": context if type(context) is int and 512 <= context <= 2_000_000 else 4096,
             "json": isinstance(params, list) and "response_format" in params,
             "disable_reasoning": isinstance(reasoning, dict) and isinstance(reasoning.get("supported_efforts"), list)
