@@ -217,6 +217,37 @@ def check_assignment_evidence(browser, host, cutoff=False):
           "PASS planned Smart uses exact recent answer evidence and passes the completed dependency")
 
 
+def check_specialties(browser, host):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();")
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'")
+    page.evaluate("""() => {
+      runtimeInfo.local_models=['first:latest','second:latest'];
+      installLocalTaskModels(runtimeInfo.local_models);
+      for (const model of taskModels("adaptive")) routingPool[model.id]={enabled:false};
+      for (const model of runtimeInfo.local_models) routingPool['ollama:'+model]={enabled:true};
+      renderRoutingPool();
+      pickComposerRoute(null);
+    }""")
+    select = page.locator("#routing-pool .pool-model").filter(has_text="second:latest").locator("select")
+    select.evaluate("""el => {
+      el.value="writing";
+      el.dispatchEvent(new Event("change", {bubbles:true}));
+      renderRoutingPool();
+    }""")
+    assert select.input_value() == "writing"
+    page.locator("#goal").fill("Extract the city from City: Kyoto. Then write an invitation.")
+    page.locator("#run-button").click()
+    page.wait_for_function("!busy && selectedRun?.status === 'completed'")
+    assert page.evaluate("calls.filter(c=>c.stage==='solve').map(c=>c.model)") == ["first:latest","second:latest"]
+    assert page.evaluate("selectedRun.steps.some(s=>s.skill==='writing' && s.reason.includes('preferred model'))")
+    assert page.evaluate("calls.filter(c=>c.stage==='solve')[1].prompt.includes('Fixture handoff')")
+    page.close()
+    print("PASS Smart model preferences, ordered tasks and handoff")
+
+
 def check_short_review_cutoff(browser, host):
     page = browser.new_page()
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
@@ -266,6 +297,7 @@ if __name__ == "__main__":
                 check(browser, f"http://127.0.0.1:{server.server_port}", viewport)
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}")
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}", cutoff=True)
+            check_specialties(browser, f"http://127.0.0.1:{server.server_port}")
             check_short_review_cutoff(browser, f"http://127.0.0.1:{server.server_port}")
             browser.close()
         server.shutdown()

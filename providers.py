@@ -416,6 +416,7 @@ _PLAN_SCHEMA = _object_schema({"steps": {"type": "array", "minItems": 1, "maxIte
         "depends_on": {"type": "array", "items": _TEXT},
         "criteria": {"type": "array", "items": _TEXT, "minItems": 1, "maxItems": 5},
         "effort": {"type": "string", "enum": ["low", "medium", "high"]},
+        "skill": {"type": "string", "enum": ["extraction", "calculation", "coding", "writing", "analysis", "general"]},
     })}})
 _OLLAMA_STAGE_CONTRACTS = {"solve": _ANSWER_SCHEMA, "synthesize": _ANSWER_SCHEMA,
                    "assess": _ASSESS_SCHEMA, "plan": _PLAN_SCHEMA}

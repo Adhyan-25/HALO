@@ -9,7 +9,7 @@ const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { Writable } = require("node:stream");
-const { execute, describeRoute, rankModels } = require("../web/general-workflow.js");
+const { execute, describeRoute, rankModels, specialties, smartCandidates } = require("../web/general-workflow.js");
 const { routeBlock } = require("../web/routing-preferences.js");
 const ollama = "http://127.0.0.1:11434";
 const hostedOrigin = "https://halo-adhyan-25.vercel.app";
@@ -51,6 +51,8 @@ Model selection
   --smart                     Choose models automatically
   --model PROVIDER:MODEL      Pin one exact model for the run
   --candidate PROVIDER:MODEL  Add a model to the Smart pool (repeatable)
+  --prefer SKILL=PROVIDER:MODEL  Prefer an eligible model for one kind of work
+                              extraction, calculation, coding, writing, analysis
 
   Interactive runs ask you to choose a mode when no selection is supplied.
   For scripts, choose --smart, --candidate, or --model explicitly.
@@ -107,7 +109,7 @@ async function inputText(stdin) {
 function options(argv) {
   const string = {type:"string"}, many = {type:"string", multiple:true, default:[]}, flag = {type:"boolean"};
   const {values:v, positionals} = parseArgs({args:argv, allowPositionals:true, options:{
-    model:string, agent:flag, image:string, document:string, smart:flag, candidate:many, project:string, excerpt:many, stdin:string,
+    model:string, agent:flag, image:string, document:string, smart:flag, candidate:many, prefer:many, project:string, excerpt:many, stdin:string,
     "allow-cloud":many, hosted:flag, "saved-connection":flag, "local-only":flag, "strict-zero-cost":flag, budget:string,
     "cost-limit":string, port:string, json:flag,
   }});
@@ -119,6 +121,8 @@ function options(argv) {
     v.project !== undefined || v.excerpt.length ?
       /^p[1-8]$/.test(v.project) && v.excerpt.length >= 1 && v.excerpt.length <= 6 : true,
     "Use --project with one to six excerpts, or use --stdin. See halo run --help.");
+  requireInput(!v.prefer.length || (!v.model && !v.agent && (v.smart || v.candidate.length)),
+    "Use --prefer with text Smart routing.");
   const ids = [...new Set(v.model ? [v.model] : v.candidate)];
   requireInput(ids.length <= 12 && ids.every(id => modelRoute(id)), "Choose up to 12 exact provider:model IDs.");
   requireInput((v.image === undefined && v.document === undefined) || v.agent, "Use --agent with --image or --document.");
@@ -372,7 +376,10 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   for (const m of models) {
     m.connected = m.isCloud ? hosted || info.server_providers?.[m.provider] === true :
       inventory.local_models?.includes(m.model) && /^sha256:[0-9a-f]{64}$/.test(inventory.local_model_versions?.[m.model]) && !/(?:^|[-:./])cloud(?:$|[-:./])/i.test(m.model);
-    if (!m.isCloud) m.contextTokens = 4096;
+    if (!m.isCloud) {
+      m.contextTokens = 4096;
+      m.verifiedVersion = inventory.local_model_versions?.[m.model];
+    }
     // The relay rechecks current free pricing before every :free provider call.
     m.freeConfirmed = m.provider === "openrouter" && m.model.endsWith(":free");
   }
@@ -395,6 +402,13 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     (m.isCloud && v["strict-zero-cost"] && !(m.provider === "openrouter" && m.model.endsWith(":free")) ? "Blocked by Strict Zero Cost." : null);
   const eligible = rankModels(models.filter(m => m.connected && !block(m)));
   const available = eligible.slice(0, 12);
+  for (const preference of v.prefer) {
+    const [skill,id,...extra] = preference.split("=");
+    const entry = smartCandidates(eligible).ranked.find(m=>m.id===id);
+    requireInput(specialties.includes(skill) && entry && !extra.length && !entry.specialty,
+      "Use --prefer SKILL=PROVIDER:MODEL once per eligible Smart model. See halo run --help.");
+    entry.specialty=skill;
+  }
   let pinnedModel = v.model;
   if (chooseModel && available.length && v.stdin === undefined && !v.smart && !ids.length) {
     pinnedModel = await chooseModel(eligible);
@@ -487,11 +501,13 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
       }
       return json(origin+"/api/relay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
         provider:m.provider,model:m.model,prompt,stage,max_output_tokens,strict_zero_cost:!!v["strict-zero-cost"],local_context:context.localContext, quick_greeting:context.quickGreeting,
+        expected_local_digest:m.verifiedVersion,
       })});
     }}).finally(() => terminal?.close());
   const steps = run.steps.map(step => ({stage:step.stage,provider:step.provider,model:step.model,status:step.status,
+    ...(step.skill ? {skill:step.skill,task_id:step.task_id,task_title:step.task_title} : {}),
     ...(step.agent ? {agent:step.agent} : {}), route:step.route,
-    reason:step.agent ? [describeRoute(step).summary,step.reason].filter(Boolean).join(" ") : step.reason || describeRoute(step).summary}));
+    reason:step.agent || step.skill ? [describeRoute(step).summary,step.reason].filter(Boolean).join(" ") : step.reason || describeRoute(step).summary}));
   const refs = [...new Set((run.result || "").match(/\[S\d[^\]\r\n]*\]/g) || [])];
   const cited = sources.filter(s=>refs.includes("["+s.id+"]"));
   const valid = run.status === "completed" && (!sources.length || refs.length > 0 && refs.length === cited.length);
@@ -555,7 +571,7 @@ if (require.main === module) {
     else {
       console.log(stripVTControlCharacters(result.answer || result.stopReason));
       for (const s of result.sources) console.log(`[${s.id}] ${s.path}:${s.first}-${s.last}`);
-      for (const step of result.steps) console.log(stripVTControlCharacters(`${step.stage}: ${step.provider}/${step.model} (${step.status}). ${step.reason}`));
+      for (const step of result.steps) console.log(stripVTControlCharacters(`${step.stage}${step.skill ? " ["+step.skill+"] "+step.task_title : ""}: ${step.provider}/${step.model} (${step.status}). ${step.reason}`));
       console.log("Cloud tokens:", result.usage.cloud_tokens ?? "unknown", "| Estimated USD:", result.usage.cloud_cost_usd ?? "unknown");
     }
     process.exitCode = result.status === "completed" ? 0 : 1;

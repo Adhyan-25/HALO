@@ -369,3 +369,20 @@ test("interactive chooser can pin a model without sending a Smart planning reque
   assert.deepEqual(f.calls.map(call=>call.slice(0,3)),[["ollama",model,"reply"]]);
   await assert.rejects(run(["run",question],{...f,requireMode:true}),/Choose --smart or --model/);
 });
+
+test("Smart CLI and Workbench assign the same steps and a preference cannot approve cloud",async()=>{
+  const goal="Extract the item name from Order: Lamp. Then write an ad for it.";
+  const f=fixture("Lamp");
+  const argv=["run","--smart","--port","8765","--prefer","writing="+cloud,goal];
+  await assert.rejects(run(argv,f),/eligible Smart model/);
+  assert.equal(f.calls.length,0);
+  const result=await run([...argv,"--allow-cloud",cloud],f);
+  assert.equal(result.status,"completed",result.stopReason);
+  assert.deepEqual(result.steps.filter(s=>s.skill).map(s=>[s.task_id,s.skill,s.provider]),
+    [["s1","extraction","ollama"],["s2","writing","gemini"]]);
+  const expected=[];
+  await execute({goal,models:[{id:local,provider:"ollama",model,connected:true,isCloud:false,contextTokens:4096},
+      {id:cloud,provider:"gemini",model:"fixture",connected:true,isCloud:true,specialty:"writing"}],
+    call:async(m,p,s,c,max)=>{expected.push([m.provider,m.model,s,p,max]);return reply(s,"Lamp");}});
+  assert.deepEqual(f.calls,expected);
+});

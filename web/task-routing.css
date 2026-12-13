@@ -7,7 +7,7 @@
 .pool-fields { display:flex; flex-wrap:wrap; gap:12px; padding:12px 0; }
 .pool-fields > p, .pool-fields > .pool-toggle { flex-basis:100%; }
 .pool-field { display:flex; flex:1 1 100px; flex-direction:column; gap:5px; font-size:11px; min-width:0; }
-.pool-field input { width:100%; border:1px solid var(--line); border-radius:6px; padding:8px; color:var(--ink); background:var(--paper-input); }
+.pool-field :is(input, select) { width:100%; border:1px solid var(--line); border-radius:6px; padding:8px; color:var(--ink); background:var(--paper-input); }
 .custom-model { margin-top:14px; }
 .custom-model-fields { padding:12px 0; }
 .task-progress { padding:20px; border-top:1px solid var(--line-soft); }

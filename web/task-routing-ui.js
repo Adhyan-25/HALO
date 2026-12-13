@@ -58,7 +58,7 @@ function taskModels(policy=form.elements.policy.value, pinnedId=selectedSlots.pr
     const model=m.provider==="ollama" && m.model==="auto" ? runtimeInfo.local_model || "auto" : m.model;
     const verifiedVersion = m.provider === 'ollama' && runtimeInfo.runtime === 'local'
       ? HaloRoutingPreferences.ollamaVersion(runtimeInfo.local_model_versions?.[model]) : null;
-    return {...m,model,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
+    return {...m,model,specialty:cfg.specialty,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
       directProviderChoice:cfg.direct===true,
       adapterEfforts:HaloRoutingPreferences.adapterEfforts(m.provider, model),
       rates:input!==null && output!==null ? {in:input,out:output} : null,
@@ -95,6 +95,16 @@ function renderRoutingPool() {
     row.append(head);
     const fields=element("div","pool-fields");
     fields.append(element("p","field-note",model.provider+" · "+model.model));
+    const specialty=element("label","pool-field","Preferred work");
+    const select=element("select");
+    select.append(new Option("Automatic",""));
+    for(const skill of HaloTasks.specialties) select.append(new Option(humanize(skill),skill));
+    select.value=HaloTasks.specialties.includes(cfg.specialty)?cfg.specialty:"";
+    select.addEventListener("change",()=>{
+      routingPool[model.id]={...(routingPool[model.id]||{}),specialty:select.value};
+      storeTaskSettings();
+    });
+    specialty.append(select);fields.append(specialty);
     const inputs = [
       ["context", "Context window (tokens)", model.isCloud ? 512 : 1024, model.isCloud ? 2000000 : MAX_LOCAL_CONTEXT, 1, undefined],
       ["reply", "Maximum reply (tokens)", 32, 4096, 1, undefined],
@@ -181,7 +191,8 @@ function renderTaskDetails(run, target) {
     item.append(element("strong","",step.title),element("span","field-note",
       output?.assessed?"Model assessed":output?"Draft · awaiting assessment":run.status==="running"?"Pending":"Incomplete"),
       element("p","",step.instruction));
-    item.append(element("p","field-note","Estimated effort: "+(step.effort||"unknown")+" · planning estimate"));
+    if(step.skill) item.append(element("p","field-note","Work type: "+step.skill));
+    if(step.effort && step.effort!=="unknown") item.append(element("p","field-note","Estimated effort: "+step.effort+" · planning estimate"));
     if(step.depends_on?.length)item.append(element("p","field-note","Uses: "+step.depends_on.join(", ")));
     list.append(item);
   }

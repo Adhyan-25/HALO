@@ -676,3 +676,68 @@ test("a context preflight skip sends no request and leaves a fitting Smart model
   assert.equal(r.steps[1].route.previousOutcome,null);
   assert.equal(r.metrics.cloud_calls,2);
 });
+
+const mixedGoal="Extract the seat count from this booking: Room Amber, Seats: 24. Then calculate the total cost at 15 dollars per seat.";
+const qwen={id:"q",provider:"ollama",model:"qwen3:4b",connected:true,isCloud:false,contextTokens:4096,
+  verifiedVersion:"sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"};
+const gemini={...models[0],id:"g",provider:"gemini",model:"gemini-3.5-flash-lite"};
+const solves=r=>r.steps.filter(s=>s.stage==="solve"&&s.status==="ok");
+test("Smart assigns distinct ordered steps, limits their context and estimates the actual first call",async()=>{
+  const config=options({goal:mixedGoal,models:[gemini,qwen],call:async(m,p,s,c)=>{
+    if(s==="assess")return reply(judge);
+    if(s==="synthesize")return reply(answer("24 seats, $360"));
+    return reply(answer(c.dependencies.length?"$360":"24"));
+  }});
+  const estimate=H.preflight(config), r=await H.execute(config);
+  assert.equal(r.status,"completed",r.error);
+  assert.equal(r.result,"24 seats, $360");
+  assert.deepEqual([estimate.stage,estimate.baseCallsMin,estimate.baseCallsMax],["solve",6,6]);
+  assert.equal(estimate.routes[0].inputHigh,Buffer.byteLength(r.steps[0].prompt)+384);
+  assert.deepEqual(solves(r).map(s=>[s.model_id,s.skill]),[["q","extraction"],["g","calculation"]]);
+  assert.match(solves(r)[0].reason,/3\/3/);
+  assert.match(solves(r)[1].reason,/2\/3/);
+  assert.doesNotMatch(solves(r)[0].prompt,/15 dollars/);
+  assert.match(solves(r)[1].prompt,/24/);
+  assert.doesNotMatch(solves(r)[1].prompt,/Room Amber/);
+  assert.equal(r.metrics.cloud_calls,4);
+  assert.equal(r.metrics.cloud_tokens,160);
+});
+test("specialties respect pins, context, cloud exclusions, budget and cost caps",async()=>{
+  for(const restriction of [{eligibleModel:m=>!m.isCloud},{routeBlock:m=>m.isCloud?"Local only":null},
+      {budget:1},{costLimit:0},{selectStageModel:()=>qwen.id}]){
+    const r=await H.execute(options({goal:mixedGoal,models:[qwen,gemini],...restriction}));
+    assert.equal(r.status,"completed",r.error);
+    assert.deepEqual(solves(r).map(s=>s.model_id),["q","q"]);
+    assert.equal(r.metrics.cloud_calls,0);
+  }
+  const pinned=await H.execute(options({goal:mixedGoal,models:[qwen,gemini],primaryId:"q",pinnedDirect:true}));
+  assert.deepEqual(pinned.steps.map(s=>s.stage),["reply"]);
+  const changed={...qwen,verifiedVersion:"sha256:"+"1".repeat(64)};
+  const peer={...changed,id:"peer",model:"other",verifiedVersion:null};
+  for(const m of [changed,{...qwen,maxOutputTokens:40}]){
+    const r=await H.execute(options({goal:mixedGoal,models:[peer,m]}));
+    assert.equal(solves(r)[0].model_id,"peer");
+    assert.doesNotMatch(solves(r)[0].reason,/sample/);
+  }
+});
+test("a planner can propose skills but cannot name a recipient or narrow its own context",async()=>{
+  const goal="Compare the options and write a report.";
+  const r=await H.execute(options({goal,models:[models[0],{...models[1],specialty:"coding"}],
+    call:async(m,p,s)=>reply(s==="plan"?{steps:[
+      {id:"a",title:"Example",instruction:"Provide an example",criteria:["Works"],depends_on:[],skill:"coding",model_id:"cheap",scoped:true},
+      {id:"b",title:"Discussion",instruction:"Discuss tradeoffs",criteria:["Clear"],depends_on:["a"],skill:"strong"}
+    ]}:s==="assess"?judge:answer("Result"))}));
+  assert.deepEqual(solves(r).map(s=>[s.model_id,s.skill]),[["strong","coding"],["cheap","general"]]);
+  assert.match(solves(r)[0].prompt,/Compare the options/);
+  assert.match(solves(r)[0].reason,/preferred model/);
+  assert.equal(r.plan[0].model_id,undefined);
+  assert.equal(r.plan[0].scoped,undefined);
+});
+test("numbered work uses at most five ordered steps and preserves the selected strategy",async()=>{
+  const goal="1. Write a Python function\n2. Review its logic\n3. Draft a short explanation";
+  const r=await H.execute(options({goal}));
+  assert.deepEqual(r.plan.map(s=>s.skill),["coding","analysis","writing"]);
+  assert.deepEqual(r.plan[2].depends_on,["s2"]);
+  assert.equal(H.preflight(options({goal,strategy:"direct"})).planned,false);
+  assert.equal(H.preflight(options({goal:goal+" then draft A then draft B then draft C"})).stage,"plan");
+});

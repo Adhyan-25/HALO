@@ -645,11 +645,11 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
   for (const [index, step] of rows.entries()) {
     const stage = step && (workflowLabels[step.stage] || humanize(step.stage));
     const title = !step ? "Preparing request"
-      : step.task_title && !["answer", "final"].includes(step.task_id) ? `${stage} · ${step.task_title}` : stage;
+      : step.task_title && !["answer", "final"].includes(step.task_id) ? [stage,step.task_title,step.skill].filter(Boolean).join(" · ") : stage;
     const provider = step && (PROVIDERS[step.provider]?.name || "Connected model");
     const route = step && HaloTasks.describeRoute(step);
     const note = !step ? "Checking eligible models and your run limits." :
-      [`${provider} · ${step.model}.`, route.summary, ...route.details].filter(Boolean).join(" ");
+      [`${provider} · ${step.model}.`, route.summary, step.skill && step.reason, ...route.details].filter(Boolean).join(" ");
     let item = workflowSteps.children[index];
     if (!item) {
       item = element("li", "workflow-step");
@@ -3611,7 +3611,7 @@ function openPreflight() {
       routeBlock:(entry,attempts)=>HaloRoutingPreferences.routeBlock(entry,routingPrefs.get(),attempts)});
     const callRange=estimate.baseCallsMin===estimate.baseCallsMax?count(estimate.baseCallsMin):[estimate.baseCallsMin,estimate.baseCallsMax].map(count).join("–");
     const dollarLimit=estimate.costLimit===null?"no dollar allowance":cost(estimate.costLimit)+" estimated dollar allowance";
-    const stage=estimate.planned?"Planning":"Drafting";
+    const stage=estimate.stage==="plan"?"Planning":"Drafting";
     content.append(add(policyName(policy)+" · "+stage+" first · "+count(estimate.budget)+" cloud tokens · "+dollarLimit),
       add(route.pinnedId ? "One model call. No planning, assessment, retry, or fallback."
         : callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),

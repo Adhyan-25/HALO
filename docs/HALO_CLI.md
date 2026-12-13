@@ -14,6 +14,24 @@ Run `halo` or `halo help` to see the command guide and detected local models. Ru
 
 In an interactive Smart run, type `/model` to list eligible models, `/model PROVIDER:MODEL` to pin upcoming stages, or `/model smart` to resume automatic selection. The switch takes effect at the next stage boundary. The active request finishes, and the run keeps its existing results and budget. Commands are available while the task is running in a terminal. Runs that read a piped excerpt use stdin for the excerpt.
 
+### Divide a task
+
+In the Windows CLI ZIP and source CLI, try an ordered request with two eligible local models. Substitute installed IDs from `halo models`.
+
+```powershell
+halo run --smart --candidate ollama:qwen3:4b --candidate ollama:qwen2.5:3b --prefer writing=ollama:qwen2.5:3b "Extract the city from City Kyoto. Then write an invitation."
+```
+
+Smart can assign extraction, calculation, coding, analysis and writing independently. Use `--prefer SKILL=PROVIDER:MODEL` once per model to override the automatic ranking for one kind of work. A preference cannot add a candidate or grant cloud access. For a local HALO relay configured with Gemini, try the following.
+
+```powershell
+halo run --smart --candidate ollama:qwen3:4b --candidate gemini:gemini-3.5-flash-lite --allow-cloud gemini:gemini-3.5-flash-lite "Extract the seat count from Room Amber, Seats 24. Then calculate the total cost at 15 dollars per seat."
+```
+
+The trace shows the work type and model per step. A cloud reviewer can see local results, and synthesis may include the entire prompt. Use `--local-only` to keep all steps local. These examples require a build containing per-step preferences. The npm release is separate.
+
+### Continuing interrupted work
+
 In the Windows CLI ZIP and source CLI, Smart can switch models after an output, context or quota limit, even on a short question. It retries only the interrupted stage. If a reviewer runs out of tokens, the next eligible reviewer gets the same completed answer. HALO discards the incomplete review and counts any reported usage. If no review can finish, the run stays partial. Direct and manual pins stay fixed. Your cloud approvals and budget still apply. Unknown usage blocks further cloud calls, and OpenRouter throttling stops the run.
 
 ## Local Pi agent

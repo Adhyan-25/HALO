@@ -75,7 +75,7 @@ html[data-theme="dark"] .composer-model:hover,
 html[data-theme="dark"] .provider-tab[aria-selected="true"],
 html[data-theme="dark"] .model-option:hover { background: var(--paper-band); }
 html[data-theme="dark"] .model-trigger:focus-visible { background-color: var(--paper-band); }
-html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field input, #budget) {
+html[data-theme="dark"] :is(.field :is(input, textarea, select), .pool-field input, .pool-field select, #budget) {
   color: var(--ink);
   border-color: var(--line-soft);
   background: var(--paper);
