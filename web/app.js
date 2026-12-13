@@ -1866,6 +1866,11 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   const localEvents = localServerProvider && entry.provider === "ollama";
   const image = context?.image;
   progress("dispatch");
+  const stopSSD = entry.provider === "ssd" && document.querySelector("#stop-ssd");
+  if (stopSSD) {
+    runButton.hidden = true;
+    stopSSD.hidden = false;
+  }
   const res = await fetch("/api/relay", {
     signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
     method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
@@ -1884,6 +1889,11 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     if (quickGreeting && error.name === "TimeoutError")
       throw new Error("The local model timed out. Try again once it has finished loading.");
     throw new Error("Could not reach HALO to send this model request.");
+  }).finally(() => {
+    if (stopSSD) {
+      stopSSD.hidden = true;
+      runButton.hidden = false;
+    }
   });
   const streamed = res.ok && localEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
   const data = streamed ? await readLocalRelayEvents(res, progress) : await res.json().catch(() => null);

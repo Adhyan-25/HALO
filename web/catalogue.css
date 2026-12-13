@@ -14,7 +14,11 @@
 .ram-heading h2 { margin: 0; font: 600 1rem/1.4 var(--sans); }
 #ram-engine .field-note { margin: .5rem 0; line-height: 1.55; }
 #ram-engine button { min-height: 40px; max-width: 100%; white-space: normal; }
-#ram-model, #ram-files { min-width: 0; flex: 1 1 16rem; width: 100%; text-overflow: ellipsis; }
+#ram-library { margin-top: .75rem; }
+#ram-library summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
+#ram-space { overflow-wrap: anywhere; }
+#stop-ssd[hidden], #run-button[hidden] { display: none; }
+#ram-model, #ram-files, #ram-catalog { min-width: 0; flex: 1 1 16rem; width: 100%; text-overflow: ellipsis; }
 #ram-choices { margin-block: 1rem .5rem; }
 #ram-ssd { margin-top: .5rem; }
 #ram-ssd h3 { margin: .5rem 0; font: 600 1rem/1.4 var(--sans); }

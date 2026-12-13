@@ -10,7 +10,7 @@ Use the [current handoff](IMPLEMENTATION_PROGRESS.md#current-handoff) to see wha
 
 ## Magnitude local inference
 
-Direct and Smart text requests can use an existing [Magnitude inference server](https://docs.magnitude.dev/api/overview) on this computer. Model discovery, exact-ID checks and local-only operation are implemented. The Windows installer also includes Magnitude for resident models and llama.cpp for disk-backed GGUF inference. Both offer automatic GPU use and a CPU-only choice. Remaining work includes measuring long tasks on more hardware and validating additional formats and architectures. Magnitude browser automation and Pi tools on these engines remain separate work.
+Direct and Smart text requests can use an existing [Magnitude inference server](https://docs.magnitude.dev/api/overview) on this computer. Model discovery, exact-ID checks and local-only operation are implemented. The Windows installer also includes Magnitude for resident models and llama.cpp for disk-backed GGUF inference. Both offer automatic GPU use and a CPU-only choice. The SSD panel offers resumable GGUF downloads across all memory tiers. Remaining work includes measuring long tasks on more hardware and validating additional formats and architectures. Magnitude browser automation and Pi tools on these engines remain separate work.
 
 ## Smart routing milestones
 

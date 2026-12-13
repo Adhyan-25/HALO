@@ -263,14 +263,18 @@ def check_ram_engine(browser, host):
         if (action === 'folder') models=[{id:'local:fixture',name:'Tiny fixture',context:8192,ram:2.5,vram:1.2,loaded:true}];
         if (['start','cpu','folder'].includes(action)) state = 'running';
         if (action === 'download') state = 'downloading';
-        if (action === 'cancel') state = 'running';
+        if (action === 'cancel') state = state === 'transferring' ? 'off' : 'running';
         if (action === 'stop') { state = 'off'; models = []; }
         const file = {id:'local:ssd-123',name:'Large GGUF',context:2048,size:23000000000};
         if (action === 'ssd-cpu' && JSON.parse(opts.body).model === file.id) {
           state='running';
           models=[{...file,provider:'ssd'}];
         }
-        return json({state,available:5,progress:15,models,files:[file],ssd:true,
+        const catalog = [{name:"Huge",repo:"owner/model",revision:"test",parts:9,size:404e9,saved:0},
+                         {name:"Large",repo:"owner/model",revision:"test",parts:5,size:142e9,saved:0}];
+        if (action === 'ssd-download' && JSON.parse(opts.body).model === 'Large') state = 'transferring';
+        if (state === 'transferring') return json({state,transfer:{name:"Large",size:142e9,received:1e9}});
+        return json({state,available:5,progress:15,models,files:[file],ssd:true,catalog,drive:'C:',free:180e9,
           mapped:models[0]?.provider === 'ssd' ? file : null});
       };
     """)
@@ -292,6 +296,13 @@ def check_ram_engine(browser, host):
     page.get_by_text("Stop engine", exact=True).click()
     page.wait_for_function("runtimeInfo.magnitude_models.length===0")
     assert page.locator("#ram-choices").is_hidden()
+    page.locator("#ram-library summary").click()
+    assert page.locator("#ram-get").is_disabled()
+    page.locator("#ram-catalog").select_option("Large")
+    assert page.locator("#ram-get").is_enabled()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#ram-get").click()
+    page.locator("#ram-toggle", has_text="Pause download").click()
     page.locator("#ram-no-gpu").check()
     page.locator("#ram-load").click()
     page.locator("#ram-chat").wait_for()

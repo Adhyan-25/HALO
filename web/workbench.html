@@ -250,6 +250,7 @@
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-label="Add models" data-empty="true">
                 <span class="trigger-dot" aria-hidden="true" hidden></span><span id="primary-label">Add models</span><span id="primary-tag" class="trigger-tag" hidden></span>
               </button>
+              <button type="button" id="stop-ssd" class="composer-send" aria-label="Stop SSD engine" title="Stop SSD engine" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
               <button type="submit" id="run-button" class="composer-send" aria-label="Send request" title="Send · Enter"><svg class="send-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5"/></svg><span class="send-spinner" aria-hidden="true"></span></button>
             </div>
           </div>
@@ -299,6 +300,20 @@
             <button id="ram-browse" type="button" class="text-button">Browse files</button>
             <label><input id="ram-no-gpu" type="checkbox"> CPU only</label>
           </div>
+          <details id="ram-library" hidden>
+            <summary>Download a GGUF model</summary>
+            <p class="field-note">All sizes are available, even above your RAM. Large models may be very slow or fail to load.</p>
+            <div class="ram-actions">
+              <select id="ram-catalog" aria-label="GGUF to download"></select>
+              <button type="button" id="ram-get" class="button button-secondary compact">Download</button>
+            </div>
+            <p id="ram-space" class="field-note" role="status"></p>
+            <div class="ram-actions">
+              <button type="button" id="ram-destination" class="text-button">Choose folder</button>
+              <button type="button" id="ram-default" class="text-button" hidden>Use default</button>
+              <a id="ram-source" class="text-link" target="_blank" rel="noopener noreferrer">Model &amp; license</a>
+            </div>
+          </details>
         </div>
         <div id="ram-starter" hidden>
           <p class="field-note">Optional local model from Hugging Face · <a class="text-link" href="https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE" target="_blank" rel="noopener noreferrer">LFM Open License</a></p>

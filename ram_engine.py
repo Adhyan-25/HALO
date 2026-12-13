@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import gguf_download
 import subprocess
 import threading
 import urllib.request
@@ -110,6 +112,35 @@ class Engine:
         self.cancel = threading.Event()
         self.progress = self.download_error = None
         self.rescan = False
+        self.library = self.data / "GGUF"
+        self.transfer = None
+        self.downloaded = None
+
+    def fetch_gguf(self, name, size):
+        def report(count, checking):
+            self.transfer = dict(name=name, size=size, received=count, checking=checking)
+        try:
+            path = gguf_download.download(self.library, name, self.cancel, report)
+            if path:
+                self.downloaded = ssd_engine.model_info(path)
+        except ValueError as exc:
+            self.download_error = str(exc)
+        except (OSError, http.client.HTTPException):
+            self.download_error = "Download stopped. Check the connection and disk space, then resume."
+        finally:
+            self.transfer = None
+
+    def disk_options(self):
+        installed = (self.root / "llama/llama-server.exe").is_file()
+        if not installed:
+            return dict(state="off", ssd=False, files=[])
+        self.library.mkdir(parents=True, exist_ok=True)
+        files = [info for _, info in ssd_engine.discover(self.data, self.library).values()]
+        selected = self.downloaded
+        self.downloaded = None
+        return dict(state="off", ssd=True, files=files, downloaded=selected,
+                    catalog=gguf_download.catalog(self.library), free=shutil.disk_usage(self.library).free,
+                    drive=self.library.drive, defaultFolder=self.library == self.data / "GGUF")
 
     def download(self):
         target = self.data / "models" / STARTER
@@ -173,7 +204,7 @@ class Engine:
         if self.process or self.closed:
             raise ValueError("Stop the current engine before loading a GGUF.")
         if model:
-            choice = ssd_engine.discover(self.data).get(model)
+            choice = ssd_engine.discover(self.data, self.library).get(model)
             if not choice:
                 raise ValueError("That GGUF changed or moved. Refresh the model list.")
             path, info = choice
@@ -239,7 +270,7 @@ class Engine:
         # First-run Vulkan compilation exceeded five minutes on the GTX 1650.
         inference_timeout = 900 if self.device != "CPU" else 300
         if self.mapped:
-            inference_timeout = 1800
+            inference_timeout = None  # A mapped model can page for hours. Stop engine interrupts the socket.
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=inference_timeout if body else 8)
         try:
             conn.request("POST" if body else "GET", path, json.dumps(body) if body else None,
@@ -259,11 +290,7 @@ class Engine:
             with self.lock:
                 if not self.mapped:
                     raise OSError("Engine stopped")
-                try:
-                    rows = self.mapped.inventory(self.request)
-                except TimeoutError:
-                    self.stop()
-                    raise ValueError("Loading took over 15 minutes. Try a smaller GGUF.") from None
+                rows = self.mapped.inventory(self.request)
                 return dict(data=rows, mapped=self.mapped.info, scanning=not rows, device=self.device,
                             available=_ram_gb(available=True))
         # Assessments also contain remote catalogue candidates. Never expose those.
@@ -295,13 +322,41 @@ class Engine:
                 action = "start"
             if action == "cancel":
                 self.cancel.set()
+            transfer = self.transfer
+            if transfer:
+                return dict(state="transferring", transfer=transfer, pausing=self.cancel.is_set())
             if self.progress is not None:
                 return {"state": "downloading", "progress": self.progress}
             if self.download_error:
                 error, self.download_error = self.download_error, None
+                if not self.process:
+                    return dict(self.disk_options(), downloadError=error)
                 raise ValueError(error)
             if self.mapped and action not in ("stop", "status"):
                 raise ValueError("Stop the SSD engine first.")
+            if action in ("ssd-folder", "ssd-download", "ssd-default"):
+                if self.process or self.closed or not (self.root / "llama/llama-server.exe").is_file():
+                    raise ValueError("Stop the current engine and use the latest installer.")
+                if action == "ssd-folder":
+                    picked = self.picker()
+                    if picked:
+                        folder = Path(picked[0])
+                        if not ssd_engine.local_drive(folder) or not folder.is_dir() or not ssd_engine.local_drive(folder.resolve()):
+                            raise ValueError("Choose a local folder for model downloads.")
+                        self.library = folder
+                elif action == "ssd-default":
+                    self.library = self.data / "GGUF"
+                else:
+                    if model not in gguf_download.MODELS:
+                        raise ValueError("Select a GGUF from the download list.")
+                    row = next(item for item in gguf_download.catalog(self.library) if item["name"] == model)
+                    gguf_download.check_space(self.library, row["size"] - row["saved"])
+                    self.cancel.clear()
+                    transfer = dict(name=model, size=row["size"], received=0, checking=False)
+                    self.transfer = transfer
+                    threading.Thread(target=self.fetch_gguf, args=(model, row["size"]),
+                                     name="HALO GGUF download", daemon=True).start()
+                    return dict(state="transferring", transfer=transfer)
             if action in ("ssd", "ssd-cpu"):
                 self.open_ssd(action == "ssd-cpu", model)
             if action == "download":
@@ -339,7 +394,5 @@ class Engine:
             if action == "start" and not self.process:
                 self.start()
             if not self.process:
-                installed = (self.root / "llama/llama-server.exe").is_file()
-                options = [info for _, info in ssd_engine.discover(self.data).values()] if installed else []
-                return {"state": "off", "ssd": installed, "files": options}
+                return self.disk_options()
             return {"state": "running", "starter": (self.data / "models" / STARTER).exists()}

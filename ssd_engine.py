@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import socket
 import subprocess
-import time
 
 # ggml-org/llama.cpp b13171 Windows Vulkan x64. Hash both names and contents.
 BUNDLE = "ea35344e2831ce7236e7df8a3438508fc96026aa36d37522c8869b98c6372404"
@@ -35,11 +34,12 @@ def verify(folder):
         raise ValueError("SSD engine files changed. Run HALO-Setup.exe to repair them.")
 
 
-def local_file(path):
-    def local_drive(p):
-        return (p.is_absolute() and not p.drive.startswith("\\")
-                and (os.name != "nt" or ctypes.windll.kernel32.GetDriveTypeW(p.anchor) in (2, 3)))
+def local_drive(p):
+    return (p.is_absolute() and not p.drive.startswith("\\")
+            and (os.name != "nt" or ctypes.windll.kernel32.GetDriveTypeW(p.anchor) in (2, 3)))
 
+
+def local_file(path):
     return local_drive(path) and path.is_file() and local_drive(path.resolve(strict=True))
 
 
@@ -69,12 +69,16 @@ def model_info(path):
                 name=(split[1] if split else path.stem)[:110], size=size, context=CONTEXT)
 
 
-def discover(data):
+def discover(data, library=None):
     home = Path.home()
     roots = [data / "models", home / ".magnitude/models/hub", home / ".cache/huggingface/hub"]
+    if library:
+        roots.insert(1, library)
     found = {}
     for root in roots:
         pattern = "*.gguf" if root == roots[0] else "models--*/snapshots/*/*.gguf"
+        if root == library:
+            pattern = "HALO-*/*.gguf"
         for path in root.glob(pattern):
             try:
                 info = model_info(path)
@@ -109,7 +113,6 @@ class MappedModel:
         verify(folder)
         self.info = info
         self.ready = False
-        self.deadline = time.monotonic() + 900
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
@@ -142,8 +145,6 @@ class MappedModel:
 
     def inventory(self, request):
         if not self.ready:
-            if time.monotonic() > self.deadline:
-                raise TimeoutError("Loading timed out")
             try:
                 response = request("/v1/models")
             except OSError:

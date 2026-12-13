@@ -366,13 +366,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(403, {"error": "Open Add models in HALO Desktop."})
             try:
                 body = self._read_json(128)
-                if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu"):
+                if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu", "ssd-download"):
                     if set(body) - {"action", "model"} or not isinstance(body.get("model", ""), str):
                         raise ValueError()
-                elif body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel")]:
+                elif body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel",
+                                                        "ssd-folder", "ssd-default")]:
                     raise ValueError()
             except (ValueError, TypeError):
                 return self.respond(400, {"error": "Choose an engine action."})
+            # Allow the user to interrupt even an hours-long mapped generation.
+            if body["action"] == "stop" and engine.mapped:
+                with engine.lock:
+                    if engine.mapped:
+                        engine.stop()
+                        return self.respond(200, engine.disk_options())
             if not RUN_LOCK.acquire(blocking=False):
                 return self.respond(409, {"error": "Finish the current task first."})
             try:

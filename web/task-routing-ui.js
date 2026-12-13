@@ -6,8 +6,29 @@ function initRamEngine() {
   const status = get("status"), select = get("model"), toggle = get("toggle");
   let timer, pending = false, state, polls = 0;
 
-  const files = get("files");
+  const files = get("files"), catalog = get("catalog"), download = get("get");
   const weightSize = row => (row.size / 1e9).toFixed(2) + " GB";
+  function showDownloads(data) {
+    get("library").hidden = !data.catalog?.length;
+    if (!data.catalog?.length) return;
+    const selected = catalog.value;
+    catalog.replaceChildren(...data.catalog.map(row => new Option(row.name + " · " + weightSize(row), row.name)));
+    if (data.catalog.some(row => row.name === selected)) catalog.value = selected;
+    get("default").hidden = data.defaultFolder;
+    catalog.onchange = () => {
+      const row = data.catalog[catalog.selectedIndex];
+      const short = row.size - row.saved + 1024**3 > data.free;
+      const location = (data.defaultFolder ? "HALO folder" : "Selected folder") + " (" + data.drive + ")";
+      get("space").textContent = "Hugging Face · Q4_K_M · " + row.parts + (row.parts === 1 ? " file" : " files")
+        + " · " + location + " · " + weightSize({size:data.free}) + " free."
+        + (row.complete ? " Already on disk." : short ? " Choose a drive with more space." : "");
+      get("source").href = "https://huggingface.co/" + row.repo + "/tree/" + row.revision;
+      download.textContent = row.complete ? "On disk" : (row.saved ? "Resume" : "Download") + " · " + weightSize({size:row.size-row.saved});
+      download.disabled = row.complete || short;
+    };
+    catalog.onchange();
+  }
+
   async function update(action, model) {
     if (pending) return;
     pending = true;
@@ -15,7 +36,7 @@ function initRamEngine() {
     if (action !== "status") polls = 0;
     const buttons = panel.querySelectorAll("button");
     buttons.forEach(button => { button.disabled = true; });
-    const messages = {cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
+    const messages = {"ssd-folder":"Choose a folder for GGUF downloads.", "ssd-download":"Starting download…", cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
       ssd:model ? "Mapping model files…" : "Choose a trusted GGUF file.",
       "ssd-cpu":model ? "Mapping model files for CPU…" : "Choose a trusted GGUF file.",
       folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
@@ -32,18 +53,20 @@ function initRamEngine() {
       const previous = state;
       state = data.state;
       const portable = state === "portable", running = state === "running", downloading = state === "downloading";
+      const transfer = data.transfer;
       const rows = data.models || [];
       panel.hidden = false;
-      toggle.hidden = !running && state !== "off" && !downloading;
-      toggle.textContent = downloading ? "Cancel download" : running ? "Stop engine" : "Start engine";
+      toggle.hidden = !running && state !== "off" && !downloading && !transfer;
+      toggle.textContent = transfer ? "Pause download" : downloading ? "Cancel download" : running ? "Stop engine" : "Start engine";
       const needsSetup = state === "off" && data.ssd === false;
       get("install").hidden = !portable && !needsSetup;
       get("install").textContent = needsSetup ? "Install the SSD engine with HALO-Setup.exe" : "Get HALO-Setup.exe";
       get("cpu").hidden = state !== "off";
-      get("folder").hidden = portable || downloading || Boolean(data.mapped);
+      get("folder").hidden = portable || transfer || downloading || Boolean(data.mapped);
       get("ssd").hidden = state !== "off" || !data.ssd;
       if (!get("ssd").hidden) {
-        const selected = files.value;
+        showDownloads(data);
+        const selected = data.downloaded?.id || files.value;
         files.replaceChildren(...data.files.map(row => new Option(row.name + " · " + weightSize(row), row.id)));
         if (data.files.some(row => row.id === selected)) files.value = selected;
         files.hidden = get("load").hidden = !data.files.length;
@@ -53,10 +76,19 @@ function initRamEngine() {
       get("starter").hidden = !running || data.mapped || data.starter || rows.length > 0 || (data.scanning && polls < 20);
       if (portable) {
         status.textContent = "Install HALO for Windows to use the built-in engine. Your chats and settings stay on this PC.";
+      } else if (transfer) {
+        const verb = data.pausing ? "Pausing" : transfer.checking ? "Verifying" : "Downloading";
+        status.textContent = verb + " " + transfer.name + " · " + weightSize({size:transfer.received})
+          + " of " + weightSize(transfer) + " · " + Math.floor(transfer.received * 100 / transfer.size) + "%";
       } else if (downloading) {
         status.textContent = "Downloading LFM3 · " + data.progress + "%";
       } else if (!running) {
         status.textContent = "Use a compatible GPU automatically or run on CPU. Scans local Ollama, Hugging Face and Magnitude models.";
+        if (data.downloaded) {
+          status.textContent = "Download verified. Select Load GGUF to start.";
+          get("library").open = false;
+        } else if (data.downloadError) status.textContent = data.downloadError;
+        else if (previous === "transferring") status.textContent = "Paused. Resume the same model in this folder.";
         if (action === "stop" || previous === "running") await refreshInstalledTaskModels();
       } else {
         const current = select.value;
@@ -86,7 +118,7 @@ function initRamEngine() {
         renderSlotControls();
         syncForm();
       }
-      if (downloading || (data.mapped && data.scanning) || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
+      if (transfer || downloading || (data.mapped && data.scanning) || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
     } catch (error) {
       panel.hidden = false;
       status.textContent = error.message || "Could not check local models. Try again.";
@@ -94,11 +126,16 @@ function initRamEngine() {
     } finally {
       pending = false;
       buttons.forEach(button => { button.disabled = false; });
+      if (state === "off") catalog.onchange?.();
     }
   }
 
   refreshRamEngine = () => update("status");
-  toggle.onclick = () => update(state === "downloading" ? "cancel" : state === "running" ? "stop" : "start");
+  download.onclick = () => update("ssd-download", catalog.value);
+  get("destination").onclick = () => update("ssd-folder");
+  get("default").onclick = () => update("ssd-default");
+  document.querySelector("#stop-ssd").onclick = () => update("stop");
+  toggle.onclick = () => update(state === "downloading" || state === "transferring" ? "cancel" : state === "running" ? "stop" : "start");
   get("cpu").onclick = () => update("cpu");
   const load = model => update(get("no-gpu").checked ? "ssd-cpu" : "ssd", model);
   get("load").onclick = () => load(files.value);

@@ -533,6 +533,8 @@ def _gguf_stage(provider, model, prompt, limit, plain):
         try:
             result = engine.request("/v1/chat/completions", body)
         except (OSError, ValueError, http.client.HTTPException):
+            if not engine.mapped:
+                raise ProviderError("SSD engine stopped.", model=model) from None
             raise ProviderError("SSD inference failed. Shorten the prompt or reload the GGUF.", model=model) from None
     else:
         result = _magnitude_request("chat/completions", body)

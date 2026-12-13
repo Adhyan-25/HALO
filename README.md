@@ -48,8 +48,28 @@ The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HA
 
 1. Install the latest [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). The EXE-only updater cannot add the engine. You can skip Ollama for this path.
 2. Open **Add models → Run from SSD**. If the RAM engine is running, select **Stop engine** first.
-3. Choose a detected GGUF and select **Load GGUF**, or use **Browse files** for a trusted local model. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
-4. Select **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
+3. Open **Download a GGUF model**, pick a size and select **Download**. If you already have the weights, skip the download and choose a detected GGUF or use **Browse files**. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
+4. For a downloaded or detected model, select **Load GGUF**. Choose **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
+
+### GGUF downloads
+
+Every PC sees the same list. HALO checks free disk space for the remaining files plus 1 GiB of headroom. RAM and VRAM do not filter the list. Choose **Model & license** to check terms before downloading. Each download is a pinned Q4_K_M release from Hugging Face.
+
+| Model | Download |
+| --- | ---: |
+| SmolLM2 135M | 105 MB |
+| Qwen3 4B / 8B / 14B | 2.50 / 5.03 / 9.00 GB |
+| Qwen3 30B-A3B / 32B | 18.56 / 19.76 GB |
+| Qwen2.5 72B | 44.01 GB |
+| GPT-OSS 120B | 62.77 GB |
+| Qwen3 235B-A22B | 142.15 GB |
+| DeepSeek R1 671B | 404.43 GB |
+
+Use **Choose folder** to save to another local drive. The default folder is %LOCALAPPDATA%\Relay\LocalEngine\GGUF. HALO streams one file at a time and verifies each SHA-256 before making it available. **Pause download** keeps partial files. To resume after restarting, choose the same parent folder and model again. Use **Browse files** to load other compatible GGUF models.
+
+### Running beyond RAM
+
+HALO sets no time limit on SSD loading or generation. Use **Stop engine** during loading or the square stop button during a reply to unload the model. The operating system, drivers and available memory can still interrupt a run.
 
 HALO ships [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). It maps weights from disk, lets Windows cache pages in RAM, keeps expert weights on the CPU side and fits other layers to a compatible Vulkan GPU when possible. The displayed GB figure is the size of the files. Actual RAM and VRAM usage varies. An SSD helps when the active weights exceed RAM. Loading and even a short answer can take minutes.
 

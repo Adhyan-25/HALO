@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Large model downloads
+
+The Windows SSD panel offers ten GGUF models independent of system memory. The pinned catalog in gguf_catalog.py lists repository revisions, LFS SHA-256 hashes and byte counts. Only the catalog name reaches the download endpoint. A native picker can change the destination for the session. The default library is under LocalEngine/GGUF. Pause retains partial files. Resume verifies completed shards and rehashes the prefix of the current one. A server that ignores byte ranges can restart that file.
+
+HALO no longer imposes a loading or generation deadline on this path. The explicit stop action terminates only the owned SSD process and interrupts the local request. The 2,048-token context and 512-token reply ceiling still apply. Windows checks include a real paused and resumed SmolLM2 download, a CPU reply and interruption of a 35B generation. The largest catalog entries have verified release metadata but have not been run on this PC.
+
 ### Windows disk-backed GGUF
 
 The installer stages the pinned llama.cpp b13171 CPU and Vulkan server subset. The build checks the archive and each launch checks the installed file set. See ssd_engine.py, ram_engine.py, providers.py and tools/stage_llama.py. The desktop-only control accepts a rediscovered file ID or opens a native picker. Paths and per-process tokens stay outside the Workbench. File IDs use location, size and modification time. Only open trusted weights.
