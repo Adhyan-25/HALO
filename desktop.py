@@ -14,6 +14,8 @@ from app_version import VERSION
 from desktop_updates import UpdateManager, apply_update
 
 
+LIFECYCLE = logging.getLogger("halo.desktop")
+LIFECYCLE.setLevel(logging.INFO)
 DESKTOP_PORT = 18765
 APP_DIRECTORY = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Relay"
 HELP_ORIGIN = "https://halo-ai-gateway.vercel.app"
@@ -77,6 +79,54 @@ def configure_logging():
         handlers=[handler],
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+
+
+def watch_window(form, busy, updating):
+    """Attach on the WinForms UI thread before the window is shown."""
+    recovered = False
+
+    def closing(sender, event):
+        if event.Cancel:
+            return
+        reason = str(event.CloseReason)
+        installing = updating()
+        if reason in ("UserClosing", "TaskManagerClosing") and not installing and busy():
+            # Default to keeping the window open. Never block Windows shutdown.
+            ask = ctypes.windll.user32.MessageBoxW
+            event.Cancel = ask(
+                wintypes.HWND(sender.Handle.ToInt64()),
+                "HALO is still working. Closing now may lose the result. Close anyway?",
+                "HALO", 0x124,  # Yes/No, question, default No
+            ) != 6
+        LIFECYCLE.info("Close reason=%s update=%s cancelled=%s", reason, installing, event.Cancel)
+
+    def failed(core, event):
+        nonlocal recovered
+        kind = str(event.ProcessFailedKind)
+        LIFECYCLE.warning("WebView2 failure kind=%s", kind)
+        if kind == "RenderProcessExited" and not recovered and not form.IsDisposed:
+            recovered = True
+            try:
+                # Recover the page once. Never resubmit a model request or edit.
+                core.Reload()
+                LIFECYCLE.info("Reloaded after renderer exit")
+            except Exception:
+                LIFECYCLE.error("Could not reload WebView2 after renderer exit")
+
+    def ready(control, event):
+        if event.IsSuccess:
+            control.CoreWebView2.ProcessFailed += failed
+            LIFECYCLE.info("WebView2 ready")
+        else:
+            LIFECYCLE.error("WebView2 initialization failed")
+
+    form.FormClosing += closing
+    control = form.browser.webview
+    if control.CoreWebView2 is None:
+        control.CoreWebView2InitializationCompleted += ready
+    else:
+        control.CoreWebView2.ProcessFailed += failed
+        LIFECYCLE.info("WebView2 ready")
 
 
 def acquire_instance():
@@ -168,7 +218,7 @@ def main():
         help_url = prepare_help()
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Relay.Desktop")
         import webview
-        from app import create_server
+        from app import RUN_LOCK, create_server
 
         server = create_server(DESKTOP_PORT)
         server.desktop = True
@@ -189,12 +239,20 @@ def main():
             VERSION, sys.executable if getattr(sys, "frozen", False) else None,
             APP_DIRECTORY / "Updates", window.destroy,
         )
+
+        def before_show():
+            watch_window(window.native, RUN_LOCK.locked,
+                         lambda: server.updater.snapshot()["state"] == "installing")
+
+        window.events.before_show += before_show
+        LIFECYCLE.info("Starting HALO %s pid=%s", VERSION, os.getpid())
         server.updater.check()
         webview.start(
             gui="edgechromium",
             private_mode=False,
             storage_path=str(APP_DIRECTORY / "WebView"),
         )
+        LIFECYCLE.info("Window loop ended pid=%s", os.getpid())
     except OSError as exc:
         logging.exception("Desktop startup failed")
         if getattr(exc, "winerror", None) == 10048:

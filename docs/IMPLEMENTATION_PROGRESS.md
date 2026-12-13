@@ -4,6 +4,14 @@
 
 **Product direction:** HALO is an everyday AI assistant with direct local or cloud chat, Smart routing and visible model choices. Coding help, learning, writing and everyday questions are primary; attachments, usage controls and developer diagnostics are optional. The Windows document editor is not a general repo-editing agent.
 
+### Windows exit handling and Smart routing
+
+Windows asks before closing during an active model or Pi request. The default keeps HALO open. Idle closes, system shutdown and the updater's installation step proceed normally. The guard covers the server request lock, so it cannot prevent forced termination or a close between stages. WebView2 gets one reload per window after a renderer exit. This restores the page without resending prompts. Unsaved page state may be lost. The rotating `%LOCALAPPDATA%\Relay\desktop.log` records startup, close reason, cancellation, update state, renderer failures and window-loop exit. These lifecycle events exclude prompts, model responses and keys.
+
+Smart counts eligible local Ollama aliases once by resolved tag or verified digest. An explicit model choice stays exact. Qwen 2.5 uses structured stage output on the Python relay. Plain replies stay free-form. Simple assessments now compare the requested answer directly with the candidate. Planned steps retain their criteria.
+
+Windows source smoke tests used an isolated WebView2 profile, a separate loopback port, Local only and Strict Zero Cost. Qwen 2.5 3B returned 21 for 13 + 8. Qwen 3 4B answered 12 + 7 and identified the outer and inner colors of a primary rainbow. Qwen 2.5 accepted both on the first assessment after the prompt change. Earlier runs showed that a reviewer can reject a correct answer or accept a wrong one. Model assessment is not fact verification. The native close test kept an active request alive, and a simulated renderer exit restored a responsive Workbench. Three passes through the homepage links did not reproduce the earlier unexplained exit. The previous build did not log its Windows close reason. Test release artifacts separately from the source smoke test.
+
 ### Recovered worktree changes
 
 The reasoning effort page now imports local [benchmark JSON](BENCHMARK_DATA.md) for session-only comparisons. Routing ignores imported data. The provider hint migration expands the four-character constraint to include letters, digits, underscores and hyphens. Existing databases require the migration before those new suffixes can be saved.

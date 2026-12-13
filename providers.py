@@ -407,7 +407,7 @@ def _object_schema(properties):
 
 
 _TEXT = {"type": "string"}
-_ANSWER_SCHEMA = _object_schema({"answer": _TEXT, "handoff": _TEXT})
+_ANSWER_SCHEMA = _object_schema({"answer": {**_TEXT, "minLength": 1}, "handoff": {**_TEXT, "minLength": 1}})
 _ASSESS_SCHEMA = _object_schema({"passed": {"type": "boolean"}, "explanation": _TEXT,
                                  "issues": {"type": "array", "items": _TEXT, "maxItems": 8}})
 _PLAN_SCHEMA = _object_schema({"steps": {"type": "array", "minItems": 1, "maxItems": 5,
@@ -525,8 +525,10 @@ def relay_stage(
                             'Return JSON only. Example: {"answer":"Hi! What can I help you with?",'
                             '"handoff":"Greeted the user."}'),
             })
-        elif controlled_thinking and not plain_reply:
-            # Thinking can consume the output limit before a chat answer has been emitted.
+        elif stage in _OLLAMA_STAGE_CONTRACTS and (
+            controlled_thinking or re.fullmatch(r"qwen2\.5(?::[a-z0-9._-]+)?", resolved.lower())
+        ):
+            # JSON mode alone lets Qwen 2.5 return numeric answers instead of stage strings.
             body["format"] = _OLLAMA_STAGE_CONTRACTS[stage]
             body["messages"].insert(0, {
                 "role": "system",

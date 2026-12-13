@@ -1160,15 +1160,16 @@ function renderModelResults() {
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
     const prefs = routingPrefs.get();
-    const ready = new Set(taskModels("adaptive").filter(model => model.connected
+    const eligible = taskModels("adaptive").filter(model => model.connected
       && (!strictZeroCostControl.checked || allowsStrictModel(model))
-      && !HaloRoutingPreferences.routeBlock(model, prefs)).map(model => model.provider + ":" + model.model));
+      && !HaloRoutingPreferences.routeBlock(model, prefs));
+    const ready = HaloTasks.smartCandidates(eligible).ranked.length;
     smart.append(element("span", "model-option-name", "Smart routing"),
-      element("span", "model-option-provider", ready.size ? `${Math.min(ready.size, 12)} ready for chat` : "No eligible models in pool"), mark);
+      element("span", "model-option-provider", ready ? `${ready} ready for chat` : "No eligible models in pool"), mark);
     smart.title = "Uses models enabled in Settings → Routing pool.";
     smart.addEventListener("click", () => {
       pickComposerRoute(null);
-      if (!ready.size && !busy) showNotice(emptyPoolHint);
+      if (!ready && !busy) showNotice(emptyPoolHint);
     });
     list.append(smart);
   }

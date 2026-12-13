@@ -21,6 +21,16 @@ test("a question returns a general answer with separate assessment",async()=>{
   assert.equal(r.evaluation,"Model assessed; not fact verified");
   assert.equal(r.metrics.cloud_tokens,80);
 });
+test("a simple assessment compares the request with the answer without redundant task instructions",async()=>{
+  const goal="Add two and three. Give just the number.";
+  const run=await H.execute(options({goal,call:async(m,p,stage)=>{
+    if(stage==="solve")return reply(answer("5"));
+    assert.deepEqual(JSON.parse(p.split("\n")[1]),{request:goal,candidate:"5"});
+    return reply(judge);
+  }}));
+  assert.equal(run.status,"completed");
+  assert.equal(run.result,"5");
+});
 test("unknown prices sort after local, confirmed free, and priced models",()=>{
   const sorted=H.rankModels([{...models[0],id:"unknown",rates:null},models[0],
     {...models[0],id:"free",freeConfirmed:true}, {...models[0],id:"local",isCloud:false}]);
@@ -384,6 +394,64 @@ const localGreetings = [
   {id:"qwen",model:"qwen3:4b",label:"Qwen",provider:"ollama",isCloud:false,connected:true},
   {id:"deepseek",model:"deepseek-r1:latest",label:"DeepSeek",provider:"ollama",isCloud:false,connected:true},
 ];
+const digest="sha256:"+"a".repeat(64);
+const localAlias={...localGreetings[0],id:"ollama:auto"};
+const taggedCopy={...localGreetings[0],id:"copy",model:"copy:latest",verifiedVersion:digest};
+const verifiedLocal={...localGreetings[0],verifiedVersion:digest};
+
+test("Smart counts one local tag and its verified copies once for preflight, assessment and fallback",async()=>{
+  const settings=options({models:[localAlias,verifiedLocal,taggedCopy,localGreetings[1]]});
+  const routes=H.preflight(settings).routes;
+  assert.deepEqual(routes.filter(r=>!r.blocked).map(r=>r.id),["ollama:auto","deepseek"]);
+  assert.ok(routes.filter(r=>r.blocked).every(r=>/same local Ollama model/.test(r.blocked)));
+  const run=await H.execute(settings);
+  assert.deepEqual(run.steps.map(s=>s.model_id),["ollama:auto","deepseek"]);
+  assert.equal(run.steps[1].check_method,"Separate model assessment");
+  const fallback=await H.execute({...settings,call:async(m,p,s)=>{
+    if(s==="solve" && m.id!=="deepseek") throw new Error("Unavailable");
+    return settings.call(m,p,s);
+  }});
+  assert.equal(fallback.status,"completed");
+  assert.deepEqual(fallback.steps.filter(s=>s.stage==="solve").map(s=>s.model_id),["ollama:auto","ollama:auto","deepseek"]);
+});
+
+test("Smart preserves exact pins and manual stage choices while reporting a shared assessor",async()=>{
+  const settings=options({models:[verifiedLocal,taggedCopy]});
+  const automatic=await H.execute(settings);
+  assert.deepEqual(automatic.steps.map(s=>s.model_id),["qwen","qwen"]);
+  assert.equal(automatic.steps[1].check_method,"Same model assessment");
+  const selections=["copy","qwen"];
+  const manual=await H.execute({...settings,selectStageModel:()=>selections.shift()});
+  assert.deepEqual(manual.steps.map(s=>s.model_id),["copy","qwen"]);
+  assert.equal(manual.steps[1].check_method,"Same model assessment");
+  const pinned=await H.execute({...settings,pinnedDirect:true,primaryId:"copy"});
+  assert.deepEqual(pinned.steps.map(s=>s.model_id),["copy"]);
+  const blocked=await H.execute({...settings,eligibleModel:m=>m.id!=="copy",selectStageModel:()=>"copy"});
+  assert.equal(blocked.status,"failed");
+  assert.equal(blocked.steps.length,0);
+});
+
+test("Smart checks eligibility before merging local aliases and caps distinct candidates",async()=>{
+  const peers=Array.from({length:12},(_,i)=>({...localGreetings[1],id:"peer"+i,model:"peer"+i}));
+  const settings=options({models:[localAlias,verifiedLocal,taggedCopy,...peers],routeBlock:m=>m===localAlias?"Excluded":null});
+  const active=H.preflight(settings).routes.filter(r=>!r.blocked).map(r=>r.id);
+  assert.deepEqual(active,["qwen",...peers.slice(0,11).map(m=>m.id)]);
+  const overCap=await H.execute({...settings,selectStageModel:()=>"peer11"});
+  assert.equal(overCap.steps.length,0);
+  const distinct=await H.execute(options({models:[verifiedLocal,taggedCopy].map(m=>({...m,verifiedVersion:"sha256:bad"}))}));
+  assert.equal(distinct.steps[1].check_method,"Separate model assessment");
+});
+
+test("a local greeting honors the primary tag and never falls back to its verified copy",async()=>{
+  const settings=options({goal:"hi",primaryId:"copy",models:[verifiedLocal,taggedCopy,...models],
+    call:async()=>{throw new Error("Unavailable");}});
+  const estimate=H.preflight(settings);
+  assert.equal(estimate.maxAttempts,1);
+  assert.deepEqual(estimate.routes.filter(r=>!r.blocked).map(r=>r.id),["copy"]);
+  const run=await H.execute(settings);
+  assert.deepEqual(run.steps.map(s=>s.model_id),["copy"]);
+});
+
 test("a short Ollama greeting uses one real generation with no assessment",async()=>{
   const calls=[];
   const settings=options({goal:" Hi! ",models:[...localGreetings,...models],primaryId:"qwen",

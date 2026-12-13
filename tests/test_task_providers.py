@@ -77,6 +77,22 @@ class TaskProviderTests(unittest.TestCase):
                 if model.startswith(("qwen3:", "deepseek-r1:")):
                     self.assertIs(body["think"], False)
 
+    def test_qwen25_requires_string_fields_without_thinking_controls(self):
+        with patch.object(providers, "_relay_request", return_value={}) as request:
+            for stage in ("solve", "assess", "plan", "synthesize", "reply"):
+                with self.subTest(stage=stage):
+                    providers.relay_stage("ollama", "qwen2.5:3b", "What is 12 plus 7?", 420, stage)
+                    body = request.call_args.args[3]
+                    self.assertNotIn("think", body)
+                    if stage == "reply":
+                        self.assertNotIn("format", body)
+                    else:
+                        self.assertEqual(body["format"], providers._OLLAMA_STAGE_CONTRACTS[stage])
+                    if stage == "solve":
+                        self.assertEqual(body["format"]["required"], ["answer", "handoff"])
+                        for key in ("answer", "handoff"):
+                            self.assertEqual(body["format"]["properties"][key], {"type": "string", "minLength": 1})
+
     def test_quick_qwen_greeting_bounds_generation(self):
         with patch.object(providers, "_relay_request", return_value={}) as request:
             providers.relay_stage("ollama", "qwen3:4b", "Hello!", 1000, "solve", quick_greeting=True)
