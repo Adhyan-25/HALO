@@ -436,6 +436,8 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   }
   listenForModelCommands();
   const run = await execute({goal, models, agent:!!agent, agentDocument:!!attachments.document, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
+    // An interactive hosted run can prompt for a key. Never compete for stdin.
+    parallel:hosted ? !!v.json || v.stdin!==undefined : info.parallel_solves===true,
     routeBlock:block, budget, costLimit, noEligibleMessage:attachments.image ? "Choose a local Ollama model with vision and native tools support." : agent ? "Pi requires an installed local Ollama model with native tools support." : standalone && !hosted ?
       "No eligible local model. Check `ollama list` and the exact model tag, or install a local model." :
       "No connected, approved model is eligible for these limits.",
@@ -499,15 +501,17 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
             ...(payload.done_reason === "length" ? {stop_reason:"output-limit"} : {})};
         }
       }
-      return json(origin+"/api/relay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      return json(origin+"/api/relay",{method:"POST",headers:{"Content-Type":"application/json",
+        ...(context.parallelId ? {"X-HALO-Parallel":context.parallelId} : {})},body:JSON.stringify({
         provider:m.provider,model:m.model,prompt,stage,max_output_tokens,strict_zero_cost:!!v["strict-zero-cost"],local_context:context.localContext, quick_greeting:context.quickGreeting,
         expected_local_digest:m.verifiedVersion,
       })});
     }}).finally(() => terminal?.close());
   const steps = run.steps.map(step => ({stage:step.stage,provider:step.provider,model:step.model,status:step.status,
+    ...(step.parallel_with ? {parallel_with:step.parallel_with} : {}),
     ...(step.skill ? {skill:step.skill,task_id:step.task_id,task_title:step.task_title} : {}),
     ...(step.agent ? {agent:step.agent} : {}), route:step.route,
-    reason:step.agent || step.skill ? [describeRoute(step).summary,step.reason].filter(Boolean).join(" ") : step.reason || describeRoute(step).summary}));
+    reason:step.agent || step.skill ? [step.parallel_with && "Paired with "+step.parallel_with+".",describeRoute(step).summary,step.reason].filter(Boolean).join(" ") : step.reason || describeRoute(step).summary}));
   const refs = [...new Set((run.result || "").match(/\[S\d[^\]\r\n]*\]/g) || [])];
   const cited = sources.filter(s=>refs.includes("["+s.id+"]"));
   const valid = run.status === "completed" && (!sources.length || refs.length > 0 && refs.length === cited.length);

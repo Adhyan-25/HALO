@@ -248,6 +248,54 @@ def check_specialties(browser, host):
     print("PASS Smart model preferences, ordered tasks and handoff")
 
 
+def check_parallel(browser, host):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + r"""
+      const relay = window.fetch;
+      window.groups = [];
+      window.fetch = async (url, options) => {
+        if (url === "/api/relay" && options?.method === "POST" && JSON.parse(options.body).stage === "solve") {
+          groups.push(options.headers["X-HALO-Parallel"]);
+          const response = await relay(url, options);
+          if (JSON.parse(options.body).provider === "gemini") {
+            await new Promise(resolve=>window.finishCloud=resolve);
+            return response;
+          }
+          return new Response(JSON.stringify({phase:"connecting"})+"\n"+JSON.stringify({result:await response.json()})+"\n",
+            {headers:{"Content-Type":"application/x-ndjson"}});
+        }
+        return relay(url,options);
+      };
+    """)
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'")
+    page.evaluate("""() => {
+      runtimeInfo.parallel_solves=true;
+      providerKeyStore.set('gemini','fixture-key');
+      for (const model of taskModels('adaptive')) routingPool[model.id]={enabled:false};
+      routingPool['ollama:fixture:latest']={enabled:true,specialty:'extraction'};
+      routingPool['gemini:gemini-3.5-flash-lite']={enabled:true,specialty:'calculation'};
+      pickComposerRoute(null);
+    }""")
+    page.locator("#goal").fill("In parallel: Extract the city from City Kyoto; Calculate 7 times 6.")
+    page.evaluate("openPreflight()")
+    assert "Two independent steps" in page.locator("#preflight-content").inner_text()
+    page.evaluate("document.querySelector('#preflight').close()")
+    page.locator("#run-button").click()
+    page.wait_for_function("window.finishCloud && usageProgress.steps[0].status==='ok'")
+    assert page.evaluate("groups.length===2 && !!groups[0] && groups[0]===groups[1]")
+    assert page.evaluate("usageProgress.steps[0].request_phases.includes('connecting')")
+    assert page.evaluate("!usageProgress.steps[1].request_phases.includes('connecting')")
+    assert page.evaluate("calls.length===2")
+    page.evaluate("finishCloud()")
+    page.wait_for_function("!busy && selectedRun?.status === 'completed'")
+    assert page.evaluate("selectedRun.steps.slice(0,2).map(s=>s.parallel_with)") == ["s2","s1"]
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.close()
+    print("PASS parallel Workbench dispatch and per-model progress")
+
+
 def check_short_review_cutoff(browser, host):
     page = browser.new_page()
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
@@ -298,6 +346,7 @@ if __name__ == "__main__":
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}")
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}", cutoff=True)
             check_specialties(browser, f"http://127.0.0.1:{server.server_port}")
+            check_parallel(browser, f"http://127.0.0.1:{server.server_port}")
             check_short_review_cutoff(browser, f"http://127.0.0.1:{server.server_port}")
             browser.close()
         server.shutdown()

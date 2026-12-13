@@ -633,9 +633,10 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
   }
 
   const labels = policy === "adaptive" ? "Smart routing" : "Selected model";
-  workflowHeading.textContent = labels;
+  const parallel=steps.filter(step=>step.status==="running").length>1;
+  workflowHeading.textContent = parallel ? labels+" · 2 steps in parallel" : labels;
   const current = steps.findLastIndex(attempt => attempt.status === "running");
-  const last = steps.at(-1);
+  const last = current>=0 ? steps[current] : steps.at(-1);
   let announcement = "Preparing request. Checking eligible models and your run limits.";
   const statuses = {
     running: ["Working", ""], ok: ["Done", "✓"], failed: ["Failed", "!"],
@@ -1842,6 +1843,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   const res = await fetch("/api/relay", {
     signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
     method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
+      ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
       ...(image ? { "X-HALO-Image": "1" } : {}) },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
       ...(image ? { image, image_cloud_consent: true } : {}),
@@ -3373,6 +3375,7 @@ async function runExecution(compare) {
       if (!models.length) throw new Error(imageAttachment ? imageSetupHint : "Choose a local model with tools.");
     }
     const result = await HaloTasks.execute({
+    parallel: runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true,
     ...values, strategy, costLimit, agent, agentDocument:!!attachments.document, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
     models: models.map(model => agent ? {...model,...(imageAttachment ? {adapterModalities:["image"]} : {}),contextTokens:Math.min(4096, model.contextTokens || 4096),maxOutputTokens:Math.min(900, model.maxOutputTokens || 900)}
         : plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
@@ -3383,7 +3386,7 @@ async function runExecution(compare) {
     call: (entry, prompt, stage, context, limit) => agent ? (agentAttachment && agentAttachment !== (getWorkbenchImageAttachment() || workbenchDocument)
       ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments)) : callModelStage(entry, prompt, stage, context, limit,
       strictZeroCost, useLearning, prefs.effort, phase => {
-        const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
+        const attempt = usageProgress?.steps?.findLast(step => step.status === "running" && step.model_id===entry.id);
         if (!attempt || attempt.request_phases?.includes(phase)) return;
         (attempt.request_phases ??= []).push(phase);
         if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
@@ -3616,6 +3619,10 @@ function openPreflight() {
       add(route.pinnedId ? "One model call. No planning, assessment, retry, or fallback."
         : callRange+" model calls on a successful run without retries. Each model may get one repair attempt per stage; the workflow stops after "+estimate.maxAttempts+" attempts or an earlier limit."),
       add("First call only: the actual route, tokenization, prices, follow-up stages and retry costs can differ. No request is sent by this check."));
+    if(estimate.planned && policy==="adaptive" && !conversation.pinned &&
+        (runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true) &&
+        new Set(models.filter(m=>m.connected).map(m=>m.provider)).size>1)
+      content.append(add("Two independent steps may start together on different providers. Both count toward your limits."));
     if(!estimate.routes.length) content.append(add("Choose a model or enable a connected model in Settings → Routing pool."));
     else if(!estimate.routes.some(route=>!route.blocked)) content.append(add("No model can start under the current settings."));
     for(const route of estimate.routes) {

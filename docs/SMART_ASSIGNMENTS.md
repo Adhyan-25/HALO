@@ -9,9 +9,21 @@ In Workbench, expand a model in **Settings → Routing pool** and set **Preferre
 * Direct mode pins one model. Manual stage selections take precedence. Simple questions keep the short path.
 * Smart text runs can split two to five short English instructions separated by “then”, “finally” or numbered lines when each starts with a recognized action. Each step gets its own instruction and the previous completed handoff. A two-step chain takes six calls without retries, including reviews and synthesis.
 * For other complex tasks the planner can return up to five steps with dependencies. The router accepts extraction, calculation, coding, writing, analysis and general work. It discards planner-supplied recipient choices. Planner-generated steps receive the original goal and only their declared earlier handoffs.
-* Among enabled candidates, a matching preference comes first, followed by matching sample results. A match needs room for at least 128 output tokens. Ties and unmatched work keep the existing order, including high-effort checks for context, output and answer format. The same model can win multiple steps. Steps execute in order.
+* Among enabled candidates, a matching preference comes first, followed by matching sample results. A match needs room for at least 128 output tokens. Ties and unmatched work keep the existing order, including high-effort checks for context, output and answer format. The same model can win multiple steps. Independent steps can overlap as described below.
 * Choosing a specialty never enables a model. An enabled, approved cloud model can outrank local candidates and receive the original task, intermediate results or reviews. Local-only, Strict Zero Cost, budgets and context checks still apply. A failed check may trigger a repair or another eligible model. Synthesis sees the full request and bounded handoffs. A model assessment can miss errors.
 * These text preferences do not grant tool, image, file or browser access. The Pi path keeps its own eligibility checks.
+
+## Parallel text steps
+
+Try “In parallel: Extract the room name from Room Iris, Seats 18; Calculate the price of 14 tickets at 12 dollars each.” Use “then” instead when a step needs the previous result.
+
+For a short explicit list, start with `In parallel:` or `Independently:` and separate two to five self-contained action requests with semicolons or numbered lines. Each solve gets only its own instruction. A model-generated plan can also identify independent steps using empty or already satisfied dependencies. The planner and final synthesis can see the full request.
+
+Smart takes up to two ready steps in plan order. The first attempts can overlap when their selected providers differ and both fit the remaining allowance. HALO keeps the selected recipients when a pair needs to wait. Multiple Ollama models share one provider and run sequentially. Smart does not enable another provider for speed. Pinned, Pi and contextual follow-up runs stay sequential. Interactive hosted CLI prompts and older local relays also stay sequential.
+
+The router reserves both calls before dispatching the second. Each request counts toward cloud attempts and reported usage. A retry waits for outstanding calls. A hard stop drains calls already sent and prevents synthesis. Successful drafts may remain visible as unassessed partial results. Reviews run one at a time after the solves return. Only reviewed handoffs go to dependent work. Synthesis puts the results in plan order.
+
+The trace shows which steps ran together. The CLI JSON field `parallel_with` names the other task ID. Overlap means two requests were outstanding at once. It does not guarantee faster inference or lower cost.
 
 ## Sample evidence
 

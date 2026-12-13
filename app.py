@@ -26,6 +26,31 @@ import pi_document
 WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
+_RELAY_GATE = threading.Lock()
+_ACTIVE_SOLVES = {}
+
+
+@contextmanager
+def relay_slot(provider, group):
+    """Keep the desktop busy until both independent text solves finish."""
+    with _RELAY_GATE:
+        if _ACTIVE_SOLVES:
+            admitted = bool(group and len(_ACTIVE_SOLVES) == 1 and provider not in _ACTIVE_SOLVES
+                            and group in _ACTIVE_SOLVES.values())
+        else:
+            admitted = RUN_LOCK.acquire(blocking=False)
+        if admitted:
+            _ACTIVE_SOLVES[provider] = group
+    try:
+        yield admitted
+    finally:
+        if admitted:
+            with _RELAY_GATE:
+                del _ACTIVE_SOLVES[provider]
+                if not _ACTIVE_SOLVES:
+                    RUN_LOCK.release()
+
+
 CREDENTIAL_STORE = CredentialStore()
 ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "text/html"),
           "/why-halo": ("why-halo.html", "text/html"), "/why-halo/": ("why-halo.html", "text/html"),
@@ -184,6 +209,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/relay":
             self.respond(200, {
                 "runtime": "local",
+                "parallel_solves": True,
                 "pi_document_preview": pi_document.available(),
                 "pi_agent": pi_document.available() and all((pi_document.ROOT / name).is_file() for name in ("run-agent.mjs", "agent.mjs")),
                 "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
@@ -450,14 +476,16 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Strict Zero Cost accepts only a single text model and no add-ons or fallbacks.")
                 args = (provider, model, str(body.get("prompt", "")), int(body.get("max_output_tokens", 1200)),
                         str(body.get("stage", "solve")), body.get("api_key"), strict)
-                if not RUN_LOCK.acquire(blocking=False):
-                    return self.respond(409, {"error": "A model request is already running. Wait for it to finish."})
-                try:
+                group = self.headers.get("X-HALO-Parallel")
+                if group is not None and (image_request or body.get("stage") != "solve"
+                                          or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", group)):
+                    raise ValueError("Parallel requests require a text solve and a valid group ID.")
+                with relay_slot(provider, group) as admitted:
+                    if not admitted:
+                        return self.respond(409, {"error": "A model request is already running. Wait for it to finish."})
                     if provider == "ollama" and self.headers.get("Accept") == "application/x-ndjson":
                         return self.stream_local_relay(args, digest, effort)
                     result = relay_stage(*args, expected_local_digest=digest, **effort)
-                finally:
-                    RUN_LOCK.release()
                 return self.respond(200, result)
             except ProviderError as exc:
                 status = getattr(exc, "http_status", 502)

@@ -4,7 +4,7 @@
 
 **HALO (Hybrid Adaptive Local-first Orchestration)** is a general-purpose AI assistant for coding help, learning, writing, and everyday questions. Chat in one Workbench with local or cloud models. Pick a model for a direct answer, or let **Smart routing** choose among your connected and eligible models and show what it used. Documents are optional: attach them when you want answers grounded in your own material.
 
-Try **Smart routing** with “Extract the seat count from Room Amber, Seats 24. Then calculate the total cost at $15 per seat.” HALO can give each step to a different eligible model, review the answers and combine them. See [how assignments work](docs/SMART_ASSIGNMENTS.md) for the automatic matches and how to choose preferred work.
+Try **Smart routing** with “Extract the seat count from Room Amber, Seats 24. Then calculate the total cost at $15 per seat.” HALO can give each step to a different eligible model, review the answers and combine them. Two independent text steps can run in parallel on different providers. See [how assignments work](docs/SMART_ASSIGNMENTS.md) for the automatic matches and how to choose preferred work.
 
 Install the [HALO CLI](docs/HALO_CLI.md) with `npm install -g halo-workbench` and run `halo help` for the quick start. HALO starts an installed Ollama and lists local models. Use `halo run "Prompt"` and choose Smart routing or a model in the terminal. [Windows releases](https://github.com/Adhyan-25/HALO/releases) include a separate CLI download with Node bundled.
 

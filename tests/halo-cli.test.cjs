@@ -386,3 +386,25 @@ test("Smart CLI and Workbench assign the same steps and a preference cannot appr
     call:async(m,p,s,c,max)=>{expected.push([m.provider,m.model,s,p,max]);return reply(s,"Lamp");}});
   assert.deepEqual(f.calls,expected);
 });
+
+test("CLI negotiates paired solve requests with the local relay and supports older relays",async()=>{
+  for(const enabled of [true,false]){
+    const f=fixture("Lamp"),groups=[];
+    const result=await run(["run","--smart","--candidate",local,"--candidate",cloud,
+      "--prefer","writing="+cloud,"--allow-cloud",cloud,"In parallel: Extract the word Lamp; Draft an invitation."],{
+      request:async(url,init)=>{
+        if(url.endsWith("/api/relay") && !init.method)
+          return Response.json({runtime:"local",parallel_solves:enabled,server_providers:{gemini:true}});
+        if(init?.headers?.["X-HALO-Parallel"]){
+          assert.equal(JSON.parse(init.body).stage,"solve");
+          groups.push(init.headers["X-HALO-Parallel"]);
+        }
+        return f.request(url,init);
+      }
+    });
+    assert.equal(result.status,"completed",result.stopReason);
+    assert.deepEqual(result.steps.filter(s=>s.parallel_with).map(s=>s.parallel_with),enabled?["s2","s1"]:[]);
+    assert.equal(groups.length,enabled?2:0);
+    if(enabled)assert.equal(groups[0],groups[1]);
+  }
+});

@@ -85,6 +85,53 @@ class UpdateRouteTests(unittest.TestCase):
         self.server.updater = None
         self.assertEqual(self.request('POST', '/api/updates/install')[0], 404)
 
+    def test_two_related_solves_hold_desktop_lock_until_both_finish(self):
+        group = "12345678-1234-4567-8901-23456789abcd"
+
+        def post(provider, stage="solve", token=group):
+            headers = {"Content-Type": "application/json"}
+            if token:
+                headers["X-HALO-Parallel"] = token
+            client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            try:
+                body = json.dumps({"provider": provider, "model": "fixture", "stage": stage, "prompt": "Test"})
+                client.request("POST", "/api/relay", body=body, headers=headers)
+                response = client.getresponse()
+                response.read()
+                return response.status
+            finally:
+                client.close()
+
+        started, finish = threading.Event(), threading.Event()
+        statuses = []
+
+        def relay(provider, *args, **kwargs):
+            if provider == "ollama":
+                started.set()
+                finish.wait(5)
+            return {"text": "fixture"}
+
+        with patch.object(app, "relay_stage", side_effect=relay) as send:
+            worker = threading.Thread(target=lambda: statuses.append(post("ollama")))
+            worker.start()
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertEqual(post("gemini", token=None), 409)
+                self.assertEqual(post("gemini", token="a"+group[1:]), 409)
+                self.assertEqual(post("gemini", stage="reply"), 400)
+                self.assertEqual(post("ollama"), 409)
+                self.assertEqual(post("gemini"), 200)
+                self.assertTrue(app.RUN_LOCK.locked())
+                self.assertEqual(self.request("POST", "/api/updates/install")[0], 409)
+                self.assertEqual(send.call_count, 2)
+            finally:
+                finish.set()
+                worker.join(6)
+            self.assertEqual(statuses, [200])
+            self.assertFalse(app.RUN_LOCK.locked())
+            with app.RUN_LOCK:
+                self.assertEqual(post("gemini"), 409)
+
     def test_provider_relay_is_paused_during_updates(self):
         self.manager.snapshot.return_value = {'state': 'downloading'}
         self.assertEqual(self.request('POST', '/api/relay')[0], 409)

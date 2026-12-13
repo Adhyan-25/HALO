@@ -741,3 +741,128 @@ test("numbered work uses at most five ordered steps and preserves the selected s
   assert.equal(H.preflight(options({goal,strategy:"direct"})).planned,false);
   assert.equal(H.preflight(options({goal:goal+" then draft A then draft B then draft C"})).stage,"plan");
 });
+
+const parallelGoal="In parallel: Extract the room name from Room: Iris; Calculate the price of 14 tickets at 12 dollars each.";
+const pairConfig=extra=>options({goal:parallelGoal,models:[qwen,gemini],...extra});
+test("independent solves overlap, keep scoped inputs and join in plan order after review",async()=>{
+  const active=new Set(), events=[], ids=[];
+  const result=await H.execute(pairConfig({call:async(m,p,s,c)=>{
+    events.push(s);
+    if(s==="assess")return reply(judge);
+    if(s==="synthesize") {
+      assert.deepEqual(c.steps.map(step=>step.handoff),["Iris","168"]);
+      return reply(answer("Iris, $168"));
+    }
+    ids.push(c.parallelId);
+    active.add(m.id);
+    if(m===qwen) {
+      assert.doesNotMatch(p,/tickets/);
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.deepEqual([...active],["q","g"]);
+    } else {
+      assert.doesNotMatch(p,/Iris/);
+      assert.equal(active.size,2);
+    }
+    return reply(answer(m===qwen?"Iris":"168"));
+  }}));
+  assert.equal(result.status,"completed",result.error);
+  assert.equal(result.result,"Iris, $168");
+  assert.deepEqual(events,["solve","solve","assess","assess","synthesize","assess"]);
+  assert.ok(ids[0] && ids[0]===ids[1]);
+  assert.deepEqual(solves(result).map(s=>s.parallel_with),["s2","s1"]);
+  assert.deepEqual(result.partial_results.map(r=>r.id),["s1","s2","final"]);
+  assert.equal(result.metrics.cloud_calls,4);
+  assert.equal(result.metrics.cloud_tokens,160);
+});
+test("only ready nodes overlap, failed review repairs the correct step before downstream work",async()=>{
+  const nodes=[["a","extraction",[]],["b","calculation",["a"]],["c","writing",[]],["d","analysis",["b","c"]]];
+  let repairs=0,peak=0;
+  const r=await H.execute(pairConfig({goal:"Design an analysis and compare options.",onProgress:run=>{
+    peak=Math.max(peak,run.steps.filter(s=>s.status==="running").length);
+  },call:async(m,p,s,c)=>{
+    if(s==="plan")return reply({steps:nodes.map(([id,skill,depends_on])=>({id,skill,depends_on,title:id,instruction:id,criteria:["OK"]}))});
+    const id=JSON.parse(p.split("\n")[1]).task.id;
+    if(s==="assess")return reply(id==="a" && !repairs++ ? {...judge,passed:false,issues:["fix A"]} : judge);
+    if(id==="b")assert.deepEqual(c.dependencies,[{id:"a",result:"fixed"}]);
+    if(id==="d")assert.deepEqual(c.dependencies,[{id:"b",result:"b"},{id:"c",result:"c"}]);
+    if(s==="synthesize")assert.deepEqual(c.steps.map(t=>t.handoff),["fixed","b","c","d"]);
+    return reply(answer(id==="a" && repairs?"fixed":id));
+  }}));
+  assert.equal(r.status,"completed",r.error);
+  assert.equal(peak,2);
+  assert.deepEqual(solves(r).map(s=>s.task_id),["c","a","b","d"]);
+  assert.equal(r.steps.find(s=>s.task_id==="a").status,"rejected");
+  assert.equal(solves(r)[0].parallel_with,"a");
+});
+test("concurrent cloud solves reserve both token and dollar limits before dispatch",async()=>{
+  const first={...models[0],provider:"openai",specialty:"extraction",rates:{in:1,out:1}};
+  const second={...gemini,rates:first.rates};
+  for(const [limits,overlap] of [[{},true],[{budget:3400},false],[{costLimit:0.004},false],
+      [{parallel:false},false],[{selectStageModel:()=>first.id},false]]){
+    let peak=0;
+    const r=await H.execute(pairConfig({models:[first,second],...limits,onProgress:run=>{
+      peak=Math.max(peak,run.steps.filter(s=>s.status==="running").length);
+    }}));
+    assert.equal(r.status,"completed",r.error);
+    assert.equal(peak,overlap?2:1);
+    assert.equal(r.metrics.cloud_tokens,240);
+    assert.equal(r.metrics.cloud_calls,6);
+    assert.ok(Math.abs(r.metrics.cloud_cost_usd-.00024)<1e-9);
+  }
+});
+test("throttle drains an in-flight peer and prevents retries, review or synthesis",async()=>{
+  let finished=false;
+  const r=await H.execute(pairConfig({models:[qwen,{...gemini,provider:"openrouter",specialty:"calculation"}],
+    call:async(m,p,s)=>{
+      if(m.isCloud)throw Object.assign(new Error("Throttle"),{code:"OPENROUTER_THROTTLED"});
+      await new Promise(resolve=>setImmediate(resolve));
+      finished=true;return reply(answer("Iris"));
+    }}));
+  assert.equal(finished,true);
+  assert.equal(r.status,"partial");
+  assert.equal(r.metrics.cloud_tokens,null);
+  assert.equal(r.partial_results[0].assessed,false);
+  assert.deepEqual(r.steps.map(s=>s.status),["ok","failed"]);
+  assert.equal(r.openrouter_throttle,"unknown");
+});
+test("a same-provider pair, local-only and ordered steps stay sequential",async()=>{
+  for(const config of [{models:[qwen,{...qwen,id:"peer",model:"other",verifiedVersion:null,specialty:"calculation"}]},
+      {eligibleModel:m=>!m.isCloud},{goal:mixedGoal},{parallel:false}]){
+    const r=await H.execute(pairConfig(config));
+    assert.equal(r.status,"completed",r.error);
+    assert.deepEqual(r.steps.map(s=>s.stage),["solve","assess","solve","assess","synthesize","assess"]);
+    assert.ok(r.steps.every(s=>!s.parallel_with));
+  }
+});
+
+test("missing usage in a parallel solve prevents subsequent cloud calls",async()=>{
+  const events=[];
+  const r=await H.execute(pairConfig({call:async(m,p,s)=>{
+    events.push([m.id,s]);
+    if(s==="assess")return reply(judge);
+    if(s==="synthesize")return reply(answer("Done"));
+    if(m===qwen)return reply(answer("partial"));
+    await new Promise(resolve=>setImmediate(resolve));
+    return {text:JSON.stringify(answer("168")),input_tokens:10,output_tokens:null};
+  }}));
+  assert.equal(r.status,"completed");
+  assert.equal(r.metrics.cloud_tokens,null);
+  assert.equal(r.metrics.cloud_calls,1);
+  assert.deepEqual(events.filter(([id])=>id==="g"),[["g","solve"]]);
+});
+test("a parallel cutoff waits for the active provider and only repeats the unfinished solve",async()=>{
+  let active=0;
+  const r=await H.execute(pairConfig({call:async(m,p,s)=>{
+    if(s==="solve" && m===qwen)return {...reply(answer("discard")),stop_reason:"output-limit"};
+    if(s==="solve"){
+      assert.equal(active++,0);
+      await new Promise(resolve=>setImmediate(resolve));
+      active--;
+    }
+    return reply(s==="assess"?judge:answer("result"));
+  }}));
+  assert.equal(r.status,"completed",r.error);
+  assert.deepEqual(solves(r).map(s=>s.task_id),["s2","s1"]);
+  assert.equal(solves(r)[1].route.previousOutcome,"output-limit");
+  assert.equal(r.metrics.cloud_calls,5);
+});

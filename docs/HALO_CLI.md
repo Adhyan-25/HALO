@@ -30,6 +30,16 @@ halo run --smart --candidate ollama:qwen3:4b --candidate gemini:gemini-3.5-flash
 
 The trace shows the work type and model per step. A cloud reviewer can see local results, and synthesis may include the entire prompt. Use `--local-only` to keep all steps local. These examples require a build containing per-step preferences. The npm release is separate.
 
+### Independent steps
+
+For independent work, the source and Windows CLI can dispatch two text solves together. With the same local relay and approved models as above, try
+
+```powershell
+halo run --smart --candidate ollama:qwen3:4b --candidate gemini:gemini-3.5-flash-lite --allow-cloud gemini:gemini-3.5-flash-lite "In parallel: Extract the room name from Room Iris, Seats 18; Calculate the price of 14 tickets at 12 dollars each."
+```
+
+The CLI lists the paired task IDs. Both calls share the run limits. Steps that use the same provider or depend on each other stay sequential. Use “then” for dependent instructions. Approving cloud access includes reviews and synthesis, which can contain local results. An interactive hosted run that might prompt for credentials stays sequential.
+
 ### Continuing interrupted work
 
 In the Windows CLI ZIP and source CLI, Smart can switch models after an output, context or quota limit, even on a short question. It retries only the interrupted stage. If a reviewer runs out of tokens, the next eligible reviewer gets the same completed answer. HALO discards the incomplete review and counts any reported usage. If no review can finish, the run stays partial. Direct and manual pins stay fixed. Your cloud approvals and budget still apply. Unknown usage blocks further cloud calls, and OpenRouter throttling stops the run.
