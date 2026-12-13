@@ -296,7 +296,6 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
   .home-page footer a { font-size: .75rem; }
 }
 @media (max-height: 680px) {
-  body.home-page .home-halo-anchor { width: min(70vw, 36svh); }
   .home-intro { margin-block: .45rem 1rem; }
   .home-page .hero-actions { margin-top: .3rem; }
   .home-start { padding-block: 10px; }

@@ -38,14 +38,36 @@ def check(browser, origin, width):
     }""")
     assert not page.evaluate("""() => [...document.querySelectorAll('a[href^="#"]')]
         .filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash)""")
+    stream = page.locator(".halo-particle-stream")
+    expect(stream).to_have_count(0)
+    midpoint = page.evaluate("""() => {
+      const anchor = document.querySelector('.home-halo-anchor').getBoundingClientRect();
+      const brand = document.querySelector('.halo-nav-brand').getBoundingClientRect();
+      return Math.round(Math.max(110, anchor.top + scrollY - brand.top - 1) / 2);
+    }""")
+    page.evaluate("top => scrollTo({top, behavior:'instant'})", midpoint)
+    expect(stream).to_have_count(1)
+    assert stream.evaluate("""canvas => {
+      const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      return data.some((value, index) => index % 4 === 3 && value > 0);
+    }""")
     page.locator("#overview").evaluate("el => el.scrollIntoView({block:'start',behavior:'instant'})")
     expect(ring).to_have_attribute("data-docked", "true")
+    expect(stream).to_have_count(0)
     brand = page.locator(".halo-nav-brand").bounding_box()
     dock = ring.bounding_box()
     assert abs((dock["x"] + dock["width"]/2) - (brand["x"] + brand["width"]/2)) < 2
     assert abs(dock["y"] - brand["y"]) < 4
-    page.locator(".desktop-halo-anchor").evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+    page.locator(".nav-download").evaluate("el => el.click()")
+    expect(page).to_have_url(origin + "/#download-for-windows")
     expect(ring).to_have_attribute("data-position", "download")
+    expect(ring).to_have_css("opacity", "1")
+    expect(stream).to_have_count(0)
+    assert ring.locator("canvas").evaluate("""async canvas => {
+      const before = canvas.toDataURL();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return canvas.toDataURL() !== before;
+    }""")
     for question in page.locator("#questions summary").all():
         question.click()
         assert question.evaluate("el=>el.parentElement.open")
@@ -58,6 +80,11 @@ def check(browser, origin, width):
     expect(ring).to_have_attribute("data-docked", "false")
     page.emulate_media(reduced_motion="reduce")
     expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
+    page.evaluate("""async top => {
+      scrollTo({top, behavior:'instant'});
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }""", midpoint)
+    expect(stream).to_have_count(0)
     assert "halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")
     page.locator("#home-prompt").fill(draft)
     page.locator("#home-draft button[type=submit]").click()

@@ -27,7 +27,6 @@
   <script defer src="/routing-preferences.js"></script>
   <script defer src="/vendor/markdown-it-15.0.3.min.js"></script>
   <script defer src="/answer-markdown.js"></script>
-  <script defer src="/halo-orbit.js"></script>
   <script defer src="/app.js"></script>
 <meta property="og:type" content="website">
   <meta property="og:site_name" content="HALO">
@@ -49,6 +48,8 @@
   <link rel="stylesheet" href="/minimal.css">
   <link rel="stylesheet" href="/motion-polish.css">
   <link rel="stylesheet" href="/catalogue.css">
+  <link rel="stylesheet" href="./halo-transition.css">
+  <script src="./halo-transition.js"></script>
 </head>
 <body class="halo-minimal workbench-page">
   <a class="skip-link" href="#main">Skip to workbench</a>
@@ -151,7 +152,7 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
       <div class="welcome">
-        <div class="gold-orbit" aria-hidden="true"><canvas></canvas></div>
+        <img src="./classic-halo-logo.svg" alt="" width="96" height="48">
         <h1>How can HALO help?</h1>
         <p class="field-note">Ask a question, work through code, or learn something new.</p>
       </div>

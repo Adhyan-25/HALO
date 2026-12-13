@@ -161,7 +161,7 @@ def prepare_help():
         web = Path(__file__).resolve().parent / "web"
         for name in ("guide.css", "guide.js", "home.css", "dark-theme.css", "theme.js", "theme-init.js",
                      "halo-brand.css", "halo-favicon.svg", "halo-logo.svg", "halo-wordmark.svg",
-                     "minimal.css", "motion-polish.css", "scroll-reveal.js"):
+                     "minimal.css", "motion-polish.css", "scroll-reveal.js", "halo-transition.js", "halo-transition.css"):
             shutil.copyfile(web / name, help_directory / name)
         guide = (web / "guide.html").read_text(encoding="utf-8")
         # The persistent copy remains readable after the one-file bundle exits.

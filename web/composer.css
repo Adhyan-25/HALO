@@ -163,12 +163,6 @@
 }
 #workbench.workbench.has-answer { min-height: calc(100svh - 120px); }
 #workbench .welcome { margin: auto 0 clamp(20px, 3.5svh, 32px); }
-.welcome .gold-orbit {
-  width: min(78%, 18rem, 36svh);
-  height: auto;
-  aspect-ratio: 440 / 166;
-  margin: 0 auto 12px;
-}
 .welcome h1 { font-size: clamp(1.8rem, 7.7vw, 3.25rem); }
 .chat-start, .chat-examples {
   display: flex;

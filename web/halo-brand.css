@@ -9,22 +9,14 @@
 }
 .gold-orbit canvas { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .gold-orbit.is-drawn:not([data-docked="true"]) { background-image: none !important; }
+  body .gold-orbit.is-drawn:not([data-docked="true"]) { background-image: none !important; }
   .gold-orbit.is-drawn:not([data-docked="true"]) canvas { visibility: visible; }
 }
 .account-page .account-orbit.gold-orbit { width: 7rem; height: 2.65rem; }
-.home-halo-anchor::after, .welcome .gold-orbit::before {
-  content: "";
-  position: absolute;
-  inset: -65% -36%;
-  pointer-events: none;
-  background: radial-gradient(ellipse, #ffc86926 0%, #ffd99114 34%, transparent 69%);
+body.home-page .gold-orbit {
+  background-image: url("./classic-halo-logo.svg") !important;
 }
-.welcome .gold-orbit, .home-halo-anchor { isolation: isolate; }
-.welcome .gold-orbit::before, .home-halo-anchor::after { z-index: -1; }
-@media (max-width: 800px) {
-  .home-halo-anchor::after, .welcome .gold-orbit::before { inset-inline: -5%; }
-}
+body.home-page .gold-orbit canvas { height: calc(100% + 220px); }
 
 /* Reserve one small mark above the shared wordmark without changing the navbar surface. */
 a.halo-nav-brand {
@@ -42,9 +34,9 @@ a.halo-nav-brand::before {
 body.home-page a.halo-nav-brand::before { background-image: none; }
 body.home-page .home-halo-anchor {
   position: relative;
-  width: min(100%, 28rem, 54svh);
-  aspect-ratio: 440 / 166;
-  margin: 0 auto .5rem;
+  width: min(100%, 22rem);
+  height: clamp(82px, 10vw, 108px);
+  margin: 0 auto 8px;
 }
 body.home-page .home-halo-anchor > .gold-orbit {
   width: 100%;
@@ -65,5 +57,15 @@ body.home-page .home-halo-travel[data-docked="true"] {
   background-size: contain !important;
 }
 @media (max-width: 760px) {
-  body.home-page .home-halo-anchor { width: min(86vw, 23rem, 48svh); }
+  body.home-page .home-halo-anchor { width: min(78vw, 18rem); height: 78px; }
+}
+
+/* Avoid accidental text highlights on public product copy, not in Workbench. */
+:is(.home-page, .why-halo-page, .guide-page, .effort-page, .plan-main) :is(h1, h2, h3, h4, p, li, dt, dd, summary, small, .label) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(.home-page, .why-halo-page, .guide-page, .effort-page, .plan-main) :is(a, pre, code, kbd, samp, input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
 }
