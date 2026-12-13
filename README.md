@@ -11,7 +11,7 @@ HALO is a desktop and web assistant. Pick one model for a direct reply, or let *
 3. Open **HALO** from Start and go to **Workbench → Add models → Download model**. Choose **Qwen 2.5 3B** for a first chat or **Gemma 3 270M** for the smallest download.
 4. Check the size, click **Download model**, then **Use in Workbench**. Try “Give me three ways to remember a new word.”
 
-No terminal, separate Python, Node, Pi setup or API key is required for local chat. The installer includes HALO, the Magnitude runtime, Pi tools and the PDF reader. Ollama installs separately for your Windows account. Allow [at least 4 GB for Ollama](https://docs.ollama.com/windows), extra space for setup and room for the model you choose. Windows may warn about the unsigned HALO installer.
+No terminal, separate Python, Node, Pi setup or API key is required for local chat. The installer includes HALO, Magnitude, llama.cpp, Pi tools and the PDF reader. Ollama installs separately for your Windows account. Allow [at least 4 GB for Ollama](https://docs.ollama.com/windows), extra space for setup and room for the model you choose. Windows may warn about the unsigned HALO installer.
 
 ### Download a model inside HALO
 
@@ -43,6 +43,17 @@ The installer includes the [Magnitude inference engine](https://github.com/magni
 Model weights are separate. Reuse your own compatible files or choose the optional **Download LFM3 1.7B** button when no eligible model is available. That downloads 1.85 GB from Hugging Face under the [LFM Open License](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE). The engine is local and text-only. Hosted HALO cannot start it.
 
 The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe), source server and [standalone CLI](docs/HALO_CLI.md#magnitude) can still use a separately running Magnitude service. Run `magnitude serve` and refresh local models. Desktop uses that service only when the built-in engine is off.
+
+## Run a large model from SSD on Windows
+
+1. Install the latest [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). The EXE-only updater cannot add the engine. You can skip Ollama for this path.
+2. Open **Add models → Run from SSD**. If the RAM engine is running, select **Stop engine** first.
+3. Choose a detected GGUF and select **Load GGUF**, or use **Browse files** for a trusted local model. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
+4. Select **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
+
+HALO ships [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). It maps weights from disk, lets Windows cache pages in RAM, keeps expert weights on the CPU side and fits other layers to a compatible Vulkan GPU when possible. The displayed GB figure is the size of the files. Actual RAM and VRAM usage varies. An SSD helps when the active weights exceed RAM. Loading and even a short answer can take minutes.
+
+This mode supports text generation on compatible GGUF architectures and quantizations. It uses one model at a time, a 2,048-token context and up to 512 new tokens per request. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
 
 ## Web and cloud models
 
@@ -140,9 +151,9 @@ The build writes `dist/HALO.exe`, SHA-256 checksums, and third-party notices. Lo
 
 ### Windows installer and upgrades
 
-After the desktop build, run `./tools/build_installer.ps1` in the activated environment with Inno Setup 6 installed. The Windows workflow builds HALO-Setup.exe, validates the installed engine and removes the test install before publishing. The release includes checksums and third-party notices. The installer is unsigned.
+After the desktop build, run `./tools/build_installer.ps1` in the activated environment with Inno Setup 6 installed. The Windows workflow builds HALO-Setup.exe, validates the installed engines and removes the test install before publishing. The release includes checksums and third-party notices. The installer is unsigned.
 
-Setup installs for the current Windows user under %LOCALAPPDATA%\Programs\HALO. The existing updater replaces HALO.exe only. Run the latest installer to add, repair or upgrade the bundled engine. Close HALO before switching versions. To roll back, run a prior compatible installer from the releases page. Uninstall through Windows Settings. Uninstalling HALO leaves Ollama and its downloaded models in place. The WebView profile, Credential Manager entries, history and model files remain separate, including optional downloads under %LOCALAPPDATA%\Relay\LocalEngine\models. Portable copies remain in place.
+Setup installs for the current Windows user under %LOCALAPPDATA%\Programs\HALO. The existing updater replaces HALO.exe only. Run the latest installer to add, repair or upgrade the bundled engines. Close HALO before switching versions. To roll back, run a prior compatible installer from the releases page. Uninstall through Windows Settings. Uninstalling HALO leaves Ollama and its downloaded models in place. The WebView profile, Credential Manager entries, history and model files remain separate, including optional downloads under %LOCALAPPDATA%\Relay\LocalEngine\models. Portable copies remain in place.
 
 ## Verification
 

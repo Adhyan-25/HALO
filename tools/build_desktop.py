@@ -111,6 +111,10 @@ def write_notices(pi_notices=()):
                  "https://developer.microsoft.com/microsoft-edge/webview2/\n")
     for license_name in ("LICENSE", "LICENSE.llama.cpp"):
         parts.append((ROOT / "tools/magnitude" / license_name).read_text(encoding="utf-8"))
+    parts.append("\nWindows installer only - llama.cpp b13171 (CPU and Vulkan)\n"
+                 "https://github.com/ggml-org/llama.cpp/releases/tag/b13171\n")
+    for license_path in sorted((ROOT / "tools/llama").glob("*LICENSE*")):
+        parts.extend([license_path.name, license_path.read_text(encoding="utf-8")])
     path = DIST / "Third-Party-Notices.txt"
     path.write_text("\n".join(parts), encoding="utf-8")
     return path

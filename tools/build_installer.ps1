@@ -10,6 +10,12 @@ if ($LASTEXITCODE) { throw 'Magnitude download failed' }
 python tools/stage_magnitude.py build/magnitude.tar.gz
 if ($LASTEXITCODE) { throw 'Magnitude failed verification' }
 
+$llama = 'https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip'
+curl.exe -fsSL --retry 3 $llama -o build/llama.zip
+if ($LASTEXITCODE) { throw 'llama.cpp download failed' }
+python tools/stage_llama.py build/llama.zip
+if ($LASTEXITCODE) { throw 'llama.cpp failed verification' }
+
 curl.exe -fsSL --retry 3 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o build/WebView2.exe
 if ($LASTEXITCODE) { throw 'WebView2 bootstrapper download failed' }
 $signature = Get-AuthenticodeSignature build/WebView2.exe

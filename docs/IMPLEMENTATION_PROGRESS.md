@@ -2,6 +2,15 @@
 
 ## Current handoff
 
+### Windows disk-backed GGUF
+
+The installer stages the pinned llama.cpp b13171 CPU and Vulkan server subset. The build checks the archive and each launch checks the installed file set. See ssd_engine.py, ram_engine.py, providers.py and tools/stage_llama.py. The desktop-only control accepts a rediscovered file ID or opens a native picker. Paths and per-process tokens stay outside the Workbench. File IDs use location, size and modification time. Only open trusted weights.
+
+**Add models → Run from SSD** uses lazy mapping, one inference slot, CPU experts and automatic layer placement or CPU only. Windows manages page residency. Stop the resident engine before opening a mapped model. The separate SSD provider shares the local execution lock and pins the selected alias. Run the installer to add these libraries.
+
+On the same laptop where the resident plan rejected the 35B model, a two-shard Qwen4 35B A3B IQ2_XXS (23,139,428,832 bytes) returned 21 for 17 + 4 through the Workbench with zero cloud calls. LFM3 Q8 returned 4 for 2 + 2 in CPU-only mode. These checks cover short text generation. Tools, images, long contexts and Kimi K3 remain unverified.
+
+
 ### Windows setup and in-app downloads
 
 The per-user installer offers Ollama by default when missing. It checks the default location, PATH and Ollama’s registered install folder. The installer downloads the upstream v0.40.22 Windows setup, requires its pinned SHA-256 and offers a way back to skip it on failure. An existing installation remains separate. The portable updater only updates HALO.exe. WebView2 remains a prerequisite that setup can supply.

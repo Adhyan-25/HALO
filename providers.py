@@ -476,8 +476,11 @@ def _magnitude_request(path, body=None):
 def magnitude_models():
     """Accept the local GGUF namespaces only, never custom provider listings."""
     try:
+        engine = ram_engine.engine
+        if engine and engine.mapped:
+            return engine.inventory()["data"]
         rows = _magnitude_request("models").get("data")
-    except ProviderError:
+    except (ProviderError, OSError, ValueError):
         return []
     return magnitude_entries(rows)
 
@@ -494,7 +497,7 @@ def magnitude_entries(rows):
             continue
         local = model.startswith("local:") and row.get("owned_by") in ("folder", "ollama", "magnitude")
         gguf = model.startswith("hf:") and model.lower().endswith(".gguf") and row.get("owned_by") in ("magnitude", "huggingface", "huggingface-cache")
-        if model in models or not (local or gguf) or row.get("object") != "model":
+        if model.startswith("local:ssd-") or model in models or not (local or gguf) or row.get("object") != "model":
             models[model] = None
             continue
         context = row.get("context_length")
@@ -511,8 +514,12 @@ def magnitude_entries(rows):
     return [item for item in models.values() if item][:40]
 
 
-def _magnitude_stage(model, prompt, limit, plain):
-    entry = next((item for item in magnitude_models() if item["id"] == model), None)
+def _gguf_stage(provider, model, prompt, limit, plain):
+    engine = ram_engine.engine
+    if provider == "ssd" and (not engine or not engine.mapped or engine.mapped.info["id"] != model):
+        raise ProviderError("Reopen this GGUF in Add models.", model=model)
+    entry = next((item for item in magnitude_models() if item["id"] == model
+                  and item.get("provider", "magnitude") == provider), None)
     if not entry:
         raise ProviderError("Local model unavailable. Open Add models to check the engine and free RAM.", model=model)
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
@@ -521,7 +528,14 @@ def _magnitude_stage(model, prompt, limit, plain):
         body["reasoning_effort"] = "none"
     if not plain and entry["json"]:
         body["response_format"] = {"type": "json_object"}
-    result = _magnitude_request("chat/completions", body)
+    if provider == "ssd":
+        body.update(max_tokens=min(512, limit), cache_prompt=False)
+        try:
+            result = engine.request("/v1/chat/completions", body)
+        except (OSError, ValueError, http.client.HTTPException):
+            raise ProviderError("SSD inference failed. Shorten the prompt or reload the GGUF.", model=model) from None
+    else:
+        result = _magnitude_request("chat/completions", body)
     try:
         choice = result["choices"][0]
         text = choice["message"]["content"]
@@ -533,7 +547,7 @@ def _magnitude_stage(model, prompt, limit, plain):
                 "input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens"),
                 "stop_reason": "output-limit" if choice.get("finish_reason") == "length" else None}
     except (KeyError, TypeError, ValueError, IndexError, AttributeError):
-        raise ProviderError("Unexpected Magnitude model or response.", model=model) from None
+        raise ProviderError("Unexpected local model or response.", model=model) from None
 
 
 def relay_stage(
@@ -569,7 +583,7 @@ def relay_stage(
         raise ValueError("Prompt must be between 1 and 50,000 characters.")
     limit = max(32, min(4096, int(max_output_tokens)))
     guarded = provider == "openrouter" and strict_zero_cost or openrouter_free_route(provider, model)
-    if strict_zero_cost and provider not in ("openrouter", "ollama", "magnitude"):
+    if strict_zero_cost and provider not in ("openrouter", "ollama", "magnitude", "ssd"):
         raise ValueError(ZERO_COST_ERROR)
 
     if reasoning_effort is not None and (
@@ -583,10 +597,10 @@ def relay_stage(
         raise ValueError("Quick greetings require a local Ollama solve request.")
     if expected_local_digest is not None and provider != "ollama":
         raise ValueError("Expected a verified local Ollama digest.")
-    if provider == "magnitude":
+    if provider in ("magnitude", "ssd"):
         if api_key:
-            raise ValueError("Local Magnitude does not accept API keys.")
-        return _magnitude_stage(model, prompt, limit, plain_reply)
+            raise ValueError("Local engines do not accept API keys.")
+        return _gguf_stage(provider, model, prompt, limit, plain_reply)
     if provider == "ollama":
         resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
         if not resolved:

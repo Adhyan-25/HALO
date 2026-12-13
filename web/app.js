@@ -17,6 +17,10 @@ const POLICIES = {
 
 
 const PROVIDERS = {
+  ssd: {
+    id: "ssd", name: "SSD · llama.cpp", short: "SSD", requiresKey: false, localOnly: true,
+    tierHint: "Local inference with memory-mapped GGUF", docsUrl: "https://github.com/ggml-org/llama.cpp"
+  },
   magnitude: {
     id: "magnitude", name: "Magnitude", short: "Magnitude", requiresKey: false, localOnly: true,
     tierHint: "Local inference through Magnitude", docsUrl: "https://magnitude.dev/"
@@ -514,8 +518,8 @@ function resolvedModelName(entry) {
 }
 
 function isProviderUnlocked(provider) {
-  if (provider === "magnitude")
-    return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.magnitude_models?.length);
+  if (provider === "magnitude" || provider === "ssd")
+    return runtimeInfo.runtime === "local" && runtimeInfo.magnitude_models?.some(m => (m.provider || "magnitude") === provider);
   if (provider === "ollama") {
     return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.local_models?.length);
   }
@@ -525,7 +529,7 @@ function isProviderUnlocked(provider) {
 
 function isModelReady(model) {
   if (!model || !isProviderUnlocked(model.provider)) return false;
-  if (model.provider === "magnitude") return runtimeInfo.magnitude_models.some(m=>m.id===model.model);
+  if (model.provider === "magnitude" || model.provider === "ssd") return runtimeInfo.magnitude_models.some(m=>m.id===model.model);
   if (model.provider !== "ollama") return true;
   return runtimeInfo.local_models.includes(resolvedModelName(model));
 }
@@ -995,7 +999,9 @@ function renderLibraryCard(record) {
     element("code", "model-library-id", actualId)
   );
 
-  if (model.provider === "magnitude") {
+  if (model.provider === "ssd") {
+    card.append(element("p","field-note","Local text model. Windows caches active GGUF pages in RAM."));
+  } else if (model.provider === "magnitude") {
     card.append(element("p","field-note","Local text model. Magnitude manages RAM, GPU and disk usage."));
   } else if (access === "offline" && runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (model.suggestedDownload || model.model === "auto") {
@@ -1851,7 +1857,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   const apiKey = local ? "" : getStoredKey(entry.provider);
   const useSavedConnection = !local && !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
   if (local && !isModelReady(entry)) {
-    throw Object.assign(new Error("Install the Ollama model and refresh local models."), { input_tokens: 0, output_tokens: 0 });
+    throw Object.assign(new Error("Open Add models and refresh your local models."), { input_tokens: 0, output_tokens: 0 });
   }
   const localServerProvider = runtimeInfo.runtime === "local" &&
     (local || runtimeInfo.server_providers?.[entry.provider]);

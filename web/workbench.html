@@ -290,6 +290,16 @@
           <button type="button" class="text-button" id="ram-folder">Choose GGUF folder</button>
           <button type="button" class="text-button" id="ram-refresh" hidden>Refresh</button>
         </div>
+        <div id="ram-ssd" hidden>
+          <h3>Run from SSD</h3>
+          <p class="field-note">For models larger than RAM. Open a trusted GGUF or its first part. Loading and replies can take minutes.</p>
+          <div class="ram-actions">
+            <select id="ram-files" aria-label="GGUF on disk"></select>
+            <button id="ram-load" type="button" class="button button-secondary compact">Load GGUF</button>
+            <button id="ram-browse" type="button" class="text-button">Browse files</button>
+            <label><input id="ram-no-gpu" type="checkbox"> CPU only</label>
+          </div>
+        </div>
         <div id="ram-starter" hidden>
           <p class="field-note">Optional local model from Hugging Face · <a class="text-link" href="https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE" target="_blank" rel="noopener noreferrer">LFM Open License</a></p>
           <button id="ram-download" type="button" class="button button-secondary compact">Download LFM3 1.7B · 1.85 GB</button>
@@ -454,7 +464,7 @@
           <p class="field-note" id="custom-model-status" role="status"></p>
         </div></details>
         <button type="button" class="text-button" id="refresh-models">Refresh local models</button>
-        <p class="field-note">In Desktop, open Magnitude or run <code>magnitude serve</code> and refresh to see installed text models. Magnitude manages RAM and GPU usage.</p>
+        <p class="field-note">In Windows Desktop, open Add models to run local text models in RAM or from SSD. For a separate Magnitude installation, run <code>magnitude serve</code> and refresh.</p>
       </section>
       <section class="settings-section" aria-labelledby="history-settings-title">
         <h3 id="history-settings-title">Saved history</h3>

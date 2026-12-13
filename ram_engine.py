@@ -1,4 +1,4 @@
-"""Private local Magnitude inference for the Windows installer."""
+"""Private Magnitude and memory-mapped GGUF inference for the Windows installer."""
 import hashlib
 import http.client
 import json
@@ -11,6 +11,7 @@ import threading
 import urllib.request
 from tempfile import NamedTemporaryFile
 
+import ssd_engine
 from local_models import _dxgi_adapters, _ram_gb
 
 BUILD = "0.1.0+src.3697f81e4f79e21fbf3bf793"
@@ -96,7 +97,9 @@ def prefer_discrete_vulkan(env):
 
 
 class Engine:
-    def __init__(self, root, data, picker):
+    def __init__(self, root, data, picker, file_picker=None):
+        self.file_picker = file_picker
+        self.mapped = None
         self.root, self.data, self.picker = root, data, picker
         self.process = self.port = self.token = None
         self.lock = threading.RLock()
@@ -143,6 +146,10 @@ class Engine:
             proc = self.process
             if proc is not None:
                 self.port = self.token = None
+                if self.mapped:
+                    self.mapped.stop()
+                    self.process = self.mapped = None
+                    return
                 proc.stdin.close()  # --exit-on-stdin-eof also covers a parent crash.
                 try:
                     proc.wait(timeout=6)
@@ -156,6 +163,31 @@ class Engine:
         self.closed = True
         self.cancel.set()
         self.stop()
+
+    def child_env(self):
+        self.token = secrets.token_hex(32)
+        return {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
+                if k in os.environ}
+
+    def open_ssd(self, cpu, model):
+        if self.process or self.closed:
+            raise ValueError("Stop the current engine before loading a GGUF.")
+        if model:
+            choice = ssd_engine.discover(self.data).get(model)
+            if not choice:
+                raise ValueError("That GGUF changed or moved. Refresh the model list.")
+            path, info = choice
+        else:
+            picked = self.file_picker() if self.file_picker else None
+            if not picked:
+                return
+            path = Path(picked[0])
+            info = ssd_engine.model_info(path)
+        env = self.child_env()
+        prefer_discrete_vulkan(env)
+        self.mapped = ssd_engine.MappedModel(self.root / "llama", path, info, cpu, env, self.token)
+        self.process, self.port = self.mapped.process, self.mapped.port
+        self.device = "CPU only" if cpu else "Automatic GPU fit"
 
     def start(self):
         verify(self.root)
@@ -174,9 +206,7 @@ class Engine:
         args = [str(self.root / EXE), "serve", "--installation", str(self.root / "installation.json"),
                 "--bind", "127.0.0.1:0", "--exit-on-stdin-eof", "--model-store", str(self.data / "store"),
                 "--cache-root", str(self.data / "cache"), "--local-models-config", str(config)]
-        self.token = secrets.token_hex(32)
-        env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
-               if k in os.environ}
+        env = self.child_env()
         if self.cpu_only:
             args.extend(["--devices-config", str(self.root / "cpu.json")])
         else:
@@ -208,6 +238,8 @@ class Engine:
             raise OSError("Engine stopped")
         # First-run Vulkan compilation exceeded five minutes on the GTX 1650.
         inference_timeout = 900 if self.device != "CPU" else 300
+        if self.mapped:
+            inference_timeout = 1800
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=inference_timeout if body else 8)
         try:
             conn.request("POST" if body else "GET", path, json.dumps(body) if body else None,
@@ -223,6 +255,17 @@ class Engine:
             conn.close()
 
     def inventory(self):
+        if self.mapped:
+            with self.lock:
+                if not self.mapped:
+                    raise OSError("Engine stopped")
+                try:
+                    rows = self.mapped.inventory(self.request)
+                except TimeoutError:
+                    self.stop()
+                    raise ValueError("Loading took over 15 minutes. Try a smaller GGUF.") from None
+                return dict(data=rows, mapped=self.mapped.info, scanning=not rows, device=self.device,
+                            available=_ram_gb(available=True))
         # Assessments also contain remote catalogue candidates. Never expose those.
         local = self.request("/api/v1/local-models")
         states = {x["subject"]["modelId"]: x["state"] for x in
@@ -243,7 +286,7 @@ class Engine:
         return dict(data=ready, scanning=scanning, available=available, found=len(installed),
                     device=self.device)
 
-    def control(self, action):
+    def control(self, action, model=None):
         with self.lock:
             if not (self.root / EXE).is_file():
                 return {"state": "portable"}
@@ -257,6 +300,10 @@ class Engine:
             if self.download_error:
                 error, self.download_error = self.download_error, None
                 raise ValueError(error)
+            if self.mapped and action not in ("stop", "status"):
+                raise ValueError("Stop the SSD engine first.")
+            if action in ("ssd", "ssd-cpu"):
+                self.open_ssd(action == "ssd-cpu", model)
             if action == "download":
                 if not self.process or (self.data / "models" / STARTER).exists():
                     raise ValueError("Check local models before downloading.")
@@ -283,11 +330,16 @@ class Engine:
                     self.stop()
                     action = "start"
             if self.process and self.process.poll() is not None:
+                failed = self.mapped
                 self.stop()
+                if failed:
+                    raise ValueError("GGUF failed to load or stopped. Check model support and free memory, or retry on CPU.")
                 if action != "start":
                     raise ValueError("The local engine stopped. Start it again or choose a smaller model.")
             if action == "start" and not self.process:
                 self.start()
             if not self.process:
-                return {"state": "off"}
+                installed = (self.root / "llama/llama-server.exe").is_file()
+                options = [info for _, info in ssd_engine.discover(self.data).values()] if installed else []
+                return {"state": "off", "ssd": installed, "files": options}
             return {"state": "running", "starter": (self.data / "models" / STARTER).exists()}

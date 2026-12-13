@@ -34,7 +34,7 @@ _ACTIVE_SOLVES = {}
 @contextmanager
 def relay_slot(provider, group):
     """Keep the desktop busy until both independent text solves finish."""
-    if provider in ("ollama", "magnitude"):
+    if provider in ("ollama", "magnitude", "ssd"):
         provider = "local"
     with _RELAY_GATE:
         if _ACTIVE_SOLVES:
@@ -366,17 +366,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(403, {"error": "Open Add models in HALO Desktop."})
             try:
                 body = self._read_json(128)
-                if body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel")]:
+                if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu"):
+                    if set(body) - {"action", "model"} or not isinstance(body.get("model", ""), str):
+                        raise ValueError()
+                elif body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel")]:
                     raise ValueError()
             except (ValueError, TypeError):
                 return self.respond(400, {"error": "Choose an engine action."})
             if not RUN_LOCK.acquire(blocking=False):
                 return self.respond(409, {"error": "Finish the current task first."})
             try:
-                result = engine.control(body["action"])
+                result = engine.control(**body) if "model" in body else engine.control(body["action"])
                 if result["state"] == "running":
                     inventory = engine.inventory()
-                    result.update(models=magnitude_entries(inventory.pop("data")), **inventory)
+                    rows = inventory.pop("data")
+                    result.update(models=rows if inventory.get("mapped") else magnitude_entries(rows), **inventory)
                 return self.respond(200, result)
             except ValueError as exc:
                 return self.respond(400, {"error": str(exc) or "Check the engine installation."})

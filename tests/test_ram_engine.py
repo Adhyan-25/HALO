@@ -125,6 +125,8 @@ class EngineTests(unittest.TestCase):
                 server.desktop = True
                 self.assertEqual(send(action, "https://example.org"), 403)
                 self.assertEqual(send(dict(action, path="arbitrary")), 400)
+                self.assertEqual(send(dict(action="ssd", path="arbitrary")), 400)
+                self.assertEqual(send(dict(action="ssd", model=["bad"])), 400)
                 with app.RUN_LOCK:
                     self.assertEqual(send(action), 409)
                 self.assertEqual(send(action), 200)

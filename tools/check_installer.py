@@ -9,6 +9,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from ram_engine import Engine
+import ssd_engine
 
 
 def run(exe, *args):
@@ -50,6 +51,10 @@ if __name__ == "__main__":
             check_ollama()
         assert (target / "HALO.exe").is_file()
         assert "Magnitude ICN" in (target / "Third-Party-Notices.txt").read_text(encoding="utf8")
+        assert "llama.cpp b13171" in (target / "Third-Party-Notices.txt").read_text(encoding="utf8")
+        folder = target / "engine/llama"
+        ssd_engine.verify(folder)
+        subprocess.run([str(folder / "llama-server.exe"), "--version"], cwd=folder, check=True, timeout=60)
         engine = Engine(target / "engine", Path(temp) / "data", None)
         try:
             assert engine.control("start")["state"] == "running"
@@ -61,5 +66,6 @@ if __name__ == "__main__":
         finally:
             engine.close()
         run(target / "unins000.exe")
+        assert not (folder / "llama-server.exe").exists()
         assert not (target / "HALO.exe").exists()
         assert not (target / "engine/bin/magnitude-inference.exe").exists()

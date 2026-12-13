@@ -6,7 +6,9 @@ function initRamEngine() {
   const status = get("status"), select = get("model"), toggle = get("toggle");
   let timer, pending = false, state, polls = 0;
 
-  async function update(action) {
+  const files = get("files");
+  const weightSize = row => (row.size / 1e9).toFixed(2) + " GB";
+  async function update(action, model) {
     if (pending) return;
     pending = true;
     clearTimeout(timer);
@@ -14,13 +16,15 @@ function initRamEngine() {
     const buttons = panel.querySelectorAll("button");
     buttons.forEach(button => { button.disabled = true; });
     const messages = {cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
+      ssd:model ? "Mapping model files…" : "Choose a trusted GGUF file.",
+      "ssd-cpu":model ? "Mapping model files for CPU…" : "Choose a trusted GGUF file.",
       folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
       download:"Connecting to Hugging Face…"};
     if (messages[action]) status.textContent = messages[action];
     try {
       const response = await fetch("/api/ram-engine", {
         method:"POST", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
-        body:JSON.stringify({action})
+        body:JSON.stringify({action, model})
       });
       if (response.status === 404) return;
       const data = await response.json();
@@ -32,12 +36,21 @@ function initRamEngine() {
       panel.hidden = false;
       toggle.hidden = !running && state !== "off" && !downloading;
       toggle.textContent = downloading ? "Cancel download" : running ? "Stop engine" : "Start engine";
-      get("install").hidden = !portable;
+      const needsSetup = state === "off" && data.ssd === false;
+      get("install").hidden = !portable && !needsSetup;
+      get("install").textContent = needsSetup ? "Install the SSD engine with HALO-Setup.exe" : "Get HALO-Setup.exe";
       get("cpu").hidden = state !== "off";
-      get("folder").hidden = portable || downloading;
+      get("folder").hidden = portable || downloading || Boolean(data.mapped);
+      get("ssd").hidden = state !== "off" || !data.ssd;
+      if (!get("ssd").hidden) {
+        const selected = files.value;
+        files.replaceChildren(...data.files.map(row => new Option(row.name + " · " + weightSize(row), row.id)));
+        if (data.files.some(row => row.id === selected)) files.value = selected;
+        files.hidden = get("load").hidden = !data.files.length;
+      }
       get("refresh").hidden = !running;
       get("choices").hidden = !rows.length;
-      get("starter").hidden = !running || data.starter || rows.length > 0 || (data.scanning && polls < 20);
+      get("starter").hidden = !running || data.mapped || data.starter || rows.length > 0 || (data.scanning && polls < 20);
       if (portable) {
         status.textContent = "Install HALO for Windows to use the built-in engine. Your chats and settings stay on this PC.";
       } else if (downloading) {
@@ -47,26 +60,33 @@ function initRamEngine() {
         if (action === "stop" || previous === "running") await refreshInstalledTaskModels();
       } else {
         const current = select.value;
+        select.dataset.provider = data.mapped ? "ssd" : "magnitude";
         select.replaceChildren(...rows.map(row => new Option(row.name, row.id)));
         if (rows.some(row => row.id === current)) select.value = current;
         const device = (data.device || "CPU") + (data.available == null ? "" : " · " + data.available + " GiB RAM free");
         select.onchange = () => {
           const row = rows[select.selectedIndex];
           if (!row) return;
+          if (data.mapped) {
+            status.textContent = "SSD · " + weightSize(row) + " mapped · " + device + ". Text only · 2,048 tokens.";
+            return;
+          }
           const usage = row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
           status.textContent = device + ". " + (row.loaded ? "Allocated " : "Estimated ") + usage + "."
             + (row.loaded ? "" : " First load can take several minutes.");
         };
         if (rows.length) select.onchange();
+        else if (data.mapped) status.textContent = "Loading " + data.mapped.name + " · " + weightSize(data.mapped)
+          + " from disk. " + device + ". Stop engine to cancel.";
         else status.textContent = device + ". " + (data.scanning && polls < 20 ? "Checking local models…"
-          : data.found ? "No compatible model fits right now. Free some memory or choose a smaller GGUF."
+          : data.found ? "No model fits in memory. Stop the engine to try Run from SSD."
           : "No models found. Choose a GGUF folder or get the starter model.");
         runtimeInfo.magnitude_models = rows;
         installLocalTaskModels(runtimeInfo.local_models || []);
         renderSlotControls();
         syncForm();
       }
-      if (downloading || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
+      if (downloading || (data.mapped && data.scanning) || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
     } catch (error) {
       panel.hidden = false;
       status.textContent = error.message || "Could not check local models. Try again.";
@@ -80,12 +100,15 @@ function initRamEngine() {
   refreshRamEngine = () => update("status");
   toggle.onclick = () => update(state === "downloading" ? "cancel" : state === "running" ? "stop" : "start");
   get("cpu").onclick = () => update("cpu");
+  const load = model => update(get("no-gpu").checked ? "ssd-cpu" : "ssd", model);
+  get("load").onclick = () => load(files.value);
+  get("browse").onclick = () => load();
   get("folder").onclick = () => update("folder");
   get("refresh").onclick = () => { polls = 0; refreshRamEngine(); };
   get("download").onclick = () => update("download");
   get("chat").onclick = () => {
     if (busy) { status.textContent = "Finish the current task before switching."; return; }
-    const model = getModelById("magnitude:" + select.value);
+    const model = getModelById(select.dataset.provider + ":" + select.value);
     if (!model || !isModelReady(model)) { refreshRamEngine(); return; }
     noteDirectModel(model);
     pickComposerRoute(model.id);
@@ -250,7 +273,8 @@ function installLocalTaskModels(names) {
   }
   if (runtimeInfo.runtime==="local") for (const row of runtimeInfo.magnitude_models || []) {
     if (!/^(?:local|hf):[a-zA-Z0-9._:/-]{1,117}$/.test(row.id)) continue;
-    MODELS.push({id:"magnitude:"+row.id,provider:"magnitude",model:row.id,label:row.name || row.id,
+    const provider = row.provider === "ssd" ? "ssd" : "magnitude";
+    MODELS.push({id:provider+":"+row.id,provider,model:row.id,label:row.name || row.id,
       runtimeContext:row.context,exactModel:true,tag:"Local",isCloud:false,rates:null,slots:["primary","cloud"]});
   }
   for(const model of names.slice(0,40)) {

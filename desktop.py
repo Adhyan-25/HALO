@@ -239,6 +239,8 @@ def main():
         ram_engine.engine = ram_engine.Engine(
             root / "engine", APP_DIRECTORY / "LocalEngine",
             lambda: window.create_file_dialog(webview.FileDialog.FOLDER),
+            lambda: window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                              file_types=("GGUF model (*.gguf)",)),
         )
         server.engine = ram_engine.engine
         server.desktop_appearance = lambda theme: sync_window_caption(window, theme)
