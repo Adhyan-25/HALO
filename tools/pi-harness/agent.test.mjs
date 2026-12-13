@@ -174,6 +174,28 @@ test("document tools read UTF-8 text by offset and search it alongside calculato
   assert.ok(f.requests[3].messages.some(message => message.role === "tool" && message.content.includes("42")));
 });
 
+test("the attached text advertises zero-based Unicode offsets without accepting invented file arguments", async () => {
+  const document = "🌱AB";
+  const f = daemon({ replies: [
+    { tool_calls: [toolCall("read_document", { offset: 2 })] },
+    { content: "B" },
+  ] });
+  const result = await run(f, { document });
+  const first = f.requests[0];
+  const schema = first.tools.find(t => t.function.name === "read_document").function.parameters;
+  assert.deepEqual(schema.properties.offset, { type: "integer", minimum: 0, maximum: 2 });
+  assert.match(first.messages[0].content, /read_document.*"offset":0/);
+  assert.ok(!JSON.stringify(first).includes(document));
+  assert.equal(f.requests[1].messages.find(m => m.role === "tool").content, "B");
+  assert.equal(result.agent.documentCalls, 1);
+
+  for (const args of [{ offset: 0, document: "made-up.txt" }, { offset: 3 }]) {
+    const bad = daemon({ replies: [{ tool_calls: [toolCall("read_document", args)] }] });
+    await assert.rejects(run(bad, { document }));
+    assert.equal(bad.chats.length, 1);
+  }
+});
+
 test("document input accepts at most 12,000 UTF-8 bytes", async () => {
   const within = "é".repeat(6000);
   const f = daemon({ replies: [{ content: "readable" }] });
