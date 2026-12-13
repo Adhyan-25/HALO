@@ -52,7 +52,8 @@
   </header>
   <main id="main" class="minimal-main">
     <h1 class="minimal-title">Setup guide</h1>
-    <div class="minimal-actions guide-download"><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
+    <p class="guide-intro">Chat online with a cloud provider or install HALO for Windows to run models on your PC.</p>
+    <div class="minimal-actions guide-download"><a class="minimal-secondary" href="/workbench#models">Add models</a><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
     <section class="minimal-list" aria-label="Setup topics">
     <details class="minimal-disclosure halo-card" id="topic-first-run">
       <summary>Install HALO</summary>
@@ -81,8 +82,8 @@
       <div class="minimal-detail">
 <section class="wrap guide-section" id="cloud" aria-labelledby="cloud-title">
 <div class="guide-section-heading split-heading"><div><h2 id="cloud-title" class="sr-only">Connect a cloud model</h2></div><p>A cloud model answers online. To connect one, get an API key from its provider. This is a code that lets HALO use your account, and it’s separate from a chat subscription.</p></div>
-<div class="cloud-layout"><div class="cloud-card halo-card"><p class="label">IN THE WORKBENCH</p><ol class="numbered-list"><li>Open Add models in Workbench.</li><li>Choose the online service you want to connect.</li><li>Paste the API key and choose <strong>Connect</strong>.</li><li>If you use <strong>Test key</strong>, the provider may charge for the test.</li></ol></div>
-<div class="provider-card halo-card"><p class="label">SUPPORTED PROVIDERS</p><div class="provider-list"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>Anthropic</span><span>OpenAI</span></div><p>Choose Free Cloud to connect OpenRouter. Saved run traces exclude API keys.</p><p>Open Profile to see and manage your cloud allowance. Provider quotas and billing are separate.</p></div></div>
+<div class="cloud-layout"><div class="cloud-card halo-card"><p class="label">IN THE WORKBENCH</p><ol class="numbered-list"><li>Open <strong>Add models</strong> in Workbench.</li><li>Select <strong>Connect a provider</strong> and choose your service.</li><li>Paste the API key and choose <strong>Connect</strong>.</li><li>If you use <strong>Test key</strong>, the provider may charge for the test.</li></ol></div>
+<div class="provider-card halo-card"><p class="label">SUPPORTED PROVIDERS</p><div class="provider-list"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>Anthropic</span><span>OpenAI</span></div><p>Choose OpenRouter for its free or paid models. HALO keeps API keys out of saved run details.</p><p>Open Profile to see and manage your cloud allowance. Provider quotas and billing are separate.</p></div></div>
 <div class="note-strip halo-card"><span aria-hidden="true">↳</span><p>Cloud requests go from HALO to the provider you selected. The desktop app’s server runs on your computer and listens on loopback only. If you use the hosted web app, requests pass through a stateless proxy.</p></div></section>
       </div>
     </details>
@@ -90,18 +91,24 @@
       <summary>Run a model on your computer</summary>
       <div class="minimal-detail">
 <section class="local-section" id="local" aria-labelledby="local-title"><div class="wrap guide-section">
-<div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>In the installed app, open <strong>Add models → Run in RAM</strong>. Start the engine to find compatible local models, or choose a trusted GGUF folder. Select a model and click <strong>Use in chat</strong>. HALO uses a compatible GPU automatically. The first reply can take several minutes. Refresh to check RAM and VRAM allocations. Stop the engine to free memory or switch to <strong>Start with CPU only</strong>. Model weights are separate and can be several gigabytes. Ollama is optional.</p></div>
+<h2 id="local-title" class="sr-only">Local models</h2>
+<p>Open <strong>Add models</strong> in HALO for Windows. Start with a small download if you’re unsure what your PC can run.</p>
 <div class="local-setup-choices">
 <article class="local-card halo-card">
 <p class="label">EASIEST SETUP</p><h3>Download a model in HALO.</h3>
 <ol class="numbered-list">
 <li>Open <strong>Add models → Download model</strong>. HALO starts Ollama if needed.</li>
-<li>Choose a model, or use <strong>Local model fit → Scan this PC</strong> for a suggestion.</li>
+<li>Choose a model, or open <strong>Local model fit</strong> and select <strong>Scan this PC</strong> for a suggestion.</li>
 <li>Review the size and available space. Select <strong>Download model</strong> to start. You can cancel and retry.</li>
 <li>When it’s ready, choose <strong>Use in Workbench</strong>. Try: “Help me make a study plan.”</li>
 </ol>
 <p>The model runs on your computer. You need an internet connection to download it the first time, but ordinary local chats don’t need one after that.</p>
 </article>
+<details class="local-card halo-card">
+<summary>Use an existing model or run from SSD</summary>
+<p><strong>Run in RAM</strong> finds compatible models already on your PC. Select <strong>Start engine</strong>, choose a model and select <strong>Use in chat</strong>. HALO uses a compatible GPU automatically. Stop the engine to release memory or switch to CPU only.</p>
+<p><strong>Run from SSD</strong> can open models larger than RAM. Stop the RAM engine first, then download a GGUF model or browse to a trusted file. Open the first part of a split model. Large models can take minutes to respond and may still exceed your available memory.</p>
+</details>
 <details class="local-card terminal-card halo-card"><summary>Advanced: Use PowerShell</summary><pre><code># Optional install via winget
 winget install --id Ollama.Ollama --exact --source winget
 ollama pull llama3.2:3b

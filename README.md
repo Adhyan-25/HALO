@@ -2,7 +2,7 @@
 
 [Open HALO](https://halo-adhyan-25.vercel.app) · [Download HALO for Windows](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe) · [Setup guide](https://halo-adhyan-25.vercel.app/guide)
 
-HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional.
+HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional. With a model connected, choose **Learn**, **Write** or **Code** in a new chat to try a sample prompt. Edit it before sending.
 
 ## Windows quick start
 

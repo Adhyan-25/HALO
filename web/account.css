@@ -9,22 +9,10 @@
 .account-intro { min-width: 0; }
 .account-orbit {
   display: block;
-  width: 3.9rem;
-  height: 1.25rem;
-  margin-block: .5rem 1.65rem;
-  border: 2px solid var(--rust);
-  border-radius: 50%;
-  transform: rotate(-12deg);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--rust) 26%, transparent);
-}
-.account-kicker {
-  margin: 0 0 .75rem;
-  color: var(--rust);
-  font: 700 .7rem/1.25 var(--sans);
-  letter-spacing: .17em;
+  margin: 0 0 1rem -.7rem;
 }
 .account-intro h1 { margin: 0 0 .8rem; font: 650 clamp(1.7rem, 3.5vw, 2.3rem)/1.15 var(--sans); letter-spacing: -.04em; }
-.account-intro > p:not(.account-kicker) {
+.account-intro > p {
   max-width: 34ch; margin: 0; color: var(--muted); font-size: 1.02rem; line-height: 1.6;
 }
 .account-privacy {
@@ -71,7 +59,7 @@
 @media (max-width: 720px) {
   .account-page .account-main { grid-template-columns: minmax(0, 1fr); gap: 1.35rem; width: min(480px, calc(100% - 32px)); padding-block: 1.6rem 2.6rem; }
   .account-intro h1 { margin-bottom: .55rem; }
-  .account-intro > p:not(.account-kicker) { max-width: none; font-size: .93rem; }
+  .account-intro > p { max-width: none; font-size: .93rem; }
   .account-orbit, .account-privacy { display: none; }
 }
 .account-panel form .button-primary {

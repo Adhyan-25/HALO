@@ -86,19 +86,25 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
   padding-block: clamp(14px, 3vh, 32px);
 }
 .home-start h1 {
-  margin: 0 0 clamp(20px, 3svh, 30px);
-  font: 400 clamp(1.75rem, 7.7vw, 3rem)/1.15 var(--display);
-  letter-spacing: -.045em;
+  margin: 0;
+  font: 400 clamp(1.83rem, 8vw, 3.65rem)/1.1 var(--display);
+  letter-spacing: -.048em;
+  text-wrap: balance;
+}
+.home-intro {
+  font-size: clamp(.9rem, 2vw, 1.04rem);
+  color: var(--muted);
+  margin: .7rem auto clamp(1.25rem, 3.5svh, 2rem);
   text-wrap: balance;
 }
 #home-draft {
   width: 100%;
   min-width: 0;
   padding: 16px 14px 12px 20px;
-  border: 1px solid var(--line-soft);
-  border-radius: 24px;
+  border: 1px solid var(--entry-line);
+  border-radius: 26px;
   background: var(--paper-input);
-  box-shadow: 0 2px 4px #18160706, 0 8px 28px #18160708;
+  box-shadow: var(--entry-shadow);
   text-align: left;
 }
 #home-draft:focus-within { border-color: var(--line); }
@@ -251,6 +257,11 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
 
 @media (prefers-reduced-motion: no-preference) {
   html:has(.home-page) { scroll-behavior: smooth; }
+  .home-halo-travel canvas { animation: halo-appear .65s var(--ease) both; }
+  @keyframes halo-appear {
+    from { opacity: .25; transform: translateY(-8px) scale(.92); }
+    to { opacity: 1; transform: none; }
+  }
   .home-page :is(a, button, summary, #home-draft) {
     transition: background-color .22s, box-shadow .22s, color .22s, border-color .22s;
   }
@@ -277,9 +288,30 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
 @media (max-width: 420px) {
   .home-page .receipt-strip { column-gap: 12px; }
   .home-page .receipt-strip a { font-size: .75rem; }
-  #home-draft { padding: 14px 12px; border-radius: 18px; }
+  .home-intro { font-size: .875rem; }
+  #home-draft { padding: 14px 12px; border-radius: 22px; }
   .draft-actions { font-size: .75rem; gap: 8px; }
   .home-page main button { padding-inline: 12px; }
   .home-page footer nav { display: grid; grid-template-columns: auto auto; column-gap: 24px; }
   .home-page footer a { font-size: .75rem; }
+}
+@media (max-height: 680px) {
+  body.home-page .home-halo-anchor { width: min(70vw, 36svh); }
+  .home-intro { margin-block: .45rem 1rem; }
+  .home-page .hero-actions { margin-top: .3rem; }
+  .home-start { padding-block: 10px; }
+}
+.home-page .hero-actions a { color: var(--muted); font-weight: 500; }
+.home-page .hero-actions a:hover { color: var(--ink); }
+.home-page .hero-actions svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 355px) {
+  .home-page .hero-actions a { padding-inline: 7px; font-size: .8rem; }
 }

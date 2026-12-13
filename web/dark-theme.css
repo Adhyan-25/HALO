@@ -117,12 +117,17 @@ html[data-theme="dark"] .guide-page .trouble-list details,
 html[data-theme="dark"] .guide-page .setup-steps li { border-color: var(--line); }
 html[data-theme="dark"] .guide-page main a:not(.button, .minimal-primary) { color: var(--rust); }
 /* Shared neutral surfaces and gold action accents. */
+:root {
+  --entry-shadow: 0 1px 3px #41250906, 0 10px 32px -11px #5635091c;
+  --entry-line: color-mix(in srgb, var(--line-soft) 80%, var(--line));
+}
 html:root:not([data-theme="dark"]) {
   --paper: #fcfbf9; --paper-input: #fff; --paper-soft: #f5f4f1; --paper-ticket: #fff;
   --paper-band: #eeede9; --ink: #242422; --muted: #686761; --line: #bcbab3;
   --line-soft: #e5e3de; --rust: #835407; --rust-dark: #604009; --amber: #ffc357;
 }
 html:root[data-theme="dark"] {
+  --entry-shadow: 0 2px 4px #0001, 0 16px 36px -14px #0003;
   --paper: #1c1c1b; --paper-soft: #232322; --paper-input: #272726; --paper-ticket: #272726;
   --paper-band: #353533; --ink: #f6f5f1; --muted: #b8b7b0; --line: #5d5d58;
   --line-soft: #3e3e3b; --rust: #ffca6e; --rust-dark: #b8873b; --amber: #ffc357;
@@ -131,7 +136,7 @@ html:root body { background: var(--paper); color: var(--ink); }
 html:root body .site-header { background: var(--paper); border-bottom: 1px solid var(--line-soft); }
 html:root body .minimal-main { padding-block: clamp(2rem, 6vw, 5rem); }
 html:root body .minimal-title, html:root body .minimal-main > h1 {
-  font: 600 clamp(2rem, 5vw, 3.75rem)/1.1 "Segoe UI", sans-serif; letter-spacing: -.045em;
+  font: 400 clamp(2.15rem, 4.5vw, 3.5rem)/1.07 Georgia, serif; letter-spacing: -.045em;
 }
 html:root body .halo-card {
   border: 1px solid var(--line-soft); border-radius: 16px;

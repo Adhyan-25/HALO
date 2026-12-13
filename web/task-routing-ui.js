@@ -83,7 +83,7 @@ function initRamEngine() {
       } else if (downloading) {
         status.textContent = "Downloading LFM3 · " + data.progress + "%";
       } else if (!running) {
-        status.textContent = "Use a compatible GPU automatically or run on CPU. Scans local Ollama, Hugging Face and Magnitude models.";
+        status.textContent = "Find compatible models already on this PC. HALO uses a GPU when available.";
         if (data.downloaded) {
           status.textContent = "Download verified. Select Load GGUF to start.";
           get("library").open = false;

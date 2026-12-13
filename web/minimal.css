@@ -13,7 +13,6 @@ html[data-theme="dark"] body.halo-minimal {
   background: var(--paper);
   color: var(--ink);
 }
-.halo-minimal > .halo-atmosphere { display: none; }
 .halo-minimal .skip-link { position: fixed; top: 8px; left: 8px; z-index: 20; padding: .6rem; transform: translateY(-150%); background: var(--ink); color: var(--paper); }
 .halo-minimal .skip-link:focus { transform: none; }
 .halo-minimal .site-header {

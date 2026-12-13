@@ -277,6 +277,8 @@
   window.HaloLocalFit = { modelLabel, downloads, openDownloads, sizeLabel, enableScan(onInstalled) {
     if (!["127.0.0.1", "localhost"].includes(location.hostname)) return;
     useInstalled = onInstalled;
+    document.querySelector(".model-library-header p").textContent =
+      "Download a model to chat on this PC, or connect a cloud provider with your API key.";
     const connect = document.querySelector("#library-connect");
     connect.before(browse);
     connect.classList.replace("button-primary", "button-secondary");

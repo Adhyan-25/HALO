@@ -876,6 +876,10 @@ function renderConfiguredTriggers() {
       : form.elements.policy.value === "adaptive" ? "Smart routing" : policyName(form.elements.policy.value);
     document.querySelector("#" + slot + "-label").textContent = label;
     trigger.dataset.empty = String(!hasChoices);
+    if (slot === "primary") {
+      document.querySelector(".chat-start").hidden = hasChoices;
+      document.querySelector(".chat-examples").hidden = !hasChoices;
+    }
     trigger.setAttribute("aria-label", hasChoices ? chooseLabel + ", current: " + label : label);
     if (hasChoices) trigger.setAttribute("aria-haspopup", "dialog");
     else {
@@ -925,7 +929,7 @@ const libraryPageSize = 30;
 let libraryLimit = libraryPageSize;
 
 const libraryGroups = {
-  offline: "Offline",
+  offline: "Local models",
   free: "Free cloud",
   paid: "Paid cloud",
   unknown: "Pricing unverified"
@@ -988,16 +992,15 @@ function setLibraryOptions(select, choices, emptyLabel) {
 
 function renderLibraryCard(record) {
   const { model, actualId, company, pricing, access, metadata, rates } = record;
-  const card = element("article", "model-library-card halo-card");
+  const card = element("article", "model-library-card");
   const title = element("h3", "", model.label);
   title.tabIndex = -1;
   card.append(
     title,
-    element("span", "model-library-price", pricing),
-    element("p", "model-library-byline", [company, PROVIDERS[model.provider].name]
-      .filter(Boolean).join(" · ")),
-    element("code", "model-library-id", actualId)
+    element("p", "model-library-byline", [...new Set([company, PROVIDERS[model.provider].name, pricing].filter(Boolean))].join(" · "))
   );
+  const id = element("code", "model-library-id", actualId);
+  if (!model.suggestedDownload && actualId !== model.label && model.model !== "auto") card.append(id);
 
   if (model.provider === "ssd") {
     card.append(element("p","field-note","Local text model. Windows caches active GGUF pages in RAM."));
@@ -1017,8 +1020,8 @@ function renderLibraryCard(record) {
     setup.append(element("summary", "", "Setup guide"));
     const auto = model.model === "auto";
     setup.append(element("p", "", auto
-      ? "Install and start Ollama, download a model, then reopen HALO Desktop. Local Ollama uses a model HALO detects on this computer."
-      : "Install and start Ollama. Run this command in a terminal, then reopen HALO Desktop and choose the model."));
+      ? "Install HALO for Windows and leave Ollama selected during setup."
+      : "In HALO for Windows, choose Add models → Download model. If you prefer the terminal, run this with Ollama installed."));
     if (!auto) {
       const command = element("pre");
       command.append(element("code", "", "ollama pull " + model.model));
@@ -1176,6 +1179,7 @@ function renderModelResults() {
   const focusedFavorite = focused?.dataset.favoriteModelId;
   const focusedModel = focusedFavorite || focused?.dataset.modelId;
   list.replaceChildren();
+  let smartAvailable = false;
   if (composer) {
     const smart = element("button", "model-option");
     smart.type = "button";
@@ -1190,6 +1194,7 @@ function renderModelResults() {
       && (!strictZeroCostControl.checked || allowsStrictModel(model))
       && !HaloRoutingPreferences.routeBlock(model, prefs));
     const ready = HaloTasks.smartCandidates(eligible).ranked.length;
+    smartAvailable = ready > 0;
     smart.append(element("span", "model-option-name", "Smart routing"),
       element("span", "model-option-provider", ready ? `${ready} ready for chat` : "No eligible models in pool"), mark);
     smart.title = "Uses models enabled in Settings → Routing pool.";
@@ -1258,7 +1263,8 @@ function renderModelResults() {
   cycle.title = cycle.disabled ? (busy ? "Available after the reply finishes" : "No other favorite is available") : "Ctrl+Alt+P";
   document.querySelector("#model-count").textContent = composer
     ? busy ? "Finish or stop the current reply before switching models."
-      : "Smart chooses automatically. Pick a model to pin it."
+      : smartAvailable ? "Choose Smart or select one model for this chat."
+      : "Pick one model, or enable models for Smart in Settings → Routing pool."
     : models.length + (models.length === 1 ? " configured model" : " configured models");
 }
 
@@ -2904,7 +2910,7 @@ function renderHistory() {
   const container = document.querySelector("#history-content");
   document.querySelector("#history-count").textContent = `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
   if (!runs.length) {
-    container.replaceChildren(emptyState("No runs yet", "Completed and failed runs appear here after execution."));
+    container.replaceChildren(emptyState("No runs yet", "Your saved conversations and results will appear here."));
     return;
   }
   const rows = runs.map((run) => [
@@ -3684,6 +3690,15 @@ document.querySelector("#preflight-open").addEventListener("click", () => {
   tools.querySelector("summary").focus();
   openPreflight();
 });
+document.querySelector(".chat-examples").addEventListener("click", event => {
+  const button = event.target.closest("[data-example]");
+  const goal = form.elements.goal;
+  if (!button || busy || goal.value) return;
+  goal.value = button.dataset.example;
+  goal.dispatchEvent(new Event("input", { bubbles: true }));
+  goal.focus();
+});
+
 document.querySelector("#primary-trigger").addEventListener("click", (e) => {
   e.stopPropagation();
   toggleMenu("primary");

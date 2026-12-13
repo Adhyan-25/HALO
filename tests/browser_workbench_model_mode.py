@@ -55,6 +55,14 @@ def check(browser, host, width):
 
     assert page.locator("#library-provider").evaluate("el => getComputedStyle(el).appearance === 'auto'")
     changes = page.locator(".conversation-model-change")
+    assert page.locator(".chat-start").is_hidden()
+    assert page.locator(".welcome canvas").evaluate("canvas => getComputedStyle(canvas).visibility === 'hidden'")
+    for example in page.locator(".chat-examples button").all():
+        example.press("Enter")
+        assert page.locator("#goal").input_value() == example.get_attribute("data-example")
+        assert page.locator(".chat-examples").is_hidden()
+        assert page.evaluate("document.activeElement.id === 'goal' && calls.length === 0")
+        page.locator("#goal").fill("")
     open_picker()
     assert page.locator('#model-results [aria-pressed="true"]').get_attribute("data-model-id") == "smart-routing"
     label = page.locator('#model-results [data-model-id="ollama:fixture:latest"] .model-evidence').inner_text()

@@ -86,7 +86,7 @@ body > .halo-header.site-header {
 .halo-nav > .halo-nav-brand {
   justify-self: start;
   color: var(--ink);
-  font: 650 .85rem/1.2 "Segoe UI", sans-serif;
+  font: 650 .94rem/1.2 "Segoe UI", sans-serif;
   letter-spacing: .16em;
 }
 .halo-nav-actions {
@@ -116,6 +116,19 @@ body > .halo-header.site-header {
 .halo-nav-actions .updates-nav:hover {
   background: var(--paper-band);
 }
+@media (min-width: 1000px) {
+  .halo-nav-actions .nav-download {
+    padding-inline: 1rem;
+    border-color: var(--line-soft);
+    background: var(--paper-input);
+    border-radius: 1.5rem;
+    font-size: .82rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .halo-nav :is(a, button), .chat-examples button, .minimal-actions a,
+  .workspace-sidebar :is(a, button) { transition: background-color .2s, color .2s, border-color .2s; }
+}
 .nav-star-icon, .download-icon { display: block; flex: none; }
 .halo-nav-actions .updates-nav[data-state="available"] { color: var(--paper); background: var(--rust); border-color: var(--rust); }
 .halo-nav-actions .updates-nav[data-state="up_to_date"] { color: var(--pass); }
@@ -137,7 +150,8 @@ body > .halo-header .halo-nav nav a {
 body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   color: var(--ink);
   text-decoration: underline;
-  text-underline-offset: .3em;
+  text-decoration-color: var(--amber);
+  text-underline-offset: .4em;
 }
 .halo-header .halo-nav .theme-toggle {
   justify-self: end;

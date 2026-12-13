@@ -27,6 +27,9 @@ def check(browser, base, width, desktop):
             assert r.request.method == "POST"
             scans.append(path)
             return r.fulfill(json={"hardware": {"cpu": "Fixture CPU", "ram_gb": 8, "gpu": None}})
+        if path == "/api/ram-engine" and desktop and r.request.post_data_json == {"action": "status"}:
+            assert r.request.method == "POST" and r.request.headers["x-halo-setup"] == "1"
+            return r.fulfill(json={"state": "off", "ssd": True, "files": []})
         if r.request.method != "GET":
             unexpected_posts.append(path)
             return r.abort()
@@ -42,6 +45,7 @@ def check(browser, base, width, desktop):
 
     page.route("**/*", route)
     page.goto(base + "/")
+    expect(page.locator("#home-prompt")).to_be_editable()
     link = page.locator(".hero-actions").get_by_role("link", name="Add models", exact=True)
     expect(link).to_be_in_viewport()
     assert not link.evaluate("el => el.classList.contains('button')")
@@ -49,6 +53,9 @@ def check(browser, base, width, desktop):
     link.press("Enter")
     expect(page).to_have_url(base + "/workbench#models")
     expect(page.get_by_role("heading", name="Add models", exact=True)).to_be_visible()
+    if desktop:
+        expect(page.locator("#ram-ssd")).to_be_visible()
+        assert page.locator("#library-download").bounding_box()["y"] < page.locator("#ram-engine").bounding_box()["y"]
     access = page.get_by_role("combobox", name="Model type", exact=True)
     expect(access).to_be_visible()
     for option in ("Local models", "Free cloud", "Paid cloud", "All models"):

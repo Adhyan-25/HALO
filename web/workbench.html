@@ -27,6 +27,7 @@
   <script defer src="/routing-preferences.js"></script>
   <script defer src="/vendor/markdown-it-15.0.3.min.js"></script>
   <script defer src="/answer-markdown.js"></script>
+  <script defer src="/halo-orbit.js"></script>
   <script defer src="/app.js"></script>
 <meta property="og:type" content="website">
   <meta property="og:site_name" content="HALO">
@@ -150,7 +151,7 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
       <div class="welcome">
-        <img src="./halo-logo.svg" alt="" width="96" height="48">
+        <div class="gold-orbit" aria-hidden="true"><canvas></canvas></div>
         <h1>How can HALO help?</h1>
         <p class="field-note">Ask a question, work through code, or learn something new.</p>
       </div>
@@ -257,6 +258,14 @@
           <p class="sr-only" id="composer-tool-status" role="status"></p>
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
+        <div class="chat-start" hidden>
+          <span>Choose a model to send your first prompt.</span> <a href="/guide">Setup guide</a>
+        </div>
+        <div class="chat-examples" role="group" aria-label="Try a prompt" hidden>
+          <button type="button" data-example="Explain how a solar eclipse works, in simple terms."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8Zm1 4h4"/></svg>Learn</button>
+          <button type="button" data-example="Draft a friendly thank-you note after a job interview."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M3 21l5-1L21 7a3 3 0 0 0-4-4L4 16l-1 5Z"/></svg>Write</button>
+          <button type="button" data-example="Show me a short Python function that counts words and explain each line."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code</button>
+        </div>
       </article>
 
       </section>
@@ -271,29 +280,37 @@
       <header class="model-library-header">
         <div>
           <h1 id="model-library-title" class="minimal-title" tabindex="-1">Add models</h1>
-          <p>Choose a model that runs on your PC or connect a free or paid cloud model.</p>
+          <p>Connect a cloud provider to chat here, or use the Windows app to run models on your PC.</p>
         </div>
         <a class="text-link model-library-back" href="#workbench" data-view="workbench">Back to Workbench</a>
       </header>
+      <div class="model-library-connections" role="group" aria-label="Model setup">
+        <button id="library-connect" class="button button-primary compact" type="button" aria-haspopup="dialog">Connect a provider</button>
+        <button type="button" id="library-download" class="button button-secondary compact" aria-controls="model-downloads" aria-expanded="false" hidden>Download model</button>
+        <a id="library-local-guide" class="button button-secondary compact" href="/guide#topic-local">Set up Ollama</a>
+        <button id="library-custom" class="text-button" type="button" aria-haspopup="dialog">Add by model ID</button>
+      </div>
       <section id="ram-engine" aria-labelledby="ram-title" hidden>
-        <div class="ram-heading">
-          <h2 id="ram-title">Run in RAM</h2>
-          <button id="ram-toggle" class="button button-secondary compact" type="button">Start engine</button>
-        </div>
-        <p id="ram-status" role="status" class="field-note"></p>
-        <a id="ram-install" class="text-link" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Get HALO-Setup.exe</a>
-        <div id="ram-choices" hidden>
-          <select id="ram-model" aria-label="Local model and estimated RAM"></select>
-          <button id="ram-chat" type="button" class="button button-primary compact">Use in chat</button>
-        </div>
-        <div class="ram-actions">
-          <button type="button" class="text-button" id="ram-cpu" hidden>Start with CPU only</button>
-          <button type="button" class="text-button" id="ram-folder">Choose GGUF folder</button>
-          <button type="button" class="text-button" id="ram-refresh" hidden>Refresh</button>
+        <div class="ram-resident">
+          <div class="ram-heading">
+            <h2 id="ram-title">Run in RAM</h2>
+            <button id="ram-toggle" class="button button-secondary compact" type="button">Start engine</button>
+          </div>
+          <p id="ram-status" role="status" class="field-note"></p>
+          <a id="ram-install" class="text-link" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Get HALO-Setup.exe</a>
+          <div id="ram-choices" hidden>
+            <select id="ram-model" aria-label="Local model and estimated RAM"></select>
+            <button id="ram-chat" type="button" class="button button-primary compact">Use in chat</button>
+          </div>
+          <div class="ram-actions">
+            <button type="button" class="text-button" id="ram-cpu" hidden>Start with CPU only</button>
+            <button type="button" class="text-button" id="ram-folder">Choose GGUF folder</button>
+            <button type="button" class="text-button" id="ram-refresh" hidden>Refresh</button>
+          </div>
         </div>
         <div id="ram-ssd" hidden>
           <h3>Run from SSD</h3>
-          <p class="field-note">For models larger than RAM. Open a trusted GGUF or its first part. Loading and replies can take minutes.</p>
+          <p class="field-note">Open a trusted GGUF file. For a split model, choose the first part. Large models can be slow.</p>
           <div class="ram-actions">
             <select id="ram-files" aria-label="GGUF on disk"></select>
             <button id="ram-load" type="button" class="button button-secondary compact">Load GGUF</button>
@@ -320,12 +337,6 @@
           <button id="ram-download" type="button" class="button button-secondary compact">Download LFM3 1.7B · 1.85 GB</button>
         </div>
       </section>
-      <div class="model-library-connections" role="group" aria-label="Model setup">
-        <button id="library-connect" class="button button-primary compact" type="button" aria-haspopup="dialog">Connect a provider</button>
-        <button type="button" id="library-download" class="button button-secondary compact" aria-controls="model-downloads" aria-expanded="false" hidden>Download model</button>
-        <a id="library-local-guide" class="button button-secondary compact" href="/guide#topic-local">Set up Ollama</a>
-        <button id="library-custom" class="text-button" type="button" aria-haspopup="dialog">Add by model ID</button>
-      </div>
       <details class="model-library-advanced model-library-fit">
         <summary>Local model fit</summary>
         <div class="local-fit-panel" data-halo-local-fit></div>
@@ -435,9 +446,9 @@
     <div class="settings-body">
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage</h3>
-        <p class="field-note">HALO manages chat memory and reply length automatically. You can change the limits in Advanced settings.</p>
+        <p class="field-note">Adjust reply length and spending limits in Advanced settings.</p>
         <label class="storage-toggle"><input type="checkbox" id="strict-zero-cost"> Strict Zero Cost</label>
-        <p class="field-note">Allow local models and verified free OpenRouter text routes. HALO blocks paid or unverified cloud stages.</p>
+        <p class="field-note">Use only local models and verified free OpenRouter text models. Paid and unverified cloud requests are blocked.</p>
 
       </section>
       <section class="settings-section" aria-labelledby="connections-title">
@@ -465,7 +476,7 @@
         <div id="routing-preferences"></div>
         <label class="field-title fallback-label" id="fallback-label">Fallback model</label>
         <button class="model-trigger fallback-trigger" id="cloud-trigger" type="button" aria-haspopup="dialog" aria-labelledby="fallback-label cloud-label"><span class="trigger-dot" aria-hidden="true"></span><span id="cloud-label">Choose fallback</span><span class="trigger-tag" id="cloud-tag" hidden></span></button>
-        <p class="field-note">Smart can divide a request into steps. Set preferred work for each model or leave it on Automatic. Sample results and preferences can move an enabled cloud model ahead of a local one. Every cloud request counts toward the token allowance, including free-tier calls.</p>
+        <p class="field-note">Smart can split tasks across models. Your preferences and past results may favor cloud over local models. Free cloud calls also count toward your token limit.</p>
       </section>
       <section class="settings-section" aria-labelledby="pool-title">
         <h3 id="pool-title">Routing pool</h3>
@@ -507,12 +518,12 @@
       </section>
       <section class="settings-section">
         <h3>Compare models and usage</h3>
-        <p class="field-note">Compare Adaptive, selected-model-only, and fallback-model-only policies on your current request. Live comparisons can incur charges.</p>
+        <p class="field-note">Compare Smart with individual models on the same prompt. Each live request may cost money.</p>
         <div class="settings-actions"><button type="button" id="compare-button" class="button button-secondary"><span>Compare policies</span></button><button type="button" id="open-benchmark" class="text-button">View comparison →</button></div>
       </section>
       <section class="settings-section">
         <h3>Help &amp; project</h3>
-        <p class="field-note">Get set up with graphical or command-line instructions, connect a model, and troubleshoot the desktop app.</p>
+        <p class="field-note">Get help connecting models and using the desktop app.</p>
         <div class="settings-actions"><a href="/guide" class="button button-secondary compact" target="_blank" rel="noopener noreferrer">Setup guide ↗</a><a href="https://github.com/Adhyan-25/HALO" class="repo-star" target="_blank" rel="noopener noreferrer">☆ Star repo</a></div>
       </section>
     </div>

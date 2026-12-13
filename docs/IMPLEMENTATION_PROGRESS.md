@@ -2,6 +2,13 @@
 
 ## Current handoff
 
+### Home, Workbench and model setup
+
+Home, Workbench and Account share the gold ribbon in web/halo-orbit.js. The canvas projects the strands in perspective and pauses when hidden or docked. Reduced motion uses web/halo-logo.svg. The homepage keeps its scroll handoff and no longer blocks reloads with a timed splash.
+
+Workbench shows a setup link before the first model is ready. Learn, Write and Code insert editable examples into an empty prompt. They never submit a request or change providers. The models screen puts download and connection actions above the two local engine options. The desktop version still requires a user action before downloading, scanning hardware or starting an engine.
+
+
 ### Large model downloads
 
 The Windows SSD panel offers ten GGUF models independent of system memory. The pinned catalog in gguf_catalog.py lists repository revisions, LFS SHA-256 hashes and byte counts. Only the catalog name reaches the download endpoint. A native picker can change the destination for the session. The default library is under LocalEngine/GGUF. Pause retains partial files. Resume verifies completed shards and rehashes the prefix of the current one. A server that ignores byte ranges can restart that file.

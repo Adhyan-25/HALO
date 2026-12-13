@@ -84,9 +84,20 @@
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
-.guide-page .minimal-main > .minimal-title {
-  font: 650 clamp(1.8rem, 4vw, 2.65rem)/1.15 var(--sans);
-  letter-spacing: -.035em;
+.guide-page .minimal-main > .minimal-title { margin-bottom: .8rem; }
+.guide-intro {
+  margin: 0 0 1.5rem;
+  max-width: 56ch;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.guide-page .minimal-main { max-width: 52rem; }
+@media (max-width: 360px) {
+  .guide-page .minimal-list > .minimal-disclosure > summary { font-size: .875rem; }
+}
+.guide-page .guide-download { gap: .65rem; }
+@media (max-width: 420px) {
+  .guide-page .guide-download a { padding-inline: .75rem; font-size: .8rem; }
 }
 .guide-page .minimal-list > .minimal-disclosure > summary:hover,
 .guide-page .minimal-list > .minimal-disclosure[open] > summary { background: var(--paper-band); }
@@ -107,6 +118,6 @@
 
 .local-setup-choices { display: grid; gap: 12px; }
 .local-setup-choices details.local-card { padding: .8rem 1rem; }
-.local-setup-choices summary { cursor: pointer; min-height: 28px; align-content: center; font-weight: 650; }
+.local-setup-choices summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650; }
 .model-terms { display: grid; gap: .3rem; margin-bottom: 0; }
 .model-terms dd { margin: 0 0 .6rem; color: var(--muted); }

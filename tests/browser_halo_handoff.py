@@ -71,7 +71,7 @@ def check(browser, origin, width):
     expect(page.locator("#goal")).to_have_value("")
     page.goto(origin + "/")
     page.reload()
-    expect(page.locator("#halo-loading")).to_be_hidden(timeout=7000)
+    expect(page.locator("#halo-loading")).to_have_count(0)
     expect(page.locator("#home-prompt")).to_be_editable()
     page.close()
     print(f"PASS {width}px draft handoff, no auto-send or repeat draft")
