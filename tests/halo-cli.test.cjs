@@ -31,6 +31,28 @@ test("CLI keeps a pinned Ollama response truncated at its output limit out of re
   assert.doesNotMatch(JSON.stringify(result),/private partial draft/);
 });
 
+test("Smart CLI resumes a truncated local review without repeating the answer or requesting cloud access",async()=>{
+  const other="peer:1", chats=[];
+  const result=await run(["run","--smart","--local-only","--strict-zero-cost","--candidate",local,"--candidate","ollama:"+other,question],{
+    request:async(url,init)=>{
+      if(url.endsWith("/api/tags"))return Response.json({models:[{name:model,digest},{name:other,digest:"b".repeat(64)}]});
+      if(url.endsWith("/api/show"))return Response.json({model_info:{family:"fixture"}});
+      assert.equal(new URL(url).pathname,"/api/chat");
+      const body=JSON.parse(init.body);
+      chats.push(body);
+      const cutoff=chats.length===2;
+      const content=cutoff?"HIDDEN_REVIEW":reply(chats.length===1?"solve":"assess","Blue").text;
+      return Response.json({model:body.model,done_reason:cutoff?"length":"stop",message:{content},prompt_eval_count:12,eval_count:5});
+    }
+  });
+  assert.equal(result.answer,"Blue",result.stopReason);
+  assert.deepEqual(chats.map(c=>c.model),[model,other,model]);
+  assert.deepEqual(chats[1].messages,chats[2].messages);
+  assert.equal(result.steps[2].route.previousOutcome,"output-limit");
+  assert.equal(result.usage.cloud_calls,0);
+  assert.doesNotMatch(JSON.stringify(result),/HIDDEN_REVIEW/);
+});
+
 test("CLI preserves the OpenRouter throttle halt without returning upstream text",async()=>{
   const route = "openrouter:org/fixture:free";
   let calls = 0;

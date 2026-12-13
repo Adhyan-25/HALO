@@ -201,16 +201,64 @@ for(const code of ["MODEL_CONTEXT_LIMIT","MODEL_QUOTA_LIMIT"]){
     assert.equal(r.metrics.cloud_tokens,measured,"reported usage from the typed failure is retained");
   });
 }
-test("short Smart stops on a recognized cutoff instead of transferring models",async()=>{
-  const calls=[];
-  const r=await H.execute(options({call:async(m,p,s)=>{
-    calls.push([m.id,s]);
-    return {text:JSON.stringify(answer("incomplete")),input_tokens:20,output_tokens:20,stop_reason:"output-limit"};
+const cutoffReply = {text:"CUT_OFF_PAYLOAD",input_tokens:13,output_tokens:7,stop_reason:"output-limit"};
+test("short Smart restarts only a cut-off review with the same completed answer",async()=>{
+  const reviewer={...models[1],id:"peer",model:"peer"};
+  const r=await H.execute(options({models:[...models,reviewer],call:async(m,p,s)=>{
+    if(s==="solve")return reply(answer("Original answer"));
+    return m.id==="strong"?cutoffReply:reply(judge);
   }}));
-  assert.equal(r.status,"failed");
-  assert.equal(calls.length,1);
+  assert.equal(r.status,"completed",r.error);
+  assert.equal(r.result,"Original answer");
+  assert.deepEqual(r.steps.map(s=>[s.stage,s.model_id]),[["solve","cheap"],["assess","strong"],["assess","peer"]]);
+  const [,failed,replacement]=r.steps;
+  assert.equal(failed.error_code,"OUTPUT_LIMIT");
+  assert.equal(replacement.prompt,failed.prompt);
+  assert.match(replacement.prompt,/Original answer/);
+  assert.equal(replacement.check_method,"Separate model assessment");
+  assert.equal(replacement.route.previousOutcome,"output-limit");
+  assert.equal(replacement.route.transition,"switch");
+  assert.equal(r.metrics.cloud_tokens,100);
+  assert.doesNotMatch(JSON.stringify(r),/CUT_OFF_PAYLOAD/);
+});
+test("short Smart moves a cut-off answer to another eligible model once",async()=>{
+  const r=await H.execute(options({call:async(m,p,s)=>s==="assess"?reply(judge):
+    m.id==="cheap"?cutoffReply:reply(answer("Complete"))}));
+  assert.equal(r.result,"Complete");
+  assert.deepEqual(r.steps.filter(s=>s.stage==="solve").map(s=>s.model_id),["cheap","strong"]);
+  assert.doesNotMatch(JSON.stringify(r),/CUT_OFF_PAYLOAD/);
+});
+test("Smart never promotes a candidate when all reviewers hit the output limit",async()=>{
+  const r=await H.execute(options({call:async(m,p,s)=>s==="solve"?reply(answer("Awaiting review")):cutoffReply}));
+  assert.equal(r.status,"partial");
   assert.equal(r.result,"");
+  assert.equal(r.partial_results[0].assessed,false);
+  assert.deepEqual(r.steps.map(s=>s.model_id),["cheap","strong","cheap"]);
   assert.match(r.error,/output limit/i);
+});
+test("a reviewer cutoff cannot override the cloud request limit or missing usage",async()=>{
+  for(const missing of [false,true]){
+    const r=await H.execute(options({routeBlock:(m,n)=>!missing&&n>=2?"Request limit":null,
+      call:async(m,p,s)=>s==="solve"?reply(answer("Draft")):{...cutoffReply,output_tokens:missing?null:7}}));
+    assert.equal(r.status,"partial");
+    assert.equal(r.metrics.cloud_calls,2);
+    assert.equal(r.steps.at(-1).status,"skipped");
+    assert.match(r.error,missing?/usage is unknown/i:/request limit/i);
+  }
+});
+test("Smart greeting cutoffs stay within the local backup pair",async()=>{
+  const locals=["first","second"].map(id=>({id,model:id,provider:"ollama",isCloud:false,connected:true}));
+  const r=await H.execute(options({goal:"Hi",models:[...locals,...models],call:async()=>cutoffReply}));
+  assert.deepEqual(r.steps.map(s=>s.model_id),["first","second"]);
+  assert.equal(r.status,"failed");
+  assert.equal(r.metrics.cloud_calls,0);
+});
+test("direct and manual selections stay pinned on short output cutoffs",async()=>{
+  for(const mode of [{pinnedDirect:true,primaryId:"strong"},{selectStageModel:()=>"strong"}]){
+    const r=await H.execute(options({...mode,call:async()=>cutoffReply}));
+    assert.deepEqual(r.steps.map(s=>s.model_id),["strong"]);
+    assert.equal(r.status,"failed");
+  }
 });
 test("unknown quota usage stops later cloud continuation attempts",async()=>{
   const calls=[];
@@ -246,7 +294,7 @@ test("OpenRouter throttle remains a hard stop for planned Smart",async()=>{
 });
 test("direct requests do not switch models after a typed limit",async()=>{
   const calls=[];
-  const r=await H.execute(options({direct:true,models:[{...models[0],id:"selected"},models[1]],call:async(m)=>{
+  const r=await H.execute(options({pinnedDirect:true,primaryId:"selected",models:[{...models[0],id:"selected"},models[1]],call:async(m)=>{
     calls.push(m.id); const error=new Error("Context limit"); error.code="MODEL_CONTEXT_LIMIT"; throw error;
   }}));
   assert.equal(r.status,"failed");

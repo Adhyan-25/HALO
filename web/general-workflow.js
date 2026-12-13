@@ -245,7 +245,7 @@
     let unknownUsage=false, unpriced=false, estimatedCost=0;
     const emit=()=>{run.metrics.latency_ms=Math.round(now()-started); onProgress(run);};
     async function attemptStage(stage, task, context, validate, feedback="", preferred=null, excluded=new Set()) {
-      let lastError=noEligibleMessage;
+      let lastError=noEligibleMessage, retryFeedback="";
       const override = !direct && !quick ? selectStageModel?.() : undefined;
       const available = override ? [...ranked,...aliases.keys()].filter(m=>m.id===override) : quick || ranked;
       const choices = available.filter(m=>!excluded.has(identity(m)));
@@ -263,17 +263,18 @@
       }
       const explained = !quick && !direct && rankHistory ? rankHistory(choices,{stage,policy,complexity:run.complexity},price) : choices.map(entry=>({entry,reason:""}));
       const assignmentEligible=stage==="solve"&&run.complexity==="planned"&&policy==="adaptive"&&task.effort==="high"&&!override;
-      const adaptiveContinuation=!direct&&!quick&&run.complexity==="planned"&&policy==="adaptive"&&!override;
+      // Smart can move an interrupted stage even when the task needs no plan.
+      // Greetings already have a separate local-only candidate list.
+      const adaptiveContinuation=!direct && policy==="adaptive" && !override;
       let ordered=explained;
       if(assignmentEligible) {
-        const assignmentFeedback=feedback || (lastError===noEligibleMessage?"":lastError);
-        const assignmentPrompt=priorTurns?.length?stagePrompt(goal,stage,task,context,assignmentFeedback,priorTurns):stagePrompt(goal,stage,task,context,assignmentFeedback);
+        const assignmentPrompt=priorTurns?.length?stagePrompt(goal,stage,task,context,feedback,priorTurns):stagePrompt(goal,stage,task,context,feedback);
         ordered=prioritizeAssignment(explained,assignmentPrompt,stage);
       }
       for(const [position,{entry,reason:historyReason,assignmentReason=""}] of ordered.entries()) {
         for(let retry=0;retry<(quick||direct?1:2);retry++) {
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
-          const feedbackText=feedback || (lastError === noEligibleMessage ? "" : lastError);
+          const feedbackText=feedback || retryFeedback;
           const promptTask=stage==="assess" && run.complexity==="direct" ? null : task;
           const recordPrompt=quick?goal.trim():stagePrompt(goal,stage,promptTask,context,feedbackText,undefined,options.agent);
           const prompt=priorTurns?.length ? stagePrompt(goal,stage,promptTask,context,feedbackText,priorTurns,options.agent) : recordPrompt;
@@ -387,6 +388,8 @@
           }
           if(result!==null) return {value:result,entry};
           lastError=step.error;
+          // A limit or routing failure says nothing about the answer being reviewed.
+          if(step.status==="rejected") retryFeedback=step.error;
           if(options.agent && step.status==="failed" && !step.error_code) break;
           if(step.error_code) {
             if(!adaptiveContinuation) throw new Error(step.error);

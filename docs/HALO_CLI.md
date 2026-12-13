@@ -14,7 +14,7 @@ Run `halo` or `halo help` to see the command guide and detected local models. Ru
 
 In an interactive Smart run, type `/model` to list eligible models, `/model PROVIDER:MODEL` to pin upcoming stages, or `/model smart` to resume automatic selection. The switch takes effect at the next stage boundary. The active request finishes, and the run keeps its existing results and budget. Commands are available while the task is running in a terminal. Runs that read a piped excerpt use stdin for the excerpt.
 
-In the Windows CLI ZIP and source CLI, Smart can retry an interrupted step of a multi-step plan on another eligible model when it detects an output, context or rate limit. It keeps completed work and discards the unfinished draft. A pinned model stays pinned. Your cloud approvals and budget still apply. Unknown usage blocks more cloud requests, and OpenRouter throttling stops the run.
+In the Windows CLI ZIP and source CLI, Smart can switch models after an output, context or quota limit, even on a short question. It retries only the interrupted stage. If a reviewer runs out of tokens, the next eligible reviewer gets the same completed answer. HALO discards the incomplete review and counts any reported usage. If no review can finish, the run stays partial. Direct and manual pins stay fixed. Your cloud approvals and budget still apply. Unknown usage blocks further cloud calls, and OpenRouter throttling stops the run.
 
 ## Local Pi agent
 
