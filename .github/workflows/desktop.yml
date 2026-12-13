@@ -89,7 +89,7 @@ jobs:
         run: |
           $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','pi-agent-core')) {
+          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','local-cli.cjs','pi-agent-core')) {
             if (!$archive.Contains($part)) { throw "Document runtime is missing $part" }
           }
           if ($archive -notmatch 'pi-harness[\\/]+agent[.]mjs') { throw 'Pi stage module missing' }
@@ -104,7 +104,7 @@ jobs:
           New-Item -ItemType Directory "$cli/tools", "$cli/web"
           Copy-Item tools/halo-cli.cjs "$cli/tools"
           $pi = New-Item -ItemType Directory "$cli/tools/pi-harness"
-          Copy-Item tools/pi-harness/agent.mjs,tools/pi-harness/ollama.mjs,tools/pi-harness/preview.mjs,tools/pi-harness/PI-LICENSE $pi
+          Copy-Item tools/pi-harness/agent.mjs,tools/pi-harness/local-cli.cjs,tools/pi-harness/ollama.mjs,tools/pi-harness/preview.mjs,tools/pi-harness/PI-LICENSE $pi
           Copy-Item -Recurse tools/pi-harness/node_modules $pi
           Copy-Item tools/halo.cmd $cli
           Copy-Item web/general-workflow.js,web/routing-preferences.js "$cli/web"

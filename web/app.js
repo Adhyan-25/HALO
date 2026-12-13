@@ -3006,6 +3006,7 @@ function navigate(view) {
 }
 
 function resizeInputs() {
+  updatePiToggle();
   for (const [id, minHeight, maxHeight] of [["goal", 28, 120]]) {
     const input = document.getElementById(id);
     if (!input.getClientRects().length) continue;
@@ -3238,14 +3239,22 @@ async function runWorkbenchImage(attachment, compare) {
   }
 }
 
-const isAgentPrompt = value => /^\/agent(?:\s|$)/i.test(value.trim());
+function isAgentPrompt(value) { return /^\/agent(?:\s|$)/i.test(value.trim()); }
+
+function updatePiToggle() {
+  const toggle = document.querySelector("#pi-toggle");
+  if (toggle.hidden) return;
+  const active = workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(form.elements.goal.value);
+  toggle.setAttribute("aria-pressed", String(active));
+  document.querySelector("#pi-scope").hidden = !active || !!workbenchDocument;
+}
 const imageSetupHint = "No matching local model reported both vision and tools. Enable one in the routing pool or run ollama pull qwen3-vl:4b in a terminal, then refresh models.";
 
 // The desktop Pi runner only accepts one stage at a time. Share an in-flight
 // metadata check when Send follows attachment, then discard its result.
 let pendingPiProbe;
 async function checkPiCandidates(models, vision) {
-  const candidates = models.filter(m => m.connected && localAgentModel(m))
+  const candidates = models.filter(m => m.connected && localAgentModel(m) && m.provider === "ollama")
     .map(m => ({modelId:m.model, expectedDigest:m.verifiedVersion}));
   if (!candidates.length) return [];
   const body = JSON.stringify({candidates, vision});
@@ -3285,7 +3294,9 @@ async function previewImageRoutes(attachment) {
     setWorkbenchAttachmentStatus(message);
 }
 
-const localAgentModel = m => m.provider === "ollama" && !m.isCloud && m.verifiedVersion;
+const engineAgentModel = m => runtimeInfo.pi_engine && !m.isCloud && ["magnitude", "ssd"].includes(m.provider);
+const localAgentModel = m => m.provider === "ollama" && !m.isCloud && m.verifiedVersion ||
+  (engineAgentModel(m) && m.id === composerPinnedId);
 
 function piDocumentText(attachment) {
   const text = attachment.documents.map((file,index) => {
@@ -3298,13 +3309,19 @@ function piDocumentText(attachment) {
 }
 
 async function callPiStage(entry, prompt, maxTokens, attachments) {
-  if (entry.provider !== "ollama" || entry.isCloud || !entry.verifiedVersion)
-    throw new Error("Pi needs a versioned local Ollama model.");
+  if (!localAgentModel(entry)) throw new Error("Choose a local model for Pi tools.");
+  const engine = engineAgentModel(entry);
+  const stop = entry.provider === "ssd" && document.querySelector("#stop-ssd");
+  if (stop) { stop.hidden = false; runButton.hidden = true; }
   const response = await fetch("/api/pi-agent", {
     method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({modelId:entry.model,expectedDigest:entry.verifiedVersion,prompt,maxTokens,...attachments}),
-    signal:AbortSignal.timeout(145000)
+    body:JSON.stringify({modelId:entry.model, ...(engine ? {provider:entry.provider} : {expectedDigest:entry.verifiedVersion}),
+      cli:true,prompt,maxTokens,...attachments}),
+    signal:engine ? undefined : AbortSignal.timeout(145000)
+  }).finally(() => {
+    if (stop) { stop.hidden = true; runButton.hidden = false; }
   });
+  if (!response.ok && engine) throw new Error((await response.json()).error || "The local engine could not finish.");
   if (!response.ok) throw new Error(attachments?.image ? "Choose a local model with both vision and tools, and check the image." : "Local Pi stage failed. Check installed model tools support and refresh your models.");
   return response.json();
 }
@@ -3335,7 +3352,7 @@ async function runExecution(compare) {
     return;
   }
   if (agent && (compare || runtimeInfo.runtime !== "local" || !runtimeInfo.pi_agent)) {
-    showNotice("Use /agent in HALO Desktop with a local Ollama model. Nothing was sent.");
+    showNotice("Use local tools in HALO Desktop with a single task. Nothing was sent.");
     return;
   }
   if (imageAttachment && !agent) return runWorkbenchImage(imageAttachment, compare);
@@ -3360,7 +3377,7 @@ async function runExecution(compare) {
   if (!goalText) { showNotice("Enter a prompt after /agent."); return; }
   const route = workbenchModelRoute(compare);
   if (agent && !route.models.some(m => m.connected && localAgentModel(m))) {
-    showNotice("Select an installed local Ollama model with native tools support. Nothing was sent.");
+    showNotice("Choose a RAM or SSD model, or an installed Ollama model with tools. Nothing was sent.");
     return;
   }
   const primaryId = route.pinnedId || selectedSlots.primary;
@@ -3502,7 +3519,7 @@ async function runExecution(compare) {
     paintEarlierTurns();
     chatControls.hidden = false;
     newChatButton.disabled = true;
-    activeChatNote = agent ? "Local Pi · Calculator only. Earlier turns are not included." : conversation.pinned
+    activeChatNote = agent ? "Local Pi · Calculator and CLI available. Earlier turns are not included." : conversation.pinned
       ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
       : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     chatContextNote.textContent = activeChatNote;
@@ -3568,7 +3585,13 @@ async function runExecution(compare) {
       }
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
-      if (agent) result.goal = submittedGoal;
+      if (agent) {
+        result.goal = submittedGoal;
+        const commands = result.steps.flatMap(step => step.agent?.commands || []);
+        const total = result.steps.reduce((sum, step) => sum + (step.agent?.toolCalls || 0), 0);
+        activeChatNote = "Local Pi · " + total + (total === 1 ? " tool call" : " tool calls") +
+          (commands.length ? " · CLI · " + commands.join(", ") : "");
+      }
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
       chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", scope: conversation.scope,
@@ -3641,8 +3664,8 @@ function openPreflight() {
       const local = runtimeInfo.runtime === "local" && runtimeInfo.pi_agent &&
         models.some(m => m.connected && localAgentModel(m));
       content.append(add(local
-        ? "Local Pi · No cloud calls or prior turns. Each stage attempt allows up to six local model calls and five tool calls. HALO checks native tool support before sending the prompt."
-        : "Use /agent in HALO Desktop with an installed local Ollama model that supports tools. Nothing was sent."));
+        ? "Local Pi · No cloud calls or prior turns. Each stage attempt allows up to six local model calls and five tool calls. RAM and SSD models use text instructions. Ollama requires native tools."
+        : "Choose a RAM or SSD model or a local Ollama model with tools in HALO Desktop. Nothing was sent."));
       dialog.showModal();
       return;
     }
@@ -3684,6 +3707,29 @@ function openPreflight() {
 }
 
 /* Wire UI interactions */
+document.querySelector("#pi-toggle").onclick = () => {
+  if (busy) return;
+  const goal = form.elements.goal;
+  const active = workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(goal.value);
+  if (active) goal.value = goal.value.trimStart().replace(/^\/agent(?:\s|$)/i, "");
+  else if (!workbenchDocument) {
+    if (goal.value.length + 7 > goal.maxLength) { showNotice("Shorten your request to enable tools."); return; }
+    goal.value = "/agent " + goal.value;
+  }
+  if (workbenchDocument) {
+    documentUI(active ? "document-source-mode" : "document-agent-mode").checked = true;
+    updateDocumentMode();
+    showNotice();
+  }
+  goal.dispatchEvent(new Event("input", {bubbles:true}));
+  goal.focus();
+  goal.setSelectionRange(goal.value.length, goal.value.length);
+};
+document.querySelector("#desktop-tools").onclick = () => {
+  document.querySelector("#composer-tools").open = false;
+  document.querySelector("#local-windows").hidden = false;
+  document.querySelector("#local-picker").showModal();
+};
 document.querySelector("#preflight-open").addEventListener("click", () => {
   const tools = document.querySelector("#composer-tools");
   tools.open = false;
@@ -3934,7 +3980,7 @@ document.addEventListener("keydown", event => {
     event.stopPropagation();
   }
 }, true);
-for (const dialog of [usageDialog, settingsDialog, modelPicker, document.querySelector("#providers")]) {
+for (const dialog of [usageDialog, settingsDialog, modelPicker, document.querySelector("#providers"), document.querySelector("#local-picker")]) {
   const trigger = dialog === modelPicker ? () => document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger") : null;
   dialog.addEventListener("close", () => {
     trigger?.()?.setAttribute("aria-expanded", "false");
@@ -4131,6 +4177,8 @@ async function bootstrap() {
       ...relayRes.value
     };
   }
+  document.querySelector("#pi-toggle").hidden = !(runtimeInfo.pi_agent && runtimeInfo.runtime === "local");
+  document.querySelector("#desktop-tools").hidden = runtimeInfo.runtime === "local";
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);
     initRamEngine();

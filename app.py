@@ -221,6 +221,7 @@ class Handler(BaseHTTPRequestHandler):
                 "parallel_solves": True,
                 "pi_document_preview": pi_document.available(),
                 "pi_agent": pi_document.available() and all((pi_document.ROOT / name).is_file() for name in ("run-agent.mjs", "agent.mjs")),
+                "pi_engine": pi_document.available() and bool(getattr(self.server, "engine", None)),
                 "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,

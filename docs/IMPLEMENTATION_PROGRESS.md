@@ -2,6 +2,14 @@
 
 ## Current handoff
 
+### Local tools and the Workbench picker
+
+Workbench offers RAM and SSD selection beside the prompt on Windows. The picker reuses the desktop engine and its existing download and model discovery controls. Loading a selected GGUF pins it while the picker stays open. Closing the picker cancels automatic selection. The hosted Workbench links to the Windows release under Attachments and tools.
+
+The Tools button enables Pi for the request. Ollama uses native tools. For directly selected built-in text models, Pi requests one JSON action at a time through the desktop process. The host checks engine identity and owns inference. The calculator, approved text reader and search share a five-call limit with the [CLI commands](HALO_CLI.md#local-pi-agent). The command tool accepts stdin text and a fixed command name. Output stays in the tool session and the model can use it in the answer. The trace records command names. No general shell or model-selected paths are exposed.
+
+Windows source checks include real Pi and command execution with simulated RAM and SSD inference at 390 and 1366 px, document and image regression fixtures, and live Qwen2.5 3B calls to `node --version` through Ollama and the installed llama.cpp SSD engine. Both live runs returned the exact version after two model calls and one command. The checks use synthetic prompts. Broader model compatibility, long-running tasks and GPU coverage remain open.
+
 ### Home, Workbench and model setup
 
 Home, Workbench and Account share the gold ribbon in web/halo-orbit.js. The canvas projects the strands in perspective and pauses when hidden or docked. Reduced motion uses web/halo-logo.svg. The homepage keeps its scroll handoff and no longer blocks reloads with a timed splash.

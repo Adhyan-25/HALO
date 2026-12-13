@@ -8,6 +8,95 @@ function initRamEngine() {
 
   const files = get("files"), catalog = get("catalog"), download = get("get");
   const weightSize = row => (row.size / 1e9).toFixed(2) + " GB";
+  const local = name => document.querySelector("#local-" + name);
+  const dialog = local("picker"), list = local("rows");
+  let diskList = false, pickLoaded = false;
+  function useModel(provider, id) {
+    const model = getModelById(provider + ":" + id);
+    if (busy || !model || !isModelReady(model)) {
+      status.textContent = busy ? "Finish the current task before switching." : "Refresh local models and try again.";
+    } else {
+      noteDirectModel(model);
+      pickComposerRoute(model.id);
+      if (composerPinnedId === model.id) {
+        if (dialog.open) dialog.close();
+        navigate("workbench");
+        form.elements.goal.focus();
+        return;
+      }
+      status.textContent = "Check your routing settings and try again.";
+    }
+    local("status").textContent = status.textContent;
+  }
+  function showLocal(data) {
+    if (!dialog.open) return;
+    const rows = data.models || [];
+    const mapped = Boolean(data.mapped);
+    local("stop").hidden = state !== "running";
+    local("status").textContent = status.textContent;
+    list.replaceChildren();
+    function choice(name, detail, choose) {
+      const button = element("button", "", name);
+      button.type = "button";
+      button.append(element("small", "", detail));
+      button.onclick = choose;
+      list.append(button);
+    }
+    if (state === "portable") {
+      local("windows").hidden = false;
+    } else if (state === "off") {
+      if (diskList && data.ssd) {
+        local("status").textContent = "Choose a GGUF to load and use in chat. Large files can take several minutes.";
+        const open = id => { pickLoaded = true; update("ssd", id); };
+        for (const file of data.files) choice(file.name, weightSize(file) + " · SSD", () => open(file.id));
+        choice("Browse GGUF files", "Choose a file on this computer", () => open());
+        choice("Back", "RAM and SSD options", () => { diskList = false; showLocal(data); });
+      } else {
+        choice("Run in RAM", "Start the engine and find models that fit in memory", () => update("start"));
+        if (data.ssd) choice("Run from SSD", "Load a GGUF from disk · Uses less RAM", () => { diskList = true; showLocal(data); });
+        else choice("Install SSD support", "Get the Windows installer", () => get("install").click());
+      }
+    } else if (state === "running") {
+      if (pickLoaded && mapped && rows.length === 1) {
+        pickLoaded = false;
+        useModel("ssd", rows[0].id);
+        return;
+      }
+      if (rows.length && !mapped) local("status").textContent = "Choose a model to use in chat · " + (data.device || "CPU")
+        + (data.available == null ? "" : " · " + data.available + " GiB RAM free");
+      for (const row of rows) {
+        const info = mapped ? "SSD · " + weightSize(row) : row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
+        choice(row.name, info + (row.loaded ? " · Loaded" : ""), () => useModel(mapped ? "ssd" : "magnitude", row.id));
+      }
+      if (!mapped) choice("Choose GGUF folder", "Scan another folder for RAM models", () => update("folder"));
+      choice(mapped ? "Choose another SSD model" : "Switch to SSD", "Stop the current engine and browse files",
+        () => { diskList = true; update("stop"); });
+      if (mapped) choice("Switch to RAM", "Unload this model and find models that fit", async () => {
+        diskList = false;
+        await update("stop");
+        if (state === "off" && dialog.open) update("start");
+      });
+      if (!rows.length && !mapped && !data.scanning) choice("Refresh", "Check available memory again", refreshRamEngine);
+    }
+    if (state === "off") pickLoaded = false;
+  }
+  local("open").hidden = false;
+  local("desktop").hidden = false;
+  local("open").onclick = () => {
+    if (busy) { showNotice("Finish the current task before switching models."); return; }
+    diskList = false;
+    local("status").textContent = "Checking local models…";
+    list.replaceChildren();
+    dialog.showModal();
+    if (!pending) refreshRamEngine();
+  };
+  dialog.addEventListener("close", () => { pickLoaded = false; });
+  local("stop").onclick = () => { diskList = false; update("stop"); };
+  local("manage").onclick = () => {
+    dialog.close();
+    navigate("models");
+    panel.scrollIntoView({block:"start"});
+  };
   function showDownloads(data) {
     get("library").hidden = !data.catalog?.length;
     if (!data.catalog?.length) return;
@@ -42,12 +131,21 @@ function initRamEngine() {
       folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
       download:"Connecting to Hugging Face…"};
     if (messages[action]) status.textContent = messages[action];
+    if (dialog.open) {
+      local("status").textContent = status.textContent || "Checking local models…";
+      list.inert = true;
+      local("stop").disabled = true;
+    }
     try {
       const response = await fetch("/api/ram-engine", {
         method:"POST", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
         body:JSON.stringify({action, model})
       });
-      if (response.status === 404) return;
+      if (response.status === 404) {
+        local("status").textContent = "Local engines require the Windows installer.";
+        if (dialog.open) local("windows").hidden = false;
+        return;
+      }
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       const previous = state;
@@ -118,13 +216,18 @@ function initRamEngine() {
         renderSlotControls();
         syncForm();
       }
+      showLocal(data);
       if (transfer || downloading || (data.mapped && data.scanning) || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
     } catch (error) {
       panel.hidden = false;
       status.textContent = error.message || "Could not check local models. Try again.";
+      pickLoaded = false;
+      local("status").textContent = status.textContent;
       get("refresh").hidden = false;
     } finally {
       pending = false;
+      list.inert = false;
+      local("stop").disabled = false;
       buttons.forEach(button => { button.disabled = false; });
       if (state === "off") catalog.onchange?.();
     }
@@ -143,16 +246,7 @@ function initRamEngine() {
   get("folder").onclick = () => update("folder");
   get("refresh").onclick = () => { polls = 0; refreshRamEngine(); };
   get("download").onclick = () => update("download");
-  get("chat").onclick = () => {
-    if (busy) { status.textContent = "Finish the current task before switching."; return; }
-    const model = getModelById(select.dataset.provider + ":" + select.value);
-    if (!model || !isModelReady(model)) { refreshRamEngine(); return; }
-    noteDirectModel(model);
-    pickComposerRoute(model.id);
-    if (composerPinnedId !== model.id) { status.textContent = "Refresh local models and try again."; return; }
-    navigate("workbench");
-    form.elements.goal.focus();
-  };
+  get("chat").onclick = () => useModel(select.dataset.provider, select.value);
   if (!document.querySelector("#models").hidden) refreshRamEngine();
 }
 
@@ -451,6 +545,7 @@ function clearWorkbenchDocument() {
   workbenchDocumentVersion++;
   workbenchDocumentsLoading = false;
   workbenchDocument = null;
+  updatePiToggle();
   documentUI("attach-document-file").value = "";
   documentUI("document-options").hidden = true;
   documentUI("document-result").hidden = true;
@@ -468,6 +563,7 @@ function documentModels() {
 }
 
 function updateDocumentMode() {
+  updatePiToggle();
   const files = workbenchDocument?.documents || [];
   documentUI("document-agent-option").hidden = !runtimeInfo.pi_agent;
   const agentMode = runtimeInfo.pi_agent && documentUI("document-agent-mode").checked;
@@ -482,7 +578,7 @@ function updateDocumentMode() {
   const editing = documentUI("document-edit-mode").checked;
   documentUI("document-model-options").hidden = source || editing || agentMode;
   documentUI("document-mode-note").textContent = agentMode
-    ? "Let local models read and search up to 12,000 bytes of attached text and calculate. Uses your chat model choice. No history or cloud."
+    ? "Let your local model read, search and process up to 12,000 bytes of attached text with the calculator and CLI. No history or cloud."
     : sourceOnly
     ? "Find quotes in the attached files. PDFs and collections support local quote lookup. No file leaves this tab."
     : editing ? (runtimeInfo.pi_document_cloud ? "Use the model you pick in chat." : "Pick a supported local Ollama model in chat.")

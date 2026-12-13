@@ -419,11 +419,17 @@
             const localContext=entry.provider==="ollama" && !entry.isCloud ? contextLimit ?? undefined : undefined;
             const response=await call(entry,prompt,stage,{...context,goal,localContext,quickGreeting:quick?true:undefined,...(batch?{parallelId:batch.id}:{})},limit);
             step.model=response.model||entry.model;
-            if(options.agent && entry.provider==="ollama" && !entry.isCloud && response.agent) {
+            if(options.agent && ["ollama","magnitude","ssd"].includes(entry.provider) && !entry.isCloud && response.agent) {
               const {modelCalls,toolCalls}=response.agent;
               if(!Number.isInteger(modelCalls)||modelCalls<1||modelCalls>6||
                   !Number.isInteger(toolCalls)||toolCalls<0||toolCalls>5) throw new Error("Invalid Pi stage counts.");
               step.agent={modelCalls,toolCalls};
+              const commands = response.agent.commands;
+              if (Array.isArray(commands) && commands.length && commands.length <= toolCalls &&
+                  commands.every(c => typeof c === "string" && /^[a-z0-9 -]{1,24}$/.test(c))) {
+                step.agent.commands = commands;
+                step.reason = [step.reason, "CLI · " + commands.join(", ")].filter(Boolean).join(" ");
+              }
               if (options.agentDocument) {
                 const count=response.agent.documentCalls;
                 if (!Number.isInteger(count) || count<0 || count>toolCalls) throw new Error("Invalid document tool counts.");

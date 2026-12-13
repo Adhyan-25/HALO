@@ -65,6 +65,8 @@ Use the Windows CLI ZIP or a source checkout with Node 22.19+ and `npm ci --pref
 
 ```sh
 halo run --agent --smart "Calculate 18 times 24 and explain the result"
+halo run --agent --smart "Use run_cli to check node --version"
+halo run --agent --smart --document notes.md "Run wc -w on the attachment"
 halo run --agent --model ollama:MODEL_TAG "Use the calculator to divide 144 by 12"
 halo run --agent --smart --image chart.png "Explain the chart"
 halo run --agent --smart --document notes.md "Find the launch date"
@@ -74,6 +76,8 @@ halo run --agent --smart --image chart.png --document notes.md "Compare the char
 Replace `ollama:MODEL_TAG` with an exact ID from `halo models`. On Windows, run `.\halo.cmd` from the extracted folder in place of `halo`. Omit the mode to choose interactively. In Smart mode, `/model` changes upcoming stages. Each stage attempt can make up to six local model calls and five tool calls in two minutes. The trace shows actual counts for returned stages. A text answer can have zero tool calls. Use `--json` to inspect `steps[].agent`.
 
 Attachments are optional. Choose one PNG, JPEG or WebP up to 2 MiB and one UTF-8 TXT or Markdown file up to 12,000 bytes. Use quotes around paths containing spaces. HALO reads those files once. Each eligible local model used by Smart can receive the image and request excerpts from the selected text. Pin one model to restrict access to that model. Images require both vision and tool support. The trace counts actual tool calls, including document reads and searches. An image can be processed without a tool call.
+
+Pi can call the calculator, read or search approved text, and run an exact command with `run_cli`. The Node CLI handles `node --version` and `node --check` (syntax only). HALO supplies portable text commands `wc -l` (newlines), `wc -w`, `wc -c`, `head`, `tail`, `sort`, `uniq`, `sha256sum` and `date -u`. Input comes from the model or the attached text when omitted. The maximum is 12,000 UTF-8 bytes. Results include the exit code and up to 1,600 characters of output. Check `steps[].agent.commands` for executed command names.
 
 Agent mode rejects cloud models, saved connections, relay ports and project excerpt options. The model cannot choose paths, write changes, run a shell or browse. Smart shares completed text handoffs between stages and starts a fresh Pi session for each attempt.
 
@@ -134,4 +138,4 @@ Source runs send only the selected lines and opaque citation IDs, then validate 
 
 `--local-only` blocks cloud calls. `--strict-zero-cost` permits local routes and explicitly approved, server-verified free OpenRouter routes. `--budget` limits cloud tokens. `--cost-limit` rejects paid routes with unknown prices. This CLI does not import Workbench price overrides. Ctrl+C stops the client and prevents further steps. An already dispatched provider request can finish and incur usage. Use a trusted HALO process with `--port` or the fixed HTTPS relay with `--hosted`.
 
-Human-readable output includes the answer, source ranges, models, route decisions and usage. JSON includes cited ranges and SHA-256 digests of the normalized excerpt text. Exit 0 means a completed answer, 1 means a routing or citation failure, and 2 means invalid input, source, or setup. The CLI exposes no model tools, shell execution, repository writes, or host-assistant integration.
+Human-readable output includes the answer, source ranges, models, route decisions and usage. JSON includes cited ranges and SHA-256 digests of the normalized excerpt text. Exit 0 means a completed answer, 1 means a routing or citation failure, and 2 means invalid input, source, or setup. Project excerpt runs exclude agent tools, shell execution, repository writes and host-assistant integration.

@@ -34,6 +34,8 @@ If you skipped Ollama, rerun HALO-Setup.exe and select it, or use Magnitude belo
 
 ## Run a model in RAM on Windows
 
+In Workbench, choose **RAM / SSD → Run in RAM**. Pick a model from the list to use it for the current draft. To load a GGUF from disk, choose **RAM / SSD → Run from SSD** and select the file. HALO selects it for chat when loading finishes. If an engine is already running, the same menu lets you switch engines. **Manage models** opens downloads, CPU options and folder settings.
+
 1. Use the installed Windows app. You can skip Ollama when using this path.
 2. Open **Add models → Run in RAM → Start engine**. HALO checks the default Ollama, Magnitude and Hugging Face folders. Use **Choose GGUF folder** for other trusted local files. The engine scans that folder for the current session.
 3. Choose a compatible model and select **Use in chat**. For Smart, enable the model in **Settings → Routing pool** and select **Local only** to exclude cloud providers. Stop the engine to release memory.
@@ -137,7 +139,11 @@ halo run --model ollama:qwen2.5:3b "Write a short welcome message"
 
 Choose Smart or a model interactively. In a Smart run, use `/model` to list choices, `/model PROVIDER:MODEL` to pin upcoming stages and `/model smart` to resume routing. Only explicit project sources require excerpts. The [CLI guide](docs/HALO_CLI.md) covers limits, local models, cloud approvals and per-step preferences.
 
-On Windows Desktop, try `/agent Use the calculator to multiply 18 by 24` in a plain chat. In the [Windows CLI ZIP](https://github.com/Adhyan-25/HALO/releases/latest), use `.\halo.cmd run --agent --smart "Calculate 18 times 24"`. These opt-in Pi runs use installed local Ollama models that report native tools support. Attach a PNG, JPEG or WebP and use `/agent Describe this image` with a local model that supports vision and tools. For text, Markdown or searchable PDFs, pick **Local Pi agent** under Document mode to let Pi read and search the selected text. Attachment answers are unsaved. In the CLI, use `--image chart.png` or `--document notes.md`, or combine them. See the [limits and examples](docs/HALO_CLI.md#local-pi-agent). Hosted chat and the published npm version do not run this agent.
+On Windows, pick a local model and choose **Tools** beside the prompt for one request. Try “Run node --version and tell me the result” or “Use the calculator to multiply 18 by 24”. The button adds `/agent`. The chat shows how many tools ran and lists completed commands. A model may answer without calling a tool. RAM and SSD models follow text instructions to request tools, so results depend on the model. Smart tool routing uses eligible local Ollama models with native tools.
+
+For text, Markdown or searchable PDFs, select **Local Pi agent** under Document mode. Pi can read and search the selected text and run commands on it. Images need a local Ollama model with vision and native tools. Attachment answers are unsaved. The hosted Workbench links to Windows under **+ → Local models & tools**.
+
+In the [Windows CLI ZIP](https://github.com/Adhyan-25/HALO/releases/latest), try `.\halo.cmd run --agent --smart "Calculate 18 times 24"`. The CLI agent uses Ollama and accepts `--image chart.png` and `--document notes.md`. See the [command list, limits and examples](docs/HALO_CLI.md#local-pi-agent).
 
 The npm release is versioned separately. Codex and Claude Code integrations remain planned.
 

@@ -218,6 +218,7 @@
         </section>
         <form id="task-form">
           <div class="prompt-composer">
+            <p id="pi-scope" class="field-note" role="status" hidden>Local tools for this request · Calculator, text commands and JavaScript syntax checks. No shell or file changes.</p>
             <div class="attachment-preview" id="attached-image-preview" hidden>
               <img id="attached-image-thumbnail" alt="">
               <span id="attached-image-name"></span>
@@ -234,6 +235,9 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                 </summary>
                 <div class="composer-tools-panel">
+                  <button class="text-button" id="desktop-tools" type="button" hidden aria-haspopup="dialog" aria-controls="local-picker">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 8l2 2-2 2m5 0h4"/></svg><span>Local models &amp; tools</span>
+                  </button>
                   <button class="text-button" id="attach-document" type="button" title="Attach a text file or image">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach files</span>
                   </button>
@@ -248,6 +252,12 @@
                   </button>
                 </div>
               </details>
+              <button type="button" class="local-action" id="pi-toggle" hidden aria-pressed="false" aria-label="Local Pi tools" title="Use local Pi tools for this request">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 6 6-6 6m8 0h6"/></svg><span>Tools</span>
+              </button>
+              <button type="button" class="local-action" id="local-open" hidden aria-haspopup="dialog" aria-controls="local-picker" aria-label="Choose a RAM or SSD model" title="Choose a RAM or SSD model">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 13h18m-14 3.5h1m3 0h1"/></svg><span>RAM / SSD</span>
+              </button>
               <span class="composer-rail-spacer"></span>
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-label="Add models" data-empty="true">
                 <span class="trigger-dot" aria-hidden="true" hidden></span><span id="primary-label">Add models</span><span id="primary-tag" class="trigger-tag" hidden></span>
@@ -540,6 +550,26 @@
     </div>
   </dialog>
 
+  <dialog id="local-picker" class="key-dialog" aria-labelledby="local-title">
+    <header class="dialog-head">
+      <h2 id="local-title">On this computer</h2>
+      <form method="dialog"><button class="close-button" type="submit" aria-label="Close local models">×</button></form>
+    </header>
+    <div class="dialog-body">
+      <div id="local-windows" hidden>
+        <p>Run a model in RAM or from SSD with HALO for Windows. Choose Tools beside the prompt to let a local model use the calculator, check JavaScript or process text with CLI commands.</p>
+        <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
+      </div>
+      <div id="local-desktop" hidden>
+        <p id="local-status" class="field-note" role="status"></p>
+        <div id="local-rows"></div>
+        <div class="local-footer">
+          <button type="button" class="text-button" id="local-manage">Manage models</button>
+          <button type="button" class="chip-button" id="local-stop" hidden>Stop engine</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
     <div class="model-picker-heading">
       <h2 id="model-picker-title">Your models</h2>

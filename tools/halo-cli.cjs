@@ -493,7 +493,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
       if (agent) {
         requireInput(!m.isCloud && m.provider === "ollama", "Pi requires a local model.");
         return agent.runAgentStage({modelId:m.model,expectedDigest:inventory.local_model_versions[m.model],
-          prompt,maxTokens:max_output_tokens,fetcher:request,...attachments});
+          prompt,maxTokens:max_output_tokens,fetcher:request,cli:true,...attachments});
       }
       if (v["saved-connection"]) {
         requireInput(stage === "reply" && m.id === v.model, "Saved connections require one pinned text reply.");

@@ -21,6 +21,8 @@ The full offline approval fixture also needs POSIX, Git and Python 3.10+. This f
 
 ## Local multimodal agent
 
+Desktop **Tools** and CLI `--agent` enable the [fixed command list](../../docs/HALO_CLI.md#local-pi-agent). The Node subprocess receives text through stdin. Direct desktop RAM and SSD models can request one JSON tool action per turn. The Python host holds the engine connection, checks that the same process is running, and passes inference results over private pipes. These text models have no native vision route. The desktop model picker and review settings still govern local selection. Document editing uses its own tools.
+
 In a source checkout with dependencies installed, run `node tools/halo-cli.cjs run --agent --smart "Use the calculator to add 23 and 19"` from the repository root. Desktop accepts `/agent` before a plain prompt. The [CLI guide](../../docs/HALO_CLI.md#local-pi-agent) explains model selection and limits. The shared router passes one stage at a time to `agent.mjs`. The calculator is available on every stage. Only a supplied text attachment enables `read_document` and `search_document`. The local bridge accepts the selected text and image bytes alongside the prompt, tag, digest and token limit. It checks candidate metadata before Smart routing and checks exact model identity again at execution. Image data goes to the Ollama user message only for vision-capable models. Exact local identity and native tool declaration are checked before generation. Tool counts reflect actual calls. The separate document editor still requires review before downloading a copy.
 
 ## Opt-in document-edit Workbench

@@ -32,6 +32,7 @@ class PreviewPackageTests(unittest.TestCase):
                 self.assertIn(f"{node.resolve()};tools/pi-harness", args)
                 self.assertTrue(any("edit-document.mjs" in arg for arg in args))
                 self.assertTrue(any("run-agent.mjs" in arg for arg in args))
+                self.assertTrue(any("local-cli.cjs" in arg for arg in args))
                 self.assertIn(f"{root / 'tools' / 'pi-harness' / 'agent.mjs'};tools/pi-harness", args)
                 self.assertIn("Fixture Node license", notices)
                 self.assertIn("Fixture Pi license", notices)

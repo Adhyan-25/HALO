@@ -1,3 +1,42 @@
+#workbench .local-action:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  flex: none;
+  padding: 0 9px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px/1 var(--sans);
+}
+.local-action svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#workbench .local-action:is(:hover,[aria-pressed=true]) { background: var(--paper-band); border-color: var(--line-soft); }
+#workbench #pi-toggle[aria-pressed=true] { border-color: currentColor; }
+#pi-scope { margin: .25rem .5rem .65rem; font-size: .8rem; }
+#local-picker { width: min(29rem, calc(100vw - 24px)); max-height: 85dvh; overflow: auto; }
+#local-picker .dialog-body { padding: 0 20px 18px; }
+#local-status { margin: 14px 0; line-height: 1.45; overflow-wrap: anywhere; }
+#local-rows { max-height: 44dvh; overflow-y: auto; }
+#local-rows button {
+  width: 100%; text-align: left; display: grid; gap: 4px 12px; align-items: center;
+  grid-template-columns: 1fr auto; color: var(--ink); background: transparent;
+  border: 0; border-radius: 10px; padding: 13px 10px; min-height: 48px;
+  font: 600 .94rem/1.35 var(--sans); overflow-wrap: anywhere;
+}
+#local-rows button:hover { background: var(--paper-band); }
+#local-rows button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+#local-rows button::after { content: "→"; grid-area: 1 / 2 / 3; font-size: 1.1rem; }
+#local-rows small { grid-column: 1; color: var(--muted); font-size: .81rem; font-weight: 400; }
+.local-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line-soft); padding-top: 12px; margin-top: 12px; }
+@media (max-width: 640px) {
+  #workbench .local-action:not([hidden]) { width: 38px; padding: 0; }
+  #workbench .local-action span { display: none; }
+  #workbench .composer-rail:has(#local-open:not([hidden])) { gap: 1px; }
+  #workbench .composer-tools { flex: none; }
+}
 .ram-heading, .ram-actions, #ram-choices:not([hidden]) {
   display: flex;
   align-items: center;

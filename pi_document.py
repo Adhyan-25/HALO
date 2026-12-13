@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 
 
 ROOT = Path(__file__).resolve().parent / "tools" / "pi-harness"
@@ -85,6 +86,53 @@ def edit(body, *, runner=None):
     return {"text": proposed["after"], **({"method": "guided-local"} if result.get("method") == "guided-local" else {})}
 
 
+def _engine_stage(body):
+    """Keep model selection, engine lifetime and inference credentials in the desktop host."""
+    import ram_engine
+    from providers import ProviderError, relay_stage
+
+    node = _node_executable()
+    engine = ram_engine.engine
+    provider = body["provider"]
+    process = engine and engine.process
+    if not node or not process or bool(engine.mapped) != (provider == "ssd"):
+        raise EditError("Choose a running RAM or SSD model in Workbench.")
+    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "TEMP", "TMP") if key in os.environ}
+    try:
+        with subprocess.Popen([node, str(ROOT / "run-agent.mjs"), "--engine"], cwd=ROOT, env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as child:
+            try:
+                reply = body
+                for turn in range(7):
+                    # Limit time spent on Pi itself. The existing engine owns inference timeouts and Stop.
+                    timer = threading.Timer(30, child.kill)
+                    timer.start()
+                    try:
+                        child.stdin.write(json.dumps(reply, ensure_ascii=False).encode("utf-8") + b"\n")
+                        child.stdin.flush()
+                        event = json.loads(child.stdout.readline(300000))
+                    finally:
+                        timer.cancel()
+                    if engine.process is not process or process.poll() is not None:
+                        raise EditError("The local engine stopped.")
+                    if isinstance(event, dict) and "result" in event:
+                        return event["result"]
+                    if (turn == 6 or not isinstance(event, dict) or
+                            not _valid_text(event.get("inference"), 50000)):
+                        break
+                    reply = relay_stage(provider, body["modelId"], event["inference"],
+                                        min(body["maxTokens"], 900), "reply", strict_zero_cost=True)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+    except ProviderError as exc:
+        raise EditError(str(exc)) from None
+    except (OSError, subprocess.SubprocessError, ValueError, UnicodeError):
+        pass
+    raise EditError("Local tools could not finish. Try a shorter task or another model.")
+
+
 def agent_stage(body):
     if isinstance(body, dict) and set(body) == {"candidates", "vision"}:
         rows = body["candidates"]
@@ -98,15 +146,21 @@ def agent_stage(body):
         if not isinstance(result, dict) or not isinstance(result.get("eligible"), list):
             raise EditError("Cannot check local Pi models.")
         return result
-    if (not isinstance(body, dict) or set(body) - {"image", "document"} != {"modelId", "prompt", "maxTokens", "expectedDigest"}
+    engine = isinstance(body, dict) and body.get("provider") in ("ssd", "magnitude")
+    identity = "provider" if engine else "expectedDigest"
+    if (not isinstance(body, dict) or set(body) - {"image", "document", "cli"} != {"modelId", "prompt", "maxTokens", identity}
+            or type(body.get("cli", False)) is not bool
             or not _valid_text(body.get("modelId"), 120) or not _valid_text(body.get("prompt"), 16384)
             or ("image" in body and (not isinstance(body["image"], str)
                 or not 0 < len(body["image"]) <= 2796204 or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", body["image"])))
             or ("document" in body and not _valid_text(body["document"], 12000))
             or type(body.get("maxTokens")) is not int or not 1 <= body["maxTokens"] <= 8192
-            or not isinstance(body.get("expectedDigest"), str)
-            or not re.fullmatch(r"sha256:[0-9a-f]{64}", body["expectedDigest"])):
+            or (engine and ("image" in body or not re.fullmatch(r"(?:local|hf):[a-zA-Z0-9._:/-]+", body["modelId"])))
+            or (not engine and (not isinstance(body.get("expectedDigest"), str)
+                                or not re.fullmatch(r"sha256:[0-9a-f]{64}", body["expectedDigest"])))):
         raise EditError("Invalid local agent request.")
+    if engine:
+        return _engine_stage(body)
     try:
         result = _run(body, ROOT / "run-agent.mjs")
     except EditError:

@@ -41,6 +41,29 @@ const run = (fixture, options = {}) => runAgentStage({ modelId, prompt: "Compute
 
 const toolCall = (name, args) => ({ type: "function", function: { name, arguments: args } });
 
+test("CLI commands use stdin and report only the selected command in the trace", async () => {
+  const f = daemon({replies:[
+    {tool_calls:[toolCall("run_cli", {command:"wc -w"})]},
+    {tool_calls:[toolCall("run_cli", {command:"node --check", input:"throw Error('never run') "})]},
+    {content:"Done"},
+  ]});
+  const result = await run(f, {cli:true, document:"A short note"});
+  assert.deepEqual(result.agent.commands, ["wc -w", "node --check"]);
+  assert.equal(result.agent.documentCalls, 1);
+  assert.equal(JSON.parse(f.chats[1].messages.at(-1).content).output.trim(), "3");
+  assert.equal(JSON.parse(f.chats[2].messages.at(-1).content).output, "Syntax OK");
+});
+
+test("CLI rejects shell syntax, arbitrary arguments, missing stdin and commands outside agent mode", async () => {
+  for (const args of [{command:"node --version && dir"}, {command:"sort",path:"file"},
+      {command:"node --check"}, {command:"node -e"}, {command:"wc -w",input:1}]) {
+    const f = daemon({replies:[{tool_calls:[toolCall("run_cli",args)]}]});
+    await assert.rejects(run(f, {cli:true}));
+    assert.equal(f.chats.length, 1);
+  }
+  await assert.rejects(run(daemon({replies:[{tool_calls:[toolCall("run_cli",{command:"node --version"})]}]})));
+});
+
 test("real Pi executes the native calculate tool and receives its computed result", async () => {
   const f = daemon({ replies: [
     { tool_calls: [calc("multiply", 6, 7)] },
