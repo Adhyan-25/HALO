@@ -1,5 +1,6 @@
 """Relay local workbench. Start with python app.py."""
 import argparse
+import http.client
 import json
 import logging
 import os
@@ -15,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from providers import (
     ProviderError, discover_local_model, openrouter_free_route, openrouter_key_allowance, openrouter_key_status,
-    magnitude_models, relay_stage, server_providers, settings,
+    magnitude_entries, magnitude_models, relay_stage, server_providers, settings,
 )
 from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
@@ -355,6 +356,34 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": str(exc)})
             except (ValueError, UnicodeError, TypeError):
                 return self.respond(400, {"error": "Invalid Pi request." if agent else "Invalid document edit."})
+        if self.path == "/api/ram-engine":
+            engine = getattr(self.server, "engine", None)
+            if not getattr(self.server, "desktop", False) or not engine:
+                return self.respond(404, {"error": "Use HALO Desktop."})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")
+                    or self.headers.get("X-HALO-Setup") != "1"):
+                return self.respond(403, {"error": "Open Add models in HALO Desktop."})
+            try:
+                body = self._read_json(128)
+                if body not in [{"action": a} for a in ("start", "stop", "status", "folder", "download", "cancel")]:
+                    raise ValueError()
+            except (ValueError, TypeError):
+                return self.respond(400, {"error": "Choose an engine action."})
+            if not RUN_LOCK.acquire(blocking=False):
+                return self.respond(409, {"error": "Finish the current task first."})
+            try:
+                result = engine.control(body["action"])
+                if result["state"] == "running":
+                    inventory = engine.inventory()
+                    result.update(models=magnitude_entries(inventory.pop("data")), **inventory)
+                return self.respond(200, result)
+            except ValueError as exc:
+                return self.respond(400, {"error": str(exc) or "Check the engine installation."})
+            except (OSError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+                return self.respond(503, {"error": "Could not read the local engine. Retry or reinstall HALO."})
+            finally:
+                RUN_LOCK.release()
         if self.path == "/api/desktop-appearance":
             appearance = getattr(self.server, "desktop_appearance", None)
             if not getattr(self.server, "desktop", False) or appearance is None:

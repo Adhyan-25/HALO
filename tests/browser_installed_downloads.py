@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 import app
 
 PAGES = ("/", "/guide", "/why-halo", "/account", "/admin", "/workbench")
-INSTALLER = 'a[href$="/releases/latest/download/HALO.exe"]'
+INSTALLER = 'a[href$="/releases/latest/download/HALO-Setup.exe"]'
 
 
 def verify(browser, server, target, width):

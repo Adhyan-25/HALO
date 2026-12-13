@@ -1,4 +1,93 @@
 /* Workbench integration; globals belong to the existing app.js catalog and form. */
+let refreshRamEngine;
+function initRamEngine() {
+  const panel = document.querySelector("#ram-engine");
+  const get = name => panel.querySelector("#ram-" + name);
+  const status = get("status"), select = get("model"), toggle = get("toggle");
+  let timer, pending = false, state, polls = 0;
+
+  async function update(action) {
+    if (pending) return;
+    pending = true;
+    clearTimeout(timer);
+    if (action !== "status") polls = 0;
+    const buttons = panel.querySelectorAll("button");
+    buttons.forEach(button => { button.disabled = true; });
+    const messages = {start:"Starting the local engine…", stop:"Releasing memory…",
+      folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
+      download:"Connecting to Hugging Face…"};
+    if (messages[action]) status.textContent = messages[action];
+    try {
+      const response = await fetch("/api/ram-engine", {
+        method:"POST", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
+        body:JSON.stringify({action})
+      });
+      if (response.status === 404) return;
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      const previous = state;
+      state = data.state;
+      const portable = state === "portable", running = state === "running", downloading = state === "downloading";
+      const rows = data.models || [];
+      panel.hidden = false;
+      toggle.hidden = !running && state !== "off" && !downloading;
+      toggle.textContent = downloading ? "Cancel download" : running ? "Stop engine" : "Start engine";
+      get("install").hidden = !portable;
+      get("folder").hidden = portable || downloading;
+      get("refresh").hidden = !running;
+      get("choices").hidden = !rows.length;
+      get("starter").hidden = !running || data.starter || rows.length > 0 || (data.scanning && polls < 20);
+      if (portable) {
+        status.textContent = "Install HALO for Windows to use the built-in engine. Your chats and settings stay on this PC.";
+      } else if (downloading) {
+        status.textContent = "Downloading LFM3 · " + data.progress + "%";
+      } else if (!running) {
+        status.textContent = "Find compatible GGUF models in Ollama, Hugging Face and Magnitude on this PC. No downloads.";
+        if (action === "stop" || previous === "running") await refreshInstalledTaskModels();
+      } else {
+        const current = select.value;
+        select.replaceChildren(...rows.map(row => new Option(row.name + " · ~" + row.ram + " GiB", row.id)));
+        if (rows.some(row => row.id === current)) select.value = current;
+        const memory = data.available == null ? "" : data.available + " GiB available. ";
+        status.textContent = memory + (rows.length
+          ? "Showing models that fit. The first reply can take a few minutes."
+          : data.scanning && polls < 20 ? "Checking local models…"
+          : data.found ? "No compatible model fits right now. Free some memory or choose a smaller GGUF."
+          : "No models found. Choose a GGUF folder or get the starter model.");
+        runtimeInfo.magnitude_models = rows;
+        installLocalTaskModels(runtimeInfo.local_models || []);
+        renderSlotControls();
+        syncForm();
+      }
+      if (downloading || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
+    } catch (error) {
+      panel.hidden = false;
+      status.textContent = error.message || "Could not check local models. Try again.";
+      get("refresh").hidden = false;
+    } finally {
+      pending = false;
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+
+  refreshRamEngine = () => update("status");
+  toggle.onclick = () => update(state === "downloading" ? "cancel" : state === "running" ? "stop" : "start");
+  get("folder").onclick = () => update("folder");
+  get("refresh").onclick = () => { polls = 0; refreshRamEngine(); };
+  get("download").onclick = () => update("download");
+  get("chat").onclick = () => {
+    if (busy) { status.textContent = "Finish the current task before switching."; return; }
+    const model = getModelById("magnitude:" + select.value);
+    if (!model || !isModelReady(model)) { refreshRamEngine(); return; }
+    noteDirectModel(model);
+    pickComposerRoute(model.id);
+    if (composerPinnedId !== model.id) { status.textContent = "Refresh local models and try again."; return; }
+    navigate("workbench");
+    form.elements.goal.focus();
+  };
+  if (!document.querySelector("#models").hidden) refreshRamEngine();
+}
+
 function readTaskStorage(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
 }

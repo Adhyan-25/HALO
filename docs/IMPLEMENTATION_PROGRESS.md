@@ -2,7 +2,15 @@
 
 ## Current handoff
 
-### Magnitude and performance audit
+### Windows installer and private RAM engine
+
+The Windows workflow builds a per-user Inno Setup installer alongside the portable EXE. The installer packages the pinned Magnitude 0.3.29 native CPU service, planner and VC runtime. It verifies the archive and extracted files and carries upstream license texts in third-party notices. No service, model weights, cloud keys or Magnitude desktop application ship. Use the installer for engine revisions. The EXE updater preserves its existing size limit.
+
+Desktop starts an owned process only on request. The process binds an ephemeral loopback port, requires a per-launch capability and exits on parent pipe closure. Discovery intersects local files, resident plans, memory headroom and the servable list before using the existing Magnitude provider. Desktop limits custom discovery to a native folder choice. The optional starter download is explicit, size-capped and SHA-256 checked. Hosted clients cannot control the engine.
+
+Windows source Workbench with the staged engine reused an existing LFM3 1.7B Q8 file, estimated 3.5 GiB and returned 21 for 17 + 4 with zero cloud calls. The larger model on the same PC exceeded free memory and was excluded. The full starter transfer, GPU acceleration, very large live generations and clean physical-device installation remain unverified. The workflow checks installation and uninstall on a disposable Windows runner. See the [user guide](../README.md#run-a-model-in-ram-on-windows).
+
+### Earlier Magnitude adapter and performance audit
 
 Desktop and the source server use the Python adapter in `providers.py`. The standalone CLI uses the same loopback API directly. With Magnitude 0.3.26 running on Windows, HALO found three eligible entries. A live CPU run used Liquid LFM3 1.7B Q8 with 1.7 GB of weights reported in system RAM. CLI direct and Smart returned 20 for 12 + 8. The local Workbench and Python relay returned 21 for 17 + 4. All reported zero cloud calls. GPU and SSD placement were not tested. Local IDs can be checked against the active inventory, but they provide no verified weight digest.
 

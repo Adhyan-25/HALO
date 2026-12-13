@@ -45,14 +45,14 @@
       </nav>
       <div class="halo-nav-actions">
         <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
-        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
+        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
       </div>
     </div>
   </header>
   <main id="main" class="minimal-main">
     <h1 class="minimal-title">Setup guide</h1>
-    <div class="minimal-actions guide-download"><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
+    <div class="minimal-actions guide-download"><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
     <section class="minimal-list" aria-label="Setup topics">
     <details class="minimal-disclosure halo-card" id="topic-first-run">
       <summary>Install HALO</summary>
@@ -63,8 +63,8 @@
 <input type="radio" name="setup-path" id="path-click" checked><input type="radio" name="setup-path" id="path-cli">
 <div class="tab-list"><label for="path-click">Click through</label><label for="path-cli">Advanced: Command line</label></div>
 <section class="tab-panel click-panel"><ol class="setup-steps">
-<li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO.exe</code>.</p></div></li>
-<li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Double-click HALO.exe to open the app. You don’t need to install Python or use the command line.</p></div></li>
+<li><span class="step-number">01</span><div><h3>Open the release page</h3><p>Open the <a href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">latest HALO Desktop release</a> and download <code>HALO-Setup.exe</code>.</p></div></li>
+<li><span class="step-number">02</span><div><h3>Start HALO</h3><p>Run HALO-Setup.exe, then open HALO from Start. Setup includes the local engine and gets WebView2 from Microsoft if needed.</p></div></li>
 <li><span class="step-number">03</span><div><h3>Choose a model</h3><p>In Workbench, choose a model. If the list is empty, select Add models.</p></div></li>
 <li><span class="step-number">04</span><div><h3>Run your request</h3><p>Type a question and press Send. If you pick one model, only that model answers. Choose Smart routing to let HALO pick.</p></div></li></ol></section>
 <section class="tab-panel cli-panel"><ol class="setup-steps">
@@ -90,7 +90,7 @@
       <summary>Run a model on your computer</summary>
       <div class="minimal-detail">
 <section class="local-section" id="local" aria-labelledby="local-title"><div class="wrap guide-section">
-<div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>Ollama is a free app that runs models on your computer. Install it once to use downloaded models in HALO. Model files can be several gigabytes.</p></div>
+<div class="guide-section-heading split-heading"><div><h2 id="local-title" class="sr-only">Connect Ollama</h2></div><p>In the installed app, open <strong>Add models → Run in RAM</strong>. Start the engine to find compatible local models, or choose a trusted GGUF folder. Select a model and click <strong>Use in chat</strong>. A first reply can take several minutes. Stop the engine to free memory. Model weights are separate and can be several gigabytes. Ollama is optional.</p></div>
 <div class="local-setup-choices">
 <article class="local-card halo-card">
 <p class="label">EASIEST SETUP</p><h3>Find a model that fits your PC.</h3>
@@ -153,7 +153,7 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
 <details class="halo-card"><summary>My local model isn’t listed</summary><p>Open Ollama from the Start menu. In HALO Desktop, open Add models and choose Check again if shown. If you downloaded a model elsewhere, refresh the installed list.</p></details>
 <details class="halo-card"><summary>Why didn’t the cloud model answer?</summary><p>Check that your model is connected. Open “Worked for…” or “Stopped after…” to see what went wrong. If the service is busy or your account has hit a limit, try again later or choose another model.</p></details>
 <details class="halo-card"><summary>Why is my downloaded model slow?</summary><p>Try a smaller model or close other apps you don’t need. You can also choose an online model; check its price first.</p></details>
-<details class="halo-card"><summary>Can’t download the release?</summary><p>The download is public. Check your connection, then open the latest release and download HALO.exe. If an in-app update fails, HALO stays available so you can retry; a manual download also works.</p></details>
+<details class="halo-card"><summary>Can’t download the release?</summary><p>The download is public. Check your connection, then open the latest release and download HALO-Setup.exe. If an in-app update fails, HALO stays available so you can retry; a manual download also works.</p></details>
 </div></div></section>
       </div>
     </details>

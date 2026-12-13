@@ -91,7 +91,7 @@ def _cpu_name() -> str | None:
         return None
 
 
-def _ram_gb() -> float | None:
+def _ram_gb(*, available=False) -> float | None:
     try:
         if os.name == "nt":
             class MemoryStatus(ctypes.Structure):
@@ -103,9 +103,9 @@ def _ram_gb() -> float | None:
             status = MemoryStatus(dwLength=ctypes.sizeof(MemoryStatus))
             if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
                 return None
-            total = status.ullTotalPhys
+            total = status.ullAvailPhys if available else status.ullTotalPhys
         else:
-            total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+            total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_AVPHYS_PAGES" if available else "SC_PHYS_PAGES")
         return round(total / 1024**3, 1)
     except (AttributeError, OSError, ValueError):
         return None

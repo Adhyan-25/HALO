@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import ram_engine
 import math
 from email.utils import parsedate_to_datetime
 import base64
@@ -441,6 +442,12 @@ def _gemini_image_part(image: Any) -> dict[str, Any]:
 
 
 def _magnitude_request(path, body=None):
+    engine = ram_engine.engine
+    if engine and engine.process is not None:
+        try:
+            return engine.inventory() if path == "models" else engine.request("/v1/" + path, body)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+            raise ProviderError("Local engine unavailable. Restart it in Add models or try a smaller model.") from None
     # Fixed loopback only. Never use configured proxies, redirects or API keys.
     # Offline loopback connects can take seconds on Windows. Keep detection
     # short without imposing the same timeout on a model's cold start.
@@ -472,6 +479,10 @@ def magnitude_models():
         rows = _magnitude_request("models").get("data")
     except ProviderError:
         return []
+    return magnitude_entries(rows)
+
+
+def magnitude_entries(rows):
     if not isinstance(rows, list):
         return []
     models = {}
@@ -482,7 +493,7 @@ def magnitude_models():
         if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", model):
             continue
         local = model.startswith("local:") and row.get("owned_by") in ("folder", "ollama", "magnitude")
-        gguf = model.startswith("hf:") and model.lower().endswith(".gguf") and row.get("owned_by") in ("magnitude", "huggingface")
+        gguf = model.startswith("hf:") and model.lower().endswith(".gguf") and row.get("owned_by") in ("magnitude", "huggingface", "huggingface-cache")
         if model in models or not (local or gguf) or row.get("object") != "model":
             models[model] = None
             continue
@@ -491,6 +502,7 @@ def magnitude_models():
         reasoning = row.get("reasoning")
         models[model] = {
             "id": model, "name": str(row.get("name") or model)[:120],
+            **({"ram": row["ram"]} if "ram" in row else {}),
             "context": context if type(context) is int and 512 <= context <= 2_000_000 else 4096,
             "json": isinstance(params, list) and "response_format" in params,
             "disable_reasoning": isinstance(reasoning, dict) and isinstance(reasoning.get("supported_efforts"), list)
@@ -502,7 +514,7 @@ def magnitude_models():
 def _magnitude_stage(model, prompt, limit, plain):
     entry = next((item for item in magnitude_models() if item["id"] == model), None)
     if not entry:
-        raise ProviderError("Local model unavailable. Run magnitude serve and refresh local models.", model=model)
+        raise ProviderError("Local model unavailable. Open Add models to check the engine and free RAM.", model=model)
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "stream": False, "max_tokens": limit, "temperature": 0}
     if entry["disable_reasoning"]:

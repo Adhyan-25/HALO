@@ -105,6 +105,12 @@ def write_notices(pi_notices=()):
             if path.is_file() and path.suffix.lower() not in (".py", ".pyc", ".dll"):
                 parts.append(path.read_text(encoding="utf-8", errors="replace"))
     parts.extend(pi_notices)
+    parts.append("\nWindows installer only - Magnitude ICN 0.3.29 (CPU subset, unmodified binary and planner)\n"
+                 "https://github.com/magnitudedev/magnitude/tree/c35c9379845cf78a8e6803353f0b670d116206e4\n"
+                 "Microsoft Visual C++ runtime libraries and WebView2 bootstrapper (c) Microsoft Corporation.\n"
+                 "https://developer.microsoft.com/microsoft-edge/webview2/\n")
+    for license_name in ("LICENSE", "LICENSE.llama.cpp"):
+        parts.append((ROOT / "tools/magnitude" / license_name).read_text(encoding="utf-8"))
     path = DIST / "Third-Party-Notices.txt"
     path.write_text("\n".join(parts), encoding="utf-8")
     return path

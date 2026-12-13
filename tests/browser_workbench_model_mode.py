@@ -248,6 +248,45 @@ def check_specialties(browser, host):
     print("PASS Smart model preferences, ordered tasks and handoff")
 
 
+def check_ram_engine(browser, host):
+    page = browser.new_page(viewport={"width": 320, "height": 820})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + """
+      const base = window.fetch;
+      let state = 'off', models = [];
+      window.fetch = async (url, opts) => {
+        const json = data => new Response(JSON.stringify(data));
+        if (url === '/api/relay' && !opts?.method) return json({runtime:'local',desktop:true,local_models:[]});
+        if (url === '/api/models') return json({local_models:[],magnitude_models:models});
+        if (url !== '/api/ram-engine') return base(url,opts);
+        const {action} = JSON.parse(opts.body);
+        if (action === 'folder') models=[{id:'local:fixture',name:'Tiny fixture',context:8192,ram:2.5}];
+        if (action === 'start' || action === 'folder') state = 'running';
+        if (action === 'download') state = 'downloading';
+        if (action === 'cancel') state = 'running';
+        if (action === 'stop') { state = 'off'; models = []; }
+        return json({state,available:5,progress:15,models});
+      };
+    """)
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.desktop")
+    page.evaluate("navigate('models')")
+    page.locator("#ram-toggle").click()
+    page.locator("#ram-download").click()
+    page.locator("#ram-toggle", has_text="Cancel download").click()
+    page.locator("#ram-folder").click()
+    assert "2.5 GiB" in page.locator("#ram-model option").inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#ram-chat").click()
+    assert page.evaluate("composerPinnedId==='magnitude:local:fixture' && !document.querySelector('#workbench').hidden")
+    page.evaluate("navigate('models')")
+    page.get_by_text("Stop engine", exact=True).click()
+    page.wait_for_function("runtimeInfo.magnitude_models.length===0")
+    assert page.locator("#ram-choices").is_hidden()
+    page.close()
+    print("PASS RAM engine start, download cancellation, folder, pin and stop")
+
+
 def check_magnitude(browser, host):
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
@@ -382,6 +421,7 @@ if __name__ == "__main__":
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}", cutoff=True)
             check_specialties(browser, f"http://127.0.0.1:{server.server_port}")
             check_magnitude(browser, f"http://127.0.0.1:{server.server_port}")
+            check_ram_engine(browser, f"http://127.0.0.1:{server.server_port}")
             check_parallel(browser, f"http://127.0.0.1:{server.server_port}")
             check_short_review_cutoff(browser, f"http://127.0.0.1:{server.server_port}")
             browser.close()

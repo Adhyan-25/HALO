@@ -1,6 +1,6 @@
 # HALO
 
-[Open HALO](https://halo-adhyan-25.vercel.app) · [Download HALO for Windows](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe) · [Setup guide](https://halo-adhyan-25.vercel.app/guide)
+[Open HALO](https://halo-adhyan-25.vercel.app) · [Download HALO for Windows](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe) · [Setup guide](https://halo-adhyan-25.vercel.app/guide)
 
 **HALO (Hybrid Adaptive Local-first Orchestration)** is a general-purpose AI assistant for coding help, learning, writing, and everyday questions. Chat in one Workbench with local or cloud models. Pick a model for a direct answer, or let **Smart routing** choose among your connected and eligible models and show what it used. Documents are optional: attach them when you want answers grounded in your own material.
 
@@ -10,16 +10,22 @@ Install the [HALO CLI](docs/HALO_CLI.md) with `npm install -g halo-workbench` an
 
 **Contributing with your own GitHub or Claude Code?** Start at [CLAUDE.md](CLAUDE.md) and the [handoff and release matrix](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
 
-## Run local models with Magnitude
+## Run a model in RAM on Windows
 
-Open [Magnitude](https://github.com/magnitudedev/magnitude) or run `magnitude serve`. In HALO Desktop, open **Settings → Routing pool → Refresh local models**. Pick a Magnitude model directly or enable it in the Smart pool. For a fully local run, set **Local only**.
+1. Close any portable copy and run [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). Open HALO from Start.
+2. Open **Add models → Run in RAM → Start engine**. HALO checks the default Ollama, Magnitude and Hugging Face folders. Use **Choose GGUF folder** for other trusted local files. The engine scans that folder for the current session.
+3. Choose a compatible model and select **Use in chat**. For Smart, enable the model in **Settings → Routing pool** and select **Local only** to exclude cloud providers. Stop the engine to release memory.
 
-Magnitude manages model placement across system RAM, supported GPUs and disk. On CPU-only systems weights can reside in system RAM. Use `magnitude hardware` to check actual usage. HALO connects to the existing [loopback inference API](https://docs.magnitude.dev/api/overview). It does not install the engine, download weights or change its device settings. Local inference is available in Desktop, the local server and the [source and Windows CLI](docs/HALO_CLI.md#magnitude). The hosted website cannot access your machine’s models.
+The installer includes the [Magnitude CPU inference engine](https://github.com/magnitudedev/magnitude) and planner. It needs no separate Magnitude app, Python, Node, Ollama or API key. Your first reply can take minutes. The memory estimate includes model context and overhead. Only installed models with a resident plan and enough free RAM are offered. A large model can still exceed your PC’s capacity.
+
+Model weights are separate. Reuse your own compatible files or choose the optional **Download LFM3 1.7B** button when no eligible model is available. That downloads 1.85 GB from Hugging Face under the [LFM Open License](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE). The engine is local and text-only. Hosted HALO cannot start it.
+
+The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe), source server and [standalone CLI](docs/HALO_CLI.md#magnitude) can still use a separately running Magnitude service. Run `magnitude serve` and refresh local models. Desktop uses that service only when the built-in engine is off.
 
 ## Get started
 
 1. **On the web:** Start a draft on [Home](https://halo-adhyan-25.vercel.app/) and choose **Continue** to review it in Workbench. The draft stays in this tab and HALO waits for you to send it. To connect a model first, open [Add models](https://halo-adhyan-25.vercel.app/workbench#models). Use **Model type** to browse local, free cloud, or paid cloud options. To connect a cloud model, choose **Connect a provider** and enter your API key. The hosted site cannot use Ollama installed on your computer.
-2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. For local models, open **Add models → Local model fit → Scan this PC**. The scan does not download anything; use Ollama or Magnitude for local models. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
+2. **On Windows:** Run the unsigned installer on Windows 10 or 11 x64. Setup installs WebView2 from Microsoft if needed, which requires internet access. If Windows blocks the installer, the hosted Workbench supports cloud models.
 3. **Send a first message:** Ask why a Python loop skips the last item, make a study plan, or draft an email. Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
 
 The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Gemini, Groq, or OpenRouter, or add a supported model by ID. The composer lists configured choices rather than the whole catalogue. A cloud API account, subscription, free tier, and available quota are separate; confirm pricing with the provider before sending a request.
@@ -98,6 +104,12 @@ python -m venv .desktop-venv
 ```
 
 The build writes `dist/HALO.exe`, SHA-256 checksums, and third-party notices. Local run history is stored in SQLite at `~/.relay-workbench/runs.sqlite3` unless `RELAY_DATA_DIR` is set. The WebView profile and preferences are kept separately from the executable.
+
+### Windows installer and upgrades
+
+After the desktop build, run `./tools/build_installer.ps1` in the activated environment with Inno Setup 6 installed. The Windows workflow builds HALO-Setup.exe, validates the installed engine and removes the test install before publishing. The release includes checksums and third-party notices. The installer is unsigned.
+
+Setup installs for the current Windows user under %LOCALAPPDATA%\Programs\HALO. The existing updater replaces HALO.exe only. Run the latest installer to add, repair or upgrade the bundled engine. Close HALO before switching versions. To roll back, run a prior compatible installer from the releases page. Uninstall through Windows Settings. The WebView profile, Credential Manager entries, history and model files remain separate, including optional downloads under %LOCALAPPDATA%\Relay\LocalEngine\models. Portable copies remain in place.
 
 ## Verification
 

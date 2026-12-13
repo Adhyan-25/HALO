@@ -234,6 +234,13 @@ def main():
             text_select=True,
             **window_geometry(),
         )
+        import ram_engine
+        root = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent / "dist"
+        ram_engine.engine = ram_engine.Engine(
+            root / "engine", APP_DIRECTORY / "LocalEngine",
+            lambda: window.create_file_dialog(webview.FileDialog.FOLDER),
+        )
+        server.engine = ram_engine.engine
         server.desktop_appearance = lambda theme: sync_window_caption(window, theme)
         server.updater = UpdateManager(
             VERSION, sys.executable if getattr(sys, "frozen", False) else None,
@@ -276,6 +283,8 @@ def main():
                 server.shutdown()
                 server_thread.join(timeout=3)
             server.server_close()
+            if getattr(server, "engine", None):
+                server.engine.close()
         if instance is not None:
             kernel = ctypes.WinDLL("kernel32")
             kernel.CloseHandle.argtypes = [ctypes.c_void_p]

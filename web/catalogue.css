@@ -1,3 +1,22 @@
+.ram-heading, .ram-actions, #ram-choices:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+}
+#ram-engine {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+}
+.ram-heading { justify-content: space-between; }
+.ram-heading h2 { margin: 0; font: 600 1rem/1.4 var(--sans); }
+#ram-engine .field-note { margin: .5rem 0; line-height: 1.55; }
+#ram-engine button { min-height: 40px; max-width: 100%; white-space: normal; }
+#ram-model { min-width: 0; flex: 1 1 16rem; width: 100%; text-overflow: ellipsis; }
+#ram-choices { margin-block: 1rem .5rem; }
+#ram-starter { padding-top: .5rem; border-top: 1px solid var(--line-soft); }
 .model-library {
   width: min(1060px, 100%);
   margin-inline: auto;

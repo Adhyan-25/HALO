@@ -2961,6 +2961,7 @@ function showView(view) {
   if (currentView === "models") {
     renderModelLibrary();
     void refreshCatalogue();
+    refreshRamEngine?.();
   }
 }
 
@@ -4091,6 +4092,7 @@ async function bootstrap() {
   }
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);
+    initRamEngine();
     window.HaloLocalFit?.enableScan(async (model, use) => {
       const installed = await refreshInstalledTaskModels();
       if (!installed.includes(model)) throw new Error("Model is not ready.");

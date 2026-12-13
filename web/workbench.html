@@ -70,7 +70,7 @@
       </nav>
       <div class="halo-nav-actions">
         <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub" title="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
-        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows" title="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
+        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe" aria-label="Download HALO for Windows" title="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
         <button id="updates-open" class="updates-nav" type="button" aria-haspopup="dialog" aria-controls="desktop-updates-dialog" hidden>Update</button>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -274,6 +274,26 @@
         </div>
         <a class="text-link model-library-back" href="#workbench" data-view="workbench">Back to Workbench</a>
       </header>
+      <section id="ram-engine" aria-labelledby="ram-title" hidden>
+        <div class="ram-heading">
+          <h2 id="ram-title">Run in RAM</h2>
+          <button id="ram-toggle" class="button button-secondary compact" type="button">Start engine</button>
+        </div>
+        <p id="ram-status" role="status" class="field-note"></p>
+        <a id="ram-install" class="text-link" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Get HALO-Setup.exe</a>
+        <div id="ram-choices" hidden>
+          <select id="ram-model" aria-label="Local model and estimated RAM"></select>
+          <button id="ram-chat" type="button" class="button button-primary compact">Use in chat</button>
+        </div>
+        <div class="ram-actions">
+          <button type="button" class="text-button" id="ram-folder">Choose GGUF folder</button>
+          <button type="button" class="text-button" id="ram-refresh" hidden>Refresh</button>
+        </div>
+        <div id="ram-starter" hidden>
+          <p class="field-note">Optional local model from Hugging Face · <a class="text-link" href="https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE" target="_blank" rel="noopener noreferrer">LFM Open License</a></p>
+          <button id="ram-download" type="button" class="button button-secondary compact">Download LFM3 1.7B · 1.85 GB</button>
+        </div>
+      </section>
       <div class="model-library-connections" role="group" aria-label="Model setup">
         <button id="library-connect" class="button button-primary compact" type="button" aria-haspopup="dialog">Connect a provider</button>
         <a class="button button-secondary compact" href="/guide#topic-local">Set up Ollama</a>
