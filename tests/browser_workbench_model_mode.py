@@ -248,6 +248,41 @@ def check_specialties(browser, host):
     print("PASS Smart model preferences, ordered tasks and handoff")
 
 
+def check_magnitude(browser, host):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + """
+      const relay=window.fetch;
+      window.fetch=(url,options)=>{
+        if(url==="/api/models") return Promise.resolve(new Response(JSON.stringify({
+          local_models:[],magnitude_models:[{id:"local:fixture",name:"Liquid fixture",context:8192}]
+        })));
+        return relay(url,options);
+      };
+    """)
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'")
+    page.evaluate("""async () => {
+      await refreshInstalledTaskModels();
+      routingPrefs.save({...routingPrefs.get(),privacy:'local-only'});
+      strictZeroCostControl.checked=true;
+    }""")
+    page.locator("#primary-trigger").click()
+    option = page.locator('[data-model-id="magnitude:local:fixture"]')
+    assert "Magnitude" in option.inner_text()
+    option.click()
+    page.locator("#goal").fill("Give a short answer.")
+    page.locator("#run-button").click()
+    page.wait_for_function("!busy && selectedRun?.status==='completed'")
+    assert page.evaluate("calls.map(c=>[c.provider,c.model,c.stage,c.strict_zero_cost])") == [
+        ["magnitude", "local:fixture", "reply", True]]
+    assert page.evaluate("!calls[0].api_key && selectedRun.metrics.cloud_calls===0")
+    assert page.evaluate("taskModels('local')[0].contextTokens===8192")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.close()
+    print("PASS Magnitude refresh, local-only picker, strict direct dispatch and context")
+
+
 def check_parallel(browser, host):
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
@@ -346,6 +381,7 @@ if __name__ == "__main__":
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}")
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}", cutoff=True)
             check_specialties(browser, f"http://127.0.0.1:{server.server_port}")
+            check_magnitude(browser, f"http://127.0.0.1:{server.server_port}")
             check_parallel(browser, f"http://127.0.0.1:{server.server_port}")
             check_short_review_cutoff(browser, f"http://127.0.0.1:{server.server_port}")
             browser.close()

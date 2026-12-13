@@ -10,10 +10,16 @@ Install the [HALO CLI](docs/HALO_CLI.md) with `npm install -g halo-workbench` an
 
 **Contributing with your own GitHub or Claude Code?** Start at [CLAUDE.md](CLAUDE.md) and the [handoff and release matrix](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
 
+## Run local models with Magnitude
+
+Open [Magnitude](https://github.com/magnitudedev/magnitude) or run `magnitude serve`. In HALO Desktop, open **Settings → Routing pool → Refresh local models**. Pick a Magnitude model directly or enable it in the Smart pool. For a fully local run, set **Local only**.
+
+Magnitude manages model placement across system RAM, supported GPUs and disk. On CPU-only systems weights can reside in system RAM. Use `magnitude hardware` to check actual usage. HALO connects to the existing [loopback inference API](https://docs.magnitude.dev/api/overview). It does not install the engine, download weights or change its device settings. Local inference is available in Desktop, the local server and the [source and Windows CLI](docs/HALO_CLI.md#magnitude). The hosted website cannot access your machine’s models.
+
 ## Get started
 
 1. **On the web:** Start a draft on [Home](https://halo-adhyan-25.vercel.app/) and choose **Continue** to review it in Workbench. The draft stays in this tab and HALO waits for you to send it. To connect a model first, open [Add models](https://halo-adhyan-25.vercel.app/workbench#models). Use **Model type** to browse local, free cloud, or paid cloud options. To connect a cloud model, choose **Connect a provider** and enter your API key. The hosted site cannot use Ollama installed on your computer.
-2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. For local models, open **Add models → Local model fit → Scan this PC**. The scan does not download anything; install Ollama only if you want to run models on your PC. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
+2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. For local models, open **Add models → Local model fit → Scan this PC**. The scan does not download anything; use Ollama or Magnitude for local models. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
 3. **Send a first message:** Ask why a Python loop skips the last item, make a study plan, or draft an email. Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
 
 The catalogue can be browsed without a key. Connect OpenAI, Anthropic, Google Gemini, Groq, or OpenRouter, or add a supported model by ID. The composer lists configured choices rather than the whole catalogue. A cloud API account, subscription, free tier, and available quota are separate; confirm pricing with the provider before sending a request.

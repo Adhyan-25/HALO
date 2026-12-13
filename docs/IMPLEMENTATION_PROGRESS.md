@@ -2,6 +2,15 @@
 
 ## Current handoff
 
+### Magnitude and performance audit
+
+Desktop and the source server use the Python adapter in `providers.py`. The standalone CLI uses the same loopback API directly. With Magnitude 0.3.26 running on Windows, HALO found three eligible entries. A live CPU run used Liquid LFM3 1.7B Q8 with 1.7 GB of weights reported in system RAM. CLI direct and Smart returned 20 for 12 + 8. The local Workbench and Python relay returned 21 for 17 + 4. All reported zero cloud calls. GPU and SSD placement were not tested. Local IDs can be checked against the active inventory, but they provide no verified weight digest.
+
+The adapter checks exact IDs and known local owners, rejects redirects, caps responses, and requests JSON mode only when declared. Magnitude stays outside Pi, images, cloud credentials and version-based learning. The router schedules local engines sequentially to avoid concurrent local loads. The hosted website does not probe loopback. See the [CLI setup](HALO_CLI.md#magnitude).
+
+Audit against `472c498` removed redundant picker scans, router snapshots, duplicate pool rendering and repeated prompt text. The Smart solve prompt for “What is 12 plus 8? Give just the number.” fell from 728 to 440 UTF-8 bytes. The plan prompt for “Explain how RAM works. ” repeated 50 times fell from 3,043 to 1,662 bytes. These are input sizes, not throughput benchmarks. Initial loading and CPU generation were the dominant delays on the tested computer. The existing inference engine handles native computation. The audit found no duplicate tracked files to remove.
+
+
 **Product direction:** HALO is an everyday AI assistant with direct local or cloud chat, Smart routing and visible model choices. Coding help, learning, writing and everyday questions are primary; attachments, usage controls and developer diagnostics are optional. The Windows document editor is not a general repo-editing agent.
 
 ### Windows exit handling and Smart routing

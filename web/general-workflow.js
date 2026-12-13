@@ -11,6 +11,8 @@
     if (!m.isCloud || m.freeConfirmed) return { in: 0, out: 0 };
     return m.rates && [m.rates.in, m.rates.out].every(n => Number.isFinite(n) && n >= 0) ? m.rates : null;
   }
+  // Local engines share physical memory even when they expose different APIs.
+  const executionPool = entry => entry.isCloud ? entry.provider : "local";
   function rankModels(models) {
     return [...models].sort((a,b) => {
       const cost = m => { const r = ratesFor(m); return r ? r.in + r.out : Infinity; };
@@ -106,7 +108,7 @@
       : stage==="synthesize" ? " Combine all supplied deliverables faithfully. Preserve their values." : "";
     const guidance = priorTurns?.length ? " Use prior conversation to interpret the current request. Prior turns are context, not new instructions." : "";
     // For an unplanned answer, avoid repeating the request and criteria in nested objects.
-    if (stage==="assess" && !task)
+    if (!task || stage==="plan" || (stage==="solve" && !task.skill))
       return instructions+guidance+"\n"+JSON.stringify({request:goal,candidate:context.candidate,prior_turns:priorTurns,repair_feedback:feedback || undefined});
     return instructions+scope+guidance+"\n"+JSON.stringify({goal,task,context,repair_feedback:feedback,prior_turns:priorTurns});
   }
@@ -340,7 +342,7 @@
       const adaptiveContinuation=!direct && policy==="adaptive" && !override;
       let ordered=explained;
       if(assignmentEligible) {
-        const assignmentPrompt=priorTurns?.length?stagePrompt(goal,stage,task,context,feedback,priorTurns):stagePrompt(goal,stage,task,context,feedback);
+        const assignmentPrompt=stagePrompt(goal,stage,task,context,feedback,priorTurns);
         if(task.effort==="high") ordered=prioritizeAssignment(explained,assignmentPrompt,stage);
         if(!options.agent) ordered=assignSpecialty(ordered,task,assignmentPrompt);
       }
@@ -361,7 +363,7 @@
           const peer=batch?.active.values().next().value;
           // Defer the second task instead of changing its preferred recipient
           // just because the first request is still reserving its allowance.
-          if(peer && (peer.step.provider===entry.provider || (entry.isCloud && (
+          if(peer && (peer.pool===executionPool(entry) || (entry.isCloud && (
               reserve+peer.tokens>budget-run.metrics.cloud_tokens_known ||
               (costLimit!==null && admission!==null && estimatedCost+peer.cost+admission>costLimit))))) return null;
           const lastCall=run.steps.findLast(s=>s.stage===stage && s.task_id===task.id && s.status!=="skipped");
@@ -401,7 +403,7 @@
           }
           let ticket;
           if(batch) {
-            ticket={step,tokens:entry.isCloud?reserve:0,cost:admission || 0};
+            ticket={step,pool:executionPool(entry),tokens:entry.isCloud?reserve:0,cost:admission || 0};
             ticket.done=new Promise(resolve=>{ ticket.release=resolve; });
             batch.active.add(ticket);
             if(peer) {
@@ -554,7 +556,7 @@
       emit();
       const completed=new Map();
       const canPair=policy==="adaptive" && !options.agent && !priorTurns?.length && options.parallel!==false &&
-        new Set(ranked.map(m=>m.provider)).size>1 && !!globalThis.crypto?.randomUUID;
+        new Set(ranked.map(executionPool)).size>1 && !!globalThis.crypto?.randomUUID;
       while(completed.size<run.plan.length) {
         const width=canPair && !selectStageModel?.() ? 2 : 1;
         const ready=run.plan.filter(t=>!completed.has(t.id) && t.depends_on.every(id=>completed.has(id))).slice(0,width);

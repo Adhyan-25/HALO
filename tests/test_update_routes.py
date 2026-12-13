@@ -120,6 +120,7 @@ class UpdateRouteTests(unittest.TestCase):
                 self.assertEqual(post("gemini", token="a"+group[1:]), 409)
                 self.assertEqual(post("gemini", stage="reply"), 400)
                 self.assertEqual(post("ollama"), 409)
+                self.assertEqual(post("magnitude"), 409)
                 self.assertEqual(post("gemini"), 200)
                 self.assertTrue(app.RUN_LOCK.locked())
                 self.assertEqual(self.request("POST", "/api/updates/install")[0], 409)

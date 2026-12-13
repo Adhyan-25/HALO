@@ -18,7 +18,6 @@ from typing import Any, Callable
 
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
-OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags"
 RELAY_ENV_KEYS = {
     "anthropic": "ANTHROPIC_API_KEY",
@@ -36,7 +35,7 @@ RELAY_LABELS = {
     "openrouter": "OpenRouter",
 }
 OPENAI_COMPAT_URLS = {
-    "openai": OPENAI_URL,
+    "openai": "https://api.openai.com/v1/chat/completions",
     "groq": "https://api.groq.com/openai/v1/chat/completions",
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
 }
@@ -116,11 +115,6 @@ def discover_local_model() -> str:
     previous = _discovered_local_model if _discovered_local_model in tags else ""
     _discovered_local_model = os.environ.get("OLLAMA_MODEL", "").strip() or previous or next(iter(tags), "")
     return _discovered_local_model
-
-
-def _messages(prompt: str) -> list[dict[str, str]]:
-    """Pass the router's task-stage prompt to the selected model."""
-    return [{"role": "user", "content": prompt}]
 
 
 def _strip_json_fence(text: str) -> str:
@@ -446,6 +440,90 @@ def _gemini_image_part(image: Any) -> dict[str, Any]:
     return {"inlineData": {"mimeType": mime, "data": data}}
 
 
+def _magnitude_request(path, body=None):
+    # Fixed loopback only. Never use configured proxies, redirects or API keys.
+    # Offline loopback connects can take seconds on Windows. Keep detection
+    # short without imposing the same timeout on a model's cold start.
+    connection = http.client.HTTPConnection("127.0.0.1", 10100, timeout=0.1)
+    try:
+        connection.connect()
+        connection.sock.settimeout(180 if body else 1)
+        connection.request("POST" if body else "GET", "/inference/v1/" + path,
+                           json.dumps(body) if body else None, {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ProviderError(f"Magnitude returned HTTP {response.status}. Check the model in Magnitude.")
+        raw = response.read(2_500_001)
+        if len(raw) > 2_500_000:
+            raise ProviderError("Magnitude response exceeded the size limit.")
+        result = json.loads(raw)
+        if not isinstance(result, dict):
+            raise ValueError()
+        return result
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        raise ProviderError("Could not reach Magnitude. Run magnitude serve and refresh local models.") from None
+    finally:
+        connection.close()
+
+
+def magnitude_models():
+    """Accept the local GGUF namespaces only, never custom provider listings."""
+    try:
+        rows = _magnitude_request("models").get("data")
+    except ProviderError:
+        return []
+    if not isinstance(rows, list):
+        return []
+    models = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        model = row.get("id")
+        if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}", model):
+            continue
+        local = model.startswith("local:") and row.get("owned_by") in ("folder", "ollama", "magnitude")
+        gguf = model.startswith("hf:") and model.lower().endswith(".gguf") and row.get("owned_by") in ("magnitude", "huggingface")
+        if model in models or not (local or gguf) or row.get("object") != "model":
+            models[model] = None
+            continue
+        context = row.get("context_length")
+        params = row.get("supported_parameters")
+        reasoning = row.get("reasoning")
+        models[model] = {
+            "id": model, "name": str(row.get("name") or model)[:120],
+            "context": context if type(context) is int and 512 <= context <= 2_000_000 else 4096,
+            "json": isinstance(params, list) and "response_format" in params,
+            "disable_reasoning": isinstance(reasoning, dict) and isinstance(reasoning.get("supported_efforts"), list)
+                                 and "none" in reasoning["supported_efforts"],
+        }
+    return [item for item in models.values() if item][:40]
+
+
+def _magnitude_stage(model, prompt, limit, plain):
+    entry = next((item for item in magnitude_models() if item["id"] == model), None)
+    if not entry:
+        raise ProviderError("Local model unavailable. Run magnitude serve and refresh local models.", model=model)
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}],
+            "stream": False, "max_tokens": limit, "temperature": 0}
+    if entry["disable_reasoning"]:
+        body["reasoning_effort"] = "none"
+    if not plain and entry["json"]:
+        body["response_format"] = {"type": "json_object"}
+    result = _magnitude_request("chat/completions", body)
+    try:
+        choice = result["choices"][0]
+        text = choice["message"]["content"]
+        if result["model"] != model or not isinstance(text, str):
+            raise ValueError()
+        usage = result.get("usage") or {}
+        return {"model": model, "auth_source": "local",
+                "text": text.strip() if plain else _strip_json_fence(text),
+                "input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens"),
+                "stop_reason": "output-limit" if choice.get("finish_reason") == "length" else None}
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+        raise ProviderError("Unexpected Magnitude model or response.", model=model) from None
+
+
 def relay_stage(
     provider: str,
     model: str,
@@ -460,7 +538,7 @@ def relay_stage(
     local_context: int | None = None,
     image: Any = None,
 ) -> dict[str, Any]:
-    """Execute one workbench stage against Ollama or a cloud provider."""
+    """Execute one workbench stage against a local or cloud provider."""
     provider = provider.strip()
     model = model.strip()
     plain_reply = stage == "reply"
@@ -479,7 +557,7 @@ def relay_stage(
         raise ValueError("Prompt must be between 1 and 50,000 characters.")
     limit = max(32, min(4096, int(max_output_tokens)))
     guarded = provider == "openrouter" and strict_zero_cost or openrouter_free_route(provider, model)
-    if strict_zero_cost and provider not in ("openrouter", "ollama"):
+    if strict_zero_cost and provider not in ("openrouter", "ollama", "magnitude"):
         raise ValueError(ZERO_COST_ERROR)
 
     if reasoning_effort is not None and (
@@ -493,6 +571,10 @@ def relay_stage(
         raise ValueError("Quick greetings require a local Ollama solve request.")
     if expected_local_digest is not None and provider != "ollama":
         raise ValueError("Expected a verified local Ollama digest.")
+    if provider == "magnitude":
+        if api_key:
+            raise ValueError("Local Magnitude does not accept API keys.")
+        return _magnitude_stage(model, prompt, limit, plain_reply)
     if provider == "ollama":
         resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
         if not resolved:
@@ -502,7 +584,7 @@ def relay_stage(
         body: dict[str, Any] = {
             "model": resolved,
             "stream": False,
-            "messages": _messages(prompt),
+            "messages": [{"role": "user", "content": prompt}],
             "options": {"num_predict": limit, "temperature": 0},
         }
         if not plain_reply:

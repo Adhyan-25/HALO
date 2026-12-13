@@ -9,6 +9,49 @@ import providers
 
 
 class TaskProviderTests(unittest.TestCase):
+    def test_magnitude_matches_local_ids_and_rejects_unknown_owners_and_duplicates(self):
+        row = {"object": "model", "id": "local:fixture", "owned_by": "folder", "context_length": 8192}
+        gguf = {**row, "id": "hf:team/repo/model.gguf", "owned_by": "huggingface"}
+        payload = {"data": [row, gguf, {**row, "id": "remote:fixture"},
+                            {**row, "id": "local:ambiguous"}, {**row, "id": "local:ambiguous"},
+                            {**row, "id": "local:remote", "owned_by": "custom"}]}
+        with patch.object(providers, "_magnitude_request", return_value=payload) as request:
+            self.assertEqual([item["id"] for item in providers.magnitude_models()], [row["id"], gguf["id"]])
+            with self.assertRaises(providers.ProviderError):
+                providers.relay_stage("magnitude", "local:remote", "private", 64)
+            with self.assertRaises(ValueError):
+                providers.relay_stage("magnitude", row["id"], "private", 64, api_key="fixture")
+            self.assertTrue(all(c.args == ("models",) for c in request.call_args_list))
+
+    def test_magnitude_loopback_protocol_and_strict_local_accounting(self):
+        model = "hf:team/repo/model.gguf"
+        row = {"object": "model", "id": model, "owned_by": "magnitude",
+               "supported_parameters": ["response_format"], "reasoning": {"supported_efforts": ["none"]}}
+        answer = {"model": model, "choices": [{"message": {"content": "draft"}, "finish_reason": "length"}],
+                  "usage": {"prompt_tokens": 12, "completion_tokens": 32}}
+        with patch.object(providers.http.client, "HTTPConnection") as http:
+            client = http.return_value
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = [json.dumps(obj).encode() for obj in (
+                {"data": [row]}, answer, {"data": [row]}, {**answer, "model": "different"})]
+            result = providers.relay_stage("magnitude", model, "synthetic", 32, strict_zero_cost=True)
+            self.assertEqual((result["auth_source"], result["input_tokens"], result["stop_reason"]),
+                             ("local", 12, "output-limit"))
+            self.assertTrue(all(c.args == ("127.0.0.1", 10100) for c in http.call_args_list))
+            method, path, raw, headers = client.request.call_args.args
+            self.assertEqual((method, path), ("POST", "/inference/v1/chat/completions"))
+            self.assertEqual(headers, {"Content-Type": "application/json"})
+            body = json.loads(raw)
+            self.assertEqual(body["response_format"], {"type": "json_object"})
+            self.assertEqual(body["reasoning_effort"], "none")
+            with self.assertRaises(providers.ProviderError):
+                providers.relay_stage("magnitude", model, "synthetic", 32, "reply")
+            self.assertNotIn("response_format", json.loads(client.request.call_args.args[2]))
+            response.status = 302
+            self.assertEqual(providers.magnitude_models(), [])
+            self.assertEqual(client.request.call_count, 5)
+
     def test_local_relay_normalizes_provider_limits_without_guessing_usage(self):
         for status, payload, expected in (
             (400, {"error": {"code": "context_length_exceeded"}}, "MODEL_CONTEXT_LIMIT"),

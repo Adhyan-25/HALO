@@ -1,6 +1,6 @@
 # HALO CLI
 
-Give HALO a task with `halo run "task"`. Smart uses the Workbench router and connects directly to a running Ollama with eligible local models installed. Use `--candidate` to narrow the Smart pool, or `--model` to pin one exact model for the run. CLI settings are independent of browser storage. HALO does not save CLI runs to Workbench history.
+Give HALO a task with `halo run "task"`. Smart uses the Workbench router and connects directly to eligible local Ollama and Magnitude text models. Use `--candidate` to narrow the Smart pool, or `--model` to pin one exact model for the run. CLI settings are independent of browser storage. HALO does not save CLI runs to Workbench history.
 
 At the terminal prompt, choose Smart routing or a model. For scripts and piped input, choose explicitly with `--smart` or `--model`. Run `halo help` to see the options.
 
@@ -43,6 +43,21 @@ The CLI lists the paired task IDs. Both calls share the run limits. Steps that u
 ### Continuing interrupted work
 
 In the Windows CLI ZIP and source CLI, Smart can switch models after an output, context or quota limit, even on a short question. It retries only the interrupted stage. If a reviewer runs out of tokens, the next eligible reviewer gets the same completed answer. HALO discards the incomplete review and counts any reported usage. If no review can finish, the run stays partial. Direct and manual pins stay fixed. Your cloud approvals and budget still apply. Unknown usage blocks further cloud calls, and OpenRouter throttling stops the run.
+
+## Magnitude
+
+Use the Windows CLI ZIP or current source. Open Magnitude Desktop or run `magnitude serve` and keep that terminal open. Install a supported model in Magnitude if needed. Run `halo models` in another terminal and copy a complete `magnitude:` ID. The example below assumes that exact Liquid model is present.
+
+```powershell
+$localModel = "magnitude:hf:LiquidAI/LFM3-1.7B-GGUF/LFM3-1.7B-Q8_0.gguf"
+halo run --model $localModel --local-only "What is 17 plus 4?"
+halo run --smart --candidate $localModel --local-only "Explain how RAM works."
+magnitude hardware
+```
+
+Use `.\halo.cmd` from the extracted ZIP. The npm release is separate. Smart can also discover eligible installed models without explicit candidates. Limit the pool with `--candidate` to avoid loading a large model unexpectedly. A Smart review can use a different model, including an approved cloud recipient unless you specify `--local-only`.
+
+The [local API](https://docs.magnitude.dev/api/overview) must be running on `127.0.0.1:10100`. HALO supports local text requests and checks the exact model ID against a fresh listing. It skips ambiguous entries and unknown owners. There is no API key or remote endpoint setting. The engine determines which weights fit in RAM and whether GPU or SSD storage is used. Strict Zero Cost is supported. Pi, image inputs, model downloads and device changes remain outside this adapter.
 
 ## Local Pi agent
 

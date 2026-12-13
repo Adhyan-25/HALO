@@ -9,7 +9,7 @@ function restoreCustomTaskModels() {
   const saved = readTaskStorage(CUSTOM_MODELS_KEY, []);
   if (!Array.isArray(saved)) return;
   for (const item of saved.slice(0,30)) {
-    if (item && Object.hasOwn(PROVIDERS,item.provider) && item.provider !== "ollama"
+    if (item && Object.hasOwn(PROVIDERS,item.provider) && !PROVIDERS[item.provider].localOnly
         && HaloCatalogue.validModelId(item.provider,item.model)) addTaskModel(item.provider,item.model,false);
   }
 }
@@ -34,15 +34,15 @@ function modelRunLimits(model, cfg) {
     const n = Number(value);
     return Number.isSafeInteger(n) && n>=min && n<=max ? n : null;
   };
-  const local=model.provider==="ollama" && !model.isCloud;
+  const local=!model.isCloud;
   const catalogue = !local && typeof modelCatalogue !== "undefined" && modelCatalogue.current().status==="fresh"
     ? catalogueMetadata(model) : null;
-  const automaticContext=local ? DEFAULT_LOCAL_CONTEXT : whole(catalogue?.contextTokens,512,2000000);
+  const automaticContext=local ? model.runtimeContext || DEFAULT_LOCAL_CONTEXT : whole(catalogue?.contextTokens,512,2000000);
   const manualContext=whole(cfg.context,local?1024:512,local?MAX_LOCAL_CONTEXT:2000000);
   const publishedOutput=whole(catalogue?.maxOutputTokens,32,2000000);
   const manualOutput=whole(cfg.reply,32,4096);
   return {
-    contextTokens:manualContext!==null ? Math.min(manualContext, !local && automaticContext!==null ? automaticContext : Infinity) : automaticContext,
+    contextTokens:manualContext!==null ? Math.min(manualContext, (!local || model.runtimeContext) && automaticContext!==null ? automaticContext : Infinity) : automaticContext,
     maxOutputTokens:manualOutput!==null ? Math.min(manualOutput,publishedOutput ?? Infinity) : publishedOutput,
   };
 }
@@ -51,22 +51,20 @@ function taskModels(policy=form.elements.policy.value, pinnedId=selectedSlots.pr
     if(policy==="local")return m.id===pinnedId;
     if(policy==="strong")return m.id===selectedSlots.cloud;
     return routingPool[m.id]?.enabled ?? [selectedSlots.primary,selectedSlots.cloud].includes(m.id);
-  }).map(m => {
-    const cfg=routingPool[m.id]||{};
-    const rate = (key,fallback) => cfg[key] === "" ? null : cfg[key] === undefined ? fallback : Number(cfg[key]);
-    const input=rate("input",m.rates?.in ?? null), output=rate("output",m.rates?.out ?? null);
-    const model=m.provider==="ollama" && m.model==="auto" ? runtimeInfo.local_model || "auto" : m.model;
-    const verifiedVersion = m.provider === 'ollama' && runtimeInfo.runtime === 'local'
-      ? HaloRoutingPreferences.ollamaVersion(runtimeInfo.local_model_versions?.[model]) : null;
-    return {...m,model,specialty:cfg.specialty,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
-      directProviderChoice:cfg.direct===true,
-      adapterEfforts:HaloRoutingPreferences.adapterEfforts(m.provider, model),
-      rates:input!==null && output!==null ? {in:input,out:output} : null,
-      freeConfirmed:cfg.free===true,...modelRunLimits(m,cfg)};
-  });
+  }).map(taskModel);
 }
-function taskCloudActive(policy) {
-  return taskModels(policy).some(m=>m.connected && m.isCloud);
+function taskModel(m) {
+  const cfg=routingPool[m.id]||{};
+  const rate = (key,fallback) => cfg[key] === "" ? null : cfg[key] === undefined ? fallback : Number(cfg[key]);
+  const input=rate("input",m.rates?.in ?? null), output=rate("output",m.rates?.out ?? null);
+  const model=m.provider==="ollama" && m.model==="auto" ? runtimeInfo.local_model || "auto" : m.model;
+  const verifiedVersion = m.provider === 'ollama' && runtimeInfo.runtime === 'local'
+    ? HaloRoutingPreferences.ollamaVersion(runtimeInfo.local_model_versions?.[model]) : null;
+  return {...m,model,specialty:cfg.specialty,verifiedVersion,learningIdentity:verifiedVersion?"ollama:"+model:null,exactModel:true,connected:isModelReady(m),
+    directProviderChoice:cfg.direct===true,
+    adapterEfforts:HaloRoutingPreferences.adapterEfforts(m.provider, model),
+    rates:input!==null && output!==null ? {in:input,out:output} : null,
+    freeConfirmed:cfg.free===true,...modelRunLimits(m,cfg)};
 }
 function renderRoutingPool() {
   const root=document.querySelector("#routing-pool");
@@ -91,7 +89,7 @@ function renderRoutingPool() {
     label.addEventListener("click",e=>e.stopPropagation());
     label.append(enabled,element("span","",model.label));
     head.append(label, element("span", "field-note", ready ? "Ready" :
-      model.provider === "ollama" ? "Not installed" : "Connect provider"));
+      !model.isCloud ? "Not installed" : "Connect provider"));
     row.append(head);
     const fields=element("div","pool-fields");
     fields.append(element("p","field-note",model.provider+" · "+model.model));
@@ -151,7 +149,12 @@ const reviewedCommunityModels = new Map([
 function installLocalTaskModels(names) {
   if(!Array.isArray(names))return;
   for (let index = MODELS.length - 1; index >= 0; index--) {
-    if (MODELS[index].provider === "ollama" && MODELS[index].model !== "auto") MODELS.splice(index, 1);
+    if (MODELS[index].isCloud===false && MODELS[index].model !== "auto") MODELS.splice(index, 1);
+  }
+  if (runtimeInfo.runtime==="local") for (const row of runtimeInfo.magnitude_models || []) {
+    if (!/^(?:local|hf):[a-zA-Z0-9._:/-]{1,117}$/.test(row.id)) continue;
+    MODELS.push({id:"magnitude:"+row.id,provider:"magnitude",model:row.id,label:row.name || row.id,
+      runtimeContext:row.context,exactModel:true,tag:"Local",isCloud:false,rates:null,slots:["primary","cloud"]});
   }
   for(const model of names.slice(0,40)) {
     if(!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model))continue;
@@ -175,8 +178,8 @@ async function refreshInstalledTaskModels() {
   runtimeInfo.local_model = data.local_model || "";
   runtimeInfo.local_models = data.local_models || [];
   runtimeInfo.local_model_versions = data.local_model_versions || {};
+  runtimeInfo.magnitude_models = data.magnitude_models || [];
   installLocalTaskModels(runtimeInfo.local_models);
-  renderRoutingPool();
   renderSlotControls();
   syncForm();
   return runtimeInfo.local_models;
@@ -223,7 +226,7 @@ function initTaskControls() {
     if(runtimeInfo.runtime!=="local"){showNotice("Installed models are available in HALO Desktop or the local server.");return;}
     try {
       const models = await refreshInstalledTaskModels();
-      showNotice(models.length ? "Installed model list refreshed." : "No installed Ollama models found. Start Ollama and install a model.");
+      showNotice(models.length || runtimeInfo.magnitude_models.length ? "Installed model list refreshed." : "No local models found. Start Ollama or run magnitude serve, then refresh.");
     }catch(err){showNotice(err.message);}
   });
 }

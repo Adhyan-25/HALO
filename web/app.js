@@ -17,6 +17,10 @@ const POLICIES = {
 
 
 const PROVIDERS = {
+  magnitude: {
+    id: "magnitude", name: "Magnitude", short: "Magnitude", requiresKey: false, localOnly: true,
+    tierHint: "Local inference through Magnitude", docsUrl: "https://magnitude.dev/"
+  },
   ollama: {
     id: "ollama",
     name: "Local Ollama",
@@ -500,8 +504,7 @@ function getModelById(id) {
 }
 
 function resolvedModelName(entry) {
-  if (entry.id === AUTO_FREE_ID) return entry.model;
-  if (entry.exactModel) return entry.model;
+  if (entry.id === AUTO_FREE_ID || entry.exactModel) return entry.model;
   if (entry.provider === "ollama") {
     return entry.model === "auto" ? runtimeInfo.local_model || "auto" : entry.model;
   }
@@ -511,6 +514,8 @@ function resolvedModelName(entry) {
 }
 
 function isProviderUnlocked(provider) {
+  if (provider === "magnitude")
+    return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.magnitude_models?.length);
   if (provider === "ollama") {
     return runtimeInfo.runtime === "local" && Boolean(runtimeInfo.local_models?.length);
   }
@@ -520,12 +525,13 @@ function isProviderUnlocked(provider) {
 
 function isModelReady(model) {
   if (!model || !isProviderUnlocked(model.provider)) return false;
+  if (model.provider === "magnitude") return runtimeInfo.magnitude_models.some(m=>m.id===model.model);
   if (model.provider !== "ollama") return true;
   return runtimeInfo.local_models.includes(resolvedModelName(model));
 }
 
 function providerUnlockSource(provider) {
-  if (provider === "ollama") return isProviderUnlocked("ollama") ? "local" : "locked";
+  if (PROVIDERS[provider]?.localOnly) return isProviderUnlocked(provider) ? "local" : "locked";
   if (getStoredKey(provider)) return "byok";
   if (savedConnections[provider] && savedConnectionConsent.has(provider)) return "account";
   if (runtimeInfo.server_providers?.[provider]) return "server";
@@ -699,14 +705,16 @@ function activeModeTag() {
   return selected.length ? selected.map(entry => PROVIDERS[entry.provider]?.name || entry.provider).join(" · ") : "HALO Router";
 }
 
+function pickerReady(model,slot) {
+  return (!slot || model.slots?.includes(slot)) && (
+    model.isCloud===false && model.model!=="auto" || routingPool[model.id]?.direct === true ||
+    routingPool[model.id]?.enabled === true || selectedSlots.primary===model.id || selectedSlots.cloud===model.id
+  ) && isModelReady(model);
+}
+
 function configuredPickerModels(slot) {
-  return MODELS.filter(model => model.slots?.includes(slot) && isModelReady(model) && (
-    model.provider === "ollama" && model.model !== "auto"
-    || routingPool[model.id]?.direct === true
-    || routingPool[model.id]?.enabled === true
-    || Object.values(selectedSlots).includes(model.id)
-  )).sort((a, b) => Number(b.id === selectedSlots[slot]) - Number(a.id === selectedSlots[slot])
-    || Number(b.provider === "ollama") - Number(a.provider === "ollama")
+  return MODELS.filter(model => pickerReady(model,slot)).sort((a, b) => Number(b.id === selectedSlots[slot]) - Number(a.id === selectedSlots[slot])
+    || Number(a.isCloud) - Number(b.isCloud)
     || a.label.localeCompare(b.label));
 }
 
@@ -748,7 +756,7 @@ function availableFavorites() {
     const model = configured.get(id);
     return model && isConcreteComposerModel(model) &&
       (!strictZeroCostControl.checked || allowsStrictModel(model)) &&
-      (!localOnly || model.provider === "ollama");
+      (!localOnly || !model.isCloud);
   });
 }
 
@@ -777,7 +785,7 @@ const contractKey = (provider, model) => provider + ":" + model;
 
 document.querySelector("#open-harness-compatibility").addEventListener("click", () => {
   const state = modelCatalogue.current();
-  const entries = [...new Map(["primary", "cloud"].flatMap(configuredPickerModels).map(entry => [entry.id, entry])).values()]
+  const entries = configuredComposerModels()
     .slice(0, 60).map(entry => {
       const model = resolvedModelName(entry);
       const meta = catalogueMetadata(entry);
@@ -802,7 +810,7 @@ const openRouterThrottledRuns = new WeakMap();
 function openRouterRateLimitActions(run, scope) {
   const failed = run.steps?.findLast(step => step.provider === "openrouter" && step.status === "failed");
   const actions = element("div", "response-actions");
-  const localCandidate = model => model.provider === "ollama" && isConcreteComposerModel(model) &&
+  const localCandidate = model => !model.isCloud && isConcreteComposerModel(model) &&
     !/[:/-]cloud(?:$|[:/-])/i.test(resolvedModelName(model));
   const select = (model, label) => {
     const button = element("button", "button button-secondary compact", label);
@@ -855,9 +863,8 @@ function renderConfiguredTriggers() {
       entry = null;
     }
     const trigger = document.querySelector("#" + slot + "-trigger");
-    const hasChoices = slot === "primary"
-      ? configuredComposerModels().length > 0 || Boolean(composerPinnedId)
-      : configuredPickerModels(slot).length > 0;
+    const hasChoices = (slot === "primary" && !!composerPinnedId) ||
+      MODELS.some(model=>pickerReady(model,slot === "primary" ? null : slot));
     const activeEntry = (slot === "primary" && composerPinnedId) ? getModelById(composerPinnedId) : entry;
     const chooseLabel = slot === "primary" ? "Choose a model" : "Choose fallback";
     const label = !hasChoices ? "Add models" : slot === "cloud" ? entry?.label || chooseLabel
@@ -882,7 +889,7 @@ function renderConfiguredTriggers() {
 
 function renderSlotControls() {
   renderConfiguredTriggers();
-  const connected = Object.keys(PROVIDERS).filter(id => id !== "ollama" && isProviderUnlocked(id)).length;
+  const connected = Object.keys(PROVIDERS).filter(id => !PROVIDERS[id].localOnly && isProviderUnlocked(id)).length;
   document.querySelector("#key-pill-label").textContent = connected ? "Manage keys (" + connected + ")" : "Manage keys";
   document.querySelector(".provider-dot").dataset.status = connected ? "ready" : "partial";
   railMode.textContent = activeModeTag();
@@ -933,7 +940,7 @@ const starterOllamaModels = ["1.5b", "3b", "7b", "14b"].map(size => ({
 function libraryRecord(model, status) {
   const actualId = model.suggestedDownload ? model.model : resolvedModelName(model);
   const metadata = catalogueMetadata(model);
-  const isLocal = model.provider === "ollama";
+  const isLocal = !model.isCloud;
   const publisher = actualId.includes("/") ? actualId.split("/", 1)[0] :
     model.provider === "gemini" ? "google" :
       isLocal ? (/^qwen[0-9.:]/i.test(actualId) ? "qwen" : "") : model.provider;
@@ -987,7 +994,9 @@ function renderLibraryCard(record) {
     element("code", "model-library-id", actualId)
   );
 
-  if (access === "offline") {
+  if (model.provider === "magnitude") {
+    card.append(element("p","field-note","Local text model. Magnitude manages RAM, GPU and disk usage."));
+  } else if (access === "offline") {
     const setup = element("details", "model-library-setup");
     setup.append(element("summary", "", "Setup guide"));
     const auto = model.model === "auto";
@@ -1121,7 +1130,7 @@ function workbenchRouteEvidence(entry, selection, {contextTokens,blocked,include
 
 function renderPickerEvidence(button, entry) {
   const selection = pickerEvidenceSelection(entry, resolvedModelName(entry));
-  const route = taskModels("local", entry.id)[0];
+  const route = taskModel(entry);
   const evidence = workbenchRouteEvidence(entry, selection, {
     contextTokens: route?.contextTokens,
     blocked: strictZeroCostControl.checked && !allowsStrictModel(entry) ? "Blocked by Strict Zero Cost" :
@@ -1294,7 +1303,7 @@ const compatibleFreeModel = model => isVerifiedFree(model) && isFreeVariant(mode
 const ZERO_COST_GUIDANCE = "Strict Zero Cost requires Auto Free, a verified OpenRouter free variant, or a local model.";
 
 function allowsStrictModel(entry) {
-  if (entry.provider === "ollama") return true;
+  if (PROVIDERS[entry.provider]?.localOnly) return true;
   const model = resolvedModelName(entry);
   return entry.provider === "openrouter" && (model === "openrouter/free" || isFreeVariant(model));
 }
@@ -1320,7 +1329,7 @@ function choosePickerModel(model) {
   if (isModelReady(model)) {
     selectSlotModel(pickerSlot, model.id);
   } else {
-    pendingUnlockTarget = model.provider === "ollama" ? null : { slot: pickerSlot, modelId: model.id };
+    pendingUnlockTarget = !model.isCloud ? null : { slot: pickerSlot, modelId: model.id };
     openProviderDialog(model.provider, model.model);
   }
 }
@@ -1598,10 +1607,10 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
     panel.append(link);
   }
 
-  if (p.id === "ollama") {
+  if (p.localOnly) {
     const info = element("p", "field-note", unlocked
       ? "Choose an installed model in Workbench."
-      : "Install a model in Ollama, then refresh local models.");
+      : "Start the local runtime, then refresh local models.");
     info.style.marginTop = "12px";
     panel.append(info);
     return;
@@ -1828,13 +1837,14 @@ async function readLocalRelayEvents(response, progress) {
 
 async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateRun = false) {
   const resolved = resolvedModelName(entry);
-  const apiKey = getStoredKey(entry.provider);
-  const useSavedConnection = !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
-  if (entry.provider === "ollama" && !isModelReady(entry)) {
+  const local = PROVIDERS[entry.provider]?.localOnly;
+  const apiKey = local ? "" : getStoredKey(entry.provider);
+  const useSavedConnection = !local && !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
+  if (local && !isModelReady(entry)) {
     throw Object.assign(new Error("Install the Ollama model and refresh local models."), { input_tokens: 0, output_tokens: 0 });
   }
   const localServerProvider = runtimeInfo.runtime === "local" &&
-    (entry.provider === "ollama" || runtimeInfo.server_providers?.[entry.provider]);
+    (local || runtimeInfo.server_providers?.[entry.provider]);
   if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const quickGreeting = context?.quickGreeting === true && entry.provider === "ollama";
   const localEvents = localServerProvider && entry.provider === "ollama";
@@ -2988,7 +2998,7 @@ function syncForm() {
   document.querySelector("#policy-note").textContent = route.pinnedId
     ? "Pinned from the composer. One call to the chosen model, without routing or assessment."
     : policy === "adaptive"
-    ? "Uses enabled, connected models in cost order. Retry or escalate only the stage that needs it. Select a single-model policy to pin a model." : POLICIES[policy].help;
+    ? "Smart assigns work to eligible models using preferences, task fit and cost. Choose a model directly to pin it." : POLICIES[policy].help;
   document.querySelector("#budget-readout").textContent = Number.isFinite(budgetVal)
     ? `${integer.format(budgetVal)} tokens`
     : "Enter budget";
@@ -2999,21 +3009,21 @@ function syncForm() {
   slider.style.setProperty("--range-fill", (Number(slider.value) / Number(slider.max)) * 100 + "%");
   document.querySelector(".range-labels > span:last-child").textContent = count(Number(slider.max));
   document.querySelector("#budget-slider-output").textContent = count(budgetVal);
-  renderCloudUsage();
+  renderCloudUsage(route);
 
   const liveNote = document.querySelector("#live-note");
   liveNote.hidden = !usesLiveCloud;
   if (usesLiveCloud) {
     liveNote.textContent = "Connected providers receive your task prompt.";
   }
-  document.querySelector("#benchmark-live").hidden = !taskCloudActive("adaptive");
+  document.querySelector("#benchmark-live").hidden = policy==="adaptive" ? !usesLiveCloud :
+    !taskModels("adaptive").some(m=>m.connected && m.isCloud);
   compareButton.lastElementChild.textContent = usesLiveModels ? "Compare connected models" : "Connect a model to compare";
   benchmarkButton.textContent = usesLiveModels ? "Compare connected models" : "Connect a model to compare";
 }
 
-function renderCloudUsage() {
+function renderCloudUsage({policy,models,pinnedId}=workbenchModelRoute(false)) {
   const control = document.querySelector("#cloud-usage");
-  const { policy, models, pinnedId } = workbenchModelRoute(false);
   const cloudActive = models.some(model => model.connected && model.isCloud);
   for (const id of ["usage-percent", "profile-usage-track", "usage-note"]) {
     document.getElementById(id).hidden = !cloudActive;
@@ -3330,12 +3340,12 @@ async function runExecution(compare) {
   if (!requiredModels.some(model => model.connected)) {
     showNotice(route.pinnedId ? "The pinned model is not connected. Reconnect it or select Smart routing."
       : !compare && policy === "adaptive" ? emptyPoolHint
-      : "Choose a connected model to start. Select a provider model to connect it, or use an installed Ollama model.");
+      : "Choose a connected model to start. Select a provider model to connect it, or choose a local model.");
     navigate("workbench");
     return;
   }
-  let poolSnapshot = taskModels("adaptive");
-  let pinnedSnapshot = route.pinnedId ? route.models : [...taskModels("local"), ...taskModels("strong")];
+  let poolSnapshot = policy==="adaptive" ? route.models : compare ? taskModels("adaptive") : [];
+  let pinnedSnapshot = requiredModels;
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
   const useLearning = prefs.learn && !compare && !privateRun && !agent;
@@ -3621,7 +3631,7 @@ function openPreflight() {
       add("First call only: the actual route, tokenization, prices, follow-up stages and retry costs can differ. No request is sent by this check."));
     if(estimate.planned && policy==="adaptive" && !conversation.pinned &&
         (runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true) &&
-        new Set(models.filter(m=>m.connected).map(m=>m.provider)).size>1)
+        new Set(models.filter(m=>m.connected).map(m=>m.isCloud?m.provider:"local")).size>1)
       content.append(add("Two independent steps may start together on different providers. Both count toward your limits."));
     if(!estimate.routes.length) content.append(add("Choose a model or enable a connected model in Settings → Routing pool."));
     else if(!estimate.routes.some(route=>!route.blocked)) content.append(add("No model can start under the current settings."));

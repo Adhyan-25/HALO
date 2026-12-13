@@ -12,6 +12,7 @@ const { Writable } = require("node:stream");
 const { execute, describeRoute, rankModels, specialties, smartCandidates } = require("../web/general-workflow.js");
 const { routeBlock } = require("../web/routing-preferences.js");
 const ollama = "http://127.0.0.1:11434";
+const magnitude = "http://127.0.0.1:10100/inference/v1";
 const hostedOrigin = "https://halo-adhyan-25.vercel.app";
 const hostedRelay = hostedOrigin+"/api/relay";
 const cloudKeyVars = {
@@ -75,6 +76,8 @@ Sources and runtime
   --port PORT                   Use a local HALO relay
   --json                        Print machine-readable results
 
+  Open Magnitude or run "magnitude serve" for local RAM-backed models.
+  Run halo models and use the full magnitude: ID with --model or --candidate.
   HALO starts installed Ollama for local runs. --hosted sends approved cloud
   steps and their provider keys through HALO's HTTPS relay. The CLI asks for
   keys without echoing them, or reads them from provider environment variables.
@@ -127,7 +130,7 @@ function options(argv) {
   requireInput(ids.length <= 12 && ids.every(id => modelRoute(id)), "Choose up to 12 exact provider:model IDs.");
   requireInput((v.image === undefined && v.document === undefined) || v.agent, "Use --agent with --image or --document.");
   requireInput(!v.agent || (!v.hosted && !v["saved-connection"] && !v["allow-cloud"].length &&
-    v.port === undefined && v.stdin === undefined && !v.project && ids.every(id=>!modelRoute(id).isCloud)),
+    v.port === undefined && v.stdin === undefined && !v.project && ids.every(id=>modelRoute(id).provider==="ollama")),
     "Use --agent with a plain prompt and local Ollama models only.");
   requireInput(v["allow-cloud"].length <= 12 && v["allow-cloud"].every(id =>
     modelRoute(id)?.isCloud && (!ids.length || ids.includes(id))), "Cloud approval must name an exact cloud model in the routing pool.");
@@ -145,11 +148,12 @@ function options(argv) {
 }
 
 function modelRoute(id) {
-  const match = /^(ollama|gemini|anthropic|openai|groq|openrouter):([a-zA-Z0-9._:/-]{1,120})$/.exec(id);
+  const match = /^(ollama|magnitude|gemini|anthropic|openai|groq|openrouter):([a-zA-Z0-9._:/-]{1,120})$/.exec(id);
   if (!match) return null;
   const [,provider,model] = match;
   if (model === "auto" || provider === "openrouter" && model.startsWith("openrouter/")) return null;
-  return {id, provider, model, isCloud:provider !== "ollama"};
+  if (provider==="magnitude" && !/^(?:local:.+|hf:.+\.gguf)$/i.test(model)) return null;
+  return {id, provider, model, isCloud:provider !== "ollama" && provider !== "magnitude"};
 }
 
 async function readJson(request, url, init, timeout = 120000) {
@@ -179,6 +183,40 @@ async function readJson(request, url, init, timeout = 120000) {
     }
   } catch { /* Keep the generic HTTP error. */ }
   throw failure;
+}
+
+async function magnitudeModels(request) {
+  const {data}=await readJson(request,magnitude+"/models",undefined,1000);
+  const models=new Map();
+  for(const row of Array.isArray(data)?data:[]) {
+    const id=row?.id;
+    if(typeof id!=="string" || !modelRoute("magnitude:"+id)) continue;
+    const local=id.startsWith("local:") && ["folder","ollama","magnitude"].includes(row.owned_by);
+    const gguf=id.startsWith("hf:") && ["magnitude","huggingface"].includes(row.owned_by);
+    if(models.has(id) || row.object!=="model" || !(local || gguf)) {
+      models.set(id,null);
+      continue;
+    }
+    const context=row.context_length;
+    models.set(id,{id,context:Number.isInteger(context)&&context>=512&&context<=2_000_000?context:4096,
+      json:Array.isArray(row.supported_parameters)&&row.supported_parameters.includes("response_format"),
+      disable_reasoning:Array.isArray(row.reasoning?.supported_efforts)&&row.reasoning.supported_efforts.includes("none")});
+  }
+  return [...models.values()].filter(Boolean).slice(0,40);
+}
+
+async function magnitudeStage(request,model,prompt,stage,max_tokens) {
+  const entry=(await magnitudeModels(request)).find(m=>m.id===model);
+  requireInput(entry,"This model is no longer available in Magnitude.");
+  const payload=await readJson(request,magnitude+"/chat/completions",post({
+    model,messages:[{role:"user",content:prompt}],max_tokens,stream:false,temperature:0,
+    ...(entry.disable_reasoning?{reasoning_effort:"none"}:{}),
+    ...(entry.json && stage!=="reply"?{response_format:{type:"json_object"}}:{}),
+  }),180000);
+  const choice=payload.choices?.[0];
+  requireInput(payload.model===model && typeof choice?.message?.content==="string","Unexpected Magnitude model or response.");
+  return {model,text:choice.message.content,input_tokens:payload.usage?.prompt_tokens,output_tokens:payload.usage?.completion_tokens,
+    ...(choice.finish_reason==="length"?{stop_reason:"output-limit"}:{})};
 }
 
 async function discoverLocalModels(request = fetch) {
@@ -258,15 +296,13 @@ async function availableLocalModels({request = fetch, start = startOllama, repor
 
 async function showModels() {
   console.log("Local models");
-  try {
-    const {local_models:models} = await availableLocalModels({report:console.error});
-    if (!models.length) {
-      console.log("  No local models detected. Install a model in Ollama, then run halo models.");
-      return;
-    }
-    for (const model of models) console.log("  ollama:"+model);
-  } catch (error) {
-    console.log("  "+stripVTControlCharacters(error.message));
+  const [ram,local]=await Promise.all([magnitudeModels(fetch).catch(()=>[]),
+    availableLocalModels({report:console.error}).catch(error=>({local_models:[],error}))]);
+  for(const model of ram) console.log("  magnitude:"+model.id);
+  for(const model of local.local_models) console.log("  ollama:"+model);
+  if(!ram.length && !local.local_models.length) {
+    if(local.error) console.log("  "+stripVTControlCharacters(local.error.message));
+    console.log("  No local models detected. Start Ollama or run magnitude serve, then run halo models.");
   }
 }
 
@@ -361,19 +397,26 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   let inventory = {};
   if (!explicit.length || explicit.some(m => !m.isCloud)) {
     if (standalone) {
-      inventory = await availableLocalModels({request,report}).catch(error => {
-        if (v.hosted) {
-          report("Local models unavailable. You can use the approved cloud models.");
-          return {};
-        }
-        throw new Error("Cannot read local models. " + error.message);
-      });
+      const discover=provider=>!explicit.length || explicit.some(m=>m.provider===provider);
+      const [ram,local]=await Promise.all([
+        !agent && discover("magnitude") ? magnitudeModels(request).catch(()=>[]) : [],
+        discover("ollama") ? availableLocalModels({request,report}).catch(error=>({error})) : {},
+      ]);
+      if(local.error && !ram.length && !v.hosted) throw new Error("Cannot read local models. "+local.error.message);
+      inventory={...local,magnitude_models:ram};
     } else inventory = await json(origin+"/api/models");
   }
   const models = explicit.length ? explicit : [...new Set([
-    ...(inventory.local_models || []).map(model => "ollama:" + model), ...v["allow-cloud"],
+    ...(inventory.local_models || []).map(model => "ollama:" + model),
+    ...(agent?[]:inventory.magnitude_models || []).map(row=>"magnitude:"+row.id), ...v["allow-cloud"],
   ])].map(modelRoute).filter(Boolean);
   for (const m of models) {
+    if (m.provider==="magnitude") {
+      const entry=inventory.magnitude_models?.find(row=>row.id===m.model);
+      m.connected=!!entry;
+      m.contextTokens=entry?.context;
+      continue;
+    }
     m.connected = m.isCloud ? hosted || info.server_providers?.[m.provider] === true :
       inventory.local_models?.includes(m.model) && /^sha256:[0-9a-f]{64}$/.test(inventory.local_model_versions?.[m.model]) && !/(?:^|[-:./])cloud(?:$|[-:./])/i.test(m.model);
     if (!m.isCloud) {
@@ -402,9 +445,10 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     (m.isCloud && v["strict-zero-cost"] && !(m.provider === "openrouter" && m.model.endsWith(":free")) ? "Blocked by Strict Zero Cost." : null);
   const eligible = rankModels(models.filter(m => m.connected && !block(m)));
   const available = eligible.slice(0, 12);
+  const preferredPool = v.prefer.length ? smartCandidates(eligible).ranked : [];
   for (const preference of v.prefer) {
     const [skill,id,...extra] = preference.split("=");
-    const entry = smartCandidates(eligible).ranked.find(m=>m.id===id);
+    const entry = preferredPool.find(m=>m.id===id);
     requireInput(specialties.includes(skill) && entry && !extra.length && !entry.specialty,
       "Use --prefer SKILL=PROVIDER:MODEL once per eligible Smart model. See halo run --help.");
     entry.specialty=skill;
@@ -438,7 +482,8 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   const run = await execute({goal, models, agent:!!agent, agentDocument:!!attachments.document, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
     // An interactive hosted run can prompt for a key. Never compete for stdin.
     parallel:hosted ? !!v.json || v.stdin!==undefined : info.parallel_solves===true,
-    routeBlock:block, budget, costLimit, noEligibleMessage:attachments.image ? "Choose a local Ollama model with vision and native tools support." : agent ? "Pi requires an installed local Ollama model with native tools support." : standalone && !hosted ?
+    routeBlock:block, budget, costLimit, noEligibleMessage:explicit.some(m=>m.provider==="magnitude") ?
+      "No eligible model. Run magnitude serve and check the exact model ID with halo models." : attachments.image ? "Choose a local Ollama model with vision and native tools support." : agent ? "Pi requires an installed local Ollama model with native tools support." : standalone && !hosted ?
       "No eligible local model. Check `ollama list` and the exact model tag, or install a local model." :
       "No connected, approved model is eligible for these limits.",
     selectStageModel: terminal ? () => selected : undefined,
@@ -479,7 +524,9 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
           strict_zero_cost:!!v["strict-zero-cost"], api_key,
         }), credentials:"omit"});
       }
-      if (!m.isCloud) {
+      if (m.provider==="magnitude" && standalone)
+        return magnitudeStage(request,m.model,prompt,stage,max_output_tokens);
+      if (m.provider==="ollama") {
         const tags = await json(ollama+"/api/tags");
         const matches = tags.models?.filter(row => tagName(row) === m.model);
         const tag = matches?.length === 1 && matches[0];

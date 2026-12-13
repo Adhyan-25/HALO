@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from providers import (
     ProviderError, discover_local_model, openrouter_free_route, openrouter_key_allowance, openrouter_key_status,
-    relay_stage, server_providers, settings,
+    magnitude_models, relay_stage, server_providers, settings,
 )
 from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
@@ -33,6 +33,8 @@ _ACTIVE_SOLVES = {}
 @contextmanager
 def relay_slot(provider, group):
     """Keep the desktop busy until both independent text solves finish."""
+    if provider in ("ollama", "magnitude"):
+        provider = "local"
     with _RELAY_GATE:
         if _ACTIVE_SOLVES:
             admitted = bool(group and len(_ACTIVE_SOLVES) == 1 and provider not in _ACTIVE_SOLVES
@@ -183,6 +185,11 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(403, {"error": "Open Relay from its local address."})
         return False
 
+    def local_inventory(self):
+        cfg = settings()
+        return {"local_model": cfg["local_model"], "local_models": cfg["local_models"],
+                "local_model_versions": cfg["local_model_versions"], "magnitude_models": magnitude_models()}
+
     def do_GET(self):
         if not self.local_request():
             return
@@ -202,8 +209,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {"runs": recent(), "settings": settings()})
         elif self.path == "/api/models":
             discover_local_model()
-            cfg = settings()
-            self.respond(200, {key: cfg[key] for key in ("local_model", "local_models", "local_model_versions")})
+            self.respond(200, self.local_inventory())
         elif self.path == "/api/updates" and getattr(self.server, "updater", None):
             self.respond(200, self.server.updater.snapshot())
         elif self.path == "/api/relay":
@@ -216,9 +222,7 @@ class Handler(BaseHTTPRequestHandler):
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,
                 "server_providers": server_providers(),
-                "local_model": settings()["local_model"],
-                "local_models": settings()["local_models"],
-                "local_model_versions": settings()["local_model_versions"],
+                **self.local_inventory(),
             })
         elif self.path == "/api/local-model-inventory" and getattr(self.server, "desktop", False):
             if self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin"):

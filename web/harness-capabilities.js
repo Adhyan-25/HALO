@@ -9,7 +9,7 @@
 })(globalThis, (tasks, catalogueApi) => {
   "use strict";
 
-  const providers = new Set(["ollama", "anthropic", "openai", "gemini", "groq", "openrouter"]);
+  const providers = new Set(["ollama", "magnitude", "anthropic", "openai", "gemini", "groq", "openrouter"]);
   const maxResponseBytes = 64_000;
   const fixtures = Object.freeze({
     valid: '{"answer":"The sample is blue.","handoff":"Sample color: blue."}',
@@ -101,7 +101,7 @@
       recentWorkbenchContract(selection, observation, now);
     return {
       provider: selection?.provider, model: selection?.model, version,
-      locality: selection?.provider === "ollama" ? "local" : "cloud",
+      locality: ["ollama","magnitude"].includes(selection?.provider) ? "local" : "cloud",
       contextTokens: Number.isSafeInteger(contextTokens) && contextTokens > 0 ? contextTokens : null,
       chat: blocked || (selection?.configured ? "Ready for chat" : "Connection required"),
       tools: record?.parameters?.includes("tools") ? "declared" : "not tested",

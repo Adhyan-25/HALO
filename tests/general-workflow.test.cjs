@@ -866,3 +866,23 @@ test("a parallel cutoff waits for the active provider and only repeats the unfin
   assert.equal(solves(r)[1].route.previousOutcome,"output-limit");
   assert.equal(r.metrics.cloud_calls,5);
 });
+
+test("Smart transmits a plain request once during planning or a short solve",async()=>{
+  for(const strategy of ["auto","planned"]){
+    const goal="Unique synthetic task";
+    const config=options({strategy,goal,call:async(m,p,s)=>s==="plan"
+      ? reply({steps:[{id:"s1",title:"Answer",instruction:"Respond",criteria:["Complete"],depends_on:[]}]})
+      :reply(s==="assess"?judge:answer("Result"))});
+    const r=await H.execute(config);
+    assert.equal(r.status,"completed",r.error);
+    assert.equal(r.steps[0].prompt.split(goal).length,2);
+    assert.equal(H.preflight(config).routes[0].inputHigh,Buffer.byteLength(r.steps[0].prompt)+384);
+  }
+});
+test("Smart keeps local engines sequential to avoid two simultaneous model loads",async()=>{
+  const local={provider:"magnitude",id:"mag",model:"local:fixture",isCloud:false,connected:true,specialty:"calculation"};
+  const r=await H.execute(pairConfig({models:[qwen,local]}));
+  assert.deepEqual(solves(r).map(s=>s.provider),["ollama","magnitude"]);
+  assert.equal(r.metrics.cloud_calls,0);
+  assert.ok(!r.steps.some(s=>s.parallel_with));
+});

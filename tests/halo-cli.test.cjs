@@ -299,6 +299,7 @@ test("bare halo run discovers local models and matches Smart Workbench without c
   });
   const result = await run(["run",question],{request:async(url,init)=>{
     const path = new URL(url).pathname;
+    if(url==="http://127.0.0.1:10100/inference/v1/models")return Response.json({data:[]});
     assert.equal(new URL(url).origin,"http://127.0.0.1:11434");
     if (path !== "/api/chat") return f.request(url,init);
     const body = JSON.parse(init.body);
@@ -407,4 +408,46 @@ test("CLI negotiates paired solve requests with the local relay and supports old
     assert.equal(groups.length,enabled?2:0);
     if(enabled)assert.equal(groups[0],groups[1]);
   }
+});
+
+const magModel="hf:team/repo/model.gguf", magId="magnitude:"+magModel;
+const magRow={id:magModel,object:"model",owned_by:"magnitude",context_length:8192,
+  supported_parameters:["response_format"],reasoning:{supported_efforts:["none"]}};
+test("standalone Magnitude direct and Smart stay on loopback without credentials",async()=>{
+  for(const smart of [true,false]){
+    const calls=[];
+    const result=await run(["run",smart?"--candidate":"--model",magId,"--local-only","--strict-zero-cost",question],{
+      request:async(url,init)=>{
+        assert.equal(init.redirect,"error");
+        if(url==="http://127.0.0.1:10100/inference/v1/models")return Response.json({data:[magRow]});
+        assert.equal(url,"http://127.0.0.1:10100/inference/v1/chat/completions");
+        assert.deepEqual(init.headers,{"Content-Type":"application/json"});
+        const body=JSON.parse(init.body);
+        assert.equal(body.model,magModel);
+        assert.equal(body.reasoning_effort,"none");
+        assert.equal(body.response_format?.type,smart?"json_object":undefined);
+        calls.push(body);
+        const content=smart?reply(calls.length===1?"solve":"assess","Blue").text:"Blue";
+        return Response.json({model:magModel,choices:[{message:{content},finish_reason:"stop"}]});
+      }
+    });
+    assert.equal(result.answer,"Blue",result.stopReason);
+    assert.equal(result.usage.cloud_calls,0);
+    assert.equal(calls.length,smart?2:1);
+  }
+});
+test("Magnitude rejects remote, duplicate or missing models before dispatch and refuses mismatched completions",async()=>{
+  for(const data of [[{...magRow,owned_by:"custom"}],[magRow,magRow],[],[magRow]]){
+    let sent=0;
+    const result=await run(["run","--model",magId,question],{request:async(url)=>{
+      if(url.endsWith("/models")) return Response.json({data});
+      sent++;
+      return Response.json({model:"other",choices:[{message:{content:"wrong model"}}]});
+    }});
+    assert.equal(result.status,"failed");
+    assert.equal(result.answer,null);
+    assert.equal(sent,data.length===1 && data[0]===magRow?1:0);
+  }
+  await assert.rejects(run(["run","--agent","--model",magId,question]),/Ollama/);
+  await assert.rejects(run(["run","--allow-cloud",magId,question]),/Cloud approval/);
 });
