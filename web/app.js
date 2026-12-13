@@ -719,6 +719,8 @@ function isConcreteComposerModel(entry) {
   return Boolean(model && model !== "auto" && !["openrouter/free", "openrouter/auto"].includes(model));
 }
 
+const emptyPoolHint = "No eligible models in the routing pool. Check Settings → Routing pool or choose a model directly.";
+
 function pickComposerRoute(modelId) {
   if (busy) {
     showNotice("Finish or stop the current reply before switching models.");
@@ -727,6 +729,7 @@ function pickComposerRoute(modelId) {
   const entry = modelId && configuredComposerModels().find(model => model.id === modelId);
   if (modelId && (!entry || !isConcreteComposerModel(entry) ||
       (strictZeroCostControl.checked && !allowsStrictModel(entry)))) return;
+  if (notice.textContent === emptyPoolHint) showNotice();
   composerPinnedId = modelId || null;
   form.elements.policy.value = modelId ? "local" : "adaptive";
   if (entry?.slots.includes("primary") && routingPool[entry.id]?.direct !== true) selectSlotModel("primary", entry.id);
@@ -1161,9 +1164,12 @@ function renderModelResults() {
       && (!strictZeroCostControl.checked || allowsStrictModel(model))
       && !HaloRoutingPreferences.routeBlock(model, prefs)).map(model => model.provider + ":" + model.model));
     smart.append(element("span", "model-option-name", "Smart routing"),
-      element("span", "model-option-provider", ready.size ? `${Math.min(ready.size, 12)} ready for chat` : "No models ready"), mark);
+      element("span", "model-option-provider", ready.size ? `${Math.min(ready.size, 12)} ready for chat` : "No eligible models in pool"), mark);
     smart.title = "Uses models enabled in Settings → Routing pool.";
-    smart.addEventListener("click", () => pickComposerRoute(null));
+    smart.addEventListener("click", () => {
+      pickComposerRoute(null);
+      if (!ready.size && !busy) showNotice(emptyPoolHint);
+    });
     list.append(smart);
   }
   for (const model of models) {
@@ -3320,6 +3326,7 @@ async function runExecution(compare) {
   const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : route.models;
   if (!requiredModels.some(model => model.connected)) {
     showNotice(route.pinnedId ? "The pinned model is not connected. Reconnect it or select Smart routing."
+      : !compare && policy === "adaptive" ? emptyPoolHint
       : "Choose a connected model to start. Select a provider model to connect it, or use an installed Ollama model.");
     navigate("workbench");
     return;

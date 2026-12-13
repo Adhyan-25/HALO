@@ -448,6 +448,6 @@ body:is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav > .nav
 @media (max-width: 390px) {
   :is(.home-page, .why-halo-page, .guide-page) > .halo-header .halo-nav-actions { gap: .35rem; }
 }
-@media (hover: hover) {
-  .guide-page .minimal-list summary:hover { text-decoration: underline; text-underline-offset: .22em; }
+@media (prefers-reduced-motion: no-preference) {
+  .guide-page .minimal-list summary { transition: background-color .18s ease; }
 }

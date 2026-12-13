@@ -42,7 +42,7 @@ def check(browser, base, width, desktop):
 
     page.route("**/*", route)
     page.goto(base + "/")
-    link = page.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Add models", exact=True)
+    link = page.locator(".hero-actions").get_by_role("link", name="Add models", exact=True)
     expect(link).to_be_in_viewport()
     assert not link.evaluate("el => el.classList.contains('button')")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")

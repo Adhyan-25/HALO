@@ -43,6 +43,7 @@ input, textarea, pre, code, [contenteditable="true"], .step-info, .table-wrap tb
 button, summary, label, h1, h2, h3, nav, .badge, .field-note, .source-link-caption { -webkit-user-select: none; user-select: none; }
 button, input, textarea, select { font: inherit; }
 select { -webkit-appearance: none; appearance: none; background-image: none; }
+.halo-minimal.workbench-page select { -webkit-appearance: auto; appearance: auto; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .65; }
 :focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; }
@@ -292,7 +293,7 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .welcome img { display: block; margin: 0 auto 4px; }
 .welcome h1 { font: 400 clamp(1.75rem, 5vw, 3rem)/1.15 var(--display); letter-spacing: -.045em; margin: 0; }
 .welcome p { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
-.composer-panel { background: #faf4e5; border: 1px solid #c2b69b; border-radius: 17px; box-shadow: 0 4px 16px #41311808; }
+.composer-panel { background: var(--paper-input); border: 1px solid #c2b69b; border-radius: 17px; box-shadow: 0 4px 16px #41311808; }
 #task-form { padding: 18px 22px; }
 .usage-track { height: 5px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
 .usage-track > span { display: block; height: 100%; background: var(--rust); }
@@ -377,7 +378,7 @@ textarea::placeholder { color: #766b58; opacity: 1; }
 :is(.worked-duration, .trace-step, .run-diagnostics) > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* History and comparisons are available without expanding the main composer. */
-.list-panel { max-width: 1100px; margin-inline: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #faf4e5; }
+.list-panel { max-width: 1100px; margin-inline: auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--paper-input); }
 .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px; padding: 24px; border-bottom: 1px solid var(--line-soft); }
 .panel-header h1, .panel-header h2 { font: 500 29px var(--display); margin: 0; }
 .panel-sub { color: var(--muted); font-size: 12px; margin: 5px 0 0; }
@@ -387,7 +388,7 @@ textarea::placeholder { color: #766b58; opacity: 1; }
 .runtime-pill { display: inline-block; color: var(--muted); font-size: 10px; border: 1px solid var(--line-soft); padding: 3px 7px; border-radius: 5px; margin-top: 8px; }
 
 /* Native dialogs provide keyboard focus containment and Escape dismissal. */
-dialog { color: var(--ink); background: #faf4e5; padding: 0; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 90px #1d190d4a; max-height: calc(100svh - 48px); }
+dialog { color: var(--ink); background: var(--paper-input); padding: 0; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 90px #1d190d4a; max-height: calc(100svh - 48px); }
 dialog::backdrop { background: #24241d66; backdrop-filter: blur(3px); }
 dialog :focus-visible { outline-offset: 2px; }
 .dialog-head { padding: 22px 24px 17px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line-soft); }
@@ -495,7 +496,7 @@ dialog :focus-visible { outline-offset: 2px; }
 .key-dialog {
   width: min(640px,calc(100% - 28px));
   border-color: var(--line);
-  background: #faf4e5;
+  background: var(--paper-input);
   box-shadow: 0 24px 90px #1d190d4a;
 }
 .provider-tabs { gap: 6px; }

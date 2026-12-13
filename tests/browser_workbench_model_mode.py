@@ -53,6 +53,7 @@ def check(browser, host, width):
         page.locator("#run-button").click()
         page.wait_for_function("(state) => !busy && selectedRun?.status === state", arg=expected_status)
 
+    assert page.locator("#library-provider").evaluate("el => getComputedStyle(el).appearance === 'auto'")
     changes = page.locator(".conversation-model-change")
     open_picker()
     assert page.locator('#model-results [aria-pressed="true"]').get_attribute("data-model-id") == "smart-routing"
@@ -143,6 +144,18 @@ def check(browser, host, width):
     choose("ollama:deepseek-r1:latest")
     send("Hi", "failed")
     assert page.evaluate("calls.length===9 && calls.at(-1).model==='deepseek-r1:latest'")
+    page.evaluate("""() => {
+      for (const model of taskModels("adaptive")) routingPool[model.id] = {enabled:false};
+      renderSlotControls();
+    }""")
+    open_picker()
+    assert "Ready for chat" in page.locator('[data-model-id="ollama:fixture:latest"] .model-evidence').inner_text()
+    assert "No eligible models in pool" in page.locator('[data-model-id="smart-routing"]').inner_text()
+    choose("smart-routing")
+    assert "Routing pool" in page.locator("#notice").inner_text()
+    open_picker()
+    choose("ollama:fixture:latest")
+    assert page.locator("#notice").is_hidden()
     page.close()
     print(f"PASS {width}: keyboard, configured pins, direct cloud/local, privacy and Smart routing restore")
 

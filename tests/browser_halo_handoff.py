@@ -36,16 +36,26 @@ def check(browser, origin, width):
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return canvas.toDataURL() !== start;
     }""")
-    page.locator("#routing-demo > summary").click()
-    page.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")
+    assert not page.evaluate("""() => [...document.querySelectorAll('a[href^="#"]')]
+        .filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash)""")
+    page.locator("#overview").evaluate("el => el.scrollIntoView({block:'start',behavior:'instant'})")
     expect(ring).to_have_attribute("data-docked", "true")
     brand = page.locator(".halo-nav-brand").bounding_box()
     dock = ring.bounding_box()
     assert abs((dock["x"] + dock["width"]/2) - (brand["x"] + brand["width"]/2)) < 2
     assert abs(dock["y"] - brand["y"]) < 4
-    page.evaluate("window.scrollTo(0,0)")
-    expect(ring).to_have_attribute("data-docked", "false")
+    page.locator(".desktop-halo-anchor").evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+    expect(ring).to_have_attribute("data-position", "download")
+    for question in page.locator("#questions summary").all():
+        question.click()
+        assert question.evaluate("el=>el.parentElement.open")
+        question.press("Enter")
+        assert not question.evaluate("el=>el.parentElement.open")
+    page.locator(".receipt-strip [href='#routing-demo']").click()
+    expect(page.locator("#dispatch")).to_be_visible()
     page.locator("#routing-demo > summary").click()
+    page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
+    expect(ring).to_have_attribute("data-docked", "false")
     page.emulate_media(reduced_motion="reduce")
     expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
     assert "halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")

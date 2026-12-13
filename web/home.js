@@ -58,11 +58,12 @@ document.querySelector("#dispatch").addEventListener("click", () => {
 
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const homeHeader = document.querySelector(".home-page > .halo-header");
-// Move the original hero ring into the wordmark as the page scrolls.
+
+// One ornament travels between the opening, the text wordmark, and the desktop poster.
 const haloAnchor = document.querySelector(".home-halo-anchor");
 const homeHalo = document.querySelector("#home-travelling-halo");
 const haloDock = homeHeader?.querySelector(".halo-nav-brand");
-
+const desktopHaloAnchor = document.querySelector(".desktop-halo-anchor");
 
 if (haloAnchor && homeHalo && haloDock) {
   let layoutFrame = 0;
@@ -75,13 +76,15 @@ if (haloAnchor && homeHalo && haloDock) {
   function placeHalo() {
     layoutFrame = 0;
     if (remeasure) {
+      const headerHeight = homeHeader.getBoundingClientRect().height;
+      document.documentElement.style.setProperty("--home-header-height", headerHeight + "px");
       const anchor = haloAnchor.getBoundingClientRect();
       const dock = haloDock.getBoundingClientRect();
       const crownHeight = parseFloat(getComputedStyle(haloDock, "::before").height) || 18;
       if (!anchor.width || !anchor.height || !dock.width) return;
       layout = {
         left: anchor.left, top: anchor.top + window.scrollY, width: anchor.width, height: anchor.height,
-        dockX: dock.left + dock.width / 2, dockY: dock.top - homeHeader.getBoundingClientRect().top + 1,
+        headerHeight, dockX: dock.left + dock.width / 2, dockY: dock.top + 1,
         dockScale: Math.min(1, crownHeight / anchor.height),
       };
       homeHalo.style.width = anchor.width + "px";
@@ -94,14 +97,38 @@ if (haloAnchor && homeHalo && haloDock) {
     const t = unit(window.scrollY / endAt);
     const progress = motion.matches ? (t >= .78 ? 1 : 0) : ease(t);
     const heroSettled = progress === 1;
-    const position = heroSettled ? "navbar" : "hero";
-    const scale = mix(1, start.dockScale, progress);
+    let position = heroSettled ? "navbar" : "hero";
+    let scale = mix(1, start.dockScale, progress);
     const targetX = start.dockX - start.width * start.dockScale / 2;
-    const x = mix(start.left, targetX, progress);
-    const y = progress === 0 && motion.matches
+    let x = mix(start.left, targetX, progress);
+    let y = progress === 0 && motion.matches
       ? start.top - window.scrollY
       : mix(start.top, start.dockY, motion.matches ? progress : t);
 
+    let opacity = 1;
+    if (heroSettled && desktopHaloAnchor) {
+      const poster = desktopHaloAnchor.getBoundingClientRect();
+      const view = window.innerHeight;
+      const center = poster.top + poster.height / 2;
+      // Dock only in the comfortable viewport band, and clear the sticky bar
+      // before the poster passes under it in either scroll direction.
+      const closeness = poster.width && poster.height ? Math.min(
+        unit((view * .9 - center) / (view * .23)),
+        unit((poster.top - start.headerHeight - 8) / 48)
+      ) : 0;
+      const handoff = motion.matches ? Number(closeness >= .46) : ease(closeness);
+      if (handoff > 0) {
+        position = "download";
+        // Keep the intervening text readable while the ring crosses the page.
+        opacity = 1 - .86 * Math.sin(Math.PI * handoff);
+        const posterScale = Math.min(1, poster.width / start.width, poster.height / start.height);
+        scale = mix(scale, posterScale, handoff);
+        x = mix(x, poster.left + (poster.width - start.width * posterScale) / 2, handoff);
+        y = mix(y, poster.top + (poster.height - start.height * posterScale) / 2, handoff);
+      }
+    }
+
+    homeHalo.style.opacity = opacity;
     homeHalo.style.transform = `translate3d(${x}px,${y}px,0) scale(${scale})`;
     if (homeHalo.dataset.position !== position) {
       homeHalo.dataset.position = position;
@@ -131,5 +158,6 @@ if (haloAnchor && homeHalo && haloDock) {
     observer.observe(haloDock);
     observer.observe(haloAnchor.parentElement);
     observer.observe(form);
+    observer.observe(homeHeader);
   }
 }

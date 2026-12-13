@@ -257,6 +257,17 @@ Home opens with a draft composer. Continue transfers up to 4,000 characters thro
 
 Workbench uses one resizable desktop sidebar and the mobile drawer. The shared theme uses neutral surfaces and removes hover zoom from cards. Preserve the original static SVG, animated ring and reload splash. KaTeX loads from the local asset path on the first mathematical reply. Escaped formula text remains readable if loading fails. The Windows loopback queue accommodates concurrent asset requests at startup.
 
-The original halo renderer, reload animation and Account artwork were restored after 69ffa4f. The hero ring docks over the navigation wordmark when the demo scrolls. The compact footer replaces the previous download poster. Reduced motion uses the static SVG. Browser checks cover changing animation frames, docking, static fallback, keyboard focus, draft transfer, theme, mobile tools placement, Incognito and direct or Smart model selection. The Desktop Update controls were exercised with fixture responses only.
+The original halo renderer, reload animation and Account artwork were restored after 69ffa4f. The hero ring docks over the navigation wordmark when the demo scrolls. Scrolling farther moves it onto the desktop download section. Reduced motion uses the static SVG. Browser checks cover changing animation frames, docking, static fallback, keyboard focus, draft transfer, theme, mobile tools placement, Incognito and direct or Smart model selection. The Desktop Update controls were exercised with fixture responses only.
 
 Offline verification covered draft handoff and no automatic submission, demo policies, light/dark appearance, sidebar interactions, responsive layouts, pins, and rich replies. Browser fixtures used synthetic responses and the desktop-shaped loopback server. They do not verify a physical WebView2 install or a live provider.
+
+
+## Restored homepage and Windows interaction checks
+
+Home keeps the draft box and restores model examples, setup and privacy guidance, the Windows section, FAQ and an interactive offline demo. The original ring moves between the opening, sticky wordmark and desktop section. Section reveals and hover animations respect reduced motion. Keyboard users can follow the same links, open FAQ entries and try both demo policies.
+
+The published, checksum-verified Windows v0.3.119 executable ran in its own WebView2 profile and history directory. The test exercised theme and update controls, draft transfer, chat sidebar, Settings, Usage, estimates, Incognito, profile, favorites, pinning, Smart selection, model filters, all six provider tabs, custom model setup, attaching and removing a synthetic file, and New chat. It also checked the guide, account and auxiliary views for horizontal overflow. No inference, account mutation, key changes, history deletion, model download or update installation was performed. A fresh WebView profile does not isolate Windows Credential Manager.
+
+Workbench dialogs use theme surfaces and model filters retain their dropdown arrows. The picker distinguishes a model that is ready for direct chat from an empty Smart routing pool.
+
+Regression checks live in [home interaction](../tests/browser_halo_handoff.py), [model setup](../tests/browser_add_models_from_home.py), [public layout](../tests/browser_public_release.py) and the Workbench browser fixtures. These run against browser fixtures separately from the packaged Windows checks.
