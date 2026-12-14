@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Workbench controls and landing artwork
+
+Workbench keeps model search and actions visible while results scroll. Team assignments come before optional Memory and GPU controls. Empty chat keeps setup actions without repeating instructions. The decorative halo stays in the landing hero and uses a still image with reduced motion. Navigation keeps its text links without a halo or a cross-page flight.
+
 ### Integrated project editor
 
 Workbench has a file explorer, tabbed editor, draft and agent change review, static preview, and Windows-only project saves, terminal and local site preview. Browser sessions use client-side file copies and downloads. Project actions share the desktop folder checks and native approval path. The editor never submits prompts.

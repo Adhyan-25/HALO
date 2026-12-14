@@ -1,12 +1,13 @@
 (() => {
   if (typeof ResizeObserver !== "function" || typeof IntersectionObserver !== "function") return;
-  // Paint decorative rings only. The small wordmark always uses its still SVG.
+  // Keep the decorative landing ring in its own section.
   document.querySelectorAll(".gold-orbit").forEach((orbit) => {
   const canvas = orbit.querySelector("canvas");
   const ctx = canvas?.getContext("2d");
   if (!ctx) return;
 
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const forcedColors = matchMedia("(forced-colors: active)");
   const fullTurn = 2 * Math.PI;
   const theme = document.documentElement;
   const loader = Boolean(orbit.closest("#halo-loading"));
@@ -182,14 +183,13 @@
   function update() {
     const splash = document.querySelector("#halo-loading");
     const splashActive = theme.classList.contains("show-halo-loading") && splash && !splash.classList.contains("is-ready");
-    const onScreen = visible || orbit.classList.contains("home-halo-travel");
-    const running = orbit.isConnected && onScreen && orbit.dataset.docked !== "true" && !document.hidden && !motion.matches
-      && !orbit.hasAttribute("data-streaming") && (!splashActive || orbit.closest("#halo-loading"));
+    const running = orbit.isConnected && visible && !document.hidden && !motion.matches && !forcedColors.matches
+      && (!splashActive || orbit.closest("#halo-loading"));
     if (running && !frame) frame = requestAnimationFrame(tick);
     if (!running) {
       cancelAnimationFrame(frame);
       frame = lastFrame = 0;
-      if (onScreen && !document.hidden && motion.matches) draw(2.5);
+      if (visible && !document.hidden && motion.matches) draw(2.5);
     }
   }
 
@@ -219,20 +219,8 @@
     attributes: true,
     attributeFilter: ["data-theme"],
   });
-  if (orbit.classList.contains("home-halo-travel")) {
-    // Match the visible ribbon when it hands off to the scroll particles.
-    orbit.captureHaloRibbon = () => {
-      const time = elapsed;
-      const w = width, h = height;
-      return (angle, lane) => {
-        const lift = Math.sin(angle * 2.4 - time * 2) * .31 + lane * .55;
-        const [x, y] = project(angle, time, lane * .7, lift);
-        return [x / w - .5, y / h - .5];
-      };
-    };
-  }
-  orbit.addEventListener("halo:dock-change", update);
   motion.addEventListener("change", update);
+  forcedColors.addEventListener("change", update);
   document.addEventListener("visibilitychange", update);
   document.addEventListener("halo:loader-hidden", update);
   updateTheme();

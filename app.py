@@ -108,8 +108,6 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/halo-wordmark.svg": ("halo-wordmark.svg", "image/svg+xml"),
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
           "/halo-orbit.js": ("halo-orbit.js", "text/javascript"),
-          "/halo-transition.js": ("halo-transition.js", "text/javascript"),
-          "/halo-transition.css": ("halo-transition.css", "text/css"),
           "/halo-particles.js": ("halo-particles.js", "text/javascript"),
           "/halo-brand.css": ("halo-brand.css", "text/css"),
           "/dark-theme.css": ("dark-theme.css", "text/css"),

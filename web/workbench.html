@@ -50,8 +50,6 @@
   <link rel="stylesheet" href="/motion-polish.css">
   <link rel="stylesheet" href="/catalogue.css">
   <link rel="stylesheet" href="/project-editor.css">
-  <link rel="stylesheet" href="./halo-transition.css">
-  <script src="./halo-transition.js"></script>
 </head>
 <body class="halo-minimal workbench-page">
   <a class="skip-link" href="#main">Skip to workbench</a>
@@ -155,7 +153,6 @@
     <section id="workbench" class="view workbench" aria-label="Workbench">
       <div class="welcome">
         <h1>How can HALO help?</h1>
-        <p class="field-note">Ask a question or use + to add a file.</p>
       </div>
       <article class="trace-panel" aria-labelledby="trace-title" aria-busy="false" hidden>
         <header class="sr-only">
@@ -213,10 +210,13 @@
                   <button type="button" id="team-refresh" class="text-button">Refresh</button>
                   <span class="field-note" role="status" id="team-file-status"></span>
                 </div>
-                <label class="team-acceleration"><input type="checkbox" id="team-gpu" checked> Use GPU when available for extra models</label>
-                <p class="field-note">Auto adjusts GPU memory and chooses RAM or SSD between replies. Watch live usage in chat. Agents may wait if memory runs low or share turns when a model has one slot.</p>
                 <div id="team-rows"></div>
-                <p class="field-note">Write the shared goal in chat. Each agent gets that goal and its own task. Their findings go to the lead.</p>
+                <details class="project-help team-advanced">
+                  <summary>Memory and GPU</summary>
+                  <label class="team-acceleration"><input type="checkbox" id="team-gpu" checked> Use GPU when available for extra models</label>
+                  <p class="field-note">Auto adjusts GPU memory and chooses RAM or SSD between replies. Watch live usage in chat. Agents may wait if memory runs low or share turns when a model has one slot.</p>
+                </details>
+                <p class="field-note">Send the shared goal in chat.</p>
                 <button type="button" id="team-done" class="button button-primary compact">Done</button>
               </fieldset>
             </details>
@@ -323,7 +323,7 @@
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
         <div class="chat-start" hidden>
-          <span>Choose a model above or <button type="button" class="text-button" id="start-add-models">Add models</button>.</span> <a href="/guide">Setup guide</a>
+          <button type="button" class="text-button" id="start-add-models">Add models</button><a href="/guide">Setup guide</a>
         </div>
         <div class="chat-examples" role="group" aria-label="Try a prompt" hidden>
           <button type="button" data-example="Explain how a solar eclipse works, in simple terms."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8Zm1 4h4"/></svg>Learn</button>

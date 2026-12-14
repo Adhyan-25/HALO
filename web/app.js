@@ -1342,7 +1342,7 @@ function renderModelResults() {
     : models.length + (models.length === 1 ? " configured model" : " configured models");
   if (composer && chooseGGUF && !busy) document.querySelector("#model-count").textContent =
     "Select a GGUF to choose GPU, RAM or SSD.";
-  positionModelPicker(document.querySelector("#" + pickerSlot + "-trigger"));
+  positionModelPicker(document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger"));
 }
 
 async function refreshCatalogue(force = false) {

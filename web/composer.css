@@ -467,11 +467,12 @@
 }
 #model-picker .picker-section { margin: 8px 10px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: .8rem; color: var(--muted); }
 #model-picker #model-results > .text-button { margin: 4px 10px; }
-#model-search { width: 100%; margin-bottom: 6px; padding: 8px 10px; border-radius: 10px; }
+#model-search { width: 100%; min-height: 44px; box-sizing: border-box; margin: 0; padding: 8px 10px; border-radius: 10px; }
 #model-picker[open] {
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  gap: 6px;
+  overflow: hidden;
   width: min(480px, calc(100vw - 20px));
   max-height: min(560px, calc(100dvh - 20px));
   border-radius: 18px;
@@ -479,7 +480,8 @@
   background: var(--paper-input);
   box-shadow: 0 16px 54px #10182926;
 }
-#model-picker #model-results { min-height: 0; max-height: 390px; overflow: auto; }
+#model-picker :is(.model-picker-heading, #model-search, .model-picker-footer) { flex: none; }
+#model-picker #model-results { flex: 1 1 auto; min-height: 0; max-height: 390px; overflow: auto; }
 #model-picker .model-option { gap: 6px; font-weight: 600; padding: 10px; }
 #model-picker .model-option-name { white-space: normal; overflow-wrap: anywhere; }
 

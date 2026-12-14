@@ -10,7 +10,7 @@ const hosted = "https://halo-adhyan-25.vercel.app";
 const pages = ["index.html", "why-halo.html", "guide.html", "effort.html", "plan-comparison.html"];
 const assets = new Set([
   "halo-favicon.svg", "halo-logo.svg", "classic-halo-logo.svg", "halo-wordmark.svg", "halo-share.png",
-  "home.css", "halo-brand.css", "dark-theme.css", "halo-transition.js", "halo-transition.css",
+  "home.css", "halo-brand.css", "dark-theme.css",
   "motion-polish.css", "minimal.css", "why-halo.css", "guide.css", "style.css",
   "effort.css", "plan-comparison.css", "halo-orbit.js", "halo-particles.js", "scroll-reveal.js", "home.js",
   "theme-init.js", "theme.js", "why-halo.js", "guide.js",

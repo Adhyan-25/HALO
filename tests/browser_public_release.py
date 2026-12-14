@@ -97,6 +97,26 @@ def verify(browser, width, height, theme, origin):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             elif path == "/workbench":
                 page.wait_for_function("window.haloReady", timeout=10000)
+                if width <= 760:
+                    page.get_by_role("button", name="Open Workbench menu").click()
+                page.get_by_role("button", name="Settings", exact=True).click()
+                expect(page.get_by_role("dialog", name="Settings")).to_be_visible()
+                expect(page.locator("#workbench-menu")).not_to_be_visible()
+                page.keyboard.press("Escape")
+                page.locator("#primary-trigger").click()
+                picker = page.locator("#model-picker")
+                expect(picker).to_have_css("display", "flex")
+                expect(picker.get_by_role("searchbox", name="Search models")).to_be_visible()
+                position = picker.evaluate("""el => {
+                    const rect = s => el.querySelector(s).getBoundingClientRect();
+                    const search = rect('#model-search');
+                    const rows = rect('#model-results');
+                    const actions = rect('.model-picker-footer');
+                    return search.height >= 44 && search.bottom <= rows.top
+                        && rows.bottom <= actions.top && actions.bottom <= innerHeight + 1;
+                }""")
+                assert position, (width, height, theme)
+                page.keyboard.press("Escape")
                 page.get_by_role("button", name="Add models", exact=True).click()
                 title = page.get_by_role("heading", name="Add models", exact=True)
                 expect(title).to_be_focused()
