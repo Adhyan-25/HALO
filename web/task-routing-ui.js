@@ -68,7 +68,7 @@ function initRamEngine() {
     modelPicker.close();
     const request = choosing = {};
     list.replaceChildren();
-    local("stop").hidden = true;
+    local("done").hidden = local("stop").hidden = true;
     local("status").textContent = "Checking available memory for " + file.name + "...";
     dialog.showModal();
     const parallel = Number(get("parallel").value);
@@ -80,13 +80,14 @@ function initRamEngine() {
         (data.running ? "Switching unloads the current model. " : "") +
         "Memory estimates include space for " + parallel + (parallel === 1 ? " chat." : " parallel chats.");
       if (data.active?.id === file.id && isModelReady(getModelById("ssd:" + file.id))) {
-        choice("Use loaded model", "Already on " + locationName(data.active), () => useModel("ssd", file.id));
+        local("status").textContent = file.name + " is ready on " + locationName(data.active) + ". Choose Done to use it in chat.";
+        local("done").hidden = false;
+        local("done").onclick = () => useModel("ssd", file.id);
       }
       const load = mode => {
         if (choosing !== request || pending || busy) return;
         choosing = null;
         list.replaceChildren();
-        pickLoaded = true;
         update("use-" + mode, file.id);
       };
       const memory = (fits, free) => free == null ? "Could not check available memory." :
@@ -100,12 +101,13 @@ function initRamEngine() {
       local("status").textContent = error.message;
     }
     choice("Back to models", "Choose a different model", () => { dialog.close(); toggleMenu("primary"); });
-    list.querySelector("button:enabled")?.focus();
+    (local("done").hidden ? list.querySelector("button:enabled") : local("done"))?.focus();
   };
   function showLocal(data) {
     if (!dialog.open || choosing) return;
     const rows = data.models || [];
     const mapped = Boolean(data.mapped);
+    local("done").hidden = true;
     local("stop").hidden = state !== "running";
     local("status").textContent = status.textContent;
     list.replaceChildren();
@@ -114,24 +116,27 @@ function initRamEngine() {
     } else if (state === "off") {
       if (diskList && data.ssd) {
         local("status").textContent = "Choose a GGUF to load and use in chat. Large files can take several minutes.";
-        const open = id => { pickLoaded = true; update("ssd", id); };
+        const open = id => update("ssd", id);
         for (const file of data.files) choice(file.name, weightSize(file) + " · SSD", () => open(file.id));
         choice("Browse GGUF files", "Choose a file on this computer", () => open());
         choice("Back", "RAM and SSD options", () => { diskList = false; showLocal(data); });
       } else {
         if (data.catalog?.length) choice("Download a model", "See sizes, coding models and available space", openLibrary);
         for (const file of (data.files || []).filter(row => data.available >= row.size / 1024**3 + Number(get("parallel").value))) {
-          choice(file.name, "Load in RAM - " + weightSize(file), () => { pickLoaded = true; update("ram", file.id); });
+          choice(file.name, "Load in RAM - " + weightSize(file), () => update("ram", file.id));
         }
         choice("Run in RAM", "Start the engine and find models that fit in memory", () => update("start"));
         if (data.ssd) choice("Run from SSD", "Load a GGUF from disk · Uses less RAM", () => { diskList = true; showLocal(data); });
         else choice("Install SSD support", "Get the Windows installer", () => get("install").click());
       }
     } else if (state === "running") {
-      if (pickLoaded && mapped && rows.length === 1) {
-        pickLoaded = false;
-        useModel("ssd", rows[0].id);
+      if (mapped && !rows.length) {
+        if (pickLoaded === "picker") local("status").textContent += " Chat will open when it’s ready.";
         return;
+      }
+      if (mapped && rows.length === 1) {
+        local("done").hidden = false;
+        local("done").onclick = () => useModel("ssd", rows[0].id);
       }
       if (rows.length && !mapped) local("status").textContent = "Choose a model to use in chat · " + (data.device || "CPU")
         + (data.available == null ? "" : " · " + data.available + " GiB RAM free");
@@ -153,19 +158,23 @@ function initRamEngine() {
       });
       if (!rows.length && !mapped && !data.scanning) choice("Refresh", "Check available memory again", refreshRamEngine);
     }
-    if (state === "off") pickLoaded = false;
   }
   local("open").hidden = false;
   local("desktop").hidden = false;
   local("open").onclick = () => {
     if (busy) { showNotice("Finish the current task before switching models."); return; }
     diskList = false;
+    local("done").hidden = local("stop").hidden = true;
     local("status").textContent = "Checking local models…";
     list.replaceChildren();
     dialog.showModal();
     if (!pending) refreshRamEngine();
   };
-  dialog.addEventListener("close", () => { pickLoaded = false; choosing = null; });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    if (pickLoaded === "picker") pickLoaded = false;
+    choosing = null;
+  });
   local("stop").onclick = () => { diskList = false; update("stop"); };
   local("manage").onclick = () => {
     dialog.close();
@@ -197,6 +206,9 @@ function initRamEngine() {
   async function update(action, model) {
     if (pending) return;
     pending = true;
+    const loading = action.startsWith("use-") || ["ssd", "ssd-cpu", "ram", "ram-cpu"].includes(action);
+    if (loading) pickLoaded = dialog.open ? "picker" : "library";
+    if (action !== "status") local("done").hidden = true;
     clearTimeout(timer);
     if (action !== "status") polls = 0;
     const buttons = panel.querySelectorAll("button");
@@ -213,8 +225,7 @@ function initRamEngine() {
       local("stop").disabled = true;
     }
     try {
-      const data = await engineRequest({action, model, ...((action.startsWith("use-") ||
-        ["ssd", "ssd-cpu", "ram", "ram-cpu"].includes(action)) && Number(get("parallel").value) > 1
+      const data = await engineRequest({action, model, ...(loading && Number(get("parallel").value) > 1
         ? {parallel:Number(get("parallel").value)} : {})});
       if (data.state === "team-stopped") return;
       const previous = state;
@@ -293,6 +304,12 @@ function initRamEngine() {
         installLocalTaskModels(runtimeInfo.local_models || []);
         renderSlotControls();
         syncForm();
+      }
+      if (!running || !data.mapped) pickLoaded = false;
+      if (pickLoaded && rows.length === 1 && rows[0].id === data.mapped.id) {
+        const returning = pickLoaded === "picker" ? dialog.open : !document.querySelector("#models").hidden;
+        pickLoaded = false;
+        if (returning) useModel("ssd", rows[0].id);
       }
       showLocal(data);
       if (transfer || downloading || (data.mapped && data.scanning) || (!rows.length && data.scanning && ++polls <= 20)) timer = setTimeout(refreshRamEngine, 1800);
@@ -713,11 +730,11 @@ function initWorkbenchDocuments() {
     const image = item?.getAsFile();
     if (!image) return;
     event.preventDefault();
-    if (projectFolder || !teamFolderButton.hidden) { showNotice("Disconnect the project before attaching an image."); return; }
+    if (projectFolder || !teamFolderButton.hidden) { showNotice(!projectFolder ? "Choose Use solo chat before adding attachments." : "Disconnect the project before attaching an image."); return; }
     attachWorkbenchImage(image);
   });
   documentUI("attach-document").addEventListener("click", () => {
-    if (projectFolder || !teamFolderButton.hidden) { showNotice("Disconnect the project before attaching files."); return; }
+    if (projectFolder || !teamFolderButton.hidden) { showNotice(!projectFolder ? "Choose Use solo chat before adding attachments." : "Disconnect the project before attaching files."); return; }
     if (pendingPromptEdit) {
       showNotice("Send or cancel the edited message before attaching a document.");
       return;

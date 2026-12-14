@@ -4,7 +4,9 @@
 
 Choose a local Ollama model with tools or a built-in RAM or SSD model, then **+ → Project folder**. The native picker selects a local folder for up to 30 minutes. Select it again to renew. Disconnect or start a new chat to remove it. Choose a local lead model. Each agent has its own allowance of up to five tool calls. The hosted website links to Windows. The standalone CLI retains its separate excerpt and attachment workflows.
 
-To set up a team before choosing a folder, open **+** and select **Set up subagents**. Click **Choose project folder** when ready. Cancelling the folder picker keeps your assignments. Chat waits for a folder until you cancel setup.
+For ordinary chat, choose **+ → Set up subagents** and select a local lead. Adjust the assignments if needed, choose **Done** and send your question. No folder is required. Agents receive the current message and their assigned tasks. They have no project or command access. The lead combines their findings in chat. Normal history and incognito rules apply to your question and the lead's reply. Choose **Use solo chat** to return to a single model.
+
+To work on files, choose **Add project folder (optional)**. Cancelling the picker keeps your chat team. Choosing a folder switches the defaults to code review and keeps your custom assignments.
 
 The **Project folder** workflow selector defaults to one agent. Both parallel modes start with two subagents. Choose one to six under **Set up subagents** and set **Run at once** to cap parallel sessions. Give each agent its own task and select the lead model, a GGUF file, another available built-in model or an installed Ollama model with tool support. The lead gets the shared goal and brief excerpts of the findings. Subagents receive the shared goal and their own assignment. Assignments clear when you disconnect.
 

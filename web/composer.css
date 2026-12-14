@@ -216,6 +216,7 @@
   padding: 20px 0 8px;
   background: linear-gradient(to bottom, transparent, var(--paper) 26px);
 }
+#workbench.has-answer .composer-panel:has(#project-selection:not([hidden])) { position: static; }
 #workbench.has-answer .under-composer { display: none; }
 #workbench.has-answer .crt-rail { margin-top: 12px; }
 #workbench .result-ticket { background: transparent; box-shadow: none; }

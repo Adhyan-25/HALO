@@ -364,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
             except (project_tools.Refused, pi_document.EditError) as exc:
                 result = {"error": str(exc)}
             except Exception:
-                result = {"error": "The project workflow could not finish."}
+                result = {"error": "The team could not finish."}
             finally:
                 finished.set()
             with lock:
@@ -421,10 +421,12 @@ class Handler(BaseHTTPRequestHandler):
                             self.server.project_folder = None
                             return self.respond(200, {"removed":True})
                         raise ValueError()
-                    if agent and isinstance(payload, dict) and "project" in payload:
-                        folder = getattr(self.server, "project_folder", None)
-                        if not folder or not folder.matches(payload.pop("project")):
-                            return self.respond(400, {"error":"Choose the project folder again."})
+                    if agent and isinstance(payload, dict) and ("project" in payload or payload.get("workflow") == "chat"):
+                        folder = None
+                        if "project" in payload:
+                            folder = getattr(self.server, "project_folder", None)
+                            if not folder or not folder.matches(payload.pop("project")):
+                                return self.respond(400, {"error":"Choose the project folder again."})
                         actions = project_tools.Actions(folder, payload.get("modelId"), pi_document._node_executable())
                         if "workflow" in payload and self.headers.get("Accept") == "application/x-ndjson":
                             return self.stream_project(payload, actions)

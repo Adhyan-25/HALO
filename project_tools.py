@@ -209,7 +209,7 @@ class Actions:
             self.progress("tool")
 
     def perform(self, name, args):
-        if self.stopped.is_set() or (self.read_only and name not in ("read_file", "list_files", "search_file")):
+        if self.folder is None or self.stopped.is_set() or (self.read_only and name not in ("read_file", "list_files", "search_file")):
             raise Refused("This agent cannot perform that action.")
         if not isinstance(args, dict) or self.action_count >= 5:
             raise Refused("Invalid project action.")

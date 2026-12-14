@@ -899,6 +899,8 @@ function renderConfiguredTriggers() {
 
 function renderSlotControls() {
   renderConfiguredTriggers();
+  refreshTeamLead();
+  if (!documentUI("project-selection").hidden) updateTeamModels();
   const connected = Object.keys(PROVIDERS).filter(id => !PROVIDERS[id].localOnly && isProviderUnlocked(id)).length;
   document.querySelector("#key-pill-label").textContent = connected ? "Manage keys (" + connected + ")" : "Manage keys";
   document.querySelector(".provider-dot").dataset.status = connected ? "ready" : "partial";
@@ -2634,7 +2636,7 @@ function renderChatSidebar() {
 }
 
 function showSavedTrace(run, earlier = [], key) {
-  if (projectFolder && busy) return;
+  if ((projectFolder || chatTeamActive()) && busy) return;
   disconnectProject();
   if (privateChat) { showNotice("Exit incognito before opening a saved chat."); return; }
   cancelPromptEdit();
@@ -3336,6 +3338,14 @@ async function runWorkbenchImage(attachment, compare) {
 }
 
 let projectFolder = null;
+const chatTasks = [
+  "Suggest a clear answer and explain your reasoning briefly.",
+  "Check the answer for mistakes and missing details.",
+  "Offer a different approach.",
+  "Give a practical example.",
+  "Identify assumptions and limitations.",
+  "Suggest the next steps."
+];
 const teamTasks = [
   "Find the cause and suggest a small fix.",
   "Check edge cases and recommend tests.",
@@ -3369,8 +3379,21 @@ async function scanTeamFiles(add = false) {
   }
 }
 
+function chatTeamActive() {
+  return !projectFolder && !documentUI("project-selection").hidden;
+}
+
+function refreshTeamLead() {
+  if (documentUI("project-selection").hidden) return;
+  const lead = getModelById(composerPinnedId);
+  documentUI("team-lead").textContent = lead && !lead.isCloud && isModelReady(lead)
+    ? "Lead · " + lead.label : "Choose a local lead model";
+}
+
 function resetTeam() {
   teamScan++;
+  teamChatProgress.hidden = true;
+  teamChatProgress.replaceChildren();
   documentUI("team-gpu").checked = true;
   teamFiles = [];
   teamFree = null;
@@ -3441,7 +3464,7 @@ function configureTeam() {
     task.placeholder = "Give this agent a task";
     task.maxLength = 500;
     task.rows = 2;
-    task.value = teamTasks[i];
+    task.value = (chatTeamActive() ? chatTasks : teamTasks)[i];
     const placement = element("div", "team-placement");
     const mode = element("select");
     mode.setAttribute("aria-label", title.textContent + " loading mode");
@@ -3603,7 +3626,7 @@ async function folderRequest(body) {
 }
 
 function disconnectProject() {
-  if ((!projectFolder && teamFolderButton.hidden) || busy) return;
+  if (documentUI("project-selection").hidden || busy) return;
   const previous = projectFolder;
   projectFolder = null;
   resetTeam();
@@ -3620,7 +3643,7 @@ async function chooseProject(team = false) {
   if (busy || workbenchDocumentsLoading) return;
   documentUI("composer-tools").open = false;
   if (workbenchDocument || getWorkbenchImageAttachment() || pendingPromptEdit) {
-    showNotice("Remove the attachment or finish editing the prompt before choosing a folder.");
+    showNotice("Remove the attachment or finish editing the prompt before setting up a team or project.");
     return;
   }
   const button = documentUI("choose-project");
@@ -3628,10 +3651,14 @@ async function chooseProject(team = false) {
   if (button.disabled) return;
   if (team) {
     if (!projectFolder) {
-      documentUI("project-name").textContent = "Set up your team";
+      documentUI("project-name").textContent = "Chat with subagents";
       documentUI("project-selection").hidden = false;
-      documentUI("remove-project").textContent = "Cancel";
+      documentUI("team-scope").textContent = "Send a message to the team. Agents see only this message and their assignments. No files or commands.";
+      documentUI("project-mode").hidden = true;
+      documentUI("remove-project").textContent = "Use solo chat";
       teamFolderButton.hidden = false;
+      updatePiToggle();
+      refreshTeamLead();
     }
     openTeamSetup();
     return;
@@ -3642,10 +3669,20 @@ async function chooseProject(team = false) {
     if (selected.cancelled) return;
     projectFolder = selected;
     if (teamFolderButton.hidden) resetTeam();
+    else {
+      teamChatProgress.hidden = true;
+      teamChatProgress.replaceChildren();
+      Array.from(teamRows.querySelectorAll("textarea")).forEach((task, i) => {
+        if (task.value === chatTasks[i]) task.value = teamTasks[i];
+      });
+    }
+    documentUI("project-mode").hidden = false;
+    documentUI("team-scope").textContent = "Windows asks before each project action. Results stay out of history.";
     teamFolderButton.hidden = true;
     documentUI("remove-project").textContent = "Disconnect";
     documentUI("project-name").textContent = selected.name;
     documentUI("project-selection").hidden = false;
+    refreshTeamLead();
     documentUI("document-result").hidden = true;
     documentUI("document-result").replaceChildren();
     showNotice();
@@ -3659,7 +3696,7 @@ function openTeamSetup() {
   const workflow = documentUI("project-workflow");
   if (!workflow.value) workflow.value = "review";
   configureTeam();
-  workflow.focus();
+  (chatTeamActive() ? teamCount : workflow).focus();
   documentUI("project-selection").scrollIntoView({block:"start"});
 }
 
@@ -3668,10 +3705,10 @@ function isAgentPrompt(value) { return /^\/agent(?:\s|$)/i.test(value.trim()); }
 function updatePiToggle() {
   const toggle = document.querySelector("#pi-toggle");
   if (toggle.hidden) return;
-  const active = !!projectFolder || (workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(form.elements.goal.value));
+  const active = !!projectFolder || chatTeamActive() || (workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(form.elements.goal.value));
   toggle.setAttribute("aria-pressed", String(active));
-  toggle.disabled = !!projectFolder;
-  document.querySelector("#pi-scope").hidden = !active || !!workbenchDocument || !!projectFolder;
+  toggle.disabled = !!projectFolder || chatTeamActive();
+  document.querySelector("#pi-scope").hidden = !active || !!workbenchDocument || !!projectFolder || chatTeamActive();
 }
 const imageSetupHint = "No matching local model reported both vision and tools. Enable one in the routing pool or run ollama pull qwen3-vl:4b in a terminal, then refresh models.";
 
@@ -3743,10 +3780,10 @@ async function callPiStage(entry, prompt, maxTokens, attachments, audit, tracker
       method:"POST", redirect:"error", headers:{"Content-Type":"application/json",
         Accept:tracker ? "application/x-ndjson" : "application/json"},
       body:JSON.stringify({modelId:entry.model, ...(engine ? {provider:entry.provider} : {expectedDigest:entry.verifiedVersion}),
-        cli:true,prompt,maxTokens,...attachments}),
-      signal:engine || attachments.project ? undefined : AbortSignal.timeout(145000)
+        cli:attachments.workflow !== "chat",prompt,maxTokens,...attachments}),
+      signal:engine || attachments.project || attachments.team ? undefined : AbortSignal.timeout(145000)
     });
-    if (attachments.project) {
+    if (attachments.project || attachments.team) {
       const result = tracker && response.headers.get("content-type")?.startsWith("application/x-ndjson")
         ? await readLocalRelayEvents(response, tracker.update) : await response.json();
       audit.push(...(result.actions || []));
@@ -3782,9 +3819,11 @@ async function runExecution(compare, continuation = null) {
   }
   if (clearingAllHistory) return;
   if (busy) return;
-  if (!teamFolderButton.hidden) {
-    showNotice("Choose a project folder to start, or cancel team setup to chat.");
-    teamFolderButton.focus();
+  const chatTeam = chatTeamActive();
+  if (chatTeam && (compare || continuation || !teamModels().some(m => m.id === composerPinnedId && !m.file))) {
+    showNotice(compare || continuation ? "Switch to solo chat first." : "Choose a local model to lead your team.");
+    if (compare || continuation) documentUI("remove-project").focus();
+    else documentUI("team-lead").click();
     return;
   }
   const privateRun = privateChat;
@@ -3816,7 +3855,7 @@ async function runExecution(compare, continuation = null) {
     showNotice("Choose a single local model and remove other attachments to work on this folder.");
     return;
   }
-  const agent = !!project || isAgentPrompt(submittedGoal) || !!documentAgent;
+  const agent = chatTeam || !!project || isAgentPrompt(submittedGoal) || !!documentAgent;
   const agentAttachment = agent && (project || imageAttachment || workbenchDocument);
   const currentAttachment = () => projectFolder || getWorkbenchImageAttachment() || workbenchDocument;
   const audit = [];
@@ -3903,6 +3942,12 @@ async function runExecution(compare, continuation = null) {
   const modelChange = choice && previousChoice && choice.id !== previousChoice.id
     ? [previousChoice.label, choice.label] : undefined;
   const attachments = {};
+  if (chatTeam) {
+    try {
+      attachments.workflow = "chat";
+      attachments.team = teamAssignments(route.pinnedId);
+    } catch (error) { showNotice(error.message); return; }
+  }
   const executeTask = async values => {
     const startedAt = performance.now();
     let models = (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
@@ -4033,7 +4078,7 @@ async function runExecution(compare, continuation = null) {
     paintEarlierTurns();
     chatControls.hidden = false;
     newChatButton.disabled = true;
-    activeChatNote = agent ? "Local Pi · Calculator and CLI available. Earlier turns are not included." : conversation.pinned
+    activeChatNote = chatTeam ? "Your local team is working on this message." : agent ? "Local Pi · Calculator and CLI available. Earlier turns are not included." : conversation.pinned
       ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
       : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     chatContextNote.textContent = activeChatNote;
@@ -4068,6 +4113,12 @@ async function runExecution(compare, continuation = null) {
   } else {
     renderTrace(null);
     renderWorkflowSteps([], "running", policy);
+    if (chatTeam) {
+      teamSetup.open = false;
+      teamConfig.disabled = teamFolderButton.disabled = documentUI("remove-project").disabled = true;
+      teamChatProgress.hidden = false;
+      tracker = teamProgress(teamChatProgress, attachments.team, getModelById(route.pinnedId).label);
+    }
   }
 
   try {
@@ -4105,6 +4156,10 @@ async function runExecution(compare, continuation = null) {
         const total = result.steps.reduce((sum, step) => sum + (step.agent?.toolCalls || 0), 0);
         activeChatNote = "Local Pi · " + total + (total === 1 ? " tool call" : " tool calls") +
           (commands.length ? " · CLI · " + commands.join(", ") : "");
+      }
+      if (chatTeam) {
+        teamSuccess = result.status === "completed";
+        activeChatNote = "Local team · " + attachments.team.agents.length + (attachments.team.agents.length === 1 ? " subagent" : " subagents") + " · Only this message was shared.";
       }
       if (continuation && result.status === "partial")
         continuationGoals.set(result, continuationGoals.get(continuation) || continuation.goal);
@@ -4145,6 +4200,15 @@ async function runExecution(compare, continuation = null) {
     }
   } finally {
     busy = false;
+    if (chatTeam) {
+      tracker?.finish(teamSuccess);
+      for (const item of audit.filter(item => item.reviewer)) {
+        const details = element("details", "project-command");
+        details.append(element("summary", "", item.reviewer + " findings"), element("pre", "", item.findings));
+        teamChatProgress.append(details);
+      }
+      teamConfig.disabled = teamFolderButton.disabled = documentUI("remove-project").disabled = false;
+    }
     if (forgetSharedHistoryOnIdle || runHistoryEpoch !== historyClearEpoch()) {
       forgetSharedHistoryOnIdle = false;
       forgetAllHistoryView();
@@ -4176,6 +4240,11 @@ function openPreflight() {
   try {
     const route=workbenchModelRoute(false);
     const { policy, models }=route;
+    if (chatTeamActive()) {
+      content.append(add("Your local team receives this message and the assigned tasks. No earlier messages, project files or cloud calls."));
+      dialog.showModal();
+      return;
+    }
     if (projectFolder || isAgentPrompt(form.elements.goal.value) || (workbenchDocument && documentUI("document-agent-mode").checked)) {
       const local = runtimeInfo.runtime === "local" && runtimeInfo.pi_agent &&
         models.some(m => m.connected && localAgentModel(m));
@@ -4224,6 +4293,16 @@ function openPreflight() {
 
 /* Wire UI interactions */
 const teamFolderButton = documentUI("team-choose-folder");
+const teamChatProgress = documentUI("team-chat-progress");
+documentUI("team-lead").onclick = () => {
+  if (busy) return;
+  documentUI("primary-trigger").scrollIntoView({block:"nearest"});
+  toggleMenu("primary");
+};
+documentUI("team-done").onclick = () => {
+  teamSetup.open = false;
+  form.elements.goal.focus();
+};
 const teamSetup = documentUI("team-setup"), teamConfig = documentUI("team-config");
 const teamCount = documentUI("team-count"), teamLimit = documentUI("team-limit");
 const teamRows = documentUI("team-rows");

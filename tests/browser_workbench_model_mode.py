@@ -278,6 +278,12 @@ def check_ram_engine(browser, host):
             input_tokens:20,output_tokens:5,actions:[{reviewer:"Test reviewer",findings:"Check invalid inputs"}]};
           return new Response(new ReadableStream({start(controller) {
             const emit=value=>controller.enqueue(new TextEncoder().encode(JSON.stringify(value)+"\\n"));
+            if (teamCall.workflow === 'chat') {
+              emit({index:0,phase:"generating",tools:0});
+              emit({index:1,phase:"generating",tools:0});
+              window.finishTeam=()=>{emit({result});controller.close();};
+              return;
+            }
             emit({index:0,phase:"approval",tools:0});
             emit({index:1,phase:"generating",tools:1});
             emit({index:2,phase:"gpu-ram",tools:0});
@@ -296,7 +302,7 @@ def check_ram_engine(browser, host):
         if (url === '/api/models') return json({local_models:[],magnitude_models:models});
         if (url !== '/api/ram-engine') return base(url,opts);
         const {action} = JSON.parse(opts.body);
-        if (action === 'placement') return json({state:'placement',needed:11,ram:5,vram:3,gpu:'GPU',gpuFits:false,ramFits:false});
+        if (action === 'placement') return json({state:'placement',active:models.find(row=>row.provider==='ssd'),needed:11,ram:5,vram:3,gpu:'GPU',gpuFits:false,ramFits:false});
         if (action === 'team-files' || action === 'team-add') return json({state:'team-files', available:5,
           files:[{name:'Small', id:'local:ssd-'+'a'.repeat(24),size:1e9},
                  {name:'Big', id:'local:ssd-'+'b'.repeat(24),size:10e9}]});
@@ -361,19 +367,40 @@ def check_ram_engine(browser, host):
     page.locator("#ram-parallel").select_option("3")
     assert page.locator("#ram-resident").is_disabled()
     page.locator("#ram-load").click()
-    page.locator("#ram-chat").wait_for()
+    page.wait_for_function("composerPinnedId==='ssd:local:ssd-123' && !document.querySelector('#workbench').hidden")
     assert "23.00 GB mapped" in page.locator("#ram-status").inner_text()
     assert page.locator("#ram-folder").is_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.locator("#ram-chat").click()
+    page.locator("#local-open").click()
+    page.locator("#local-done").click()
+    page.locator("#goal").fill("Plan a picnic")
+    page.locator("#primary-trigger").click()
+    page.locator('#model-results [data-model-id="ssd:local:ssd-123"]').click()
+    page.locator("#local-done").click()
+    assert page.locator("#goal").input_value() == "Plan a picnic"
     assert page.evaluate("composerPinnedId==='ssd:local:ssd-123' && !getModelById(composerPinnedId).isCloud")
     page.locator("#composer-tools summary").click()
     page.locator("#choose-team").click(timeout=6000)
     page.locator("#team-count").wait_for()
     assert page.locator("#project-workflow").input_value() == "review"
     assert page.evaluate("!window.folderOpened && !projectFolder")
+    assert page.locator("#project-workflow").is_hidden()
     page.get_by_label("Agent 1 task").fill("Check edge cases")
+    page.locator("#team-done").click()
+    assert page.locator("#goal").evaluate("el=>el===document.activeElement")
+    page.locator("#goal").fill("Plan a picnic")
+    page.locator("#run-button").click()
+    page.wait_for_function("window.teamCall?.workflow==='chat'")
+    assert page.evaluate("!window.folderOpened && !teamCall.cli && !('project' in teamCall)")
+    assert page.evaluate("teamCall.team.agents[0].task==='Check edge cases' && teamCall.team.parallel===2")
+    page.locator("#team-chat-progress .team-progress[data-phase=generating]").first.wait_for(timeout=5000)
+    page.evaluate("finishTeam()")
+    page.wait_for_function("!busy && selectedRun?.result==='Plan complete'")
+    assert page.locator("#team-chat-progress .team-progress[data-phase=done]").count() == 3
+    assert page.locator("#goal").input_value() == ""
     page.locator("#team-choose-folder").click()
+    page.wait_for_function("!document.querySelector('#team-setup').hidden")
+    page.locator("#team-setup").evaluate("el=>el.open=true")
     page.wait_for_function("projectFolder?.name === 'Sample'")
     assert page.get_by_label("Agent 1 task").input_value() == "Check edge cases"
     assert page.locator("#team-count").input_value() == page.locator("#team-limit").input_value() == "2"

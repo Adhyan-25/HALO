@@ -73,6 +73,43 @@ class ProjectToolsTests(unittest.TestCase):
             self.read()
         self.review.assert_called_once()
 
+    def test_chat_team_has_no_folder_or_project_actions(self):
+        import threading
+        from unittest.mock import patch
+        import pi_document
+        lead = Actions(None, "local:lead", None)
+        events = []
+        lead.on_progress = lambda *event: events.append(event)
+        barrier = threading.Barrier(2, timeout=4)
+        def reply(provider, model, prompt, limit, stage, **kwargs):
+            self.assertEqual((provider, stage, kwargs["strict_zero_cost"]), ("magnitude", "reply", True))
+            self.assertNotIn("project", prompt.lower())
+            if model == "local:lead":
+                self.assertIn("answer A", prompt)
+                self.assertIn("answer B", prompt)
+                return dict(text="Combined")
+            barrier.wait()
+            return dict(text="answer " + model[-1])
+        rows = [dict(provider="magnitude", modelId="local:" + name, task="Consider " + name) for name in "AB"]
+        body = dict(provider="magnitude", modelId="local:lead", prompt="Plan a picnic", maxTokens=100,
+                    cli=False, workflow="chat", team=dict(parallel=2, agents=rows))
+        with patch("providers.relay_stage", side_effect=reply) as call:
+            result = pi_document.agent_stage(body, lead)
+            self.assertEqual(result["text"], "Combined")
+            self.assertEqual(len(lead.audit), 2)
+            self.assertEqual({i for i, phase, _ in events if phase == "done"}, {-1, 0, 1})
+            for change in [dict(cli=True), dict(document="data"), dict(workflow="implement"),
+                           dict(workflow="review"), dict(team=None)]:
+                with self.assertRaises(pi_document.EditError):
+                    pi_document.agent_stage(dict(body, **change), lead)
+            with self.assertRaises(pi_document.EditError):
+                pi_document.agent_stage(body, self.actions)
+            self.assertEqual(call.call_count, 3)
+        for actor in [lead, lead.reviewer("reviewer")]:
+            with self.assertRaises(Refused):
+                actor.perform("list_files", {"path":"."})
+        self.review.assert_not_called()
+
     def test_parallel_review_and_single_lead(self):
         import threading
         from unittest.mock import patch

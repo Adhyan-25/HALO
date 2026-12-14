@@ -167,6 +167,7 @@
           <ol id="workflow-steps" class="workflow-steps" aria-label="Workflow steps"></ol>
           <p id="rail-status" class="sr-only" role="status"></p>
         </aside>
+        <section id="team-chat-progress" aria-label="Subagent progress" hidden></section>
         <div id="trace" class="trace-body" aria-live="off"></div>
         <div id="conversation-tail" aria-hidden="true"></div>
       </article>
@@ -182,11 +183,12 @@
           <span id="edit-prompt-note"></span>
           <button type="button" class="chip-button" id="cancel-prompt-edit">Cancel edit</button>
         </div>
-        <section id="project-selection" aria-label="Selected project" hidden>
+        <section id="project-selection" aria-label="Team and project settings" hidden>
           <div><strong id="project-name"></strong>
-            <button type="button" id="team-choose-folder" class="button button-secondary compact" hidden>Choose project folder</button>
-            <p class="field-note">Choose a local model to lead. A folder is required to start. Windows asks before each project action. Results stay out of history.</p>
-            <label class="project-mode">Workflow
+            <p class="field-note" id="team-scope"></p>
+            <button type="button" id="team-lead" class="text-button"></button>
+            <button type="button" id="team-choose-folder" class="text-button" hidden>Add project folder (optional)</button>
+            <label id="project-mode" class="project-mode">Workflow
               <select id="project-workflow">
                 <option value="">One agent</option>
                 <option value="review">Parallel review only</option>
@@ -209,13 +211,14 @@
                   <span class="field-note" role="status" id="team-file-status"></span>
                 </div>
                 <label class="team-acceleration"><input type="checkbox" id="team-gpu" checked> Use GPU when available for extra models</label>
-                <p class="field-note">Auto adjusts GPU memory and chooses RAM or SSD between replies. Watch live usage in chat. Agents may wait if memory runs low.</p>
+                <p class="field-note">Auto adjusts GPU memory and chooses RAM or SSD between replies. Watch live usage in chat. Agents may wait if memory runs low or share turns when a model has one slot.</p>
                 <div id="team-rows"></div>
                 <p class="field-note">Write the shared goal in chat. Each agent gets that goal and its own task. Their findings go to the lead.</p>
+                <button type="button" id="team-done" class="button button-primary compact">Done</button>
               </fieldset>
             </details>
             <details class="project-help"><summary>How the team works</summary>
-              <p>Subagents can list, read and search approved files independently. A lead combines their findings. Review only blocks changes and commands for everyone. Build lets the lead request changes and tests.</p>
+              <p>In chat, agents work on your message without access to your files or command line. Add a project folder to use project tools. Subagents can list, read and search approved files independently. A lead combines their findings. Review only blocks changes and commands for everyone. Build lets the lead request changes and tests.</p>
               <p>Choose a GGUF for each agent. Keep Auto or choose RAM or SSD manually. GPU acceleration can work with either. If GPU startup fails, HALO retries from SSD on CPU. Extra files unload after use. SSD still needs some memory. If an agent uses the loaded lead model, it shares its parallel slots. Ollama is optional.</p>
             </details>
           </div>
@@ -619,7 +622,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose + then Set up subagents to assign tasks before choosing a project folder. You can use up to six agents. Assign different GGUF models without Ollama and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose + then Set up subagents to share a question with a local team. A folder is optional. You can use up to six agents. Assign different GGUF models without Ollama and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>
@@ -628,6 +631,7 @@
         <div class="local-footer">
           <button type="button" class="text-button" id="local-manage">Manage models</button>
           <button type="button" class="chip-button" id="local-stop" hidden>Stop engine</button>
+          <button type="button" class="button button-primary compact" id="local-done" hidden>Done</button>
         </div>
       </div>
     </div>

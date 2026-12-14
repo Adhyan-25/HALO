@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Chat teams and returning from model selection
+
+Windows Workbench supports a local chat team without project access. The chat workflow rejects project tools, CLI requests and attachments. The lead's reply uses normal chat history rules. Adding a folder explicitly switches to project review with native approvals. GGUF loads from the picker or Models return to the draft when ready. Reopening a loaded GGUF offers Done.
+
+A temporary Windows session ran a real SmolLM2 135M GGUF from SSD with two parallel slots, two subagents and a lead. Browser tests also cover switching to an approved project workflow, progress, draft preservation and the loaded model controls.
+
 ### Workbench model selection and team setup
 
 The searchable menu includes local files, connected models and other cloud models with a connection action. Strict Zero Cost filters the list. Windows checks GGUF size and slot overhead against available RAM and Vulkan memory before replacing the chat engine. A GPU request asks for all layers on one adapter. RAM uses CPU and SSD retains automatic GPU fit. These are estimates. Drivers, model architecture and concurrent loads can change actual allocation.

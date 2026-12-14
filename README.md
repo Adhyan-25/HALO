@@ -65,11 +65,13 @@ When a direct GGUF reply reaches its length limit, Workbench keeps the text and 
 
 ### Coding with a local team
 
-On Windows, choose **+** then **Set up subagents**. HALO starts with two reviewers. Set their tasks first, then click **Choose project folder** to open the Windows folder picker. Choose **Parallel review, then build** if the lead should propose changes. Choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
+On Windows, choose a local model, then **+ → Set up subagents**. Start with the default pair or choose one to six agents, assign tasks and models, and set **Run at once**. Choose **Done** and send a shared question in chat. Follow each agent in Workbench and read the lead's answer. Each request uses only the current message and assignments. Choose **Use solo chat** to stop using the team.
+
+For code review, choose **Add project folder (optional)**. Choose **Parallel review, then build** if the lead should request edits or developer commands. Windows asks for approval before each project action. [Project controls and approvals](docs/HALO_PROJECTS.md)
 
 #### Different GGUF files without Ollama
 
-1. Load a lead model in **RAM / SSD** and choose **Use in chat**. In **Set up subagents**, set **Run at once** to at least two.
+1. Load a lead GGUF from the model menu. HALO returns to chat when it is ready. Choose **Done** if it is already loaded. In **Set up subagents**, set **Run at once** to at least two.
 2. Choose **Same as lead** for one agent. For another, choose a different GGUF from the model menu or add it with **Browse GGUF files**. Leave **Auto** selected or choose **Load in RAM** or **Run from SSD** for each additional file.
 3. Enter the agents' tasks and send the shared goal. The lead stays loaded. Extra models share available GPU memory by default. Clear **Use GPU when available for extra models** to keep them on CPU. Extra processes close after their last active agent finishes. Distinct files can run together even if the lead has one slot. SSD still needs working memory.
 

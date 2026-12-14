@@ -77,7 +77,11 @@
 .team-progress:is([data-phase=approval],[data-phase=rebalancing],[data-phase=loading],[data-phase=generating],[data-phase=running],[data-phase=tool]) span { color: var(--rust); }
 .team-progress[data-phase=done] span { color: var(--ink); }
 .team-progress[data-phase=failed] span { color: var(--danger, #bd5340); }
-.project-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; font-size: .85rem; }
+#team-lead, #team-choose-folder { margin: 4px 14px 4px 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+#team-done { margin: 10px 0; }
+#team-chat-progress { margin-top: 12px; overflow-wrap: anywhere; }
+#team-chat-progress .team-board h3 { font-size: .94rem; }
+.project-mode:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; font-size: .85rem; }
 .project-mode select { width: auto; min-width: 0; max-width: 100%; }
 .project-help summary { cursor: pointer; font-size: .85rem; padding-block: 6px; }
 .project-help p { font-size: .85rem; color: var(--muted); }
