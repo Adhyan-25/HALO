@@ -123,7 +123,7 @@ def _interactive_stage(body, actions=None, *, gguf_engine=None):
     engine = gguf_engine or ram_engine.engine
     provider = body.get("provider")
     process = engine and engine.process
-    if not node or (provider and (not process or bool(engine.mapped) != (provider == "ssd"))):
+    if not node or (provider and not gguf_engine and (not process or bool(engine.mapped) != (provider == "ssd"))):
         raise EditError("Choose a running RAM or SSD model in Workbench.")
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "TEMP", "TMP") if key in os.environ}
     try:
@@ -145,7 +145,13 @@ def _interactive_stage(body, actions=None, *, gguf_engine=None):
                         timer.cancel()
                     if actions and actions.stopped.is_set():
                         raise project_tools.Refused("Project request stopped.")
-                    if provider and (engine.process is not process or process.poll() is not None):
+                    if gguf_engine:
+                        # The pool may replace an idle server between Pi turns.
+                        with engine.lock:
+                            if (not engine.mapped or engine.mapped.info["id"] != body["modelId"]
+                                    or not engine.process or engine.process.poll() is not None):
+                                raise EditError("The assigned GGUF stopped.")
+                    elif provider and (engine.process is not process or process.poll() is not None):
                         raise EditError("The local engine stopped.")
                     if isinstance(event, dict) and "result" in event:
                         return event["result"]
@@ -160,10 +166,13 @@ def _interactive_stage(body, actions=None, *, gguf_engine=None):
                             not _valid_text(event.get("inference"), 50000)):
                         break
                     inferences += 1
-                    if actions:
-                        actions.progress("generating")
-                    reply = relay_stage(provider, body["modelId"], event["inference"],
-                                        min(body["maxTokens"], 900), "reply", strict_zero_cost=True, gguf_engine=gguf_engine)
+                    turn_guard = gguf_engine.pool.turn(gguf_engine, actions.progress) if gguf_engine else nullcontext()
+                    with turn_guard:
+                        if actions:
+                            actions.progress("generating")
+                        reply = relay_stage(provider, body["modelId"], event["inference"],
+                                            min(body["maxTokens"], 900), "reply", strict_zero_cost=True,
+                                            gguf_engine=gguf_engine)
             finally:
                 if child.poll() is None:
                     child.kill()
@@ -217,7 +226,7 @@ def _team_stage(body, lead, workflow, team=None):
     if extra and not ram_engine.engine:
         raise EditError("Use HALO for Windows to run separate GGUF files.")
     pool_models = ram_engine.AgentModels(ram_engine.engine, lead.stopped, min(limit, len(set(extra))),
-                                          gpu=team.get("gpu", True)) if extra else None
+                                          gpu=team.get("gpu", True), assignments=extra) if extra else None
     mapped = getattr(ram_engine.engine, "mapped", None)
     slots = threading.BoundedSemaphore(mapped.info.get("slots", 1)) if mapped else None
     for worker in workers:

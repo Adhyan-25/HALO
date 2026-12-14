@@ -131,11 +131,10 @@ class MappedTests(unittest.TestCase):
              ram_engine.AgentModels(self.engine, threading.Event(), 2) as pool:
             first = pool.plan_gpu(8 * 1024**3, 1)
             self.assertEqual(first, dict(gpu="Vulkan0", gpu_mib=2048, margin=4052))
-            pool.vram["Vulkan0"] = 2048
-            pool.sessions["first"] = Mock()
+            pool.sessions["first"] = Mock(plan=first)
             second = pool.plan_gpu(8 * 1024**3, 1)
             self.assertEqual(first, second)
-            pool.vram["Vulkan0"] += second["gpu_mib"]
+            pool.sessions["second"] = Mock(plan=second)
             self.assertEqual(pool.plan_gpu(8 * 1024**3, 1), {})
         info = dict(ssd.model_info(self.path), **first)
         with patch("subprocess.Popen") as launch, patch.object(ssd, "bind_lifetime"), \
@@ -186,6 +185,87 @@ class MappedTests(unittest.TestCase):
                     self.assertTrue(waiting.wait(3))
                     self.assertFalse(future.done())
                 self.assertTrue(future.result(3))
+
+    def test_live_rebalance_waits_for_shared_turn_and_reuses_released_memory(self):
+        first, second = self.root / "models/a.gguf", self.root / "models/b.gguf"
+        for path in (first, second):
+            path.write_bytes(b"GGUF" + bytes(32))
+        keys = [(ssd.model_info(p)["id"], "auto") for p in (first, second)]
+        events, servers = [], []
+
+        def launch(_, path, info, cpu, env, token):
+            process = Mock(pid=len(servers) + 1)
+            process.poll.return_value = None
+            server = Mock(path=path, info=info, process=process, inventory=Mock(return_value=[info]))
+            servers.append(server)
+            return server
+
+        adapter = dict(name="GPU", vram_gb=4, free_mib=1668, processes={})
+        with patch.object(Path, "home", return_value=self.root), \
+             patch.object(ram_engine, "_ram_gb", return_value=2) as memory, \
+             patch.object(ram_engine, "_working_set_mib", return_value=0), \
+             patch.object(ssd, "gpu_inventory", return_value={"Vulkan0": ("GPU", 4096)}), \
+             patch.object(ram_engine, "_dxgi_adapters", return_value=[adapter]), \
+             patch.object(ssd, "MappedModel", side_effect=launch), \
+             ram_engine.AgentModels(self.engine, threading.Event(), 2, assignments=keys) as pool:
+            with pool.use(*keys[0], 1) as child:
+                self.assertFalse(child.mapped.info["resident"])
+                self.assertNotIn("gpu", child.plan)
+                with pool.turn(child, events.append):
+                    with pool.use(*keys[1], 1) as other:
+                        self.assertEqual(other.plan["gpu_mib"], 512)
+                        self.assertEqual(len(self.engine.resources()["models"]), 2)
+                    self.assertEqual(pool.concurrency, 1)
+                    self.assertEqual(pool.vram["Vulkan0"], 0)
+                    memory.return_value = 4
+                    self.assertTrue(self.engine.resources()["models"][0]["pending"])
+                    with pool.turn(child, events.append):
+                        servers[0].stop.assert_not_called()
+                with pool.turn(child, events.append):
+                    self.assertEqual(child.plan["gpu_mib"], 512)
+                    self.assertTrue(child.mapped.info["resident"])
+                    servers[0].stop.assert_called_once()
+                    adapter.update(processes={child.process.pid: 173}, free_mib=1200)
+                    sample = self.engine.resources()
+                    self.assertEqual(sample["models"][0]["vram"], 173)
+                    self.assertEqual(sample["vram"], [2896, 4096])
+                    self.assertNotIn(str(self.root), json.dumps(sample))
+                # Another application puts pressure on both RAM and VRAM.
+                memory.return_value = .5
+                adapter.update(free_mib=180)
+                with pool.turn(child, events.append):
+                    self.assertFalse(child.mapped.info["resident"])
+                    self.assertNotIn("gpu", child.plan)
+                self.assertEqual(events.count("rebalancing"), 2)
+                self.assertEqual(events[-1], "cpu-ssd")
+            self.assertAlmostEqual(pool.reserved, 0)
+            self.assertEqual(pool.vram["Vulkan0"], 0)
+
+    def test_released_vram_increases_fit_target_but_respects_manual_ssd(self):
+        key = ssd.model_info(self.path)["id"]
+        with patch.object(Path, "home", return_value=self.root), \
+             patch.object(ram_engine, "_ram_gb", return_value=8), \
+             patch.object(ssd, "gpu_inventory", return_value={"Vulkan0": ("GPU", 8192)}), \
+             patch.object(ram_engine, "_dxgi_adapters", return_value=[dict(name="GPU", free_mib=4864)]), \
+             patch.object(ssd, "MappedModel") as launch, \
+             ram_engine.AgentModels(self.engine, threading.Event(), 2, assignments=[(key, "ssd"), (key, "auto")]) as pool:
+            def start(_, path, info, cpu, env, token):
+                process = Mock()
+                process.poll.return_value = None
+                return Mock(info=info, process=process, inventory=Mock(return_value=[info]))
+            launch.side_effect = start
+            with patch.object(ssd, "model_info", return_value=dict(id=key, size=8 * 1024**3, context=2048)):
+                with pool.use(key, "ssd", 1) as child:
+                    self.assertEqual(child.plan["gpu_mib"], 2048)
+                    with pool.use(key, "auto", 1):
+                        with pool.turn(child, None):
+                            self.assertEqual(launch.call_count, 2)
+                    with pool.turn(child, None):
+                        self.assertEqual(child.plan["gpu_mib"], 4096)
+                        self.assertFalse(child.mapped.info["resident"])
+                        self.assertEqual(launch.call_count, 3)
+                    with pool.turn(child, None):
+                        self.assertEqual(launch.call_count, 3)
 
     def test_slot_limits(self):
         for value in (False, True, 1, 2, 3, 4, 5, 6):

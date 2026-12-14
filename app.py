@@ -336,7 +336,28 @@ class Handler(BaseHTTPRequestHandler):
                     actions.stopped.set()
                     raise project_tools.Refused("Workbench disconnected.") from None
 
+        finished = threading.Event()
+        engine = getattr(self.server, "engine", None)
+
+        def monitor():
+            while not finished.is_set() and not actions.stopped.is_set():
+                try:
+                    sample = engine.resources()
+                except (OSError, ValueError, AttributeError):
+                    return  # Optional counters must never interrupt an agent.
+                with lock:
+                    if finished.is_set():
+                        return
+                    try:
+                        send(dict(index=-1, resources=sample))
+                    except OSError:
+                        actions.stopped.set()
+                        return
+                finished.wait(1)
+
         actions.on_progress = report
+        if engine:
+            threading.Thread(target=monitor, name="Team memory", daemon=True).start()
         try:
             try:
                 result = pi_document.agent_stage(payload, actions)
@@ -344,7 +365,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"error": str(exc)}
             except Exception:
                 result = {"error": "The project workflow could not finish."}
-            send({"result": dict(result, actions=actions.audit)})
+            finally:
+                finished.set()
+            with lock:
+                send({"result": dict(result, actions=actions.audit)})
         except OSError:
             actions.stopped.set()
 

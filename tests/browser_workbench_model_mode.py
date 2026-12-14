@@ -275,6 +275,15 @@ def check_ram_engine(browser, host):
             emit({index:0,phase:"approval",tools:0});
             emit({index:1,phase:"generating",tools:1});
             emit({index:2,phase:"gpu-ram",tools:0});
+            window.sampleMemory=(ram,vram)=>emit({index:-1,resources:{
+              ram:[ram,8192],vram,disk:[20480,102400],models:[{
+                model:teamCall.team.agents[2].modelId,mode:"ram",ram:345,vram:134,mapped:0,shared:true,pending:true
+              }]}});
+            window.sampleMemory(4096,null);
+            window.redistribute=()=>{
+              emit({index:2,phase:"rebalancing",tools:0});
+              window.sampleMemory(3072,[1350,4096]);
+            };
             window.finishTeam=()=>{emit({result});controller.close();};
           }}),{headers:{"Content-Type":"application/x-ndjson"}});
         }
@@ -372,8 +381,20 @@ def check_ram_engine(browser, host):
     assert page.evaluate("teamCall.team.gpu && teamCall.team.agents[2].mode==='ram' && teamCall.team.agents[3].mode==='auto'")
     assert "GPU auto + RAM" in page.locator(".team-board").inner_text()
     assert page.evaluate("teamCall.team.agents[2].modelId!==teamCall.team.agents[3].modelId")
+    meters = page.locator(".team-meters")
+    assert "Unavailable" in meters.inner_text()
+    assert "4.0 GiB / 8.0 GiB" in meters.inner_text()
+    page.evaluate("redistribute()")
+    page.locator(".team-progress[data-phase=rebalancing]").wait_for(timeout=8000)
+    assert "3.0 GiB / 8.0 GiB" in meters.inner_text()
+    assert "1.3 GiB / 4.0 GiB" in meters.inner_text()
+    assert "134 MiB VRAM" in page.locator(".team-usage:visible").inner_text()
+    assert "Memory change pending" in page.locator(".team-usage:visible").inner_text()
+    page.locator(".team-resources summary").click()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("finishTeam()")
-    page.locator("#document-result summary").wait_for(timeout=8000)
+    page.get_by_text("Last reading", exact=False).first.wait_for(timeout=8000)
+    assert not page.locator(".team-usage:visible").count()
     assert page.locator('.team-progress[data-phase="done"]').count() == 7
     assert page.evaluate("teamCall.workflow==='review' && teamCall.project==='test-folder'")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

@@ -130,6 +130,7 @@ class MappedModel:
         verify(folder)
         resident = info.get("resident", False)
         slots = info.get("slots", 1)
+        self.path = path
         self.info = info
         self.ready = False
         with socket.socket() as sock:

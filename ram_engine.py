@@ -1,4 +1,5 @@
 """Private Magnitude and memory-mapped GGUF inference for the Windows installer."""
+from collections import Counter
 from contextlib import contextmanager
 import hashlib
 import http.client
@@ -16,7 +17,7 @@ import urllib.request
 from tempfile import NamedTemporaryFile
 
 import ssd_engine
-from local_models import _dxgi_adapters, _ram_gb
+from local_models import _dxgi_adapters, _ram_gb, _working_set_mib
 
 BUILD = "0.1.0+src.3697f81e4f79e21fbf3bf793"
 FILES = {
@@ -347,6 +348,43 @@ class Engine:
         return dict(data=ready, scanning=scanning, available=available, found=len(installed),
                     device=self.device)
 
+    def resources(self):
+        """Return numeric machine and GGUF readings only, scoped to this project run."""
+        with self.lock:
+            pool = self.team
+            workers = list(pool.sessions.values()) if pool else []
+            engines = [e for e in [self, *workers] if e.mapped and e.process]
+            adapters = _dxgi_adapters(usage=True, pids=[e.process.pid for e in engines])
+            free = _ram_gb(available=True)
+            total = _ram_gb()
+            if pool:
+                pool.refresh(free, adapters)
+            models, drives = [], set()
+            for engine in engines:
+                info = engine.mapped.info
+                path = engine.mapped.path
+                if path.drive and len(path.drive) == 2:
+                    drives.add(path.anchor.upper())
+                readings = [a.get("processes", {}).get(engine.process.pid) for a in adapters]
+                measured = [v for v in readings if v is not None]
+                models.append(dict(model=info["id"], mode=engine.key[1] if engine is not self else None,
+                                   ram=_working_set_mib(engine.process), vram=sum(measured) if measured else None,
+                                   mapped=0 if info["resident"] else info["size"] >> 20,
+                                   shared=engine is not self and engine.users > 1,
+                                   pending=engine is not self and bool(pool.next_plan(engine, free))))
+        disks = []
+        for drive in drives:
+            try:
+                disks.append(shutil.disk_usage(drive))
+            except OSError:
+                continue
+        gpus = [a for a in adapters if a["vram_gb"] and a.get("free_mib") is not None]
+        return dict(ram=[round((total - free) * 1024), round(total * 1024)] if total and free is not None else None,
+                    vram=[sum(max(0, round(a["vram_gb"] * 1024) - a["free_mib"]) for a in gpus),
+                          sum(round(a["vram_gb"] * 1024) for a in gpus)] if gpus else None,
+                    disk=[sum(d.used for d in disks) >> 20, sum(d.total for d in disks) >> 20] if disks else None,
+                    models=models)
+
     def control(self, action, model=None, parallel=False):
         with self.lock:
             if not (self.root / EXE).is_file():
@@ -445,11 +483,11 @@ class Engine:
 class AgentModels:
     """Keep temporary GGUF servers separate from the chat engine and its credentials."""
 
-    def __init__(self, parent, stopped, concurrency=1, gpu=True):
+    def __init__(self, parent, stopped, concurrency=1, gpu=True, assignments=()):
+        self.remaining = Counter(assignments)
         self.concurrency = concurrency
         self.allow_gpu = gpu
         self.condition = threading.Condition(parent.lock)
-        self.vram = {}
         self.parent, self.stopped = parent, stopped
         self.sessions = {}
         self.reserved = 0
@@ -458,21 +496,37 @@ class AgentModels:
         with self.parent.lock:
             if self.parent.closed or self.parent.team:
                 raise ValueError("The model engine is busy or closing.")
-            self.budget = _ram_gb(available=True)
-            self.devices, self.reported = {}, {}
+            self.devices, self.inventory = {}, {}
             if self.allow_gpu:
                 env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
                        if k in os.environ}
                 prefer_discrete_vulkan(env)
-                devices = ssd_engine.gpu_inventory(self.parent.root / "llama", env)
-                adapters = _dxgi_adapters(usage=True)
-                for device, (name, reported) in devices.items():
-                    # Vulkan can report a per-process budget on Windows.
-                    readings = [a["free_mib"] for a in adapters if a["name"] == name and a.get("free_mib") is not None]
-                    self.reported[device] = reported
-                    self.devices[device] = min([reported, *readings]) if readings else reported // 2
+                self.inventory = ssd_engine.gpu_inventory(self.parent.root / "llama", env)
+            self.sample()
             self.parent.team = self
         return self
+
+    def refresh(self, free, adapters):
+        # Only credit measured pages back to the pool. A starting server may
+        # still need all of its reservation even when Windows reports it free.
+        children = [c for c in self.sessions.values() if c.process]
+        if free is not None:
+            self.budget = free + sum(min(c.reservation, (_working_set_mib(c.process) or 0) / 1024)
+                                     for c in children)
+        for device, (name, reported) in self.inventory.items():
+            readings = []
+            for adapter in adapters:
+                if adapter["name"] == name and adapter.get("free_mib") is not None:
+                    usage = adapter.get("processes", {})
+                    owned = sum(usage.get(c.process.pid) or 0 for c in children if c.plan.get("gpu") == device)
+                    readings.append(adapter["free_mib"] + owned)
+            self.devices[device] = min([reported, *readings]) if readings else reported // 2
+
+    def sample(self):
+        pids = [c.process.pid for c in self.sessions.values() if c.process]
+        free = _ram_gb(available=True)
+        self.refresh(free, _dxgi_adapters(usage=True, pids=pids) if self.inventory else [])
+        return free
 
     def cancel(self):
         with self.parent.lock:
@@ -487,25 +541,36 @@ class AgentModels:
             for child in self.sessions.values():
                 child.close()
 
-    def plan_gpu(self, size, slots):
+    @property
+    def vram(self):
+        reserved = Counter()
+        for worker in self.sessions.values():
+            if "gpu" in worker.plan:
+                reserved[worker.plan["gpu"]] += worker.plan["gpu_mib"]
+        return reserved
+
+    def plan_gpu(self, size, slots, child=None):
         # Fit targets are free-memory margins, not hard allocation caps.
-        remaining = {name: free - 768 - self.vram.get(name, 0) for name, free in self.devices.items()}
+        reserved = self.vram
+        remaining = {name: free - 768 - reserved[name] for name, free in self.devices.items()}
+        if child and "gpu" in child.plan:
+            remaining[child.plan["gpu"]] += child.plan["gpu_mib"]
         if not remaining:
             return {}
         device = max(remaining, key=remaining.get)
-        pending = max(1, self.concurrency - len(self.sessions))
+        pending = max(1, self.concurrency - len(self.sessions) + int(child is not None))
         share = remaining[device] // max(1, (pending + len(remaining) - 1) // len(remaining))
         if share < 512 + (slots - 1) * 128:
             return {}
         target = min(share, int(size / 1024**2 * 1.15) + 512 * slots)
-        return dict(gpu=device, gpu_mib=target, margin=self.reported[device] - target)
+        return dict(gpu=device, gpu_mib=target, margin=self.inventory[device][1] - target)
 
     def _launch(self, model, mode, slots, report):
         choice = self.parent.gguf_choices().get(model)
         if not choice:
             raise ValueError("This GGUF moved or changed. Refresh team models.")
         path, info = choice
-        free = _ram_gb(available=True)
+        free = self.sample()
         if free is None or self.budget is None:
             raise ValueError("Could not check available memory.")
         available = min(free, self.budget - self.reserved)
@@ -520,32 +585,35 @@ class AgentModels:
         child = Engine(self.parent.root, self.parent.data, None)
         child.library = self.parent.library
         child.picked[model] = path
-        child.users, child.reservation = 0, required
+        child.key = (model, mode)
+        child.users = child.active = 0
+        child.fallback = False
+        child.pool = self
+        child.slots = slots
         child.plan = self.plan_gpu(info["size"], slots)
+        self._start(child, model, resident, slots, info["size"])
+        return child
+
+    def _start(self, child, model, resident, slots, size):
         child.plan["threads"] = max(1, min(4, (os.cpu_count() or 1) // self.concurrency))
+        if resident and child.key[1] == "auto" and (_ram_gb(available=True) or 0) < slots + size / 1024**3:
+            resident = False
         child.open_ssd("gpu" not in child.plan, model, resident=resident, parallel=slots, plan=child.plan)
         child.started = time.monotonic()
         child.loaded = False
-        if "gpu" in child.plan:
-            device = child.plan["gpu"]
-            self.vram[device] = self.vram.get(device, 0) + child.plan["gpu_mib"]
-        self.reserved += required
-        return child
-
-    def _release_gpu(self, child):
-        device = child.plan.pop("gpu", None)
-        if device:
-            self.vram[device] -= child.plan.pop("gpu_mib")
-            child.plan.pop("margin")
+        child.reservation = slots + (size / 1024**3 if resident else 0)
+        self.reserved += child.reservation
 
     def _ready(self, child, model, slots, report):
-        # Only one user may retry startup. Never restart after inference has begun.
+        # Only one user may retry a failed load.
         with child.lock:
-            if child.loaded:
-                return True
-            if child.closed or self.stopped.is_set():
+            if child.closed or self.stopped.is_set() or not child.process:
                 raise ValueError("Team stopped.")
             failed = child.process.poll() is not None
+            if child.loaded:
+                if failed:
+                    raise ValueError("The local model stopped.")
+                return True
             if not failed and child.inventory()["data"]:
                 child.loaded = True
                 return True
@@ -553,24 +621,92 @@ class AgentModels:
             timeout = max(300, child.mapped.info["size"] / (64 * 1024**2))
             if not failed and time.monotonic() - child.started < timeout:
                 return False
-            if "gpu" not in child.plan:
-                if not failed:
-                    return False
+            if "gpu" not in child.plan and not child.mapped.info["resident"]:
                 raise ValueError("The assigned GGUF could not load. Check memory and model compatibility.")
         with self.parent.lock, child.lock:
-            if child.loaded or "gpu" not in child.plan:
+            if child.loaded or child.fallback:
                 return child.loaded
             if self.stopped.is_set() or child.closed:
                 raise ValueError("Team stopped.")
             if report:
                 report("retry-cpu")
             child.stop()
-            self._release_gpu(child)
+            child.plan = {"threads": child.plan["threads"]}
+            child.fallback = True
             child.open_ssd(True, model, resident=False, parallel=slots, plan=child.plan)
             child.started = time.monotonic()
             self.reserved -= child.reservation - slots
             child.reservation = slots
             return False
+
+    def next_plan(self, child, free):
+        if not child.loaded or child.fallback or free is None:
+            return
+        mode = child.key[1]
+        info = child.mapped.info
+        slots, size = info["slots"], info["size"]
+        resident = info["resident"]
+        available = min(free, self.budget - self.reserved)
+        pending = max(0, self.concurrency - len(self.sessions))
+        if mode == "auto":
+            if resident and (free < .75 or available < pending):
+                resident = False
+            elif (not resident and available >= size / 1024**3 + pending + .75
+                  and free >= size / 1024**3 + slots):
+                resident = True
+        plan = self.plan_gpu(size, slots, child)
+        delta = plan.get("gpu_mib", 0) - child.plan.get("gpu_mib", 0)
+        # Ignore small changes and leave room for driver allocations.
+        if abs(delta) < 256 and resident == info["resident"]:
+            return
+        return plan, resident
+
+    def _rebalance(self, child, report):
+        # Layer placement is fixed at load. Recheck any proposed changes when
+        # the next call arrives, and never interrupt a shared generation.
+        if child.active:
+            return
+        change = self.next_plan(child, self.sample())
+        if not change:
+            return
+        plan, resident = change
+        size = child.mapped.info["size"]
+        if report:
+            report("rebalancing")
+        with child.lock:
+            child.stop()
+            self.reserved -= child.reservation
+            child.reservation = 0
+            child.plan = plan
+            child.loaded = False
+            self._start(child, child.key[0], resident, child.slots, size)
+
+    def _wait(self, child, report):
+        while not self.stopped.is_set():
+            if self._ready(child, child.key[0], child.slots, report):
+                if report:
+                    with child.lock:
+                        if child.closed or not child.mapped:
+                            raise ValueError("Team stopped.")
+                        device = "gpu" if "gpu" in child.plan else "cpu"
+                        report(device + ("-ram" if child.mapped.info["resident"] else "-ssd"))
+                return
+            self.stopped.wait(.2)
+        raise ValueError("Team stopped.")
+
+    @contextmanager
+    def turn(self, child, report):
+        with self.condition:
+            if self.stopped.is_set() or child.closed:
+                raise ValueError("Team stopped.")
+            self._rebalance(child, report)
+            child.active += 1
+        try:
+            self._wait(child, report)
+            yield
+        finally:
+            with self.condition:
+                child.active -= 1
 
     @contextmanager
     def use(self, model, mode, slots, report=None):
@@ -592,21 +728,18 @@ class AgentModels:
         try:
             if report:
                 report("loading")
-            while not self.stopped.is_set():
-                if self._ready(child, model, slots, report):
-                    if report:
-                        device = "gpu" if "gpu" in child.plan else "cpu"
-                        report(device + ("-ram" if child.mapped.info["resident"] else "-ssd"))
-                    yield child
-                    return
-                self.stopped.wait(.2)
-            raise ValueError("Team stopped.")
+            self._wait(child, report)
+            yield child
         finally:
             with self.condition:
                 child.users -= 1
+                if self.remaining[key]:
+                    self.remaining[key] -= 1
+                    if not self.remaining[key]:
+                        del self.remaining[key]
+                        self.concurrency = max(1, min(self.concurrency, len(self.remaining)))
                 if not child.users:
                     self.sessions.pop(key)
                     self.reserved -= child.reservation
-                    self._release_gpu(child)
                     child.close()
                     self.condition.notify_all()

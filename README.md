@@ -63,6 +63,8 @@ Choose **+** and **Project folder**, then select **Parallel review only** or **P
 2. Choose **Same as lead** for one agent. For another, choose a different GGUF from the model menu or add it with **Browse GGUF files**. Leave **Auto** selected or choose **Load in RAM** or **Run from SSD** for each additional file.
 3. Enter the agents' tasks and send the shared goal. The lead stays loaded. Extra models share available GPU memory by default. Clear **Use GPU when available for extra models** to keep them on CPU. Extra processes close after their last active agent finishes. Distinct files can run together even if the lead has one slot. SSD still needs working memory.
 
+During a team run, **This computer** shows live RAM, GPU memory and drive usage. Check each agent for its model's memory use. When another model finishes, Auto can use the freed space before the next reply. A model may briefly reload while the team keeps its progress. Open **How memory is shared** for details.
+
 ### GGUF downloads
 
 Every PC sees the same list. HALO checks free disk space for the remaining files plus 1 GiB of headroom. RAM and VRAM do not filter the list. Choose **Model & license** to check terms before downloading. Each download is a pinned Q4_K_M release from Hugging Face.

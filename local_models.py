@@ -166,8 +166,8 @@ def _adapter_memory(desc: _AdapterDesc) -> dict | None:
             "memory_type": memory_type}
 
 
-def _free_video_mib(desc):
-    """WDDM adapter-wide dedicated usage includes the lead and other processes."""
+def _video_usage_mib(desc, pid=None):
+    """Read WDDM dedicated memory for the adapter or a single model process."""
     query, counter = ctypes.c_void_p(), ctypes.c_void_p()
     class CounterValue(ctypes.Structure):
         _fields_ = [("status", ctypes.c_uint32), ("value", ctypes.c_int64)]
@@ -177,13 +177,15 @@ def _free_video_mib(desc):
             return None
         instance = f"luid_0x{desc.luid[1]:08x}_0x{desc.luid[0]:08x}_phys_0"
         path = rf"\GPU Adapter Memory({instance})\Dedicated Usage"
+        if pid is not None:
+            path = rf"\GPU Process Memory(pid_{pid}_{instance})\Dedicated Usage"
         value = CounterValue()
         if (pdh.PdhAddEnglishCounterW(query, path, 0, ctypes.byref(counter))
                 or pdh.PdhCollectQueryData(query)
                 or pdh.PdhGetFormattedCounterValue(counter, 0x400, None, ctypes.byref(value))
                 or value.status not in (0, 1) or value.value < 0):
             return None
-        return max(0, desc.dedicated_video - value.value) // 2**20
+        return value.value // 2**20
     except (OSError, AttributeError):
         return None
     finally:
@@ -191,7 +193,22 @@ def _free_video_mib(desc):
             pdh.PdhCloseQuery(query)
 
 
-def _dxgi_adapters(*, usage=False) -> list[dict]:
+def _working_set_mib(process):
+    """Resident pages for a local server, including file-backed pages."""
+    if os.name != "nt" or process is None:
+        return None
+    try:
+        # PROCESS_MEMORY_COUNTERS starts with cb, PageFaultCount and two SIZE_Ts.
+        counters = ctypes.create_string_buffer(8 + 8 * ctypes.sizeof(ctypes.c_size_t))
+        handle = ctypes.c_void_p(int(process._handle))
+        if ctypes.windll.kernel32.K32GetProcessMemoryInfo(handle, counters, len(counters)):
+            return ctypes.c_size_t.from_buffer(counters, 8 + ctypes.sizeof(ctypes.c_size_t)).value // 2**20
+    except (AttributeError, OSError, TypeError, ValueError):
+        pass
+    return None
+
+
+def _dxgi_adapters(*, usage=False, pids=()) -> list[dict]:
     """EnumAdapters1 and GetDesc1 from the Windows system DXGI library."""
     factory = ctypes.c_void_p()
     adapters = []
@@ -218,7 +235,9 @@ def _dxgi_adapters(*, usage=False) -> list[dict]:
                     gpu = _adapter_memory(desc)
                     if gpu:
                         if usage:
-                            gpu["free_mib"] = _free_video_mib(desc)
+                            used = _video_usage_mib(desc)
+                            gpu["free_mib"] = None if used is None else max(0, (desc.dedicated_video >> 20) - used)
+                            gpu["processes"] = {pid: _video_usage_mib(desc, pid) for pid in pids}
                         adapters.append(gpu)
             finally:
                 call(adapter, 2, ctypes.c_uint32, ())

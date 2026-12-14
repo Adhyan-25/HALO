@@ -208,7 +208,7 @@
                   <span class="field-note" role="status" id="team-file-status"></span>
                 </div>
                 <label class="team-acceleration"><input type="checkbox" id="team-gpu" checked> Use GPU when available for extra models</label>
-                <p class="field-note">Auto shares GPU memory and chooses RAM or SSD for each file. If memory is tight, some agents may wait.</p>
+                <p class="field-note">Auto adjusts GPU memory and chooses RAM or SSD between replies. Watch live usage in chat. Agents may wait if memory runs low.</p>
                 <div id="team-rows"></div>
                 <p class="field-note">Write the shared goal in chat. Each agent gets that goal and its own task. Their findings go to the lead.</p>
               </fieldset>
@@ -615,7 +615,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose up to six subagents, assign different GGUF models without Ollama, and follow each task in chat. HALO shares GPU memory and automatically chooses RAM or SSD. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose up to six subagents, assign different GGUF models without Ollama, and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>

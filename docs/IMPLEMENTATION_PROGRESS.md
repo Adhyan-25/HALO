@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Live memory for local GGUF teams
+
+Workbench streams machine and per-model memory readings during Windows project workflows. The pool tracks remaining assignments, credits measured usage against reservations and rechecks pressure at inference boundaries. It can resize the GPU fit target and switch Auto between resident and mapped loading. Shared servers cannot be reloaded during inference. This leaves the lead and Pi sessions intact.
+
+Checked on Windows with two real GGUF processes under simulated memory pressure. The remaining worker moved from CPU and SSD to GPU and RAM and generated again. A three-agent browser run used real servers with scripted tool replies and disposable project files. Unit tests cover rising pressure, reusing released VRAM, shared turns and manual SSD. The narrow Workbench test covers live updates, missing counters and the final reading. Large-model throughput and multi-GPU migration have not been benchmarked.
+
 ### GPU sharing for local GGUF teams
 
 Auto selects RAM or SSD at load time, balances CPU thread counts and uses per-device Vulkan fit targets for extra models. Windows dedicated-memory usage supplements the bundled runtime probe. Reservations are estimates. When several workers would exceed the available host budget, they wait for another model to unload. GPU startup failures retry on CPU from SSD. Manual placement and CPU-only controls remain available.

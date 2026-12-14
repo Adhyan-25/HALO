@@ -1846,8 +1846,10 @@ async function readLocalRelayEvents(response, progress) {
       for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
         const event = JSON.parse(buffer.slice(0, newline));
         buffer = buffer.slice(newline + 1);
-        if (Number.isInteger(event.index)) progress(event);
-        else if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
+        if (Number.isInteger(event.index)) {
+          if (event.resources) total -= newline + 1; // Periodic samples are discarded after display.
+          progress(event);
+        } else if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
         else if (event.result) return event.result;
         else if (typeof event.error === "string") return { error: event.error, code: event.code };
       }
@@ -3392,28 +3394,90 @@ function teamAssignments(lead) {
 }
 
 const teamPhases = {
-  "waiting-memory":"Waiting for memory", "retry-cpu":"Retrying on CPU",
+  rebalancing:"Redistributing memory", "waiting-memory":"Waiting for memory", "retry-cpu":"Retrying on CPU",
   loading:"Loading GGUF", queued:"Queued", "waiting-team":"Waiting for agents", "waiting-model":"Waiting for model",
   running:"Working", generating:"Generating", "waiting-review":"Waiting for review",
   approval:"Needs your approval", tool:"Using tool", done:"Done", failed:"Failed", stopped:"Stopped"
 };
+function teamResources(board, rows, team) {
+  const section = element("section", "team-resources");
+  section.hidden = true;
+  const title = element("strong", "", "This computer · Live");
+  const meters = element("div", "team-meters");
+  const help = element("details");
+  help.append(element("summary", "", "How memory is shared"),
+    element("p", "", "The bars show space used across your computer, including other apps. Model drives include the drives holding active GGUF files. Each agent shows its model’s current RAM and measured GPU memory when available. Shared models count once. SSD file size is the amount mapped from disk. Some of it may also be in RAM."),
+    element("p", "", "When memory frees up, Auto can move a model between SSD and RAM or adjust GPU use before its next reply. A move may take a moment to reload the model. Your lead stays loaded."));
+  section.append(title, meters, help);
+  board.append(section);
+  const gauges = ["RAM", "GPU memory", "Model drives"].map(name => {
+    const group = element("div");
+    const value = element("span");
+    const bar = element("progress");
+    bar.setAttribute("aria-label", name + " used");
+    group.append(element("strong", "", name), bar, value);
+    meters.append(group);
+    return {value, bar};
+  });
+  const size = mib => mib < 1024 ? Math.round(mib) + " MiB" : (mib / 1024).toFixed(1) + " GiB";
+  return {
+    show(sample) {
+      section.hidden = false;
+      [sample.ram, sample.vram, sample.disk].forEach((pair, i) => {
+        const {value, bar} = gauges[i];
+        bar.hidden = !pair;
+        if (!pair) {
+          value.textContent = "Unavailable";
+          return;
+        }
+        bar.max = pair[1];
+        bar.value = pair[0];
+        value.textContent = size(pair[0]) + " / " + size(pair[1]);
+        bar.setAttribute("aria-valuetext", value.textContent);
+      });
+      for (const [i, {row, usage}] of rows) {
+        const agent = team.agents[i];
+        const model = sample.models.find(m => agent ? m.model === agent.modelId && m.mode === (agent.mode || null) : !m.mode);
+        usage.hidden = !model || ["queued", "waiting-memory", "done", "failed", "stopped"].includes(row.dataset.phase);
+        if (usage.hidden) continue;
+        usage.textContent = [
+          (model.shared || (!model.mode && team.agents.some(a => !a.mode && a.modelId === model.model))) && "Shared model",
+          model.ram != null && size(model.ram) + " RAM",
+          model.vram != null && size(model.vram) + " VRAM",
+          model.mapped > 0 && size(model.mapped) + " SSD file",
+          model.pending && "Memory change pending"
+        ].filter(Boolean).join(" · ");
+      }
+    },
+    finish() {
+      title.textContent = "This computer · Last reading";
+      for (const {usage} of rows.values()) usage.hidden = true;
+    }
+  };
+}
+
 function teamProgress(panel, team, lead) {
   const board = element("div", "team-board");
   const title = element("h3");
   const rows = new Map();
   board.append(title);
+  const resources = teamResources(board, rows, team);
   function add(index, model, task) {
     const row = element("div", "team-progress");
     const label = element("div");
     label.append(element("strong", "", (index < 0 ? "Lead" : "Agent " + (index + 1)) + " / " + model),
       element("small", "", task));
     const status = element("span");
+    const usage = element("small", "team-usage");
+    usage.hidden = true;
+    label.append(usage);
     row.append(label, status);
     board.append(row);
-    rows.set(index, {row, status, label:label.querySelector("strong").textContent});
+    rows.set(index, {row, status, usage, label:label.querySelector("strong").textContent});
     update({index, phase:index < 0 ? "waiting-team" : "queued"});
   }
-  function update({index, phase, tools}) {
+  function update({index, phase, tools, resources:sample}) {
+    if (sample) return resources.show(sample);
     const record = rows.get(index);
     if (!record) return;
     const placement = {"gpu-ram":"GPU auto + RAM","gpu-ssd":"GPU auto + SSD","cpu-ram":"CPU + RAM","cpu-ssd":"CPU + SSD"}[phase];
@@ -3423,6 +3487,7 @@ function teamProgress(panel, team, lead) {
     }
     if (!Object.hasOwn(teamPhases, phase)) return;
     record.row.dataset.phase = phase;
+    if (["done", "stopped", "failed"].includes(phase)) record.usage.hidden = true;
     record.status.textContent = teamPhases[phase] + (tools ? " / " + tools + (tools === 1 ? " action" : " actions") : "");
     const done = [...rows].filter(([i, r]) => i >= 0 && r.row.dataset.phase === "done").length;
     title.textContent = "Team progress (" + done + " of " + team.agents.length + " agents done)";
@@ -3436,6 +3501,7 @@ function teamProgress(panel, team, lead) {
   panel.replaceChildren(board);
   panel.scrollIntoView({block:"nearest"});
   return {update, finish(success) {
+    resources.finish();
     for (const [index, {row}] of rows) {
       if (!["done", "failed", "stopped"].includes(row.dataset.phase)) update({index,phase:success ? "done" : "stopped"});
     }
