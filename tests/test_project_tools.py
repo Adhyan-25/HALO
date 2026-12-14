@@ -158,6 +158,19 @@ class ProjectToolsTests(unittest.TestCase):
                 self.assertIn((2, "stopped"), phases)
                 self.assertNotIn((-1, "running"), phases)
 
+    def test_truncated_review_cannot_start_build(self):
+        from unittest.mock import patch
+        import pi_document
+        team = {"parallel": 1, "agents": [dict(task="Review", provider="ssd", modelId="local:test")]}
+        with patch.object(pi_document, "_interactive_stage", return_value={
+            "text": "unfinished findings", "stop_reason": "output-limit"
+        }) as stage:
+            with self.assertRaisesRegex(pi_document.EditError, "reply limit"):
+                pi_document.agent_stage(dict(provider="ssd", modelId="local:lead", prompt="test",
+                                             workflow="implement", team=team, maxTokens=100), self.actions)
+            stage.assert_called_once()
+            self.review.assert_not_called()
+
     def test_rejects_bad_team_before_work(self):
         from unittest.mock import patch
         import pi_document

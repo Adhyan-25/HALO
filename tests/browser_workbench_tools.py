@@ -44,13 +44,15 @@ def check(browser, base, width, theme):
         a.left>=0 && a.right<=innerWidth && a.height===e.scrollHeight+2 &&
         (Math.abs(a.top-t.bottom)<=9 || Math.abs(a.bottom-t.top)<=9);
     }""")
-    assert panel.get_by_role("button").count() == 3
+    assert panel.get_by_role("button").count() == 4
     expect(panel.get_by_role("button", name="Attach files", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Task templates", exact=True)).to_have_count(0)
     assert panel.get_by_role("combobox").count() == 0
     assert panel.get_by_role("button").evaluate_all("es=>es.every(e=>e.offsetHeight>=44 && e.querySelector('svg[aria-hidden=true]'))")
     if os.getenv("HALO_TOOLS_SCREENSHOTS"):
         page.screenshot(path=f"/tmp/halo-tools-{width}-{theme}.png")
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="Local models & tools", exact=True)).to_be_focused()
     page.keyboard.press("Tab")
     first = panel.get_by_role("button", name="Attach files", exact=True)
     expect(first).to_be_focused()

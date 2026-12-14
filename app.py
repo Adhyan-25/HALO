@@ -282,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if len(query)>2048:
                 raise ValueError
-            values=parse_qs(query,strict_parsing=True,max_num_fields=2,keep_blank_values=True)
+            values = parse_qs(query, strict_parsing=True, max_num_fields=2, keep_blank_values=True) if query else {}
             expected=set() if path=="/api/projects" else {"project"} if path.endswith("/files") else {"project","path"}
             if set(values)!=expected or any(len(value)!=1 for value in values.values()):
                 raise ValueError

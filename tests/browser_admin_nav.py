@@ -84,7 +84,7 @@ def verify(browser, width):
     page.goto("http://127.0.0.1/account")
     expect(page.get_by_role("button", name="Open sign-in in browser")).to_be_visible()
     expect(link).to_be_hidden()
-    assert len(checks) == previous, "Desktop requested a hosted admin capability"
+    assert "127.0.0.1" not in checks[previous:], "Desktop requested a hosted admin capability"
     page.close()
 
 

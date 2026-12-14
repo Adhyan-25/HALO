@@ -10,6 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+import projects
 
 
 def verify(browser, base, width, theme):
@@ -47,6 +48,7 @@ def verify(browser, base, width, theme):
       providerKeyStore.set("gemini", "fixture-only");
       routingPool["gemini:gemini-2.5-flash-lite"] = { enabled: true };
     }""")
+    page.get_by_text("Developer diagnostics", exact=True).click()
     page.get_by_role("link", name="Check harness compatibility").click()
     expect(page.locator("#harness-connection")).to_have_text("Configured")
     assert page.locator("html").get_attribute("data-theme") == theme
@@ -139,6 +141,11 @@ def verify(browser, base, width, theme):
     assert not file_requests
     expect(page.locator("#harness-contract")).to_have_text("Not tested")
     page.get_by_role("button", name="Load approved folders").click()
+    if not projects.supported():
+        expect(page.locator("#harness-project-status")).to_contain_text("Project folder")
+        assert len(file_requests) == 1 and not failures
+        page.close()
+        return
     page.get_by_role("button", name="example-project", exact=True).click()
     search = page.get_by_role("searchbox", name="Filter filenames")
     expect(search).to_be_visible(timeout=3000)
@@ -168,12 +175,12 @@ if __name__ == "__main__":
         (project / "notes.md").write_text("Another fixture.", encoding="utf-8")
         (project / "example.txt").write_text("A local fixture.", encoding="utf-8")
         app.DATA = Path(directory) / "halo-data"
-        with app.create_server(0, project_roots=[str(project)]) as server:
+        with app.create_server(0, project_roots=[str(project)] if projects.supported() else []) as server:
             Thread(target=server.serve_forever, daemon=True).start()
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM") or None, args=["--no-sandbox"])
                 for width, theme in [(320, "light"), (390, "dark"), (1280, "light")]:
                     verify(browser, f"http://127.0.0.1:{server.server_port}", width, theme)
-                    print(f"PASS offline harness and explicit local preview at {width}px in {theme}", flush=True)
+                    print(f"PASS offline harness and platform project controls at {width}px in {theme}", flush=True)
                 browser.close()
             server.shutdown()

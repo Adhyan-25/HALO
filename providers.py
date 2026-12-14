@@ -530,7 +530,10 @@ def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None):
     if not plain and entry["json"]:
         body["response_format"] = {"type": "json_object"}
     if provider == "ssd":
-        body.update(max_tokens=min(512, limit), cache_prompt=False)
+        # Match Workbench's conservative context estimate. Pi can add long
+        # tool guides after admission, so retain its existing short reply allowance.
+        remaining = entry["context"] - len(prompt.encode("utf-8")) - 384
+        body.update(max_tokens=min(limit, max(512, remaining)), cache_prompt=False)
         try:
             result = engine.request("/v1/chat/completions", body)
         except (OSError, ValueError, http.client.HTTPException):

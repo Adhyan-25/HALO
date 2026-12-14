@@ -264,6 +264,8 @@ def _team_stage(body, lead, workflow, team=None):
             else:
                 worker.progress("running")
                 result = _interactive_stage(stage, worker)
+            if result.get("stop_reason") == "output-limit":
+                raise EditError(role + " reached its reply limit. Give this agent a smaller task and try again.")
             if not isinstance(result.get("text"), str) or not result["text"].strip():
                 raise EditError(role + " returned no findings.")
             worker.progress("done")

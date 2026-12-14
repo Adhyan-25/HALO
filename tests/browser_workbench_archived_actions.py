@@ -52,7 +52,7 @@ def exercise(browser, base, width, started, release):
         }""", arg=button.element_handle(), timeout=1500)
 
     page.goto(base + "/workbench")
-    page.wait_for_function("historyBackendReady")
+    page.wait_for_function("() => window.haloReady && historyBackendReady")
     open_drawer()
     summary = actions(legacy)
     delete = page.get_by_role("button", name="Delete run: " + legacy, exact=True)
@@ -68,7 +68,7 @@ def exercise(browser, base, width, started, release):
     assert page.get_by_label("Chat actions: " + renamed).is_visible()
     assert db_rows() == snapshot and not outgoing
     page.reload()
-    page.wait_for_function("historyBackendReady")
+    page.wait_for_function("() => window.haloReady && historyBackendReady")
     open_drawer()
     assert page.get_by_label("Chat actions: " + renamed).count() == 1
     if width < 760:

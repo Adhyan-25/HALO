@@ -184,7 +184,7 @@
         </div>
         <section id="project-selection" aria-label="Selected project" hidden>
           <div><strong id="project-name"></strong>
-            <p class="field-note">Choose a local lead model in chat. Windows asks before each project action. Results stay out of history.</p>
+            <p class="field-note">Choose a model in RAM / SSD to lead. Windows asks before each project action. Results stay out of history.</p>
             <label class="project-mode">Workflow
               <select id="project-workflow">
                 <option value="">One agent</option>
@@ -277,6 +277,9 @@
                   </button>
                   <button class="text-button" type="button" id="choose-project" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg><span>Project folder</span>
+                  </button>
+                  <button class="text-button" type="button" id="choose-team" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v1"/></svg><span>Set up subagents</span>
                   </button>
                   <button class="text-button" id="attach-document" type="button" title="Attach a text file or image">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach files</span>
@@ -615,7 +618,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose up to six subagents, assign different GGUF models without Ollama, and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose + then Set up subagents to review a folder with up to six agents. Assign different GGUF models without Ollama and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>

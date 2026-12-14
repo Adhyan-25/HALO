@@ -13,13 +13,13 @@ from browser_pi_document_endpoint import wait_for
 
 
 class Engine:
-    process = mapped = None
+    process = mapped = team = None
     disk = dict(id="local:ssd-example", name="Disk model", size=2_000_000_000, context=2048)
 
     def disk_options(self):
         return dict(state="off", ssd=True, files=[self.disk])
 
-    def control(self, action, model=None):
+    def control(self, action, model=None, parallel=False):
         if action in ("start", "ssd"):
             self.process = Mock()
             self.process.poll.return_value = None
@@ -40,7 +40,8 @@ class Engine:
                                ram=3, vram=1, loaded=False)], available=8)
 
 
-def inference(provider, model, prompt, limit, stage, strict_zero_cost):
+def inference(provider, model, prompt, limit, stage, strict_zero_cost, gguf_engine=None):
+    assert gguf_engine is None
     assert strict_zero_cost and stage == "reply"
     assert (provider, model) in {("ssd", Engine.disk["id"]), ("magnitude", "local:ram")}
     answer = "Three words." if "Latest tool output:" in prompt else '{"tool":"run_cli","args":{"command":"wc -w","input":"a short note"}}'

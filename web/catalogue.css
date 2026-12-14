@@ -87,7 +87,7 @@
 #remove-project { flex: none; min-height: 40px; }
 .project-command summary { font: 500 .9rem/1.5 var(--sans); padding: .6rem 0; cursor: pointer; }
 .project-command pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
-#choose-project[hidden], #desktop-tools[hidden] { display: none !important; }
+#choose-project[hidden], #choose-team[hidden], #desktop-tools[hidden] { display: none !important; }
 #local-picker { width: min(29rem, calc(100vw - 24px)); max-height: 85dvh; overflow: auto; }
 #local-picker .dialog-body { padding: 0 20px 18px; }
 #local-status { margin: 14px 0; line-height: 1.45; overflow-wrap: anywhere; }

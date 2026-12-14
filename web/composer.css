@@ -589,6 +589,9 @@
 #workbench .run-advanced-settings .task-progress { padding: 12px 0; border: 0; }
 #workbench .explanation-body { padding-top: 0; }
 #workbench .result-ticket { min-width: 0; gap: 6px; }
+#workbench .result-ticket .response-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .85rem;
+}
 #workbench .result-ticket .step-error { margin-block: 3px 12px; }
 #workbench .assistant-actions { display: flex; align-items: center; gap: 3px; }
 #workbench .assistant-copy {

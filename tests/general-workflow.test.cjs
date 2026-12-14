@@ -253,6 +253,23 @@ test("Smart greeting cutoffs stay within the local backup pair",async()=>{
   assert.equal(r.status,"failed");
   assert.equal(r.metrics.cloud_calls,0);
 });
+test("direct GGUF keeps useful partial text only for a matching plain local reply",async()=>{
+  const model={id:"ssd:local:example",provider:"ssd",model:"local:example",isCloud:false,connected:true,contextTokens:2048};
+  const execute=(overrides={},response={})=>H.execute(options({
+    models:[model],primaryId:model.id,pinnedDirect:true,policy:"local",
+    call:async()=>({...cutoffReply,model:model.model,...response}),...overrides}));
+  const run=await execute();
+  assert.equal(run.status,"partial");
+  assert.equal(run.result,cutoffReply.text);
+  assert.equal(run.steps.length,1);
+  assert.equal(run.steps[0].status,"partial");
+  assert.equal(run.steps[0].output_tokens,7);
+  assert.equal(run.metrics.cloud_calls,0);
+  for(const rejected of [await execute({agent:true}),await execute({},{text:" "}),await execute({},{model:"other"})]){
+    assert.equal(rejected.status,"failed");
+    assert.equal(rejected.result,"");
+  }
+});
 test("direct and manual selections stay pinned on short output cutoffs",async()=>{
   for(const mode of [{pinnedDirect:true,primaryId:"strong"},{selectStageModel:()=>"strong"}]){
     const r=await H.execute(options({...mode,call:async()=>cutoffReply}));

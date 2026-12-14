@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Workbench app checks and local reply recovery
+
+Reproduced the 512-token failure on Windows with Qwen4-35B-A3B in SSD mode. Workbench had asked for 1,000 tokens. The local server now considers context space when allocating the requested output. Plain pinned GGUF replies retain matching, nonempty partial text with **Continue reply**. Continuation remains on the same model and uses a bounded excerpt. Structured outputs and tool calls keep the cutoff guard. A truncated subagent review now stops before the lead can build. Added a direct **Set up subagents** shortcut to the + menu. The harness preview now handles an empty query on Python 3.10 and explains where to choose a Windows project.
+
+The installed app returned 1591 for 37 times 43 through Pi with one tool call and zero cloud calls. In the updated source Workbench, a small GGUF produced 1,000 tokens and a 619-token continuation. Its output was repetitive. Browser checks used disposable projects and scripted model responses for edit and CLI approvals. The separate descriptor-based file preview requires POSIX. Cloud adapters, update prompts and provider credentials were tested with fixtures.
+
 ### Live memory for local GGUF teams
 
 Workbench streams machine and per-model memory readings during Windows project workflows. The pool tracks remaining assignments, credits measured usage against reservations and rechecks pressure at inference boundaries. It can resize the GPU fit target and switch Auto between resident and mapped loading. Shared servers cannot be reloaded during inference. This leaves the lead and Pi sessions intact.

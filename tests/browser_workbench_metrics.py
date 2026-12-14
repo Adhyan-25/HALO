@@ -15,12 +15,12 @@ def verify(browser, base, width, dark, failed):
     page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort())
     fixture = FIXTURE
     if failed:
-        fixture = fixture.replace("text:JSON.stringify(reply)", "text:'unreadable fixture reply'")
+        fixture = fixture.replace("JSON.stringify(reply)", "'unreadable fixture reply'")
     page.add_init_script("(" + fixture + ")();")
     if dark:
         page.add_init_script("localStorage.setItem('halo-theme','dark')")
     page.goto(base + "/workbench.html")
-    page.wait_for_function("runtimeInfo.runtime === 'local'")
+    page.wait_for_function("window.haloReady && runtimeInfo.runtime === 'local'")
     page.evaluate("""() => {
       installLocalTaskModels(['fixture:latest']);
       routingPool['ollama:fixture:latest']={enabled:true};

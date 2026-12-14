@@ -446,7 +446,13 @@
               step.verified_inference_ms=response.verified_inference_ms;
             }
             step.input_tokens=tokenCount(response.input_tokens); step.output_tokens=tokenCount(response.output_tokens);
-            if(response.stop_reason==="output-limit") {
+            if(response.stop_reason==="output-limit" && direct && stage==="reply" && !options.agent &&
+                entry.provider==="ssd" && !entry.isCloud && response.model===entry.model && text(response.text,8000)) {
+              // Keep only a pinned, plain reply. Never accept a truncated tool call or handoff.
+              step.status="partial";
+              step.error_code="OUTPUT_LIMIT";
+              result={answer:response.text.trim(),partial:true};
+            } else if(response.stop_reason==="output-limit") {
               step.status="failed"; step.error_code="OUTPUT_LIMIT"; step.rejection_kind="output-limit";
               step.error="The model reached its output limit. Its incomplete response was not used.";
             } else if (options.agentDocument && ["reply","solve"].includes(stage) && !step.agent?.documentCalls) {
@@ -550,8 +556,9 @@
           if (!text(value,8000)) throw new Error("The model reply is too long. Try asking for a shorter answer.");
           return {answer:value.trim()};
         };
-        run.result=(await attemptStage(direct?"reply":"solve",base,context,direct?directAnswer:checkAnswer)).value.answer;
-        run.status="completed";
+        const reply=(await attemptStage(direct?"reply":"solve",base,context,direct?directAnswer:checkAnswer)).value;
+        run.result=reply.answer;
+        run.status=reply.partial?"partial":"completed";
         run.evaluation=direct ? "Pinned model; no separate assessment" : "Direct local greeting; no separate assessment";
         emit();
         return run;

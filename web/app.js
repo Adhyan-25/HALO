@@ -649,7 +649,7 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
   const last = current>=0 ? steps[current] : steps.at(-1);
   let announcement = "Preparing request. Checking eligible models and your run limits.";
   const statuses = {
-    running: ["Working", ""], ok: ["Done", "✓"], failed: ["Failed", "!"],
+    running: ["Working", ""], partial: ["Partial reply", "..."], ok: ["Done", "✓"], failed: ["Failed", "!"],
     rejected: ["Rejected", "!"], skipped: ["Skipped", "·"]
   };
   const rows = steps.length ? steps : [null];
@@ -1946,7 +1946,7 @@ function renderStep(step) {
   const summary = element("summary");
   const labels = Object.hasOwn(finishedStageLabels, step.stage) ? finishedStageLabels[step.stage] : null;
   const state = ["ok", "failed", "rejected", "skipped"].indexOf(step.status);
-  const text = state >= 0 && labels ? labels[state] : "Recorded model activity";
+  const text = step.status === "partial" ? "Partial reply" : state >= 0 && labels ? labels[state] : "Recorded model activity";
   details.dataset.state = state >= 0 ? step.status : "recorded";
   const title = element("span", "trace-step-title", text);
   if (route.cloudFallback) title.append(element("span", "trace-step-handoff", "Cloud fallback"));
@@ -2656,7 +2656,7 @@ function renderTrace(run, { reveal = false } = {}) {
   const elapsed = observedRunTimes.get(run);
   const measured = Number.isFinite(elapsed) && elapsed >= 0;
   const explanation = element("details", measured ? "run-explanation worked-duration" : "run-explanation");
-  explanation.open = measured && run.status !== "completed";
+  explanation.open = measured && !run.result && run.status !== "completed";
   explanation.append(element("summary", "", measured
     ? `${run.status === "completed" ? "Worked for" : "Stopped after"} ${workedDuration(elapsed)}`
     : "How this ran"));
@@ -2714,6 +2714,17 @@ function renderTrace(run, { reveal = false } = {}) {
   if (answer) {
     resultBox.setAttribute("aria-label", "Answer");
     resultBox.append(answer, renderResponseActions(run.result));
+    if (run.status === "partial" && run.steps?.some(step => step.status === "partial")) {
+      const notice = element("div", "response-actions");
+      notice.append(element("span", "field-note", "This reply reached the length limit."));
+      if (!viewingSavedTrace && activeChatResult === run) {
+        const resume = element("button", "button button-secondary compact", "Continue reply");
+        resume.type = "button";
+        resume.addEventListener("click", () => runExecution(false, run));
+        notice.append(resume);
+      }
+      resultBox.append(notice);
+    }
   } else {
     resultBox.append(element("span", "answer-caption", "Run stopped"),
       element("p", "step-error", run.error || "No response was produced."));
@@ -3529,7 +3540,7 @@ function disconnectProject() {
   void folderRequest({remove:previous.id}).catch(() => showNotice("Folder disconnected from this chat. Restart HALO to clear the desktop selection."));
 }
 
-async function chooseProject() {
+async function chooseProject(team = false) {
   if (busy || workbenchDocumentsLoading) return;
   documentUI("composer-tools").open = false;
   if (workbenchDocument || getWorkbenchImageAttachment() || pendingPromptEdit) {
@@ -3537,8 +3548,14 @@ async function chooseProject() {
     return;
   }
   const button = documentUI("choose-project");
-  button.disabled = true;
+  const teamButton = documentUI("choose-team");
+  if (button.disabled) return;
+  button.disabled = teamButton.disabled = true;
   try {
+    if (team && projectFolder) {
+      openTeamSetup();
+      return;
+    }
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
@@ -3549,9 +3566,18 @@ async function chooseProject() {
     documentUI("document-result").replaceChildren();
     showNotice();
     updatePiToggle();
-    form.elements.goal.focus();
+    if (team) openTeamSetup();
+    else form.elements.goal.focus();
   } catch (error) { showNotice(error.message); }
-  finally { button.disabled = false; }
+  finally { button.disabled = teamButton.disabled = false; }
+}
+
+function openTeamSetup() {
+  const workflow = documentUI("project-workflow");
+  if (!workflow.value) workflow.value = "review";
+  configureTeam();
+  workflow.focus();
+  workflow.scrollIntoView({block:"nearest"});
 }
 
 function isAgentPrompt(value) { return /^\/agent(?:\s|$)/i.test(value.trim()); }
@@ -3652,7 +3678,21 @@ async function callPiStage(entry, prompt, maxTokens, attachments, audit, tracker
   }
 }
 
-async function runExecution(compare) {
+const continuationGoals = new WeakMap();
+
+function continuationContext(run) {
+  // Include the end of the reply even for a small context window. Keep this
+  // excerpt out of the visible prompt and saved trace.
+  const previous = {user:(continuationGoals.get(run) || run.goal).slice(0, 260), assistant:run.result.slice(-560)};
+  const encoder = new TextEncoder();
+  while (encoder.encode(JSON.stringify([previous])).length > 800) {
+    if (previous.user.length > previous.assistant.length / 2) previous.user = previous.user.slice(0, -24);
+    else previous.assistant = previous.assistant.slice(32);
+  }
+  return [previous];
+}
+
+async function runExecution(compare, continuation = null) {
   if (workbenchDocumentsLoading) {
     showNotice("Wait for the attachments to finish loading. Nothing was sent.");
     return;
@@ -3669,6 +3709,18 @@ async function runExecution(compare) {
   if (HaloUpdates.isInstalling()) { showNotice("HALO is updating. You can start a new task after it restarts."); return; }
   if (settingsDialog.open) settingsDialog.close();
   const imageAttachment = typeof getWorkbenchImageAttachment === "function" && getWorkbenchImageAttachment();
+  if (continuation) {
+    if (activeChatResult !== continuation || viewingSavedTrace || pendingPromptEdit ||
+        composerPinnedId !== continuation.primary_model_id || getModelById(composerPinnedId)?.provider !== "ssd") {
+      showNotice("Choose the same local model to continue this reply.");
+      return;
+    }
+    if (form.elements.goal.value || projectFolder || imageAttachment || workbenchDocument) {
+      showNotice("Send or clear your draft and remove attachments before continuing.");
+      return;
+    }
+    form.elements.goal.value = "Continue the previous reply from where it stopped. Do not repeat the part already shown.";
+  }
   const submittedGoal = form.elements.goal.value.trim();
   const documentAgent = workbenchDocument && documentUI("document-agent-mode").checked;
   const project = projectFolder;
@@ -3746,6 +3798,10 @@ async function runExecution(compare) {
     chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatPrefix = []; activeChatResult = null; displayedChatKey = null;
   }
   const conversation = compare || agent ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
+  if (continuation) {
+    conversation.priorTurns = continuationContext(continuation);
+    conversation.pinned = requiredModels.find(model => model.id === continuation.primary_model_id);
+  }
   const choice = compare ? null : submittedModelChoice(route);
   const plannedSmart = !route.pinnedId && (compare || policy === "adaptive") &&
     HaloTasks.complexity(goalText, strategy);
@@ -3793,6 +3849,7 @@ async function runExecution(compare) {
       if (viewingSavedTrace) return;
       if (current.status !== "running") {
         setRail(current.status === "completed" ? "Run complete. Your answer is ready." :
+          current.status === "partial" && current.result ? "Partial reply ready. You can continue it below." :
           "Run stopped before the answer was complete.", "HALO Router");
       }
       renderWorkflowSteps(current.steps, current.status, current.policy);
@@ -3961,6 +4018,8 @@ async function runExecution(compare) {
         activeChatNote = "Local Pi · " + total + (total === 1 ? " tool call" : " tool calls") +
           (commands.length ? " · CLI · " + commands.join(", ") : "");
       }
+      if (continuation && result.status === "partial")
+        continuationGoals.set(result, continuationGoals.get(continuation) || continuation.goal);
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
       chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", scope: conversation.scope,
@@ -4082,7 +4141,8 @@ const teamRows = documentUI("team-rows");
 documentUI("project-workflow").onchange = teamCount.onchange = configureTeam;
 documentUI("team-add").onclick = () => scanTeamFiles(true);
 documentUI("team-refresh").onclick = () => scanTeamFiles();
-documentUI("choose-project").onclick = chooseProject;
+documentUI("choose-project").onclick = () => chooseProject();
+documentUI("choose-team").onclick = () => chooseProject(true);
 documentUI("remove-project").onclick = () => { disconnectProject(); form.elements.goal.focus(); };
 document.querySelector("#pi-toggle").onclick = () => {
   if (busy) return;
@@ -4540,7 +4600,7 @@ async function bootstrap() {
     };
   }
   document.querySelector("#pi-toggle").hidden = !(runtimeInfo.pi_agent && runtimeInfo.runtime === "local");
-  documentUI("choose-project").hidden = !(runtimeInfo.pi_projects && runtimeInfo.desktop && runtimeInfo.runtime === "local");
+  documentUI("choose-team").hidden = documentUI("choose-project").hidden = !(runtimeInfo.pi_projects && runtimeInfo.desktop && runtimeInfo.runtime === "local");
   document.querySelector("#desktop-tools").hidden = runtimeInfo.runtime === "local";
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);

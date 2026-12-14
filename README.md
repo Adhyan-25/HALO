@@ -53,9 +53,13 @@ The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HA
 3. Open **Download a model**, pick a size and select **Download**. If you already have the weights, skip the download and choose a detected GGUF or use **Browse files**. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
 4. For a downloaded or detected model, select **Run from SSD** or **Load in RAM**. For concurrent model requests, enable **Advanced loading options → Parallel slots** before loading. Choose **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
 
+### Continuing a long GGUF answer
+
+When a direct GGUF reply reaches its length limit, Workbench keeps the text and offers **Continue reply** in the active chat. Leave the same model selected and the message box empty. HALO sends the start of your request and the end of the previous answer to that model. This button is for plain chat. Incomplete tool calls, structured work and reviewer handoffs remain blocked.
+
 ### Coding with a local team
 
-Choose **+** and **Project folder**, then select **Parallel review only** or **Parallel review, then build**. Open **Set up subagents**, choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
+On Windows, choose **+** then **Set up subagents** and select a folder. HALO starts with two reviewers. Choose **Parallel review, then build** if the lead should propose changes. Choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
 
 #### Different GGUF files without Ollama
 

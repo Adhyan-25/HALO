@@ -19,7 +19,7 @@ def verify(browser, base, width, capture, baseline, fallback=False):
     if fallback:
         page.add_init_script("Object.defineProperty(HTMLElement.prototype, 'showPopover', { value: undefined });")
     page.goto(base + "/workbench.html")
-    page.wait_for_function("() => historyBackendReady")
+    page.wait_for_function("() => window.haloReady && historyBackendReady")
     page.evaluate("""() => mergeRuns(Array.from({ length: 18 }, (_, index) => ({
         id: 'menu-run-' + index, conversation_id: 'menu-chat-' + index,
         goal: index === 17 ? 'Test the long title that should truncate before the row controls'

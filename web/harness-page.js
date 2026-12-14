@@ -188,7 +188,7 @@
       const data = await getProject("/api/projects");
       if (request !== projectRequest) return;
       const rows = Array.isArray(data.projects) ? data.projects : [];
-      projectStatus.textContent = rows.length ? "Open an approved folder to browse." : "No approved folders found.";
+      projectStatus.textContent = rows.length ? "Open an approved folder to browse." : "No preview folders are open. In HALO for Windows, choose + then Project folder in Workbench.";
       const folders = make("ul", "");
       const files = make("section", "");
       for (const row of rows) {

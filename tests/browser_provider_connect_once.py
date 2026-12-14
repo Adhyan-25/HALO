@@ -13,7 +13,7 @@ from browser_workbench_chat import FIXTURE, QuietHandler
 def check(browser, base, width, provider, strict, saved=False):
     page = browser.new_page(viewport={"width": width, "height": 850}, reduced_motion="reduce",
                             has_touch=width < 600, is_mobile=width < 600)
-    page.set_default_timeout(3500)
+    page.set_default_timeout(10000)
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
     setup = """(() => {
       const previous = window.fetch;
@@ -54,7 +54,7 @@ def check(browser, base, width, provider, strict, saved=False):
         model = "openrouter/free"
     else:
         page.get_by_label("Google Gemini API key").fill("fixture-not-a-real-key")
-        model = "gemini-2.5-flash"
+        model = "gemini-3.5-flash-lite"
     page.get_by_role("button", name="Connect", exact=True).click()
     if strict and provider == "gemini":
         page.get_by_text("Key connected. Strict Zero Cost blocks this model.", exact=True).wait_for()

@@ -313,7 +313,11 @@ class MappedTests(unittest.TestCase):
         with patch.object(ram_engine, "engine", self.engine), patch("providers._magnitude_request") as external:
             result = providers.relay_stage("ssd", key, "test", 4096, "reply", strict_zero_cost=True)
             self.assertEqual(result["text"], "41")
-            self.assertEqual(self.engine.request.call_args.args[1]["max_tokens"], 512)
+            self.assertEqual(self.engine.request.call_args.args[1]["max_tokens"], info["context"] - 384 - len("test"))
+            providers.relay_stage("ssd", key, "test", 1000, "reply", strict_zero_cost=True)
+            self.assertEqual(self.engine.request.call_args.args[1]["max_tokens"], 1000)
+            providers.relay_stage("ssd", key, "test", 320, "reply", strict_zero_cost=True)
+            self.assertEqual(self.engine.request.call_args.args[1]["max_tokens"], 320)
             with self.assertRaises(ValueError):
                 providers.relay_stage("ssd", key, "test", 100, api_key="no")
             with self.assertRaises(providers.ProviderError):

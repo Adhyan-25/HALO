@@ -352,13 +352,15 @@ def check_ram_engine(browser, host):
     page.locator("#ram-chat").click()
     assert page.evaluate("composerPinnedId==='ssd:local:ssd-123' && !getModelById(composerPinnedId).isCloud")
     page.locator("#composer-tools summary").click()
-    page.locator("#choose-project").click()
+    page.locator("#choose-team").click(timeout=6000)
+    page.locator("#team-count").wait_for()
+    assert page.locator("#project-workflow").input_value() == "review"
+    assert page.locator("#team-count").input_value() == page.locator("#team-limit").input_value() == "2"
     page.evaluate("""() => {
       runtimeInfo.local_models = ["other:7b"];
       runtimeInfo.local_model_versions = {"other:7b":"sha256:"+"1".repeat(64)};
       installLocalTaskModels(runtimeInfo.local_models);
     }""")
-    page.locator("#project-workflow").select_option("review")
     page.locator("#team-count").select_option("6")
     assert page.locator("#team-limit").input_value() == "6"
     page.locator("#team-limit").select_option("2")
@@ -404,6 +406,48 @@ def check_ram_engine(browser, host):
     page.wait_for_function("runtimeInfo.magnitude_models.length===0")
     page.close()
     print("PASS RAM and SSD engines, download cancellation, folder, pin and stop")
+
+
+def check_gguf_cutoff(browser, host):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
+    page.add_init_script("(" + FIXTURE + ")();" + """
+      const relay=window.fetch;
+      const model={id:'local:ssd-example',provider:'ssd',name:'Test GGUF',context:2048};
+      window.fetch=(url,options)=>{
+        if(url==='/api/models') return Promise.resolve(Response.json({local_models:[],magnitude_models:[model]}));
+        if(url==='/api/relay' && options?.method==='POST'){
+          const body=JSON.parse(options.body);
+          calls.push(body);
+          return Promise.resolve(Response.json({model:body.model,input_tokens:12,output_tokens:512,
+            text:calls.length===1?'FIRST '+ 'detail '.repeat(300)+'LAST WORDS':'The next paragraph.',
+            stop_reason:calls.length===1?'output-limit':null}));
+        }
+        return relay(url,options);
+      };
+    """)
+    page.goto(host + "/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'")
+    page.evaluate("refreshInstalledTaskModels()")
+    page.locator("#primary-trigger").click()
+    page.locator('[data-model-id="ssd:local:ssd-example"]').click()
+    page.locator("#goal").fill("Explain long lists.")
+    page.locator("#run-button").click()
+    page.wait_for_function("!busy && selectedRun?.status==='partial'", timeout=7000)
+    assert "LAST WORDS" in page.locator(".result-ticket").inner_text()
+    resume = page.get_by_role("button", name="Continue reply", exact=True)
+    page.locator("#goal").fill("My unsent draft")
+    resume.click()
+    assert page.locator("#goal").input_value() == "My unsent draft" and page.evaluate("calls.length") == 1
+    page.locator("#goal").fill("")
+    resume.click()
+    page.wait_for_function("!busy && selectedRun?.status==='completed'", timeout=7000)
+    assert page.evaluate("calls.length===2 && calls[1].provider==='ssd' && calls[1].model===calls[0].model")
+    assert page.evaluate("calls[1].prompt.includes('LAST WORDS') && !calls[1].prompt.includes('FIRST')")
+    assert page.evaluate("calls[1].max_output_tokens>=320 && document.documentElement.scrollWidth<=innerWidth")
+    page.locator(".result-ticket").get_by_text("The next paragraph.", exact=True).wait_for()
+    page.close()
+    print("PASS local GGUF partial answer, draft protection and pinned continuation")
 
 
 def check_magnitude(browser, host):
@@ -539,6 +583,7 @@ if __name__ == "__main__":
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}")
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}", cutoff=True)
             check_specialties(browser, f"http://127.0.0.1:{server.server_port}")
+            check_gguf_cutoff(browser, f"http://127.0.0.1:{server.server_port}")
             check_magnitude(browser, f"http://127.0.0.1:{server.server_port}")
             check_ram_engine(browser, f"http://127.0.0.1:{server.server_port}")
             check_parallel(browser, f"http://127.0.0.1:{server.server_port}")

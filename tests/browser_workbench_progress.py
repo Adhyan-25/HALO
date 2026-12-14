@@ -171,6 +171,7 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
         assert details.evaluate("el => el.previousElementSibling.matches('.result-ticket')")
     if provider == "groq" and not fail:
         page.evaluate("navigate('models')")
+        page.get_by_text("Developer diagnostics", exact=True).click()
         page.get_by_role("link", name="Check harness compatibility").click()
         page.get_by_text("Harness contract passed", exact=True).wait_for()
         assert page.evaluate("""() => {
