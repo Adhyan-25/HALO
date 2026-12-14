@@ -401,7 +401,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(403, {"error": "Open Add models in HALO Desktop."})
             try:
                 body = self._read_json(128)
-                if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu", "ssd-download"):
+                if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu", "ram", "ram-cpu"):
+                    if (set(body) - {"action", "model", "parallel"} or not isinstance(body.get("model", ""), str)
+                            or type(body.get("parallel", False)) is not bool):
+                        raise ValueError()
+                elif isinstance(body, dict) and body.get("action") == "ssd-download":
                     if set(body) - {"action", "model"} or not isinstance(body.get("model", ""), str):
                         raise ValueError()
                 elif body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel",
@@ -418,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
             if not RUN_LOCK.acquire(blocking=False):
                 return self.respond(409, {"error": "Finish the current task first."})
             try:
-                result = engine.control(**body) if "model" in body else engine.control(body["action"])
+                result = engine.control(**body) if len(body) > 1 else engine.control(body["action"])
                 if result["state"] == "running":
                     inventory = engine.inventory()
                     rows = inventory.pop("data")

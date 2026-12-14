@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Larger model downloads and parallel coding workflows
+
+The Windows RAM / SSD picker links to 17 pinned GGUF downloads, including seven new choices. Resident loading checks available memory. SSD mode maps weights. Optional dual slots support concurrent model calls. The project workflow uses two read-only Pi sessions and one lead, with host-enforced approval, file search, exclusive creation and per-agent activity. The hosted app explains where to access the Windows tools.
+
+Checked the pinned file sizes and digests against Hugging Face metadata for all new parts. Tested both load modes with a small local GGUF and simultaneous requests. Tested Pi orchestration with scripted inference and temporary files. Large weights and GPU fit remain hardware-dependent.
+
 ### Faster Windows updates and simpler navigation
 
 Home links to a blank Workbench. Settings separates chat help from advanced controls. Add models keeps manual IDs under Advanced setup.

@@ -56,7 +56,7 @@ def check(browser, host, width):
     assert page.locator("#library-provider").evaluate("el => getComputedStyle(el).appearance === 'auto'")
     changes = page.locator(".conversation-model-change")
     assert page.locator(".chat-start").is_hidden()
-    assert page.locator(".welcome canvas").evaluate("canvas => getComputedStyle(canvas).visibility === 'hidden'")
+    assert page.locator(".welcome canvas, .welcome img").count() == 0
     for example in page.locator(".chat-examples button").all():
         example.press("Enter")
         assert page.locator("#goal").input_value() == example.get_attribute("data-example")
@@ -264,7 +264,13 @@ def check_ram_engine(browser, host):
       let state = 'off', models = [];
       window.fetch = async (url, opts) => {
         const json = data => new Response(JSON.stringify(data));
-        if (url === '/api/relay' && !opts?.method) return json({runtime:'local',desktop:true,local_models:[]});
+        if (url === '/api/relay' && !opts?.method) return json({runtime:'local',desktop:true,local_models:[],pi_engine:true,pi_agent:true,pi_projects:true});
+        if (url === '/api/project-folder') return json({name:'Sample',id:'test-folder'});
+        if (url === '/api/pi-agent') {
+          window.teamCall=JSON.parse(opts.body);
+          return json({text:"Plan complete",agent:{modelCalls:1,toolCalls:0},model:teamCall.modelId,
+            input_tokens:20,output_tokens:5,actions:[{reviewer:"Test reviewer",findings:"Check invalid inputs"}]});
+        }
         if (url === '/api/models') return json({local_models:[],magnitude_models:models});
         if (url !== '/api/ram-engine') return base(url,opts);
         const {action} = JSON.parse(opts.body);
@@ -274,7 +280,7 @@ def check_ram_engine(browser, host):
         if (action === 'cancel') state = state === 'transferring' ? 'off' : 'running';
         if (action === 'stop') { state = 'off'; models = []; }
         const file = {id:'local:ssd-123',name:'Large GGUF',context:2048,size:23000000000};
-        if (action === 'ssd-cpu' && JSON.parse(opts.body).model === file.id) {
+        if (action === 'ssd-cpu' && JSON.parse(opts.body).parallel && JSON.parse(opts.body).model === file.id) {
           state='running';
           models=[{...file,provider:'ssd'}];
         }
@@ -288,7 +294,11 @@ def check_ram_engine(browser, host):
     """)
     page.goto(host + "/workbench.html")
     page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.desktop")
-    page.evaluate("navigate('models')")
+    page.wait_for_function("window.haloReady")
+    page.locator("#local-open").click()
+    page.locator("#local-rows button", has_text="Download a model").click()
+    page.wait_for_function("document.querySelector('#ram-library').open")
+    page.locator("#ram-library summary").click()
     page.locator("#ram-cpu").click()
     page.locator("#ram-toggle", has_text="Stop engine").click()
     page.locator("#ram-toggle", has_text="Start engine").click()
@@ -301,7 +311,7 @@ def check_ram_engine(browser, host):
     page.locator("#ram-chat").click()
     assert page.evaluate("composerPinnedId==='magnitude:local:fixture' && !document.querySelector('#workbench').hidden")
     page.evaluate("navigate('models')")
-    page.get_by_text("Stop engine", exact=True).click()
+    page.locator("#ram-toggle", has_text="Stop engine").click()
     page.wait_for_function("runtimeInfo.magnitude_models.length===0")
     assert page.locator("#ram-choices").is_hidden()
     page.locator("#ram-library summary").click()
@@ -311,7 +321,10 @@ def check_ram_engine(browser, host):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#ram-get").click()
     page.locator("#ram-toggle", has_text="Pause download").click()
+    page.locator("#ram-ssd .project-help summary").click()
     page.locator("#ram-no-gpu").check()
+    page.locator("#ram-parallel").check()
+    assert page.locator("#ram-resident").is_disabled()
     page.locator("#ram-load").click()
     page.locator("#ram-chat").wait_for()
     assert "23.00 GB mapped" in page.locator("#ram-status").inner_text()
@@ -319,6 +332,15 @@ def check_ram_engine(browser, host):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#ram-chat").click()
     assert page.evaluate("composerPinnedId==='ssd:local:ssd-123' && !getModelById(composerPinnedId).isCloud")
+    page.locator("#composer-tools summary").click()
+    page.locator("#choose-project").click()
+    page.locator("#project-workflow").select_option("review")
+    page.locator("#goal").fill("Review the tests")
+    page.locator("#run-button").click()
+    page.locator("#document-result summary").wait_for(timeout=8000)
+    assert page.evaluate("teamCall.workflow==='review' && teamCall.project==='test-folder'")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#remove-project").click()
     page.evaluate("navigate('models')")
     page.locator("#ram-toggle").click()
     page.wait_for_function("runtimeInfo.magnitude_models.length===0")

@@ -50,6 +50,18 @@ class MappedTests(unittest.TestCase):
                 self.engine.open_ssd(True, None)
             launch.assert_not_called()
 
+    def test_resident_parallel_load_and_memory_guard(self):
+        self.engine.file_picker.return_value = [str(self.path)]
+        with patch("ram_engine._ram_gb", return_value=1), self.assertRaisesRegex(ValueError, "free memory"):
+            self.engine.open_ssd(True, None, resident=True)
+        with patch("ram_engine._ram_gb", return_value=12), patch("subprocess.Popen") as launch, \
+                patch.object(ssd, "bind_lifetime"), patch.object(ssd, "verify"), \
+                patch("subprocess.CREATE_NO_WINDOW", 0, create=True):
+            self.engine.open_ssd(True, None, resident=True, parallel=True)
+        args = launch.call_args.args[0]
+        for flag, value in [("--load-mode","none"),("--lazy-mode","off"),("--parallel","2"),("-c","8192")]:
+            self.assertEqual(args[args.index(flag)+1], value)
+
     def test_offline_args_lifetime_and_ready_identity(self):
         info = ssd.model_info(self.path)
         with patch("subprocess.Popen") as launch, patch.object(ssd, "bind_lifetime"), \

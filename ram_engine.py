@@ -138,7 +138,7 @@ class Engine:
         files = [info for _, info in ssd_engine.discover(self.data, self.library).values()]
         selected = self.downloaded
         self.downloaded = None
-        return dict(state="off", ssd=True, files=files, downloaded=selected,
+        return dict(state="off", ssd=True, files=files, downloaded=selected, available=_ram_gb(available=True),
                     catalog=gguf_download.catalog(self.library), free=shutil.disk_usage(self.library).free,
                     drive=self.library.drive, defaultFolder=self.library == self.data / "GGUF")
 
@@ -200,7 +200,7 @@ class Engine:
         return {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
                 if k in os.environ}
 
-    def open_ssd(self, cpu, model):
+    def open_ssd(self, cpu, model, *, resident=False, parallel=False):
         if self.process or self.closed:
             raise ValueError("Stop the current engine before loading a GGUF.")
         if model:
@@ -214,6 +214,12 @@ class Engine:
                 return
             path = Path(picked[0])
             info = ssd_engine.model_info(path)
+        if resident:
+            free = _ram_gb(available=True)
+            if free is None or free < info["size"] / 1024**3 + (2 if parallel else 1):
+                raise ValueError("Not enough free memory to load this model in RAM. Choose SSD or a smaller model.")
+        info = dict(info, resident=resident, slots=2 if parallel else 1,
+                    context=4096 if parallel else info["context"])
         env = self.child_env()
         prefer_discrete_vulkan(env)
         self.mapped = ssd_engine.MappedModel(self.root / "llama", path, info, cpu, env, self.token)
@@ -313,7 +319,7 @@ class Engine:
         return dict(data=ready, scanning=scanning, available=available, found=len(installed),
                     device=self.device)
 
-    def control(self, action, model=None):
+    def control(self, action, model=None, parallel=False):
         with self.lock:
             if not (self.root / EXE).is_file():
                 return {"state": "portable"}
@@ -357,8 +363,8 @@ class Engine:
                     threading.Thread(target=self.fetch_gguf, args=(model, row["size"]),
                                      name="HALO GGUF download", daemon=True).start()
                     return dict(state="transferring", transfer=transfer)
-            if action in ("ssd", "ssd-cpu"):
-                self.open_ssd(action == "ssd-cpu", model)
+            if action in ("ssd", "ssd-cpu", "ram", "ram-cpu"):
+                self.open_ssd(action.endswith("-cpu"), model, resident=action.startswith("ram"), parallel=parallel)
             if action == "download":
                 if not self.process or (self.data / "models" / STARTER).exists():
                     raise ValueError("Check local models before downloading.")

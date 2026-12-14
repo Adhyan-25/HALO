@@ -75,4 +75,56 @@ MODELS = {
             ('DeepSeek-R1-Q4_K_M/DeepSeek-R1-Q4_K_M-00008-of-00009.gguf', 46938773696, 'b960c2e008db2cdda42e163bda1187ca9516c6248fa14d71671a9c4993c7e401'),
             ('DeepSeek-R1-Q4_K_M/DeepSeek-R1-Q4_K_M-00009-of-00009.gguf', 14798482144, 'a2cedd446437830456b9378410560f2bf7f1041cab6a929b14330c1112706d47'),
         )),
+    'Qwen2.5 Coder 7B': (
+        'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF', '13fb94bfda8c8cf22497dc57b78f391a9acb426a',
+        (
+            ('qwen2.5-coder-7b-instruct-q4_k_m.gguf', 4683073536, '509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c'),
+        )),
+    'Qwen2.5 Coder 14B': (
+        'Qwen/Qwen2.5-Coder-14B-Instruct-GGUF', 'd0a692ef765eefbf2fabb130b3cb2e8917e3d225',
+        (
+            ('qwen2.5-coder-14b-instruct-q4_k_m.gguf', 8988110272, 'c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940'),
+        )),
+    'Qwen2.5 Coder 32B': (
+        'Qwen/Qwen2.5-Coder-32B-Instruct-GGUF', '9d3053fce650fe1cdbdb75998c2a87add9d178ef',
+        (
+            ('qwen2.5-coder-32b-instruct-q4_k_m.gguf', 19851335872, '4d64b316b5e6319d9613e0d97935d9ebd631fc7e334da400d00085eca749d085'),
+        )),
+    'Qwen3 Coder 30B-A3B': (
+        'unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF', 'b17cb02dd882d5b6ab62fc777ad2995f19668350',
+        (
+            ('Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf', 18556689568, 'fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad'),
+        )),
+    'Qwen3 Coder Next 80B': (
+        'unsloth/Qwen3-Coder-Next-GGUF', 'ce09c67b53bc8739eef83fe67b2f5d293c270632',
+        (
+            ('Qwen3-Coder-Next-Q4_K_M.gguf', 48528320544, '9e6032d2f3b50a60f17ce8bf5a1d85c71af9b53b89c7978020ae7c660f29b090'),
+        )),
+    'Qwen3 Coder 480B-A35B': (
+        'unsloth/Qwen3-Coder-480B-A35B-Instruct-GGUF', 'b86deeefd82f1a3374c5536dfc1dd0ce27ac092d',
+        (
+            ('Q4_K_M/Qwen3-Coder-480B-A35B-Instruct-Q4_K_M-00001-of-00006.gguf', 49973553312, '47c7a389014e2b355d8a7d22cb9a1e7a3e8d320d2c41478f9f22b57e385c24c2'),
+            ('Q4_K_M/Qwen3-Coder-480B-A35B-Instruct-Q4_K_M-00002-of-00006.gguf', 49768927168, '2ed1501a15c36be304e7599f9e02e6bd16ecd67a1e59c35144a63d5f77cf924a'),
+            ('Q4_K_M/Qwen3-Coder-480B-A35B-Instruct-Q4_K_M-00003-of-00006.gguf', 48862488352, '3cae399c40bdc4873e326a0c4f2e6d48f6fccb11eedddaf894436526984cebfe'),
+            ('Q4_K_M/Qwen3-Coder-480B-A35B-Instruct-Q4_K_M-00004-of-00006.gguf', 48952192064, '966ff0058ea3f5e849cb2161b5ce90d9cbee478ccb8f142ac54f14c1fd58bb12'),
+            ('Q4_K_M/Qwen3-Coder-480B-A35B-Instruct-Q4_K_M-00005-of-00006.gguf', 49721298176, 'e896375ba530a21fd526ad0b8ede091501ea3361cd02d134aea32428c75614bf'),
+            ('Q4_K_M/Qwen3-Coder-480B-A35B-Instruct-Q4_K_M-00006-of-00006.gguf', 42780367136, '6722d06717918499719e125206b3b5d4ff886dd532acf5a1a0749d59803d3ddb'),
+        )),
+    'Kimi K2 1T': (
+        'unsloth/Kimi-K2-Instruct-GGUF', '23bf90d8196ddfcb3328a6f60c99a9bdb5c1dadf',
+        (
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00001-of-00013.gguf', 46277069344, 'ff41936f7e6043934f9c2ac1748a00533ff2be95f747a4ef603ec92b935a22b7'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00002-of-00013.gguf', 49179106304, 'aaaa02c3e79a075a42d703c384025457c0e44866091cd97c1de68cf473d51fb7'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00003-of-00013.gguf', 49505150304, '3a76cfd4c37b124dc9ef647e34876f43c01595f96bf60a116d3d492d57130069'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00004-of-00013.gguf', 47772070976, 'd14ace9e892308fb35b67c6acae705b53b2bf49d77803f655c63f6cbac0d0967'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00005-of-00013.gguf', 46325998784, '457ad2e0647b0c39a3f618138df6a19f00b1a8ef7d79be07b74b8847a593e264'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00006-of-00013.gguf', 47721995360, 'fa2ebe991a3479e5bbafdef396eaafbba44f017557a67d3e395953dffd424f93'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00007-of-00013.gguf', 47772070976, 'c363718f2001eb8da71bda89bf16d0735d8299d825ba9e365bccb18e46aaca77'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00008-of-00013.gguf', 49505150304, '2ab9664b227dbc228539bbe8c31f7c984d2f6bf4b06a091c69ae287770bdf3c1'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00009-of-00013.gguf', 47783109824, '3781496e9eace0aa8da8ac312c70349a2ac415f92e25adc017c5de74c6bfc8f5'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00010-of-00013.gguf', 49505150304, 'e0c2c56c898ee7072a8ba207d9827ff85573ebe9eebafb9ab9f67cd6478c9fb6'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00011-of-00013.gguf', 47721995360, '4cf84316ddc630d4b0550da851dc20e691167918dbde07d1ff6679f4ffa27e08'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00012-of-00013.gguf', 47507141568, 'b1679efc66126b7cdecf6a746c2be032bb15a2d960bc43d504aae665f92982ed'),
+            ('Q4_K_M/Kimi-K2-Instruct-Q4_K_M-00013-of-00013.gguf', 44205761120, '386318edacaf1c2581a31b78a3258e1809129ace5cdce92ff93fd41c3e5676a9'),
+        )),
 }

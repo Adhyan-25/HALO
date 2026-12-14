@@ -31,8 +31,9 @@ class GGUFDownloads(unittest.TestCase):
         with patch("ram_engine._ram_gb", return_value=0), patch("shutil.disk_usage", return_value=Mock(free=1)), \
                 patch.object(Path, "home", return_value=self.root), patch("urllib.request.urlopen") as connect:
             options = self.engine.control("status")["catalog"]
-            self.assertEqual(len(options), 10)
-            self.assertEqual(options[-1]["parts"], 9)
+            self.assertEqual(len(options), 17)
+            self.assertEqual(next(r for r in options if r["name"]=="Qwen3 Coder 480B-A35B")["parts"], 6)
+            self.assertEqual(options[-1]["parts"], 13)
             self.assertGreater(options[-1]["size"], 400 * 10**9)
             with self.assertRaisesRegex(ValueError, "disk space"):
                 self.engine.control("ssd-download", options[-1]["name"])

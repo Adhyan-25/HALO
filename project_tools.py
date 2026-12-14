@@ -178,12 +178,26 @@ class Actions:
         self.folder, self.model, self.node = folder, model, node
         self.reads = {}
         self.audit = []
+        self.read_only = False
+        self.stopped = threading.Event()
+        self.review_lock = threading.Lock()
+
+    def reviewer(self, role):
+        worker = Actions(self.folder, role + " - " + self.model, self.node)
+        worker.read_only = True
+        worker.stopped, worker.review_lock = self.stopped, self.review_lock
+        return worker
 
     def ask(self, action, detail=""):
-        if not self.folder.approve(self.folder.root, self.model, action, detail):
-            raise Refused("Denied. Project request stopped.")
+        with self.review_lock:
+            if self.stopped.is_set() or not self.folder.approve(self.folder.root, self.model, action, detail):
+                if self.read_only:
+                    self.stopped.set()
+                raise Refused("Denied. Project request stopped.")
 
     def perform(self, name, args):
+        if self.stopped.is_set() or (self.read_only and name not in ("read_file", "list_files", "search_file")):
+            raise Refused("This agent cannot perform that action.")
         if not isinstance(args, dict) or len(self.audit) >= 5:
             raise Refused("Invalid project action.")
         if name == "run_cli" and set(args) == {"command"}:
@@ -223,6 +237,38 @@ class Actions:
         parts = projects._public_path(rel)
         if any(PureWindowsPath(part).is_reserved() for part in parts):
             raise Refused("Choose a regular project file.")
+        if name == "search_file" and set(args) == {"path", "query"}:
+            query = args["query"]
+            if not isinstance(query, str) or not 1 <= len(query) <= 160 or not query.isprintable() or not _plain(query):
+                raise Refused("Choose a short literal search term.")
+            self.ask("Search " + rel, "Look for " + json.dumps(query) +
+                     " and share up to 10 matching line excerpts with the local model.")
+            with self.folder.directory(parts[:-1]) as root:
+                source = _read(root / parts[-1])
+            matches = []
+            offset = 0
+            for number, line in enumerate(source.splitlines(keepends=True), 1):
+                index = line.find(query)
+                if index >= 0:
+                    start = max(0, index - 80)
+                    matches.append(dict(line=number, offset=offset+start, text=line[start:start+300]))
+                    if len(matches) == 10:
+                        break
+                offset += len(line)
+            self.audit.append("Searched " + rel)
+            return matches
+        if name == "create_file" and set(args) == {"path", "text"}:
+            text = args["text"]
+            if not isinstance(text, str) or not 0 < len(text) <= 4000 or not _plain(text):
+                raise Refused("Choose a short text file.")
+            content = text.encode("utf-8")
+            projects._decode_text(content)
+            self.ask("Create " + rel, text + "\n\nExact content (JSON string)\n" + json.dumps(text, ensure_ascii=False))
+            with self.folder.directory(parts[:-1]) as root:
+                with (root / parts[-1]).open("xb") as stream:
+                    stream.write(content)
+            self.audit.append("Created " + rel)
+            return {"created": rel}
         if name == "read_file" and set(args) <= {"path", "offset"}:
             offset = args.get("offset", 0)
             if type(offset) is not int or not 0 <= offset <= projects.MAX_FILE:

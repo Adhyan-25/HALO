@@ -184,7 +184,18 @@
         </div>
         <section id="project-selection" aria-label="Selected project" hidden>
           <div><strong id="project-name"></strong>
-            <p class="field-note">Choose one local model. Review each folder listing, file read, edit and command in Windows. Answers stay out of history.</p>
+            <p class="field-note">Choose one local model. Approve each file, folder or command in Windows. Answers stay out of history.</p>
+            <label class="project-mode">Workflow
+              <select id="project-workflow">
+                <option value="">One agent</option>
+                <option value="review">Parallel review only</option>
+                <option value="implement">Parallel review, then build</option>
+              </select>
+            </label>
+            <details class="project-help"><summary>How the team works</summary>
+              <p>Two local subagents check the code and tests independently. A lead combines their findings. Review only blocks changes and commands for everyone. Build lets the lead request changes and tests.</p>
+              <p>All three use the selected model. For simultaneous replies, turn on two slots before loading a model. Other engines may queue requests. Team runs use more memory and tokens.</p>
+            </details>
           </div>
           <button type="button" class="chip-button" id="remove-project">Disconnect</button>
         </section>
@@ -330,17 +341,10 @@
           </div>
         </div>
         <div id="ram-ssd" hidden>
-          <h3>Run from SSD</h3>
-          <p class="field-note">Open a trusted GGUF file. For a split model, choose the first part. Large models can be slow.</p>
-          <div class="ram-actions">
-            <select id="ram-files" aria-label="GGUF on disk"></select>
-            <button id="ram-load" type="button" class="button button-secondary compact">Load GGUF</button>
-            <button id="ram-browse" type="button" class="text-button">Browse files</button>
-            <label><input id="ram-no-gpu" type="checkbox"> CPU only</label>
-          </div>
+          <h3>Download and run models</h3>
           <details id="ram-library" hidden>
-            <summary>Download a GGUF model</summary>
-            <p class="field-note">All sizes are available, even above your RAM. Large models may be very slow or fail to load.</p>
+            <summary>Download a model</summary>
+            <p class="field-note">For coding, try Qwen2.5 Coder 7B first. Very large models can be slow or fail to load even from SSD.</p>
             <div class="ram-actions">
               <select id="ram-catalog" aria-label="GGUF to download"></select>
               <button type="button" id="ram-get" class="button button-secondary compact">Download</button>
@@ -351,6 +355,20 @@
               <button type="button" id="ram-default" class="text-button" hidden>Use default</button>
               <a id="ram-source" class="text-link" target="_blank" rel="noopener noreferrer">Model &amp; license</a>
             </div>
+          </details>
+          <p class="field-note">Download once, then choose RAM for speed or SSD to use less memory. For a split file, open the first part.</p>
+          <div class="ram-actions">
+            <select id="ram-files" aria-label="GGUF on disk"></select>
+            <button id="ram-load" type="button" class="button button-secondary compact">Run from SSD</button>
+            <button id="ram-resident" type="button" class="button button-secondary compact">Load in RAM</button>
+            <button id="ram-browse" type="button" class="text-button">Browse files</button>
+          </div>
+          <p class="field-note" id="ram-fit"></p>
+          <details class="project-help">
+            <summary>Advanced loading options</summary>
+            <label><input id="ram-parallel" type="checkbox"> Two slots for parallel agents</label>
+            <p class="field-note">Allows two requests at once, each with 4,096 tokens. Uses extra memory. Reload the model to change this.</p>
+            <label><input id="ram-no-gpu" type="checkbox"> CPU only</label>
           </details>
         </div>
         <div id="ram-starter" hidden>
@@ -574,7 +592,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>Run a model in RAM or from SSD with HALO for Windows. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose a single agent or parallel code and test reviewers. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>

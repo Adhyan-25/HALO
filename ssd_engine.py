@@ -1,4 +1,4 @@
-"""Offline, memory-mapped GGUF inference for the Windows installer."""
+"""Offline, resident or memory-mapped GGUF inference for the Windows installer."""
 import ctypes
 import hashlib
 import os
@@ -111,6 +111,8 @@ def bind_lifetime(process):
 class MappedModel:
     def __init__(self, folder, path, info, cpu, env, token):
         verify(folder)
+        resident = info.get("resident", False)
+        slots = info.get("slots", 1)
         self.info = info
         self.ready = False
         with socket.socket() as sock:
@@ -119,7 +121,8 @@ class MappedModel:
         args = [str(folder / "llama-server.exe"), "-m", str(path), "--alias", info["id"],
                 "--host", "127.0.0.1", "--port", str(self.port), "--offline", "--no-ui",
                 "--no-agent", "--no-mmproj", "--no-warmup", "--no-repack", "--load-mode",
-                "mmap", "--lazy-mode", "on", "--cpu-moe", "--parallel", "1", "-c", str(CONTEXT),
+                "none" if resident else "mmap", "--lazy-mode", "off" if resident else "on",
+                "--cpu-moe", "--parallel", str(slots), "-c", str(info["context"] * slots),
                 "-b", "64", "-ub", "32", "--cache-ram", "0", "--reasoning", "off",
                 "--no-context-shift", "-t", str(min(4, os.cpu_count() or 1))]
         if cpu:

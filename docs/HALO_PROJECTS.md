@@ -2,9 +2,11 @@
 
 ## Windows Workbench
 
-Choose a local Ollama model with tools or a built-in RAM or SSD model, then **+ → Project folder**. The native picker selects a local folder for up to 30 minutes. Select it again to renew. Disconnect or start a new chat to remove it. Project requests use one pinned local model and up to five tool calls. The hosted website links to Windows. The standalone CLI retains its separate excerpt and attachment workflows.
+Choose a local Ollama model with tools or a built-in RAM or SSD model, then **+ → Project folder**. The native picker selects a local folder for up to 30 minutes. Select it again to renew. Disconnect or start a new chat to remove it. Project requests use one pinned local model and up to five tool calls per agent. The hosted website links to Windows. The standalone CLI retains its separate excerpt and attachment workflows.
 
-Windows asks before each folder listing, file read, edit and developer command. Denying or closing a review stops that request. Each approved read shares up to 4,000 characters of a UTF-8 text file up to 128 KiB. The model can ask for another offset. HALO skips hidden, generated, linked and sensitive-looking names. Review ordinary files for private information before approving. A file edit replaces one unique passage from the latest approved read. HALO checks the original contents again after approval. A command invalidates previous reads for editing.
+The workflow selector defaults to one agent. Both parallel modes run two separate Pi sessions using the same model, followed by a lead session. Code and test reviewers can list folders, read files and search a named file. Their notes appear in the project activity list. A review-only lead has the same restrictions. A build lead can also request edits and commands. Native approvals appear one at a time. A denial stops the team. Single-slot engines can queue inference. Two slots increase memory use.
+
+Windows asks before each folder listing, file read, search, creation, edit and developer command. Search finds literal text and returns up to ten matching excerpts with line numbers. New text files must be in existing folders and cannot overwrite an existing file. Denying or closing a review stops that request. Each approved read shares up to 4,000 characters of a UTF-8 text file up to 128 KiB. The model can ask for another offset. HALO skips hidden, generated, linked and sensitive-looking names. Review ordinary files for private information before approving. A file edit replaces one unique passage from the latest approved read. HALO checks the original contents again after approval. A command invalidates previous reads for editing.
 
 Supported commands include
 

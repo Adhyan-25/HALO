@@ -49,9 +49,13 @@ The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HA
 ## Run a large model from SSD on Windows
 
 1. Install the latest [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). The EXE-only updater cannot add the engine. You can skip Ollama for this path.
-2. Open **Add models → Run from SSD**. If the RAM engine is running, select **Stop engine** first.
-3. Open **Download a GGUF model**, pick a size and select **Download**. If you already have the weights, skip the download and choose a detected GGUF or use **Browse files**. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
-4. For a downloaded or detected model, select **Load GGUF**. Choose **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
+2. Open **RAM / SSD → Download a model** or **Add models**. If the RAM engine is running, select **Stop engine** first.
+3. Open **Download a model**, pick a size and select **Download**. If you already have the weights, skip the download and choose a detected GGUF or use **Browse files**. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
+4. For a downloaded or detected model, select **Run from SSD** or **Load in RAM**. For concurrent model requests, enable **Advanced loading options → Two slots for parallel agents** before loading. Choose **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
+
+### Coding with a local team
+
+Choose **+** and **Project folder**, then select **Parallel review only** or **Parallel review, then build**. One subagent checks the code while another looks for edge cases and tests. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
 
 ### GGUF downloads
 
@@ -66,6 +70,9 @@ Every PC sees the same list. HALO checks free disk space for the remaining files
 | GPT-OSS 120B | 62.77 GB |
 | Qwen3 235B-A22B | 142.15 GB |
 | DeepSeek R1 671B | 404.43 GB |
+| Qwen2.5 Coder 7B / 14B / 32B | 4.68 / 8.99 / 19.85 GB |
+| Qwen3 Coder 30B-A3B / Next 80B / 480B-A35B | 18.56 / 48.53 / 290.06 GB |
+| Kimi K2 1T | 620.78 GB |
 
 Use **Choose folder** to save to another local drive. The default folder is %LOCALAPPDATA%\Relay\LocalEngine\GGUF. HALO streams one file at a time and verifies each SHA-256 before making it available. **Pause download** keeps partial files. To resume after restarting, choose the same parent folder and model again. Use **Browse files** to load other compatible GGUF models.
 
@@ -75,7 +82,7 @@ HALO sets no time limit on SSD loading or generation. Use **Stop engine** during
 
 HALO ships [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). It maps weights from disk, lets Windows cache pages in RAM, keeps expert weights on the CPU side and fits other layers to a compatible Vulkan GPU when possible. The displayed GB figure is the size of the files. Actual RAM and VRAM usage varies. An SSD helps when the active weights exceed RAM. Loading and even a short answer can take minutes.
 
-This mode supports text generation on compatible GGUF architectures and quantizations. It uses one model at a time, a 2,048-token context and up to 512 new tokens per request. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
+This mode supports text generation on compatible GGUF architectures and quantizations. It uses one model at a time, a 2,048-token context by default and up to 512 new tokens per request. Two-slot mode allocates 4,096 tokens per slot. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
 
 ## Web and cloud models
 

@@ -28,6 +28,18 @@ function initRamEngine() {
     }
     local("status").textContent = status.textContent;
   }
+  function openLibrary() {
+    local("manage").click();
+    get("library").open = true;
+    catalog.focus();
+    get("library").scrollIntoView({block:"center"});
+  }
+  function fitMessage(row, free) {
+    if (!row || free == null) return "";
+    const needed = Math.ceil(row.size / 1024**3 + (get("parallel").checked ? 2 : 1));
+    return "About " + needed + " GiB RAM needed, " + free + " GiB free. " +
+      (free < needed ? "Try SSD or a smaller model." : "May fit in RAM.");
+  }
   function showLocal(data) {
     if (!dialog.open) return;
     const rows = data.models || [];
@@ -52,6 +64,10 @@ function initRamEngine() {
         choice("Browse GGUF files", "Choose a file on this computer", () => open());
         choice("Back", "RAM and SSD options", () => { diskList = false; showLocal(data); });
       } else {
+        if (data.catalog?.length) choice("Download a model", "See sizes, coding models and available space", openLibrary);
+        for (const file of (data.files || []).filter(row => data.available >= row.size / 1024**3 + (get("parallel").checked ? 2 : 1))) {
+          choice(file.name, "Load in RAM - " + weightSize(file), () => { pickLoaded = true; update("ram", file.id); });
+        }
         choice("Run in RAM", "Start the engine and find models that fit in memory", () => update("start"));
         if (data.ssd) choice("Run from SSD", "Load a GGUF from disk · Uses less RAM", () => { diskList = true; showLocal(data); });
         else choice("Install SSD support", "Get the Windows installer", () => get("install").click());
@@ -65,11 +81,15 @@ function initRamEngine() {
       if (rows.length && !mapped) local("status").textContent = "Choose a model to use in chat · " + (data.device || "CPU")
         + (data.available == null ? "" : " · " + data.available + " GiB RAM free");
       for (const row of rows) {
-        const info = mapped ? "SSD · " + weightSize(row) : row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
+        const info = mapped ? (row.resident ? "RAM" : "SSD") + " · " + weightSize(row) : row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
         choice(row.name, info + (row.loaded ? " · Loaded" : ""), () => useModel(mapped ? "ssd" : "magnitude", row.id));
       }
       if (!mapped) choice("Choose GGUF folder", "Scan another folder for RAM models", () => update("folder"));
-      choice(mapped ? "Choose another SSD model" : "Switch to SSD", "Stop the current engine and browse files",
+      choice("Stop and download a model", "Unload this model to open the download list", async () => {
+        await update("stop");
+        if (state === "off" && !get("library").hidden && dialog.open) openLibrary();
+      });
+      choice(mapped ? "Choose another GGUF" : "Switch to SSD", "Stop the current engine and browse files",
         () => { diskList = true; update("stop"); });
       if (mapped) choice("Switch to RAM", "Unload this model and find models that fit", async () => {
         diskList = false;
@@ -110,7 +130,8 @@ function initRamEngine() {
       const location = (data.defaultFolder ? "HALO folder" : "Selected folder") + " (" + data.drive + ")";
       get("space").textContent = "Hugging Face · Q4_K_M · " + row.parts + (row.parts === 1 ? " file" : " files")
         + " · " + location + " · " + weightSize({size:data.free}) + " free."
-        + (row.complete ? " Already on disk." : short ? " Choose a drive with more space." : "");
+        + (row.complete ? " Already on disk." : short ? " Choose a drive with more space." : "")
+        + " " + fitMessage(row, data.available);
       get("source").href = "https://huggingface.co/" + row.repo + "/tree/" + row.revision;
       download.textContent = row.complete ? "On disk" : (row.saved ? "Resume" : "Download") + " · " + weightSize({size:row.size-row.saved});
       download.disabled = row.complete || short;
@@ -125,7 +146,7 @@ function initRamEngine() {
     if (action !== "status") polls = 0;
     const buttons = panel.querySelectorAll("button");
     buttons.forEach(button => { button.disabled = true; });
-    const messages = {"ssd-folder":"Choose a folder for GGUF downloads.", "ssd-download":"Starting download…", cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
+    const messages = {ram:"Loading into memory...", "ram-cpu":"Loading into memory on CPU...","ssd-folder":"Choose a folder for GGUF downloads.", "ssd-download":"Starting download…", cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
       ssd:model ? "Mapping model files…" : "Choose a trusted GGUF file.",
       "ssd-cpu":model ? "Mapping model files for CPU…" : "Choose a trusted GGUF file.",
       folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
@@ -139,7 +160,8 @@ function initRamEngine() {
     try {
       const response = await fetch("/api/ram-engine", {
         method:"POST", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
-        body:JSON.stringify({action, model})
+        body:JSON.stringify({action, model, ...(["ssd", "ssd-cpu", "ram", "ram-cpu"].includes(action)
+          && get("parallel").checked ? {parallel:true} : {})})
       });
       if (response.status === 404) {
         local("status").textContent = "Local engines require the Windows installer.";
@@ -167,7 +189,14 @@ function initRamEngine() {
         const selected = data.downloaded?.id || files.value;
         files.replaceChildren(...data.files.map(row => new Option(row.name + " · " + weightSize(row), row.id)));
         if (data.files.some(row => row.id === selected)) files.value = selected;
-        files.hidden = get("load").hidden = !data.files.length;
+        files.hidden = get("load").hidden = get("resident").hidden = !data.files.length;
+        files.onchange = () => {
+          const row = data.files[files.selectedIndex];
+          get("fit").textContent = fitMessage(row, data.available);
+          get("resident").disabled = !row || data.available == null ||
+            data.available < row.size / 1024**3 + (get("parallel").checked ? 2 : 1);
+        };
+        get("parallel").onchange = () => { files.onchange(); catalog.onchange?.(); };
       }
       get("refresh").hidden = !running;
       get("choices").hidden = !rows.length;
@@ -183,7 +212,7 @@ function initRamEngine() {
       } else if (!running) {
         status.textContent = "Find compatible models already on this PC. HALO uses a GPU when available.";
         if (data.downloaded) {
-          status.textContent = "Download verified. Select Load GGUF to start.";
+          status.textContent = "Download verified. Choose Load in RAM or Run from SSD.";
           get("library").open = false;
         } else if (data.downloadError) status.textContent = data.downloadError;
         else if (previous === "transferring") status.textContent = "Paused. Resume the same model in this folder.";
@@ -198,7 +227,8 @@ function initRamEngine() {
           const row = rows[select.selectedIndex];
           if (!row) return;
           if (data.mapped) {
-            status.textContent = "SSD · " + weightSize(row) + " mapped · " + device + ". Text only · 2,048 tokens.";
+            status.textContent = data.mapped.resident ? "RAM - " + weightSize(row) + " loaded. " + device : "SSD · " + weightSize(row) + " mapped · " + device + ".";
+            status.textContent += data.mapped.slots === 2 ? " Two slots, 4,096 tokens each." : " Text only, 2,048 tokens.";
             return;
           }
           const usage = row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
@@ -229,7 +259,7 @@ function initRamEngine() {
       list.inert = false;
       local("stop").disabled = false;
       buttons.forEach(button => { button.disabled = false; });
-      if (state === "off") catalog.onchange?.();
+      if (state === "off") { catalog.onchange?.(); files.onchange?.(); }
     }
   }
 
@@ -242,6 +272,7 @@ function initRamEngine() {
   get("cpu").onclick = () => update("cpu");
   const load = model => update(get("no-gpu").checked ? "ssd-cpu" : "ssd", model);
   get("load").onclick = () => load(files.value);
+  get("resident").onclick = () => update(get("no-gpu").checked ? "ram-cpu" : "ram", files.value);
   get("browse").onclick = () => load();
   get("folder").onclick = () => update("folder");
   get("refresh").onclick = () => { polls = 0; refreshRamEngine(); };

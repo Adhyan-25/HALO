@@ -18,7 +18,7 @@ const POLICIES = {
 
 const PROVIDERS = {
   ssd: {
-    id: "ssd", name: "SSD · llama.cpp", short: "SSD", requiresKey: false, localOnly: true,
+    id: "ssd", name: "GGUF · llama.cpp", short: "GGUF", requiresKey: false, localOnly: true,
     tierHint: "Local inference with memory-mapped GGUF", docsUrl: "https://github.com/ggml-org/llama.cpp"
   },
   magnitude: {
@@ -1003,7 +1003,7 @@ function renderLibraryCard(record) {
   if (!model.suggestedDownload && actualId !== model.label && model.model !== "auto") card.append(id);
 
   if (model.provider === "ssd") {
-    card.append(element("p","field-note","Local text model. Windows caches active GGUF pages in RAM."));
+    card.append(element("p","field-note","Local GGUF. Load into memory or let Windows cache the parts you use from disk."));
   } else if (model.provider === "magnitude") {
     card.append(element("p","field-note","Local text model. Magnitude manages RAM, GPU and disk usage."));
   } else if (access === "offline" && runtimeInfo.desktop && runtimeInfo.runtime === "local") {
@@ -3276,6 +3276,7 @@ async function chooseProject() {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
+    documentUI("project-workflow").value = "";
     documentUI("project-name").textContent = selected.name;
     documentUI("project-selection").hidden = false;
     documentUI("document-result").hidden = true;
@@ -3548,10 +3549,18 @@ async function runExecution(compare) {
     busy = true;
     runButton.disabled = true;
     panel.hidden = false;
+    const workflow = documentUI("project-workflow");
+    workflow.disabled = true;
     documentUI("remove-project").disabled = true;
     panel.replaceChildren(element("p", "", project ? "Local Pi is working. Review project requests in the Windows approval window." : "Local Pi is checking the attachment…"));
     try {
-      if (project) attachments.project = project.id;
+      if (project) {
+        attachments.project = project.id;
+        if (workflow.value) {
+          attachments.workflow = workflow.value;
+          panel.textContent = "Code and test reviewers are working. The lead will combine their findings. Review any file requests in Windows.";
+        }
+      }
       else if (imageAttachment) attachments.image = await fileImageBase64(imageAttachment.file);
       else attachments.document = piDocumentText(agentAttachment);
       if (!current() || form.elements.goal.value.trim() !== submittedGoal || composerPinnedId !== route.pinnedId)
@@ -3569,11 +3578,16 @@ async function runExecution(compare) {
     } finally {
       busy = false;
       runButton.disabled = false;
+      workflow.disabled = false;
       documentUI("remove-project").disabled = false;
       if (project && current()) {
         panel.append(element("h3", "", audit.length ? "Project activity" : "No project actions completed."));
         for (const action of audit) {
-          if (typeof action === "string") panel.append(element("p", "field-note", action));
+          if (action.reviewer) {
+            const details = element("details", "project-command");
+            details.append(element("summary", "", action.reviewer), element("pre", "", action.findings));
+            panel.append(details);
+          } else if (typeof action === "string") panel.append(element("p", "field-note", action));
           else {
             const details = element("details", "project-command");
             details.open = action.exit !== 0;
