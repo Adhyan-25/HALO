@@ -440,13 +440,17 @@ class Handler(BaseHTTPRequestHandler):
                     if set(body) - {"action", "model"} or not isinstance(body.get("model", ""), str):
                         raise ValueError()
                 elif body not in [{"action": a} for a in ("start", "cpu", "stop", "status", "folder", "download", "cancel",
-                                                        "ssd-folder", "ssd-default")]:
+                                                        "ssd-folder", "ssd-default", "team-files", "team-add")]:
                     raise ValueError()
             except (ValueError, TypeError):
                 return self.respond(400, {"error": "Choose an engine action."})
             # Allow the user to interrupt even an hours-long mapped generation.
-            if body["action"] == "stop" and engine.mapped:
+            if body["action"] == "stop" and (engine.mapped or engine.team):
                 with engine.lock:
+                    if engine.team:
+                        engine.team.cancel()
+                        if not engine.mapped:
+                            return self.respond(200, {"state": "team-stopped"})
                     if engine.mapped:
                         engine.stop()
                         return self.respond(200, engine.disk_options())

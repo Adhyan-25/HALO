@@ -3253,7 +3253,38 @@ const teamTasks = [
   "Identify documentation and examples to update."
 ];
 
+let teamFiles = [], teamFree = null, teamScan = 0;
+
+async function scanTeamFiles(add = false) {
+  const scan = ++teamScan;
+  const note = documentUI("team-file-status");
+  const buttons = [documentUI("team-add"), documentUI("team-refresh")];
+  buttons.forEach(button => button.disabled = true);
+  note.textContent = add ? "Choose a trusted GGUF file." : "Looking for models...";
+  try {
+    const response = await fetch("/api/ram-engine", {
+      method:"POST", redirect:"error", headers:{"Content-Type":"application/json","X-HALO-Setup":"1"},
+      body:JSON.stringify({action:add ? "team-add" : "team-files"})
+    });
+    const data = await response.json();
+    if (scan !== teamScan) return;
+    if (!response.ok || data.state !== "team-files") throw new Error(data.error || "Use the latest Windows installer for GGUF files.");
+    teamFiles = data.files;
+    teamFree = data.available;
+    note.textContent = (teamFiles.length ? teamFiles.length + " GGUF file" + (teamFiles.length === 1 ? "" : "s") : "Browse to add a GGUF")
+      + (teamFree == null ? "" : " / " + teamFree + " GiB RAM free");
+    updateTeamModels();
+  } catch (error) {
+    if (scan === teamScan) note.textContent = error.message;
+  } finally {
+    if (scan === teamScan) buttons.forEach(button => button.disabled = false);
+  }
+}
+
 function resetTeam() {
+  teamScan++;
+  teamFiles = [];
+  teamFree = null;
   documentUI("project-workflow").value = "";
   teamSetup.hidden = true;
   teamSetup.open = false;
@@ -3263,28 +3294,48 @@ function resetTeam() {
 }
 
 function teamModels() {
-  return MODELS.filter(m => !m.isCloud && m.model !== "auto" && isModelReady(m))
+  const active = MODELS.filter(m => !m.isCloud && m.model !== "auto" && isModelReady(m))
     .map(taskModel).filter(m => engineAgentModel(m) || (m.provider === "ollama" && m.verifiedVersion));
+  const files = teamFiles.filter(file => !active.some(m => m.provider === "ssd" && m.model === file.id));
+  return active.concat(files.map(file => ({
+    id:"file:" + file.id, model:file.id, provider:"ssd", label:file.name, file
+  })));
+}
+
+function showTeamPlacement(row, choices) {
+  const file = choices.find(m => m.id === row.querySelector("select").value)?.file;
+  const placement = row.querySelector(".team-placement");
+  placement.hidden = !file;
+  if (!file) return;
+  const short = teamFree != null && teamFree < file.size / 1024**3 + 1;
+  const select = placement.querySelector("select");
+  select.options[1].disabled = short;
+  placement.querySelector("span").textContent = (file.size / 1e9).toFixed(2) + " GB" +
+    (short ? " / Not enough RAM. Choose SSD." : " / CPU");
 }
 
 function updateTeamModels() {
   if (teamSetup.hidden || teamConfig.disabled) return;
   const choices = teamModels();
-  for (const menu of teamRows.querySelectorAll("select")) {
+  for (const row of teamRows.children) {
+    const menu = row.querySelector("select");
     const previous = menu.value;
     menu.replaceChildren(new Option("Same as lead", ""), ...choices.map(m =>
-      new Option(m.label + " / " + (m.provider === "ollama" ? "Ollama" : "Built-in"), m.id)));
+      new Option(m.label + " / " + (m.file ? "GGUF" : m.provider === "ollama" ? "Ollama" : "Loaded"), m.id)));
     if (previous && !choices.some(m => m.id === previous)) {
       menu.add(new Option("Unavailable - choose again", previous));
     }
     menu.value = previous;
+    showTeamPlacement(row, choices);
   }
 }
 
 function configureTeam() {
+  const opening = teamSetup.hidden;
   teamSetup.hidden = !documentUI("project-workflow").value;
   if (teamSetup.hidden) return;
   teamSetup.open = true;
+  if (opening) void scanTeamFiles();
   const count = Number(teamCount.value);
   const all = teamLimit.selectedIndex === teamLimit.length - 1;
   const limit = all ? count : Math.min(count, Number(teamLimit.value));
@@ -3302,7 +3353,14 @@ function configureTeam() {
     task.maxLength = 500;
     task.rows = 2;
     task.value = teamTasks[i];
-    row.append(title, menu, task);
+    const placement = element("div", "team-placement");
+    const mode = element("select");
+    mode.setAttribute("aria-label", title.textContent + " loading mode");
+    mode.add(new Option("Run from SSD", "ssd"));
+    mode.add(new Option("Load in RAM", "ram"));
+    placement.append(mode, element("span"));
+    menu.onchange = () => showTeamPlacement(row, teamModels());
+    row.append(title, menu, placement, task);
     teamRows.append(row);
   }
   Array.from(teamRows.children).forEach((row, i) => { row.hidden = i >= count; });
@@ -3320,6 +3378,11 @@ function teamAssignments(lead) {
       row.querySelector(model ? "textarea" : "select").focus();
       throw new Error((model ? "Enter a task" : "Choose an available local model") + " for agent " + (i + 1) + ".");
     }
+    if (model.file) {
+      const mode = row.querySelector(".team-placement select");
+      if (mode.selectedOptions[0]?.disabled) throw new Error("Choose SSD for agent " + (i + 1) + " or free more RAM.");
+      return {task, modelId:model.model, provider:"ssd", mode:mode.value};
+    }
     return {task, modelId:model.model, ...(model.provider === "ollama"
       ? {expectedDigest:model.verifiedVersion} : {provider:model.provider})};
   });
@@ -3327,7 +3390,7 @@ function teamAssignments(lead) {
 }
 
 const teamPhases = {
-  queued:"Queued", "waiting-team":"Waiting for agents", "waiting-model":"Waiting for model",
+  loading:"Loading GGUF", queued:"Queued", "waiting-team":"Waiting for agents", "waiting-model":"Waiting for model",
   running:"Working", generating:"Generating", "waiting-review":"Waiting for review",
   approval:"Needs your approval", tool:"Using tool", done:"Done", failed:"Failed", stopped:"Stopped"
 };
@@ -3358,7 +3421,7 @@ function teamProgress(panel, team, lead) {
   const models = teamModels();
   team.agents.forEach((agent, i) => {
     const model = models.find(m => m.provider === (agent.provider || "ollama") && m.model === agent.modelId);
-    add(i, model?.label || agent.modelId, agent.task);
+    add(i, (model?.label || agent.modelId) + (agent.mode ? " / " + agent.mode.toUpperCase() : ""), agent.task);
   });
   add(-1, lead, "Combine findings and answer");
   panel.replaceChildren(board);
@@ -3942,6 +4005,8 @@ const teamSetup = documentUI("team-setup"), teamConfig = documentUI("team-config
 const teamCount = documentUI("team-count"), teamLimit = documentUI("team-limit");
 const teamRows = documentUI("team-rows");
 documentUI("project-workflow").onchange = teamCount.onchange = configureTeam;
+documentUI("team-add").onclick = () => scanTeamFiles(true);
+documentUI("team-refresh").onclick = () => scanTeamFiles();
 documentUI("choose-project").onclick = chooseProject;
 documentUI("remove-project").onclick = () => { disconnectProject(); form.elements.goal.focus(); };
 document.querySelector("#pi-toggle").onclick = () => {

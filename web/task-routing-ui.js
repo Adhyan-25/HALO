@@ -170,6 +170,7 @@ function initRamEngine() {
       }
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
+      if (data.state === "team-stopped") return;
       const previous = state;
       state = data.state;
       const portable = state === "portable", running = state === "running", downloading = state === "downloading";

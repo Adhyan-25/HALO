@@ -1,4 +1,5 @@
 """Private Magnitude and memory-mapped GGUF inference for the Windows installer."""
+from contextlib import contextmanager
 import hashlib
 import http.client
 import json
@@ -118,6 +119,8 @@ class Engine:
         self.progress = self.download_error = None
         self.rescan = False
         self.library = self.data / "GGUF"
+        self.picked = {}
+        self.team = None
         self.transfer = None
         self.downloaded = None
 
@@ -135,12 +138,25 @@ class Engine:
         finally:
             self.transfer = None
 
+    def gguf_choices(self):
+        choices = ssd_engine.discover(self.data, self.library)
+        for key, path in list(self.picked.items()):
+            try:
+                info = ssd_engine.model_info(path)
+                if info["id"] == key:
+                    choices[key] = path, info
+                    continue
+            except (ValueError, OSError):
+                pass
+            del self.picked[key]
+        return choices
+
     def disk_options(self):
         installed = (self.root / "llama/llama-server.exe").is_file()
         if not installed:
             return dict(state="off", ssd=False, files=[])
         self.library.mkdir(parents=True, exist_ok=True)
-        files = [info for _, info in ssd_engine.discover(self.data, self.library).values()]
+        files = [info for _, info in self.gguf_choices().values()]
         selected = self.downloaded
         self.downloaded = None
         return dict(state="off", ssd=True, files=files, downloaded=selected, available=_ram_gb(available=True),
@@ -179,6 +195,8 @@ class Engine:
 
     def stop(self):
         with self.lock:
+            if self.team:
+                self.team.cancel()
             proc = self.process
             if proc is not None:
                 self.port = self.token = None
@@ -209,7 +227,7 @@ class Engine:
         if self.process or self.closed:
             raise ValueError("Stop the current engine before loading a GGUF.")
         if model:
-            choice = ssd_engine.discover(self.data, self.library).get(model)
+            choice = self.gguf_choices().get(model)
             if not choice:
                 raise ValueError("That GGUF changed or moved. Refresh the model list.")
             path, info = choice
@@ -219,6 +237,7 @@ class Engine:
                 return
             path = Path(picked[0])
             info = ssd_engine.model_info(path)
+            self.picked[info["id"]] = path
         if not valid_slots(parallel):
             raise ValueError("Choose between one and six slots.")
         slots = 1 + int(parallel) if type(parallel) is bool else parallel
@@ -331,6 +350,16 @@ class Engine:
         with self.lock:
             if not (self.root / EXE).is_file():
                 return {"state": "portable"}
+            if action in ("team-files", "team-add"):
+                if not (self.root / "llama/llama-server.exe").is_file():
+                    raise ValueError("Install HALO for Windows to run GGUF files.")
+                if action == "team-add":
+                    picked = self.file_picker() if self.file_picker else None
+                    if picked:
+                        path = Path(picked[0])
+                        self.picked[ssd_engine.model_info(path)["id"]] = path
+                return dict(state="team-files", files=[info for _, info in self.gguf_choices().values()],
+                            active=self.mapped.info if self.mapped else None, available=_ram_gb(available=True))
             if action in ("start", "cpu") and not self.process:
                 self.cpu_only = action == "cpu"
                 action = "start"
@@ -410,3 +439,75 @@ class Engine:
             if not self.process:
                 return self.disk_options()
             return {"state": "running", "starter": (self.data / "models" / STARTER).exists()}
+
+
+class AgentModels:
+    """Keep temporary GGUF servers separate from the chat engine and its credentials."""
+
+    def __init__(self, parent, stopped):
+        self.parent, self.stopped = parent, stopped
+        self.sessions = {}
+        self.reserved = 0
+
+    def __enter__(self):
+        with self.parent.lock:
+            if self.parent.closed or self.parent.team:
+                raise ValueError("The model engine is busy or closing.")
+            self.parent.team = self
+            self.budget = _ram_gb(available=True)
+        return self
+
+    def cancel(self):
+        with self.parent.lock:
+            self.stopped.set()
+            for child in self.sessions.values():
+                child.close()
+
+    def __exit__(self, *_):
+        with self.parent.lock:
+            self.parent.team = None
+            for child in self.sessions.values():
+                child.close()
+
+    @contextmanager
+    def use(self, model, mode, slots):
+        key = (model, mode)
+        with self.parent.lock:
+            if self.stopped.is_set() or self.parent.closed:
+                raise ValueError("Team stopped.")
+            child = self.sessions.get(key)
+            if not child:
+                choice = self.parent.gguf_choices().get(model)
+                if not choice:
+                    raise ValueError("This GGUF moved or changed. Refresh team models.")
+                path, info = choice
+                # Reserve combined headroom while other workers are still loading.
+                required = (info["size"] / 1024**3 if mode == "ram" else 0) + slots
+                if self.budget is None or self.reserved + required > self.budget:
+                    raise ValueError("Not enough memory. Try SSD or run fewer agents at once.")
+                child = Engine(self.parent.root, self.parent.data, None)
+                child.library = self.parent.library
+                child.picked[model] = path
+                child.users, child.reservation = 0, required
+                # Extra models stay on CPU so separate servers cannot each claim the same GPU.
+                child.open_ssd(True, model, resident=mode == "ram", parallel=slots)
+                self.sessions[key] = child
+                self.reserved += required
+            child.users += 1
+        try:
+            while not self.stopped.is_set():
+                proc = child.process
+                if not proc or proc.poll() is not None:
+                    raise ValueError("The assigned GGUF could not load. Check memory and model compatibility.")
+                if child.inventory()["data"]:
+                    yield child
+                    return
+                self.stopped.wait(.25)
+            raise ValueError("Team stopped.")
+        finally:
+            with self.parent.lock:
+                child.users -= 1
+                if not child.users:
+                    self.sessions.pop(key)
+                    self.reserved -= child.reservation
+                    child.close()

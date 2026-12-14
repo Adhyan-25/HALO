@@ -280,6 +280,9 @@ def check_ram_engine(browser, host):
         if (url === '/api/models') return json({local_models:[],magnitude_models:models});
         if (url !== '/api/ram-engine') return base(url,opts);
         const {action} = JSON.parse(opts.body);
+        if (action === 'team-files' || action === 'team-add') return json({state:'team-files', available:5,
+          files:[{name:'Small', id:'local:ssd-'+'a'.repeat(24),size:1e9},
+                 {name:'Big', id:'local:ssd-'+'b'.repeat(24),size:10e9}]});
         if (action === 'folder') models=[{id:'local:fixture',name:'Tiny fixture',context:8192,ram:2.5,vram:1.2,loaded:true}];
         if (['start','cpu','folder'].includes(action)) state = 'running';
         if (action === 'download') state = 'downloading';
@@ -351,6 +354,11 @@ def check_ram_engine(browser, host):
     page.locator("#team-limit").select_option("2")
     page.get_by_label("Agent 2 model").select_option("ollama:other:7b")
     page.get_by_label("Agent 2 task").fill("Check dates")
+    page.locator("#team-add").click()
+    page.get_by_label("Agent 3 model").select_option(label="Small / GGUF")
+    page.get_by_label("Agent 3 loading mode").select_option("ram")
+    page.get_by_label("Agent 4 model").select_option(label="Big / GGUF")
+    assert page.get_by_label("Agent 4 loading mode").locator("option[value=ram]").is_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#goal").fill("Review the tests")
     page.locator("#run-button").click()
@@ -359,6 +367,8 @@ def check_ram_engine(browser, host):
     assert "other:7b" in page.locator('.team-progress[data-phase="generating"]').inner_text()
     assert page.evaluate("teamCall.team.parallel===2 && teamCall.team.agents[1].task==='Check dates'")
     assert page.evaluate("teamCall.team.agents[1].expectedDigest==='sha256:'+'1'.repeat(64)")
+    assert page.evaluate("teamCall.team.agents[2].mode==='ram' && teamCall.team.agents[3].mode==='ssd'")
+    assert page.evaluate("teamCall.team.agents[2].modelId!==teamCall.team.agents[3].modelId")
     page.evaluate("finishTeam()")
     page.locator("#document-result summary").wait_for(timeout=8000)
     assert page.locator('.team-progress[data-phase="done"]').count() == 7

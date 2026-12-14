@@ -1,5 +1,6 @@
 """Local bridge for isolated Pi document edits and calculator stages."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -112,14 +113,14 @@ def edit(body, *, runner=None):
     return {"text": proposed["after"], **({"method": "guided-local"} if result.get("method") == "guided-local" else {})}
 
 
-def _interactive_stage(body, actions=None):
+def _interactive_stage(body, actions=None, *, gguf_engine=None):
     """Keep model selection, engine lifetime and inference credentials in the desktop host."""
     import ram_engine
     from providers import ProviderError, relay_stage
 
     _prepare_modules()
     node = _node_executable()
-    engine = ram_engine.engine
+    engine = gguf_engine or ram_engine.engine
     provider = body.get("provider")
     process = engine and engine.process
     if not node or (provider and (not process or bool(engine.mapped) != (provider == "ssd"))):
@@ -162,7 +163,7 @@ def _interactive_stage(body, actions=None):
                     if actions:
                         actions.progress("generating")
                     reply = relay_stage(provider, body["modelId"], event["inference"],
-                                        min(body["maxTokens"], 900), "reply", strict_zero_cost=True)
+                                        min(body["maxTokens"], 900), "reply", strict_zero_cost=True, gguf_engine=gguf_engine)
             finally:
                 if child.poll() is None:
                     child.kill()
@@ -191,7 +192,10 @@ def _assignments(body, team):
             raise EditError(f"Enter a short task for agent {index}.")
         model = row.get("modelId")
         engine = row.get("provider") in ("ssd", "magnitude")
-        if (set(row) != {"task", "modelId", "provider" if engine else "expectedDigest"}
+        if "mode" in row and (row.get("provider") != "ssd" or row["mode"] not in ("ram", "ssd")
+                              or not isinstance(model, str) or not re.fullmatch(r"local:ssd-[0-9a-f]{24}", model)):
+            raise EditError(f"Choose a GGUF file and loading mode for agent {index}.")
+        if (set(row) - {"mode"} != {"task", "modelId", "provider" if engine else "expectedDigest"}
                 or not _valid_text(model, 120) or not re.fullmatch(r"[a-zA-Z0-9._:/-]+", model)
                 or (engine and not model.startswith(("local:", "hf:")))
                 or (not engine and (not isinstance(row["expectedDigest"], str)
@@ -209,6 +213,10 @@ def _team_stage(body, lead, workflow, team=None):
     assignments, limit = _assignments(body, team)
     workers = [lead.reviewer(role, identity["modelId"], i)
                for i, (role, _, identity) in enumerate(assignments)]
+    extra = [(identity["modelId"], identity["mode"]) for _, _, identity in assignments if "mode" in identity]
+    if extra and not ram_engine.engine:
+        raise EditError("Use HALO for Windows to run separate GGUF files.")
+    pool_models = ram_engine.AgentModels(ram_engine.engine, lead.stopped) if extra else None
     mapped = getattr(ram_engine.engine, "mapped", None)
     slots = threading.BoundedSemaphore(mapped.info.get("slots", 1)) if mapped else None
     for worker in workers:
@@ -218,7 +226,8 @@ def _team_stage(body, lead, workflow, team=None):
     def review(index):
         role, task, identity = assignments[index]
         worker = workers[index]
-        gate = slots if identity.get("provider") == "ssd" else None
+        mode = identity.get("mode")
+        gate = slots if identity.get("provider") == "ssd" and not mode else None
         acquired = False
         try:
             if gate:
@@ -227,11 +236,25 @@ def _team_stage(body, lead, workflow, team=None):
                 acquired = True
             if lead.stopped.is_set():
                 raise project_tools.Refused("Project request stopped.")
-            worker.progress("running")
             prompt = (role + ". Read-only. Your assignment: " + task +
                       "\nGive concise findings only. Shared project goal:\n" + body["prompt"])
             stage = dict(identity, prompt=prompt, cli=True, maxTokens=min(320, body["maxTokens"]))
-            result = _interactive_stage(stage, worker)
+            if mode:
+                stage.pop("mode")
+                worker.progress("loading")
+                count = min(limit, extra.count((identity["modelId"], mode)))
+                try:
+                    with pool_models.use(identity["modelId"], mode, count) as child:
+                        worker.progress("running")
+                        result = _interactive_stage(stage, worker, gguf_engine=child)
+                except EditError:
+                    raise
+                except (ValueError, OSError) as exc:
+                    reason = str(exc) if isinstance(exc, ValueError) else "Could not open the GGUF file."
+                    raise EditError(role + " - " + reason) from None
+            else:
+                worker.progress("running")
+                result = _interactive_stage(stage, worker)
             if not isinstance(result.get("text"), str) or not result["text"].strip():
                 raise EditError(role + " returned no findings.")
             worker.progress("done")
@@ -239,6 +262,8 @@ def _team_stage(body, lead, workflow, team=None):
         except Exception:
             stopped = lead.stopped.is_set()
             lead.stopped.set()
+            if pool_models:
+                pool_models.cancel()
             worker.progress("stopped" if stopped else "failed")
             raise
         finally:
@@ -247,7 +272,7 @@ def _team_stage(body, lead, workflow, team=None):
 
     results = []
     try:
-        with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="Pi reviewer") as pool:
+        with (pool_models or nullcontext()), ThreadPoolExecutor(max_workers=limit, thread_name_prefix="Pi reviewer") as pool:
             futures = [pool.submit(review, i) for i in range(len(workers))]
         for future in futures:
             if isinstance(future.exception(), EditError):

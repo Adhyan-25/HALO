@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Parallel GGUF files for local subagents
+
+Windows teams can now assign independent GGUF files in RAM or SSD mode alongside the active chat engine. The picker returns opaque model IDs. The project runner routes each agent to its selected server, shares matching sessions during concurrent use, checks combined estimated memory and releases worker processes. Extra servers run on CPU. Existing file and command approval boundaries remain in place.
+
+Verified simultaneous local inference on Windows with SmolLM2 135M resident and SmolLM2 360M mapped from disk, without Ollama. Checked per-agent mode selection and project approvals with scripted responses in a temporary folder. Large model combinations depend on hardware.
+
 ### Configurable local teams and live Workbench progress
 
 Project workflows support one to six separate Pi sessions, a concurrency limit, individual local model selections and per-agent tasks. The lead runs after reviewers finish. Status events stream over the same local request. Project access stays read-only for subagents, and the lead has a separate action budget. GGUF supports one to six slots with memory checks.

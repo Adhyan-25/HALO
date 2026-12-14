@@ -57,6 +57,12 @@ The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HA
 
 Choose **+** and **Project folder**, then select **Parallel review only** or **Parallel review, then build**. Open **Set up subagents**, choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
 
+#### Different GGUF files without Ollama
+
+1. Load a lead model in **RAM / SSD** and choose **Use in chat**. In **Set up subagents**, set **Run at once** to at least two.
+2. Choose **Same as lead** for one agent. For another, choose a different GGUF from the model menu or add it with **Browse GGUF files**. Select **Load in RAM** or **Run from SSD** for each additional file.
+3. Enter the agents' tasks and send the shared goal. The lead stays loaded. Extra files use CPU processes that close after their last active agent finishes. Distinct files can run together even if the lead has one slot. SSD still needs working memory.
+
 ### GGUF downloads
 
 Every PC sees the same list. HALO checks free disk space for the remaining files plus 1 GiB of headroom. RAM and VRAM do not filter the list. Choose **Model & license** to check terms before downloading. Each download is a pinned Q4_K_M release from Hugging Face.
@@ -82,7 +88,7 @@ HALO sets no time limit on SSD loading or generation. Use **Stop engine** during
 
 HALO ships [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). It maps weights from disk, lets Windows cache pages in RAM, keeps expert weights on the CPU side and fits other layers to a compatible Vulkan GPU when possible. The displayed GB figure is the size of the files. Actual RAM and VRAM usage varies. An SSD helps when the active weights exceed RAM. Loading and even a short answer can take minutes.
 
-This mode supports text generation on compatible GGUF architectures and quantizations. It uses one model at a time, a 2,048-token context by default and up to 512 new tokens per request. With two to six parallel slots, each gets 4,096 tokens. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
+This mode supports text generation on compatible GGUF architectures and quantizations. Each GGUF process uses a 2,048-token context by default and up to 512 new tokens per request. With two to six parallel slots, each gets 4,096 tokens. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
 
 ## Web and cloud models
 

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -49,6 +50,77 @@ class MappedTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.engine.open_ssd(True, None)
             launch.assert_not_called()
+
+    def test_team_private_engines_route_by_identity_and_release_on_last_user(self):
+        other = self.root / "external.gguf"
+        other.write_bytes(b"GGUF" + bytes(100))
+        one, two = (ssd.model_info(p)["id"] for p in (self.path, other))
+        self.engine.picked[two] = other
+        def launch(_, path, info, cpu, env, token):
+            self.assertTrue(cpu)
+            process = Mock()
+            process.poll.return_value = None
+            return Mock(process=process, port=8111 if path == other else 8222,
+                        info=info, inventory=Mock(return_value=[dict(info, provider="ssd",
+                        json=True, disable_reasoning=False)]))
+
+        with patch.object(Path, "home", return_value=self.root), patch.object(ram_engine, "_ram_gb", return_value=8), \
+                patch.object(ssd, "MappedModel", side_effect=launch) as start, \
+                patch.object(ram_engine, "engine", self.engine), patch("providers._magnitude_request") as external, \
+                ram_engine.AgentModels(self.engine, threading.Event()) as pool:
+            with pool.use(one, "ram", 2) as ram, pool.use(two, "ssd", 1) as disk:
+                self.assertTrue(ram.mapped.info["resident"])
+                self.assertFalse(disk.mapped.info["resident"])
+                self.assertNotEqual(ram.token, disk.token)
+                self.assertNotEqual(ram.port, disk.port)
+                ram_server, disk_server = ram.mapped, disk.mapped
+                with pool.use(one, "ram", 2) as shared:
+                    self.assertIs(shared, ram)
+                self.assertEqual(start.call_count, 2)
+                ram_server.stop.assert_not_called()
+                disk.request = Mock(return_value=dict(model=two, choices=[dict(message=dict(content="disk"))]))
+                result = providers.relay_stage("ssd", two, "text", 100, "reply", strict_zero_cost=True, gguf_engine=disk)
+                self.assertEqual(result["text"], "disk")
+                with self.assertRaises(providers.ProviderError):
+                    providers.relay_stage("ssd", one, "text", 100, "reply", gguf_engine=disk)
+                external.assert_not_called()
+            self.assertEqual(pool.reserved, 0)
+            ram_server.stop.assert_called_once()
+            disk_server.stop.assert_called_once()
+            self.assertFalse(pool.sessions)
+        self.assertIsNone(self.engine.team)
+
+    def test_team_cancel_and_combined_memory_limit(self):
+        key = ssd.model_info(self.path)["id"]
+        stopped = threading.Event()
+        with patch.object(Path, "home", return_value=self.root), patch.object(ram_engine, "_ram_gb", return_value=1.5), \
+                patch.object(ssd, "MappedModel") as launch, ram_engine.AgentModels(self.engine, stopped) as pool:
+            launch.return_value.process.poll.return_value = None
+            launch.return_value.inventory.return_value = [{}]
+            with pool.use(key, "ssd", 1):
+                with self.assertRaisesRegex(ValueError, "memory"), pool.use(key, "ram", 1):
+                    self.fail("Combined RAM limit bypassed")
+                pool.cancel()
+                self.assertTrue(stopped.is_set())
+            launch.return_value.stop.assert_called_once()
+        self.assertIsNone(self.engine.team)
+
+    def test_team_picker_never_accepts_changed_files(self):
+        other = self.root / "chosen.gguf"
+        other.write_bytes(b"GGUF" + bytes(120))
+        key = ssd.model_info(other)["id"]
+        for file in (self.root / ram_engine.EXE, self.root / "llama/llama-server.exe"):
+            file.parent.mkdir(exist_ok=True)
+            file.touch()
+        self.engine.file_picker.return_value = [str(other)]
+        with patch.object(Path, "home", return_value=self.root):
+            result = self.engine.control("team-add")
+            self.assertIn(key, [row["id"] for row in result["files"]])
+            self.assertNotIn(str(self.root), json.dumps(result))
+            other.write_bytes(b"GGUF" + bytes(150))
+            with ram_engine.AgentModels(self.engine, threading.Event()) as pool:
+                with self.assertRaisesRegex(ValueError, "changed"), pool.use(key, "ssd", 1):
+                    self.fail("Changed file should be refused")
 
     def test_slot_limits(self):
         for value in (False, True, 1, 2, 3, 4, 5, 6):

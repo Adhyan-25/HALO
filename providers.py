@@ -514,11 +514,12 @@ def magnitude_entries(rows):
     return [item for item in models.values() if item][:40]
 
 
-def _gguf_stage(provider, model, prompt, limit, plain):
-    engine = ram_engine.engine
+def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None):
+    engine = engine or ram_engine.engine
     if provider == "ssd" and (not engine or not engine.mapped or engine.mapped.info["id"] != model):
         raise ProviderError("Reopen this GGUF in Add models.", model=model)
-    entry = next((item for item in magnitude_models() if item["id"] == model
+    inventory = engine.inventory()["data"] if provider == "ssd" else magnitude_models()
+    entry = next((item for item in inventory if item["id"] == model
                   and item.get("provider", "magnitude") == provider), None)
     if not entry:
         raise ProviderError("Local model unavailable. Open Add models to check the engine and free RAM.", model=model)
@@ -565,6 +566,7 @@ def relay_stage(
     progress: Callable[[str], None] | None = None,
     local_context: int | None = None,
     image: Any = None,
+    gguf_engine=None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against a local or cloud provider."""
     provider = provider.strip()
@@ -602,7 +604,7 @@ def relay_stage(
     if provider in ("magnitude", "ssd"):
         if api_key:
             raise ValueError("Local engines do not accept API keys.")
-        return _gguf_stage(provider, model, prompt, limit, plain_reply)
+        return _gguf_stage(provider, model, prompt, limit, plain_reply, engine=gguf_engine)
     if provider == "ollama":
         resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
         if not resolved:
