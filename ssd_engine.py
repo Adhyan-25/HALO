@@ -108,6 +108,23 @@ def bind_lifetime(process):
     return job
 
 
+def gpu_inventory(folder, env):
+    """Use the same Vulkan device names and free-memory view as the bundled server."""
+    verify(folder)
+    try:
+        probe = subprocess.run([str(folder / "llama-server.exe"), "--list-devices"],
+                               env=env, cwd=folder, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=8, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    devices = {}
+    for device, name, total, free in re.findall(
+            rb"^\s*(Vulkan\d+): ([^\r\n]+) \((\d+) MiB, (\d+) MiB free\)", probe.stdout, re.M):
+        devices[device.decode()] = (name.decode(errors="replace"), min(int(total), int(free)))
+    return devices
+
+
 class MappedModel:
     def __init__(self, folder, path, info, cpu, env, token):
         verify(folder)
@@ -122,11 +139,15 @@ class MappedModel:
                 "--host", "127.0.0.1", "--port", str(self.port), "--offline", "--no-ui",
                 "--no-agent", "--no-mmproj", "--no-warmup", "--no-repack", "--load-mode",
                 "none" if resident else "mmap", "--lazy-mode", "off" if resident else "on",
-                "--cpu-moe", "--parallel", str(slots), "-c", str(info["context"] * slots),
+                "--parallel", str(slots), "-c", str(info["context"] * slots),
                 "-b", "64", "-ub", "32", "--cache-ram", "0", "--reasoning", "off",
-                "--no-context-shift", "-t", str(min(4, os.cpu_count() or 1))]
+                "--no-context-shift", "-t", str(info.get("threads", min(4, os.cpu_count() or 1)))]
+        if cpu or info.get("gpu_mib", 0) * 1024**2 < info["size"] + 512 * 1024**2:
+            args.append("--cpu-moe")
         if cpu:
             args.extend(["--device", "none", "--gpu-layers", "0", "--no-op-offload"])
+        elif info.get("gpu"):
+            args.extend(["--device", info["gpu"], "--fit", "on", "--fit-target", str(info["margin"])])
         else:
             args.extend(["--fit-target", "1024"])
         env["LLAMA_API_KEY"] = token

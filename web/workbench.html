@@ -207,13 +207,15 @@
                   <button type="button" id="team-refresh" class="text-button">Refresh</button>
                   <span class="field-note" role="status" id="team-file-status"></span>
                 </div>
+                <label class="team-acceleration"><input type="checkbox" id="team-gpu" checked> Use GPU when available for extra models</label>
+                <p class="field-note">Auto shares GPU memory and chooses RAM or SSD for each file. If memory is tight, some agents may wait.</p>
                 <div id="team-rows"></div>
                 <p class="field-note">Write the shared goal in chat. Each agent gets that goal and its own task. Their findings go to the lead.</p>
               </fieldset>
             </details>
             <details class="project-help"><summary>How the team works</summary>
               <p>Subagents can list, read and search approved files independently. A lead combines their findings. Review only blocks changes and commands for everyone. Build lets the lead request changes and tests.</p>
-              <p>Choose a GGUF in each model menu and select RAM or SSD. Extra files run locally on the CPU and unload after use. SSD still needs some memory. If an agent uses the loaded lead model, it shares its parallel slots. Ollama is optional.</p>
+              <p>Choose a GGUF for each agent. Keep Auto or choose RAM or SSD manually. GPU acceleration can work with either. If GPU startup fails, HALO retries from SSD on CPU. Extra files unload after use. SSD still needs some memory. If an agent uses the loaded lead model, it shares its parallel slots. Ollama is optional.</p>
             </details>
           </div>
           <button type="button" class="chip-button" id="remove-project">Disconnect</button>
@@ -613,7 +615,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose up to six subagents, assign different GGUF models from RAM or SSD without Ollama, and follow each task in chat. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose up to six subagents, assign different GGUF models without Ollama, and follow each task in chat. HALO shares GPU memory and automatically chooses RAM or SSD. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>

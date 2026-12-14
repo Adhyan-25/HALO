@@ -274,6 +274,7 @@ def check_ram_engine(browser, host):
             const emit=value=>controller.enqueue(new TextEncoder().encode(JSON.stringify(value)+"\\n"));
             emit({index:0,phase:"approval",tools:0});
             emit({index:1,phase:"generating",tools:1});
+            emit({index:2,phase:"gpu-ram",tools:0});
             window.finishTeam=()=>{emit({result});controller.close();};
           }}),{headers:{"Content-Type":"application/x-ndjson"}});
         }
@@ -358,6 +359,7 @@ def check_ram_engine(browser, host):
     page.get_by_label("Agent 3 model").select_option(label="Small / GGUF")
     page.get_by_label("Agent 3 loading mode").select_option("ram")
     page.get_by_label("Agent 4 model").select_option(label="Big / GGUF")
+    assert page.get_by_label("Agent 4 loading mode").input_value() == "auto"
     assert page.get_by_label("Agent 4 loading mode").locator("option[value=ram]").is_disabled()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#goal").fill("Review the tests")
@@ -367,7 +369,8 @@ def check_ram_engine(browser, host):
     assert "other:7b" in page.locator('.team-progress[data-phase="generating"]').inner_text()
     assert page.evaluate("teamCall.team.parallel===2 && teamCall.team.agents[1].task==='Check dates'")
     assert page.evaluate("teamCall.team.agents[1].expectedDigest==='sha256:'+'1'.repeat(64)")
-    assert page.evaluate("teamCall.team.agents[2].mode==='ram' && teamCall.team.agents[3].mode==='ssd'")
+    assert page.evaluate("teamCall.team.gpu && teamCall.team.agents[2].mode==='ram' && teamCall.team.agents[3].mode==='auto'")
+    assert "GPU auto + RAM" in page.locator(".team-board").inner_text()
     assert page.evaluate("teamCall.team.agents[2].modelId!==teamCall.team.agents[3].modelId")
     page.evaluate("finishTeam()")
     page.locator("#document-result summary").wait_for(timeout=8000)

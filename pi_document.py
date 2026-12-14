@@ -181,7 +181,7 @@ def _assignments(body, team):
             ("Code reviewer", "Identify relevant files, causes and a minimal implementation plan.", identity),
             ("Test reviewer", "Identify edge cases, likely regressions and specific tests.", identity),
         ], 2
-    if not isinstance(team, dict) or set(team) != {"agents", "parallel"}:
+    if not isinstance(team, dict) or set(team) - {"gpu"} != {"agents", "parallel"} or type(team.get("gpu", True)) is not bool:
         raise EditError("Choose a valid team.")
     rows, limit = team["agents"], team["parallel"]
     if (not isinstance(rows, list) or type(limit) is not int or not 1 <= limit <= len(rows) <= 6):
@@ -192,7 +192,7 @@ def _assignments(body, team):
             raise EditError(f"Enter a short task for agent {index}.")
         model = row.get("modelId")
         engine = row.get("provider") in ("ssd", "magnitude")
-        if "mode" in row and (row.get("provider") != "ssd" or row["mode"] not in ("ram", "ssd")
+        if "mode" in row and (row.get("provider") != "ssd" or row["mode"] not in ("auto", "ram", "ssd")
                               or not isinstance(model, str) or not re.fullmatch(r"local:ssd-[0-9a-f]{24}", model)):
             raise EditError(f"Choose a GGUF file and loading mode for agent {index}.")
         if (set(row) - {"mode"} != {"task", "modelId", "provider" if engine else "expectedDigest"}
@@ -216,7 +216,8 @@ def _team_stage(body, lead, workflow, team=None):
     extra = [(identity["modelId"], identity["mode"]) for _, _, identity in assignments if "mode" in identity]
     if extra and not ram_engine.engine:
         raise EditError("Use HALO for Windows to run separate GGUF files.")
-    pool_models = ram_engine.AgentModels(ram_engine.engine, lead.stopped) if extra else None
+    pool_models = ram_engine.AgentModels(ram_engine.engine, lead.stopped, min(limit, len(set(extra))),
+                                          gpu=team.get("gpu", True)) if extra else None
     mapped = getattr(ram_engine.engine, "mapped", None)
     slots = threading.BoundedSemaphore(mapped.info.get("slots", 1)) if mapped else None
     for worker in workers:
@@ -241,10 +242,9 @@ def _team_stage(body, lead, workflow, team=None):
             stage = dict(identity, prompt=prompt, cli=True, maxTokens=min(320, body["maxTokens"]))
             if mode:
                 stage.pop("mode")
-                worker.progress("loading")
                 count = min(limit, extra.count((identity["modelId"], mode)))
                 try:
-                    with pool_models.use(identity["modelId"], mode, count) as child:
+                    with pool_models.use(identity["modelId"], mode, count, worker.progress) as child:
                         worker.progress("running")
                         result = _interactive_stage(stage, worker, gguf_engine=child)
                 except EditError:

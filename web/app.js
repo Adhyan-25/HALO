@@ -3283,6 +3283,7 @@ async function scanTeamFiles(add = false) {
 
 function resetTeam() {
   teamScan++;
+  documentUI("team-gpu").checked = true;
   teamFiles = [];
   teamFree = null;
   documentUI("project-workflow").value = "";
@@ -3309,9 +3310,9 @@ function showTeamPlacement(row, choices) {
   if (!file) return;
   const short = teamFree != null && teamFree < file.size / 1024**3 + 1;
   const select = placement.querySelector("select");
-  select.options[1].disabled = short;
+  select.options[2].disabled = short;
   placement.querySelector("span").textContent = (file.size / 1e9).toFixed(2) + " GB" +
-    (short ? " / Not enough RAM. Choose SSD." : " / CPU");
+    (short ? " / SSD recommended" : "");
 }
 
 function updateTeamModels() {
@@ -3356,6 +3357,7 @@ function configureTeam() {
     const placement = element("div", "team-placement");
     const mode = element("select");
     mode.setAttribute("aria-label", title.textContent + " loading mode");
+    mode.add(new Option("Auto", "auto"));
     mode.add(new Option("Run from SSD", "ssd"));
     mode.add(new Option("Load in RAM", "ram"));
     placement.append(mode, element("span"));
@@ -3386,10 +3388,11 @@ function teamAssignments(lead) {
     return {task, modelId:model.model, ...(model.provider === "ollama"
       ? {expectedDigest:model.verifiedVersion} : {provider:model.provider})};
   });
-  return {agents, parallel:Number(teamLimit.value)};
+  return {agents, parallel:Number(teamLimit.value), gpu:documentUI("team-gpu").checked};
 }
 
 const teamPhases = {
+  "waiting-memory":"Waiting for memory", "retry-cpu":"Retrying on CPU",
   loading:"Loading GGUF", queued:"Queued", "waiting-team":"Waiting for agents", "waiting-model":"Waiting for model",
   running:"Working", generating:"Generating", "waiting-review":"Waiting for review",
   approval:"Needs your approval", tool:"Using tool", done:"Done", failed:"Failed", stopped:"Stopped"
@@ -3407,12 +3410,18 @@ function teamProgress(panel, team, lead) {
     const status = element("span");
     row.append(label, status);
     board.append(row);
-    rows.set(index, {row, status});
+    rows.set(index, {row, status, label:label.querySelector("strong").textContent});
     update({index, phase:index < 0 ? "waiting-team" : "queued"});
   }
   function update({index, phase, tools}) {
     const record = rows.get(index);
-    if (!record || !Object.hasOwn(teamPhases, phase)) return;
+    if (!record) return;
+    const placement = {"gpu-ram":"GPU auto + RAM","gpu-ssd":"GPU auto + SSD","cpu-ram":"CPU + RAM","cpu-ssd":"CPU + SSD"}[phase];
+    if (placement) {
+      record.row.querySelector("strong").textContent = record.label + " / " + placement;
+      return;
+    }
+    if (!Object.hasOwn(teamPhases, phase)) return;
     record.row.dataset.phase = phase;
     record.status.textContent = teamPhases[phase] + (tools ? " / " + tools + (tools === 1 ? " action" : " actions") : "");
     const done = [...rows].filter(([i, r]) => i >= 0 && r.row.dataset.phase === "done").length;
@@ -3421,7 +3430,7 @@ function teamProgress(panel, team, lead) {
   const models = teamModels();
   team.agents.forEach((agent, i) => {
     const model = models.find(m => m.provider === (agent.provider || "ollama") && m.model === agent.modelId);
-    add(i, (model?.label || agent.modelId) + (agent.mode ? " / " + agent.mode.toUpperCase() : ""), agent.task);
+    add(i, model?.label || agent.modelId, agent.task);
   });
   add(-1, lead, "Combine findings and answer");
   panel.replaceChildren(board);

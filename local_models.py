@@ -166,7 +166,32 @@ def _adapter_memory(desc: _AdapterDesc) -> dict | None:
             "memory_type": memory_type}
 
 
-def _dxgi_adapters() -> list[dict]:
+def _free_video_mib(desc):
+    """WDDM adapter-wide dedicated usage includes the lead and other processes."""
+    query, counter = ctypes.c_void_p(), ctypes.c_void_p()
+    class CounterValue(ctypes.Structure):
+        _fields_ = [("status", ctypes.c_uint32), ("value", ctypes.c_int64)]
+    try:
+        pdh = ctypes.WinDLL("pdh.dll", winmode=0x800)
+        if pdh.PdhOpenQueryW(None, 0, ctypes.byref(query)):
+            return None
+        instance = f"luid_0x{desc.luid[1]:08x}_0x{desc.luid[0]:08x}_phys_0"
+        path = rf"\GPU Adapter Memory({instance})\Dedicated Usage"
+        value = CounterValue()
+        if (pdh.PdhAddEnglishCounterW(query, path, 0, ctypes.byref(counter))
+                or pdh.PdhCollectQueryData(query)
+                or pdh.PdhGetFormattedCounterValue(counter, 0x400, None, ctypes.byref(value))
+                or value.status not in (0, 1) or value.value < 0):
+            return None
+        return max(0, desc.dedicated_video - value.value) // 2**20
+    except (OSError, AttributeError):
+        return None
+    finally:
+        if query:
+            pdh.PdhCloseQuery(query)
+
+
+def _dxgi_adapters(*, usage=False) -> list[dict]:
     """EnumAdapters1 and GetDesc1 from the Windows system DXGI library."""
     factory = ctypes.c_void_p()
     adapters = []
@@ -192,6 +217,8 @@ def _dxgi_adapters() -> list[dict]:
                 if call(adapter, 10, ctypes.c_int32, (ctypes.POINTER(_AdapterDesc),), ctypes.byref(desc)) >= 0:
                     gpu = _adapter_memory(desc)
                     if gpu:
+                        if usage:
+                            gpu["free_mib"] = _free_video_mib(desc)
                         adapters.append(gpu)
             finally:
                 call(adapter, 2, ctypes.c_uint32, ())

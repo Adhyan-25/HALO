@@ -67,7 +67,7 @@ class MappedTests(unittest.TestCase):
         with patch.object(Path, "home", return_value=self.root), patch.object(ram_engine, "_ram_gb", return_value=8), \
                 patch.object(ssd, "MappedModel", side_effect=launch) as start, \
                 patch.object(ram_engine, "engine", self.engine), patch("providers._magnitude_request") as external, \
-                ram_engine.AgentModels(self.engine, threading.Event()) as pool:
+                ram_engine.AgentModels(self.engine, threading.Event(), gpu=False) as pool:
             with pool.use(one, "ram", 2) as ram, pool.use(two, "ssd", 1) as disk:
                 self.assertTrue(ram.mapped.info["resident"])
                 self.assertFalse(disk.mapped.info["resident"])
@@ -94,7 +94,7 @@ class MappedTests(unittest.TestCase):
         key = ssd.model_info(self.path)["id"]
         stopped = threading.Event()
         with patch.object(Path, "home", return_value=self.root), patch.object(ram_engine, "_ram_gb", return_value=1.5), \
-                patch.object(ssd, "MappedModel") as launch, ram_engine.AgentModels(self.engine, stopped) as pool:
+                patch.object(ssd, "MappedModel") as launch, ram_engine.AgentModels(self.engine, stopped, gpu=False) as pool:
             launch.return_value.process.poll.return_value = None
             launch.return_value.inventory.return_value = [{}]
             with pool.use(key, "ssd", 1):
@@ -118,9 +118,74 @@ class MappedTests(unittest.TestCase):
             self.assertIn(key, [row["id"] for row in result["files"]])
             self.assertNotIn(str(self.root), json.dumps(result))
             other.write_bytes(b"GGUF" + bytes(150))
-            with ram_engine.AgentModels(self.engine, threading.Event()) as pool:
+            with ram_engine.AgentModels(self.engine, threading.Event(), gpu=False) as pool:
                 with self.assertRaisesRegex(ValueError, "changed"), pool.use(key, "ssd", 1):
                     self.fail("Changed file should be refused")
+
+    def test_vulkan_probe_and_worker_fit_targets(self):
+        probe = Mock(stdout=b"  Vulkan0: GPU One (8192 MiB, 6100 MiB free)\r\n  CPU: CPU (4096 MiB, 3000 MiB free)")
+        with patch.object(ssd, "verify"), patch("subprocess.run", return_value=probe):
+            self.assertEqual(ssd.gpu_inventory(self.root, {}), {"Vulkan0":("GPU One",6100)})
+        with patch.object(ssd, "gpu_inventory", return_value={"Vulkan0":("GPU One",6100)}), \
+             patch.object(ram_engine, "_dxgi_adapters", return_value=[dict(name="GPU One", free_mib=4864)]), \
+             ram_engine.AgentModels(self.engine, threading.Event(), 2) as pool:
+            first = pool.plan_gpu(8 * 1024**3, 1)
+            self.assertEqual(first, dict(gpu="Vulkan0", gpu_mib=2048, margin=4052))
+            pool.vram["Vulkan0"] = 2048
+            pool.sessions["first"] = Mock()
+            second = pool.plan_gpu(8 * 1024**3, 1)
+            self.assertEqual(first, second)
+            pool.vram["Vulkan0"] += second["gpu_mib"]
+            self.assertEqual(pool.plan_gpu(8 * 1024**3, 1), {})
+        info = dict(ssd.model_info(self.path), **first)
+        with patch("subprocess.Popen") as launch, patch.object(ssd, "bind_lifetime"), \
+                patch.object(ssd, "verify"), patch("subprocess.CREATE_NO_WINDOW", 0, create=True):
+            ssd.MappedModel(self.root, self.path, info, False, {}, "private")
+        args = launch.call_args.args[0]
+        self.assertEqual(args[args.index("--device")+1],"Vulkan0")
+        self.assertEqual(args[args.index("--fit-target")+1],"4052")
+
+    def test_gpu_startup_failure_retries_cpu_and_frees_reservation(self):
+        key = ssd.model_info(self.path)["id"]
+        def launch(_, path, info, cpu, env, token):
+            proc = Mock()
+            proc.poll.return_value = None if cpu else 1
+            return Mock(process=proc, info=info, inventory=Mock(return_value=[info]))
+        with patch.object(Path, "home", return_value=self.root), patch.object(ram_engine, "_ram_gb", return_value=8), \
+             patch.object(ssd, "gpu_inventory", return_value={"Vulkan0":("GPU One",6100)}), \
+             patch.object(ram_engine, "_dxgi_adapters", return_value=[]), \
+             patch.object(ssd, "MappedModel", side_effect=launch) as start, \
+             ram_engine.AgentModels(self.engine, threading.Event()) as pool:
+            events = []
+            with pool.use(key, "auto", 1, events.append) as child:
+                self.assertFalse(child.mapped.info["resident"])
+                self.assertEqual(pool.vram["Vulkan0"], 0)
+                self.assertEqual(events, ["loading","retry-cpu","cpu-ssd"])
+                self.assertEqual([c.args[3] for c in start.call_args_list], [False, True])
+            self.assertEqual(pool.reserved, 0)
+
+    def test_auto_spills_then_waits_for_headroom(self):
+        from concurrent.futures import ThreadPoolExecutor
+        key = ssd.model_info(self.path)["id"]
+        other = self.root / "models/small.gguf"
+        other.write_bytes(b"GGUF" + bytes(40))
+        key2 = ssd.model_info(other)["id"]
+        with patch.object(Path, "home", return_value=self.root), patch.object(ram_engine, "_ram_gb", return_value=1.5), \
+             patch.object(ssd,"MappedModel") as launch, ram_engine.AgentModels(self.engine, threading.Event(), 2, gpu=False) as pool:
+            launch.return_value.process.poll.return_value = None
+            launch.return_value.inventory.return_value = [{}]
+            launch.return_value.info = {"resident":False, "size":44}
+            waiting = threading.Event()
+            def other_agent():
+                with pool.use(key2, "auto", 1, lambda p: waiting.set() if p == "waiting-memory" else None):
+                    return True
+            with ThreadPoolExecutor(1) as executor:
+                with pool.use(key, "auto", 1):
+                    self.assertFalse(launch.call_args.args[2]["resident"])
+                    future = executor.submit(other_agent)
+                    self.assertTrue(waiting.wait(3))
+                    self.assertFalse(future.done())
+                self.assertTrue(future.result(3))
 
     def test_slot_limits(self):
         for value in (False, True, 1, 2, 3, 4, 5, 6):

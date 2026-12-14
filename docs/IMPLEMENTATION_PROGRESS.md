@@ -2,9 +2,15 @@
 
 ## Current handoff
 
+### GPU sharing for local GGUF teams
+
+Auto selects RAM or SSD at load time, balances CPU thread counts and uses per-device Vulkan fit targets for extra models. Windows dedicated-memory usage supplements the bundled runtime probe. Reservations are estimates. When several workers would exceed the available host budget, they wait for another model to unload. GPU startup failures retry on CPU from SSD. Manual placement and CPU-only controls remain available.
+
+On a GTX 1650, two concurrent SmolLM2 GGUFs (135M and 360M) offloaded all layers in a diagnostic run. In a separate warm test with 80 output tokens per model, three paired runs had median wall times of 3.42 seconds on CPU and 0.80 seconds with GPU sharing. This excludes startup and does not predict performance for larger models.
+
 ### Parallel GGUF files for local subagents
 
-Windows teams can now assign independent GGUF files in RAM or SSD mode alongside the active chat engine. The picker returns opaque model IDs. The project runner routes each agent to its selected server, shares matching sessions during concurrent use, checks combined estimated memory and releases worker processes. Extra servers run on CPU. Existing file and command approval boundaries remain in place.
+Windows teams can now assign independent GGUF files in RAM or SSD mode alongside the active chat engine. The picker returns opaque model IDs. The project runner routes each agent to its selected server, shares matching sessions during concurrent use, checks combined estimated memory and releases worker processes. Existing file and command approval boundaries remain in place.
 
 Verified simultaneous local inference on Windows with SmolLM2 135M resident and SmolLM2 360M mapped from disk, without Ollama. Checked per-agent mode selection and project approvals with scripted responses in a temporary folder. Large model combinations depend on hardware.
 
