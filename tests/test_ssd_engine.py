@@ -22,6 +22,39 @@ class MappedTests(unittest.TestCase):
             part.write_bytes(b"GGUF" + bytes(40))
         self.engine = ram_engine.Engine(self.root, self.root, None, Mock(return_value=None))
 
+    def test_picker_checks_fit_before_replacing_engine(self):
+        (self.root / ram_engine.EXE).parent.mkdir(exist_ok=True)
+        (self.root / ram_engine.EXE).touch()
+        key = ssd.model_info(self.path)["id"]
+        self.engine.picked[key] = self.path
+        self.engine.token = "unchanged"
+        with patch.object(ram_engine, "_ram_gb", return_value=2), \
+             patch.object(ssd, "gpu_inventory", return_value={"Vulkan0": ("GPU", 6000)}), \
+             patch.object(ram_engine, "_dxgi_adapters", return_value=[dict(name="GPU", free_mib=1800)]), \
+             patch.object(ssd, "verify"), patch("subprocess.Popen") as launch, \
+             patch("subprocess.CREATE_NO_WINDOW", 0, create=True), patch.object(ssd, "bind_lifetime"):
+            result = self.engine.control("placement", key, parallel=3)
+            self.assertFalse(result["ramFits"])
+            self.assertFalse(result["gpuFits"])
+            self.assertEqual(self.engine.token, "unchanged")
+            with patch.object(self.engine, "stop") as stop:
+                for mode in ("use-ram", "use-gpu"):
+                    with self.assertRaisesRegex(ValueError, "memory"):
+                        self.engine.control(mode, key, parallel=3)
+                stop.assert_not_called()
+            launch.return_value.poll.return_value = None
+            self.engine.control("use-gpu", key)
+            args = launch.call_args.args[0]
+            self.assertIn("Vulkan0", args)
+            self.assertEqual(args[args.index("--gpu-layers")+1], "all")
+            self.assertNotIn("--cpu-moe", args)
+
+    def test_picker_keeps_models_after_the_first_forty(self):
+        for i in range(42):
+            (self.root / "models" / f"sample-{i}.gguf").write_bytes(b"GGUF" + bytes(32))
+        with patch.object(Path, "home", return_value=self.root):
+            self.assertEqual(len(self.engine.gguf_choices()), 43)
+
     def test_split_validation_and_discovery(self):
         with patch.object(Path, "home", return_value=self.root):
             choices = ssd.discover(self.root)

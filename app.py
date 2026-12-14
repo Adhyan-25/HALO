@@ -456,7 +456,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(403, {"error": "Open Add models in HALO Desktop."})
             try:
                 body = self._read_json(128)
-                if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu", "ram", "ram-cpu"):
+                if isinstance(body, dict) and body.get("action") in (
+                        "ssd", "ssd-cpu", "ram", "ram-cpu", "placement", "use-gpu", "use-ram", "use-ssd"):
                     if (set(body) - {"action", "model", "parallel"} or not isinstance(body.get("model", ""), str)
                             or not ram_engine.valid_slots(body.get("parallel", False))):
                         raise ValueError()

@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Workbench model selection and team setup
+
+The searchable menu includes local files, connected models and other cloud models with a connection action. Strict Zero Cost filters the list. Windows checks GGUF size and slot overhead against available RAM and Vulkan memory before replacing the chat engine. A GPU request asks for all layers on one adapter. RAM uses CPU and SSD retains automatic GPU fit. These are estimates. Drivers, model architecture and concurrent loads can change actual allocation.
+
+Verified short SmolLM2 135M replies through the Windows Workbench UI on GTX 1650, RAM and SSD in a temporary profile. The 23.14 GB Qwen GGUF showed both insufficient memory warnings on this PC and offered SSD. Team setup opens before the native folder picker. A three-agent project test used scripted model decisions and approvals with two concurrent reviewers. No live paid provider calls.
+
 ### Workbench app checks and local reply recovery
 
 Reproduced the 512-token failure on Windows with Qwen4-35B-A3B in SSD mode. Workbench had asked for 1,000 tokens. The local server now considers context space when allocating the requested output. Plain pinned GGUF replies retain matching, nonempty partial text with **Continue reply**. Continuation remains on the same model and uses a bounded excerpt. Structured outputs and tool calls keep the cutoff guard. A truncated subagent review now stops before the lead can build. Added a direct **Set up subagents** shortcut to the + menu. The harness preview now handles an empty query on Python 3.10 and explains where to choose a Windows project.

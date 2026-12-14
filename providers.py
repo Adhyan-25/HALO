@@ -110,7 +110,7 @@ def _ollama_tags() -> dict[str, str | None]:
 def discover_local_model() -> str:
     """Choose the first installed Ollama model when no model was specified."""
     global _discovered_local_model, _installed_local_models, _installed_local_versions
-    tags = dict(list(_ollama_tags().items())[:40])
+    tags = _ollama_tags()
     _installed_local_models = list(tags)
     _installed_local_versions = {name: digest for name, digest in tags.items() if digest}
     previous = _discovered_local_model if _discovered_local_model in tags else ""
@@ -511,7 +511,7 @@ def magnitude_entries(rows):
             "disable_reasoning": isinstance(reasoning, dict) and isinstance(reasoning.get("supported_efforts"), list)
                                  and "none" in reasoning["supported_efforts"],
         }
-    return [item for item in models.values() if item][:40]
+    return [item for item in models.values() if item]
 
 
 def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None):

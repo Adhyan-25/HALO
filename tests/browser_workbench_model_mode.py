@@ -71,8 +71,8 @@ def check(browser, host, width):
         button.getBoundingClientRect().bottom <= button.closest("dialog").getBoundingClientRect().bottom""")
     assert "Ready for chat" in label and "Tools not tested" in label and "Vision not tested" in label
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-    assert not page.locator('#model-results [data-model-id^="anthropic:"]').count()
-    assert not page.locator('#model-results [data-model-id="openrouter:openrouter/free"]').count()
+    assert page.locator('#model-results [data-model-id^="anthropic:"]').count()
+    assert page.locator('#model-results [data-model-id="openrouter:openrouter/free"]').count()
     page.screenshot(path=f"/tmp/halo-model-mode-{width}.png")
     page.get_by_role("button", name="Favorite fixture:latest", exact=True).press("Enter")
     page.get_by_role("button", name="Favorite Gemini 2.5 Pro", exact=True).press("Enter")
@@ -112,7 +112,10 @@ def check(browser, host, width):
 
     page.evaluate("strictZeroCostControl.checked=true; strictZeroCostControl.dispatchEvent(new Event('change'));")
     open_picker()
-    assert page.locator('#model-results [data-model-id="gemini:gemini-2.5-pro"]').is_disabled()
+    assert page.locator('#model-results [data-model-id="gemini:gemini-2.5-pro"]').count() == 0
+    assert page.locator('#model-results [data-model-id="openrouter:openrouter/free"]').count()
+    assert "Gemini" not in page.locator("#model-results").inner_text()
+    assert "Connect Groq" not in page.locator("#model-results").inner_text()
     page.keyboard.press("Escape")
     send("Blocked in zero-cost mode", "failed")
     assert page.evaluate("calls.length===4")
@@ -265,7 +268,10 @@ def check_ram_engine(browser, host):
       window.fetch = async (url, opts) => {
         const json = data => new Response(JSON.stringify(data));
         if (url === '/api/relay' && !opts?.method) return json({runtime:'local',desktop:true,local_models:[],pi_engine:true,pi_agent:true,pi_projects:true});
-        if (url === '/api/project-folder') return json({name:'Sample',id:'test-folder'});
+        if (url === '/api/project-folder') {
+          window.folderOpened=true;
+          return json({name:'Sample',id:'test-folder'});
+        }
         if (url === '/api/pi-agent') {
           window.teamCall=JSON.parse(opts.body);
           const result={text:"Plan complete",agent:{modelCalls:1,toolCalls:0},model:teamCall.modelId,
@@ -290,6 +296,7 @@ def check_ram_engine(browser, host):
         if (url === '/api/models') return json({local_models:[],magnitude_models:models});
         if (url !== '/api/ram-engine') return base(url,opts);
         const {action} = JSON.parse(opts.body);
+        if (action === 'placement') return json({state:'placement',needed:11,ram:5,vram:3,gpu:'GPU',gpuFits:false,ramFits:false});
         if (action === 'team-files' || action === 'team-add') return json({state:'team-files', available:5,
           files:[{name:'Small', id:'local:ssd-'+'a'.repeat(24),size:1e9},
                  {name:'Big', id:'local:ssd-'+'b'.repeat(24),size:10e9}]});
@@ -314,6 +321,15 @@ def check_ram_engine(browser, host):
     page.goto(host + "/workbench.html")
     page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.desktop")
     page.wait_for_function("window.haloReady")
+    page.locator("#primary-trigger").click()
+    page.locator("#model-search").fill("Big")
+    page.locator("#model-results button", has_text="Big").first.click()
+    page.locator("#local-rows button", has_text="Run from SSD").wait_for()
+    for label in ("Run on GPU", "Load in RAM"):
+        button = page.locator("#local-rows button", has_text=label)
+        assert button.is_disabled() and "11 GiB" in button.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.keyboard.press("Escape")
     page.locator("#local-open").click()
     page.locator("#local-rows button", has_text="Download a model").click()
     page.wait_for_function("document.querySelector('#ram-library').open")
@@ -355,6 +371,11 @@ def check_ram_engine(browser, host):
     page.locator("#choose-team").click(timeout=6000)
     page.locator("#team-count").wait_for()
     assert page.locator("#project-workflow").input_value() == "review"
+    assert page.evaluate("!window.folderOpened && !projectFolder")
+    page.get_by_label("Agent 1 task").fill("Check edge cases")
+    page.locator("#team-choose-folder").click()
+    page.wait_for_function("projectFolder?.name === 'Sample'")
+    assert page.get_by_label("Agent 1 task").input_value() == "Check edge cases"
     assert page.locator("#team-count").input_value() == page.locator("#team-limit").input_value() == "2"
     page.evaluate("""() => {
       runtimeInfo.local_models = ["other:7b"];

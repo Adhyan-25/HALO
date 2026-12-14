@@ -4,7 +4,9 @@
 
 Choose a local Ollama model with tools or a built-in RAM or SSD model, then **+ → Project folder**. The native picker selects a local folder for up to 30 minutes. Select it again to renew. Disconnect or start a new chat to remove it. Choose a local lead model. Each agent has its own allowance of up to five tool calls. The hosted website links to Windows. The standalone CLI retains its separate excerpt and attachment workflows.
 
-The workflow selector defaults to one agent. Both parallel modes start with two subagents. Choose one to six under **Set up subagents** and set **Run at once** to cap parallel sessions. Give each agent its own task and select the lead model, a GGUF file, another available built-in model or an installed Ollama model with tool support. The lead gets the shared goal and brief excerpts of the findings. Subagents receive the shared goal and their own assignment. Assignments clear when you disconnect.
+To set up a team before choosing a folder, open **+** and select **Set up subagents**. Click **Choose project folder** when ready. Cancelling the folder picker keeps your assignments. Chat waits for a folder until you cancel setup.
+
+The **Project folder** workflow selector defaults to one agent. Both parallel modes start with two subagents. Choose one to six under **Set up subagents** and set **Run at once** to cap parallel sessions. Give each agent its own task and select the lead model, a GGUF file, another available built-in model or an installed Ollama model with tool support. The lead gets the shared goal and brief excerpts of the findings. Subagents receive the shared goal and their own assignment. Assignments clear when you disconnect.
 
 Workbench streams each agent's status and action count. A queued agent waits for a worker. A model wait means the loaded GGUF has fewer free slots than requested. External runtimes such as Ollama may also queue work internally. For multiple agents sharing the lead GGUF, set **Parallel slots** in **Advanced loading options** before loading.
 

@@ -27,6 +27,8 @@ def check(browser, base, width, desktop):
             assert r.request.method == "POST"
             scans.append(path)
             return r.fulfill(json={"hardware": {"cpu": "Fixture CPU", "ram_gb": 8, "gpu": None}})
+        if path == "/api/ram-engine" and desktop and r.request.post_data_json == {"action": "team-files"}:
+            return r.fulfill(json={"state": "team-files", "files": []})
         if path == "/api/ram-engine" and desktop and r.request.post_data_json == {"action": "status"}:
             assert r.request.method == "POST" and r.request.headers["x-halo-setup"] == "1"
             return r.fulfill(json={"state": "off", "ssd": True, "files": []})
@@ -54,6 +56,7 @@ def check(browser, base, width, desktop):
     expect(page).to_have_url(base + "/workbench")
     page.wait_for_function("window.haloReady", timeout=20000)
     page.locator("#primary-trigger").click()
+    page.locator("#browse-models").click()
     expect(page).to_have_url(base + "/workbench#models")
     expect(page.get_by_role("heading", name="Add models", exact=True)).to_be_visible()
     if desktop:

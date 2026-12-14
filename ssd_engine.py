@@ -85,8 +85,6 @@ def discover(data, library=None):
             except (OSError, ValueError):
                 continue
             found[info["id"]] = (path, info)
-            if len(found) >= 40:
-                return found
     return found
 
 
@@ -143,10 +141,12 @@ class MappedModel:
                 "--parallel", str(slots), "-c", str(info["context"] * slots),
                 "-b", "64", "-ub", "32", "--cache-ram", "0", "--reasoning", "off",
                 "--no-context-shift", "-t", str(info.get("threads", min(4, os.cpu_count() or 1)))]
-        if cpu or info.get("gpu_mib", 0) * 1024**2 < info["size"] + 512 * 1024**2:
+        if cpu or (not info.get("full_gpu") and info.get("gpu_mib", 0) * 1024**2 < info["size"] + 512 * 1024**2):
             args.append("--cpu-moe")
         if cpu:
             args.extend(["--device", "none", "--gpu-layers", "0", "--no-op-offload"])
+        elif info.get("full_gpu"):
+            args.extend(["--device", info["gpu"], "--fit", "off", "--gpu-layers", "all"])
         elif info.get("gpu"):
             args.extend(["--device", info["gpu"], "--fit", "on", "--fit-target", str(info["margin"])])
         else:

@@ -1,5 +1,15 @@
 /* Workbench integration; globals belong to the existing app.js catalog and form. */
-let refreshRamEngine;
+let refreshRamEngine, chooseGGUF;
+async function engineRequest(body) {
+  const response = await fetch("/api/ram-engine", {
+    method:"POST", redirect:"error", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
+    body:JSON.stringify(body)
+  });
+  if (response.status === 404) return {state:"portable"};
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
 function initRamEngine() {
   const panel = document.querySelector("#ram-engine");
   const get = name => panel.querySelector("#ram-" + name);
@@ -40,20 +50,65 @@ function initRamEngine() {
     return "About " + needed + " GiB RAM needed, " + free + " GiB free. " +
       (free < needed ? "Try SSD or a smaller model." : "May fit in RAM.");
   }
+  let choosing = null;
+  const locationName = file => file.full_gpu ? "GPU" : file.resident ? "RAM" : "SSD";
+  function choice(name, detail, choose) {
+    const button = element("button", "", name);
+    button.type = "button";
+    button.append(element("small", "", detail));
+    button.onclick = choose;
+    list.append(button);
+    return button;
+  }
+  chooseGGUF = async file => {
+    if (busy || pending) {
+      document.querySelector("#model-count").textContent = "Finish the current task or model check before switching.";
+      return;
+    }
+    modelPicker.close();
+    const request = choosing = {};
+    list.replaceChildren();
+    local("stop").hidden = true;
+    local("status").textContent = "Checking available memory for " + file.name + "...";
+    dialog.showModal();
+    const parallel = Number(get("parallel").value);
+    try {
+      const data = await engineRequest({action:"placement", model:file.id, parallel});
+      if (choosing !== request || !dialog.open) return;
+      if (data.state !== "placement") throw new Error("Finish any download and check the Windows engine.");
+      local("status").textContent = file.name + " (" + weightSize(file) + "). " +
+        (data.running ? "Switching unloads the current model. " : "") +
+        "Memory estimates include space for " + parallel + (parallel === 1 ? " chat." : " parallel chats.");
+      if (data.active?.id === file.id && isModelReady(getModelById("ssd:" + file.id))) {
+        choice("Use loaded model", "Already on " + locationName(data.active), () => useModel("ssd", file.id));
+      }
+      const load = mode => {
+        if (choosing !== request || pending || busy) return;
+        choosing = null;
+        list.replaceChildren();
+        pickLoaded = true;
+        update("use-" + mode, file.id);
+      };
+      const memory = (fits, free) => free == null ? "Could not check available memory." :
+        (fits ? "" : "Too large. ") + "Needs about " + data.needed + " GiB, " + free + " GiB available.";
+      choice("Run on GPU", data.gpu ? data.gpu + " - " + memory(data.gpuFits, data.vram) :
+        "No compatible graphics card detected.", () => load("gpu")).disabled = !data.gpuFits;
+      choice("Load in RAM", "CPU - " + memory(data.ramFits, data.ram), () => load("ram")).disabled = !data.ramFits;
+      choice("Run from SSD", "Uses less RAM and adds GPU help when available. May be slower.", () => load("ssd"));
+    } catch (error) {
+      if (choosing !== request || !dialog.open) return;
+      local("status").textContent = error.message;
+    }
+    choice("Back to models", "Choose a different model", () => { dialog.close(); toggleMenu("primary"); });
+    list.querySelector("button:enabled")?.focus();
+  };
   function showLocal(data) {
-    if (!dialog.open) return;
+    if (!dialog.open || choosing) return;
     const rows = data.models || [];
     const mapped = Boolean(data.mapped);
     local("stop").hidden = state !== "running";
     local("status").textContent = status.textContent;
     list.replaceChildren();
-    function choice(name, detail, choose) {
-      const button = element("button", "", name);
-      button.type = "button";
-      button.append(element("small", "", detail));
-      button.onclick = choose;
-      list.append(button);
-    }
     if (state === "portable") {
       local("windows").hidden = false;
     } else if (state === "off") {
@@ -81,7 +136,7 @@ function initRamEngine() {
       if (rows.length && !mapped) local("status").textContent = "Choose a model to use in chat · " + (data.device || "CPU")
         + (data.available == null ? "" : " · " + data.available + " GiB RAM free");
       for (const row of rows) {
-        const info = mapped ? (row.resident ? "RAM" : "SSD") + " · " + weightSize(row) : row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
+        const info = mapped ? locationName(row) + " · " + weightSize(row) : row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
         choice(row.name, info + (row.loaded ? " · Loaded" : ""), () => useModel(mapped ? "ssd" : "magnitude", row.id));
       }
       if (!mapped) choice("Choose GGUF folder", "Scan another folder for RAM models", () => update("folder"));
@@ -110,7 +165,7 @@ function initRamEngine() {
     dialog.showModal();
     if (!pending) refreshRamEngine();
   };
-  dialog.addEventListener("close", () => { pickLoaded = false; });
+  dialog.addEventListener("close", () => { pickLoaded = false; choosing = null; });
   local("stop").onclick = () => { diskList = false; update("stop"); };
   local("manage").onclick = () => {
     dialog.close();
@@ -146,30 +201,21 @@ function initRamEngine() {
     if (action !== "status") polls = 0;
     const buttons = panel.querySelectorAll("button");
     buttons.forEach(button => { button.disabled = true; });
-    const messages = {ram:"Loading into memory...", "ram-cpu":"Loading into memory on CPU...","ssd-folder":"Choose a folder for GGUF downloads.", "ssd-download":"Starting download…", cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
+    const messages = {"use-gpu":"Loading on the GPU...", "use-ram":"Loading in RAM...", "use-ssd":"Loading from SSD...", ram:"Loading into memory...", "ram-cpu":"Loading into memory on CPU...","ssd-folder":"Choose a folder for GGUF downloads.", "ssd-download":"Starting download…", cpu:"Starting on CPU…", start:"Checking for GPU acceleration…", stop:"Releasing memory…",
       ssd:model ? "Mapping model files…" : "Choose a trusted GGUF file.",
       "ssd-cpu":model ? "Mapping model files for CPU…" : "Choose a trusted GGUF file.",
       folder:"Choose a folder containing trusted GGUF models.", cancel:"Cancelling download…",
       download:"Connecting to Hugging Face…"};
     if (messages[action]) status.textContent = messages[action];
-    if (dialog.open) {
+    if (dialog.open && !choosing) {
       local("status").textContent = status.textContent || "Checking local models…";
       list.inert = true;
       local("stop").disabled = true;
     }
     try {
-      const response = await fetch("/api/ram-engine", {
-        method:"POST", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
-        body:JSON.stringify({action, model, ...(["ssd", "ssd-cpu", "ram", "ram-cpu"].includes(action)
-          && Number(get("parallel").value) > 1 ? {parallel:Number(get("parallel").value)} : {})})
-      });
-      if (response.status === 404) {
-        local("status").textContent = "Local engines require the Windows installer.";
-        if (dialog.open) local("windows").hidden = false;
-        return;
-      }
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      const data = await engineRequest({action, model, ...((action.startsWith("use-") ||
+        ["ssd", "ssd-cpu", "ram", "ram-cpu"].includes(action)) && Number(get("parallel").value) > 1
+        ? {parallel:Number(get("parallel").value)} : {})});
       if (data.state === "team-stopped") return;
       const previous = state;
       state = data.state;
@@ -228,7 +274,8 @@ function initRamEngine() {
           const row = rows[select.selectedIndex];
           if (!row) return;
           if (data.mapped) {
-            status.textContent = data.mapped.resident ? "RAM - " + weightSize(row) + " loaded. " + device : "SSD · " + weightSize(row) + " mapped · " + device + ".";
+            status.textContent = data.mapped.full_gpu ? "GPU - " + weightSize(row) + " loaded. " + device :
+              data.mapped.resident ? "RAM - " + weightSize(row) + " loaded. " + device : "SSD · " + weightSize(row) + " mapped · " + device + ".";
             status.textContent += data.mapped.slots > 1 ? " " + data.mapped.slots + " slots, 4,096 tokens each." : " Text only, 2,048 tokens.";
             return;
           }
@@ -440,7 +487,7 @@ function installLocalTaskModels(names) {
     MODELS.push({id:provider+":"+row.id,provider,model:row.id,label:row.name || row.id,
       runtimeContext:row.context,exactModel:true,tag:"Local",isCloud:false,rates:null,slots:["primary","cloud"]});
   }
-  for(const model of names.slice(0,40)) {
+  for(const model of names) {
     if(!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model))continue;
     const review = runtimeInfo.desktop && runtimeInfo.runtime === "local" && reviewedCommunityModels.get(model);
     const digest = runtimeInfo.local_model_versions?.[model];
@@ -666,11 +713,11 @@ function initWorkbenchDocuments() {
     const image = item?.getAsFile();
     if (!image) return;
     event.preventDefault();
-    if (projectFolder) { showNotice("Disconnect the project before attaching an image."); return; }
+    if (projectFolder || !teamFolderButton.hidden) { showNotice("Disconnect the project before attaching an image."); return; }
     attachWorkbenchImage(image);
   });
   documentUI("attach-document").addEventListener("click", () => {
-    if (projectFolder) { showNotice("Disconnect the project before attaching files."); return; }
+    if (projectFolder || !teamFolderButton.hidden) { showNotice("Disconnect the project before attaching files."); return; }
     if (pendingPromptEdit) {
       showNotice("Send or cancel the edited message before attaching a document.");
       return;

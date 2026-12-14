@@ -184,7 +184,8 @@
         </div>
         <section id="project-selection" aria-label="Selected project" hidden>
           <div><strong id="project-name"></strong>
-            <p class="field-note">Choose a model in RAM / SSD to lead. Windows asks before each project action. Results stay out of history.</p>
+            <button type="button" id="team-choose-folder" class="button button-secondary compact" hidden>Choose project folder</button>
+            <p class="field-note">Choose a local model to lead. A folder is required to start. Windows asks before each project action. Results stay out of history.</p>
             <label class="project-mode">Workflow
               <select id="project-workflow">
                 <option value="">One agent</option>
@@ -313,7 +314,7 @@
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
         <div class="chat-start" hidden>
-          <span>Choose Add models to start chatting.</span> <a href="/guide">Setup guide</a>
+          <span>Choose a model above or <button type="button" class="text-button" id="start-add-models">Add models</button>.</span> <a href="/guide">Setup guide</a>
         </div>
         <div class="chat-examples" role="group" aria-label="Try a prompt" hidden>
           <button type="button" data-example="Explain how a solar eclipse works, in simple terms."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8Zm1 4h4"/></svg>Learn</button>
@@ -511,7 +512,7 @@
     <div class="settings-body">
       <details class="settings-section chat-help" id="chat-help">
         <summary>How to use chat</summary>
-        <p><strong>Choose an AI.</strong> Select Add models to connect an online service. On Windows, RAM / SSD lets you pick a model file on your computer.</p>
+        <p><strong>Choose an AI.</strong> Search the model menu or choose Add models to connect an online service. On Windows, select a GGUF to run on GPU, in RAM or from SSD.</p>
         <p><strong>Start small.</strong> Try asking &ldquo;Explain this in simple words.&rdquo; Use + to attach a file. An online AI receives the content you send.</p>
         <p><strong>Keep chatting.</strong> Ask for a shorter answer or an example. Use + and choose Incognito to keep a new chat out of your history.</p>
         <a href="/guide" target="_blank" rel="noopener">Open the full guide</a>
@@ -618,7 +619,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose + then Set up subagents to review a folder with up to six agents. Assign different GGUF models without Ollama and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose + then Set up subagents to assign tasks before choosing a project folder. You can use up to six agents. Assign different GGUF models without Ollama and follow each task in chat. HALO shares GPU memory, adjusts RAM and SSD use between replies, and shows live resource usage. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>
@@ -636,7 +637,8 @@
       <h2 id="model-picker-title">Your models</h2>
       <form method="dialog"><button class="close-button" type="submit" aria-label="Close model picker">&times;</button></form>
     </div>
-    <div id="model-results" class="model-results" role="group" aria-label="Configured models"></div>
+    <input id="model-search" type="search" aria-label="Search models" placeholder="Search models" autocomplete="off" hidden>
+    <div id="model-results" class="model-results" role="group" aria-label="Available models"></div>
     <div class="model-picker-footer">
       <p class="model-count" id="model-count" role="status"></p>
       <button id="cycle-favorite-model" class="text-button" type="button" aria-keyshortcuts="Control+Alt+P" hidden>Next favorite</button>

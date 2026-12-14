@@ -1,4 +1,4 @@
-"""Optional Chromium: only configured models in the picker, no external requests."""
+"""Optional Chromium: connected models in the picker, no external requests."""
 import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -32,12 +32,16 @@ def verify(browser, base, width):
             req.continue_()
     page.route("**/*", route)
     page.goto(base + "/workbench.html")
-    add = page.get_by_role("button", name="Add models", exact=True)
-    add.click()
+    page.wait_for_function("window.haloReady")
+    page.locator("#primary-trigger").click()
+    page.locator("#browse-models").click()
     page.wait_for_function("location.hash === '#models'")
     assert not page.locator("#model-picker").evaluate("el=>el.open")
     page.evaluate("providerKeyStore.set('gemini','fixture-only'); navigate('workbench'); renderSlotControls()")
-    assert page.get_by_role("button", name="Add models", exact=True).is_visible()
+    page.locator("#primary-trigger").click()
+    assert page.locator('#model-results [data-model-id^="gemini:"]').count()
+    assert page.locator('#model-results button', has_text="Connect Anthropic").count()
+    page.keyboard.press("Escape")
     page.evaluate("""() => {
       providerKeyStore.set("gemini", "fixture-only");
       providerKeyStore.set("openrouter", "fixture-only");
@@ -51,8 +55,7 @@ def verify(browser, base, width):
     }""")
     page.get_by_role("button", name="Choose a model, current: Smart routing", exact=True).click()
     options = page.locator("#model-results .model-option")
-    assert options.count() == 3
-    assert set(options.evaluate_all("rows=>rows.map(r=>r.dataset.modelId)")) == {
+    assert set(options.evaluate_all("rows=>rows.map(r=>r.dataset.modelId)")) >= {
         "gemini:gemini-2.5-flash-lite", "smart-routing", "ollama:llama3.2:3b"
     }
     assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
@@ -105,6 +108,7 @@ def verify(browser, base, width):
     page.keyboard.press("Control+Alt+p")
     assert "Gemini 2.5 Flash-Lite" in page.locator("#primary-label").inner_text()
     page.reload()
+    page.wait_for_function("window.haloReady")
     page.evaluate("""
       providerKeyStore.set('gemini','fixture-only');
       routingPool['gemini:gemini-2.5-flash-lite'] = {enabled:true};
@@ -124,12 +128,13 @@ def verify(browser, base, width):
     assert not next_model.is_visible()
     assert page.evaluate("JSON.stringify({...localStorage})") == before
     assert "POST" not in calls
-    print(f"PASS configured-only picker, favorites, cycling, eligibility and incognito at {width}px", flush=True)
+    print(f"PASS connected picker, favorites, cycling, eligibility and incognito at {width}px", flush=True)
     page.close()
 
 
 if __name__ == "__main__":
     web = Path(__file__).resolve().parents[1] / "web"
+    ThreadingHTTPServer.request_queue_size = 32
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=web)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}"

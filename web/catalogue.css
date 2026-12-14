@@ -17,6 +17,7 @@
 #workbench #pi-toggle[aria-pressed=true] { border-color: currentColor; }
 #pi-scope { margin: .25rem .5rem .65rem; font-size: .8rem; }
 #project-selection:not([hidden]) {
+  scroll-margin-top: 80px;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--line-soft);
   border-radius: 14px; background: var(--paper-input); overflow-wrap: anywhere;
@@ -98,7 +99,9 @@
   border: 0; border-radius: 10px; padding: 13px 10px; min-height: 48px;
   font: 600 .94rem/1.35 var(--sans); overflow-wrap: anywhere;
 }
-#local-rows button:hover { background: var(--paper-band); }
+#local-rows button:disabled { opacity: 1; color: var(--muted); cursor: default; }
+#local-rows button:disabled::after { content: none; }
+#local-rows button:enabled:hover { background: var(--paper-band); }
 #local-rows button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 #local-rows button::after { content: "→"; grid-area: 1 / 2 / 3; font-size: 1.1rem; }
 #local-rows small { grid-column: 1; color: var(--muted); font-size: .81rem; font-weight: 400; }

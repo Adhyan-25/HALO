@@ -101,6 +101,11 @@ def prefer_discrete_vulkan(env):
         env["VK_LOADER_DRIVERS_SELECT"] = "*nv-vk64.json"
 
 
+def engine_env():
+    return {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
+            if k in os.environ}
+
+
 def valid_slots(value):
     # Earlier Workbench clients sent a two-slot checkbox.
     return type(value) is bool or (type(value) is int and 1 <= value <= 6)
@@ -222,8 +227,36 @@ class Engine:
 
     def child_env(self):
         self.token = secrets.token_hex(32)
-        return {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
-                if k in os.environ}
+        return engine_env()
+
+    def placement(self, model, parallel, probe=True):
+        choice = self.gguf_choices().get(model)
+        if not choice or not valid_slots(parallel):
+            raise ValueError("That GGUF changed or moved. Refresh the model list.")
+        slots = 1 + int(parallel) if type(parallel) is bool else parallel
+        needed = choice[1]["size"] / 1024**3 + slots
+        ram = _ram_gb(available=True)
+        pid = self.process.pid if self.process else None
+        if ram is not None and pid:
+            ram += (_working_set_mib(self.process) or 0) / 1024
+        devices = {}
+        if probe:
+            env = engine_env()
+            prefer_discrete_vulkan(env)
+            devices = ssd_engine.gpu_inventory(self.root / "llama", env)
+        adapters = _dxgi_adapters(usage=True, pids=[pid] if pid else []) if devices else []
+        best, gpu, free = None, None, 0
+        for device, (name, reported) in devices.items():
+            # Only credit the running chat engine's measured allocation on this adapter.
+            budgets = [a["free_mib"] + (a.get("processes", {}).get(pid) or 0)
+                       for a in adapters if a["name"] == name and a.get("free_mib") is not None]
+            available = min([reported, *budgets]) if budgets else reported // 2
+            if best is None or available > free:
+                best, gpu, free = device, name, available
+        return dict(state="placement", needed=round(needed, 2), ram=None if ram is None else round(ram, 2),
+                    gpu=gpu, device=best, vram=round(free / 1024, 2), gpuFits=free / 1024 >= needed,
+                    ramFits=ram is not None and ram >= needed, running=bool(pid),
+                    active=self.mapped.info if self.mapped else None)
 
     def open_ssd(self, cpu, model, *, resident=False, parallel=False, plan=None):
         if self.process or self.closed:
@@ -253,7 +286,7 @@ class Engine:
         prefer_discrete_vulkan(env)
         self.mapped = ssd_engine.MappedModel(self.root / "llama", path, info, cpu, env, self.token)
         self.process, self.port = self.mapped.process, self.mapped.port
-        self.device = "CPU only" if cpu else "Automatic GPU fit"
+        self.device = info.get("gpu_name") or ("CPU only" if cpu else "Automatic GPU fit")
 
     def start(self):
         verify(self.root)
@@ -392,12 +425,14 @@ class Engine:
             if action in ("team-files", "team-add"):
                 if not (self.root / "llama/llama-server.exe").is_file():
                     raise ValueError("Install HALO for Windows to run GGUF files.")
+                picked_id = None
                 if action == "team-add":
                     picked = self.file_picker() if self.file_picker else None
                     if picked:
                         path = Path(picked[0])
-                        self.picked[ssd_engine.model_info(path)["id"]] = path
-                return dict(state="team-files", files=[info for _, info in self.gguf_choices().values()],
+                        picked_id = ssd_engine.model_info(path)["id"]
+                        self.picked[picked_id] = path
+                return dict(state="team-files", picked=picked_id, files=[info for _, info in self.gguf_choices().values()],
                             active=self.mapped.info if self.mapped else None, available=_ram_gb(available=True))
             if action in ("start", "cpu") and not self.process:
                 self.cpu_only = action == "cpu"
@@ -414,7 +449,7 @@ class Engine:
                 if not self.process:
                     return dict(self.disk_options(), downloadError=error)
                 raise ValueError(error)
-            if self.mapped and action not in ("stop", "status"):
+            if self.mapped and action not in ("stop", "status", "placement", "use-gpu", "use-ram", "use-ssd"):
                 raise ValueError("Stop the SSD engine first.")
             if action in ("ssd-folder", "ssd-download", "ssd-default"):
                 if self.process or self.closed or not (self.root / "llama/llama-server.exe").is_file():
@@ -439,6 +474,18 @@ class Engine:
                     threading.Thread(target=self.fetch_gguf, args=(model, row["size"]),
                                      name="HALO GGUF download", daemon=True).start()
                     return dict(state="transferring", transfer=transfer)
+            if action in ("placement", "use-gpu", "use-ram", "use-ssd"):
+                fit = self.placement(model, parallel, probe=action in ("placement", "use-gpu"))
+                if action == "placement":
+                    return fit
+                if action == "use-gpu" and not fit["gpuFits"]:
+                    raise ValueError("Not enough GPU memory. Try RAM or SSD.")
+                if action == "use-ram" and not fit["ramFits"]:
+                    raise ValueError("Not enough free memory. Try SSD.")
+                plan = dict(full_gpu=True, gpu=fit["device"], gpu_name=fit["gpu"]) if action == "use-gpu" else None
+                self.stop()
+                self.folder = None
+                self.open_ssd(action == "use-ram", model, resident=action == "use-ram", parallel=parallel, plan=plan)
             if action in ("ssd", "ssd-cpu", "ram", "ram-cpu"):
                 self.open_ssd(action.endswith("-cpu"), model, resident=action.startswith("ram"), parallel=parallel)
             if action == "download":
@@ -498,8 +545,7 @@ class AgentModels:
                 raise ValueError("The model engine is busy or closing.")
             self.devices, self.inventory = {}, {}
             if self.allow_gpu:
-                env = {k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA")
-                       if k in os.environ}
+                env = engine_env()
                 prefer_discrete_vulkan(env)
                 self.inventory = ssd_engine.gpu_inventory(self.parent.root / "llama", env)
             self.sample()

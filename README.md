@@ -46,6 +46,12 @@ Model weights are separate. Reuse your own compatible files or choose the option
 
 The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe), source server and [standalone CLI](docs/HALO_CLI.md#magnitude) can still use a separately running Magnitude service. Run `magnitude serve` and refresh local models. Desktop uses that service only when the built-in engine is off.
 
+## Choose a model in Workbench
+
+Open the model menu beside Send and search by model or provider. Connected models are ready to select. Other cloud models show which provider to connect. Strict Zero Cost hides paid and unverified cloud choices.
+
+On Windows, select a detected GGUF or **Browse GGUF files**. Choose **Run on GPU** to load the layers on a compatible graphics card, **Load in RAM** to use the CPU, or **Run from SSD** to load parts as needed with automatic GPU help. The menu compares estimated memory needs with available space and disables GPU or RAM if the model is too large. Capacity can change during loading. Switching unloads the current built-in model. Use **Use loaded model** to keep it.
+
 ## Run a large model from SSD on Windows
 
 1. Install the latest [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). The EXE-only updater cannot add the engine. You can skip Ollama for this path.
@@ -59,7 +65,7 @@ When a direct GGUF reply reaches its length limit, Workbench keeps the text and 
 
 ### Coding with a local team
 
-On Windows, choose **+** then **Set up subagents** and select a folder. HALO starts with two reviewers. Choose **Parallel review, then build** if the lead should propose changes. Choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
+On Windows, choose **+** then **Set up subagents**. HALO starts with two reviewers. Set their tasks first, then click **Choose project folder** to open the Windows folder picker. Choose **Parallel review, then build** if the lead should propose changes. Choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
 
 #### Different GGUF files without Ollama
 

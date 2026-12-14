@@ -729,6 +729,7 @@ function configuredComposerModels() {
 function isConcreteComposerModel(entry) {
   const model = entry && resolvedModelName(entry);
   if (entry?.id === AUTO_FREE_ID) return routingPool[entry.id]?.direct === true;
+  if (entry?.model === "auto") return false;
   return Boolean(model && model !== "auto" && !["openrouter/free", "openrouter/auto"].includes(model));
 }
 
@@ -867,18 +868,19 @@ function renderConfiguredTriggers() {
       entry = null;
     }
     const trigger = document.querySelector("#" + slot + "-trigger");
-    const hasChoices = (slot === "primary" && !!composerPinnedId) ||
-      MODELS.some(model=>pickerReady(model,slot === "primary" ? null : slot));
+    const hasChoices = slot === "primary" || MODELS.some(model => pickerReady(model, slot) && visibleInPicker(model));
+    const ready = slot === "primary" && MODELS.some(model => isModelReady(model) && composerChoice(model));
     const activeEntry = (slot === "primary" && composerPinnedId) ? getModelById(composerPinnedId) : entry;
     const chooseLabel = slot === "primary" ? "Choose a model" : "Choose fallback";
-    const label = !hasChoices ? "Add models" : slot === "cloud" ? entry?.label || chooseLabel
+    const label = !hasChoices ? "Add models" : (slot === "primary" && !ready) || (activeEntry && !visibleInPicker(activeEntry)) ? chooseLabel
+      : slot === "cloud" ? entry?.label || chooseLabel
       : composerPinnedId ? getModelById(composerPinnedId)?.label || "Pinned model"
       : form.elements.policy.value === "adaptive" ? "Smart routing" : policyName(form.elements.policy.value);
     document.querySelector("#" + slot + "-label").textContent = label;
     trigger.dataset.empty = String(!hasChoices);
     if (slot === "primary") {
-      document.querySelector(".chat-start").hidden = hasChoices;
-      document.querySelector(".chat-examples").hidden = !hasChoices;
+      document.querySelector(".chat-start").hidden = ready;
+      document.querySelector(".chat-examples").hidden = !ready;
     }
     trigger.setAttribute("aria-label", hasChoices ? chooseLabel + ", current: " + label : label);
     if (hasChoices) trigger.setAttribute("aria-haspopup", "dialog");
@@ -888,7 +890,7 @@ function renderConfiguredTriggers() {
     }
     const tag = document.querySelector("#" + slot + "-tag");
     tag.textContent = entry ? (PROVIDERS[entry.provider]?.short.split(" · ")[0] || entry.provider) : "";
-    tag.hidden = !entry || (slot === "primary" && entry.provider === "ollama");
+    tag.hidden = !entry || !visibleInPicker(entry) || (slot === "primary" && entry.provider === "ollama");
     const dot = trigger.querySelector(".trigger-dot");
     dot.hidden = !hasChoices;
     dot.dataset.kind = activeEntry?.isCloud ? "cloud" : "local";
@@ -1167,11 +1169,42 @@ function renderPickerEvidence(button, entry) {
   button.setAttribute("aria-description", button.title);
 }
 
+const modelSearch = document.querySelector("#model-search");
+function visibleInPicker(model) {
+  return !strictZeroCostControl.checked || PROVIDERS[model.provider]?.localOnly ||
+    model.id === AUTO_FREE_ID || compatibleFreeModel(model);
+}
+function composerChoice(model) {
+  return visibleInPicker(model) && (model.id === AUTO_FREE_ID || isConcreteComposerModel(model));
+}
+let pickerFiles = [], pickerScan = 0;
+async function scanPickerFiles(add = false) {
+  const scan = ++pickerScan;
+  try {
+    const data = await engineRequest({action:add ? "team-add" : "team-files"});
+    if (scan !== pickerScan || !modelPicker.open || pickerSlot !== "primary") return;
+    pickerFiles = data.files || [];
+    if (data.active && !pickerFiles.some(file => file.id === data.active.id)) pickerFiles.unshift(data.active);
+    const picked = pickerFiles.find(file => file.id === data.picked);
+    if (picked) return chooseGGUF(picked);
+    renderModelResults();
+  } catch (error) {
+    if (scan === pickerScan && modelPicker.open && pickerSlot === "primary")
+      document.querySelector("#model-count").textContent = error.message;
+  }
+}
+modelSearch.oninput = renderModelResults;
 function renderModelResults() {
   const list = document.querySelector("#model-results");
   const composer = pickerSlot === "primary";
-  const models = composer ? configuredComposerModels().filter(isConcreteComposerModel) : configuredPickerModels(pickerSlot);
-  if (!models.length && modelPicker.open && !composer) {
+  const query = modelSearch.value.trim().toLowerCase();
+  const matches = m => !query || [m.label, m.id, m.provider, m.provider === "ssd" ? "GGUF" : ""]
+    .join(" ").toLowerCase().includes(query);
+  const connected = composer ? MODELS.filter(m => composerChoice(m) && isModelReady(m))
+    .sort((a,b) => Number(a.isCloud) - Number(b.isCloud) || a.label.localeCompare(b.label))
+    : configuredPickerModels(pickerSlot).filter(visibleInPicker);
+  const models = connected.filter(matches);
+  if (!models.length && !query && modelPicker.open && !composer) {
     modelPicker.close();
     return;
   }
@@ -1180,7 +1213,7 @@ function renderModelResults() {
   const focusedModel = focusedFavorite || focused?.dataset.modelId;
   list.replaceChildren();
   let smartAvailable = false;
-  if (composer) {
+  if (composer && (!query || "smart routing".includes(query))) {
     const smart = element("button", "model-option");
     smart.type = "button";
     smart.disabled = busy;
@@ -1204,6 +1237,26 @@ function renderModelResults() {
     });
     list.append(smart);
   }
+  if (composer && chooseGGUF && !query) {
+    const browse = element("button", "text-button", "Browse GGUF files");
+    browse.type = "button";
+    browse.disabled = busy;
+    browse.onclick = () => scanPickerFiles(true);
+    list.append(browse);
+  }
+  if (composer) for (const file of pickerFiles) {
+    const id = "ssd:" + file.id;
+    if (connected.some(m => m.id === id) || !matches({label:file.name,id,provider:"GGUF"})) continue;
+    const button = element("button", "model-option");
+    button.type = "button";
+    button.disabled = busy;
+    button.dataset.modelId = id;
+    button.append(element("span", "model-option-name", file.name),
+      element("span", "model-option-provider", "GGUF / " + (file.size / 1e9).toFixed(2) + " GB"),
+      element("span", "model-option-mark", "›"));
+    button.onclick = () => chooseGGUF(file);
+    list.append(button);
+  }
   for (const model of models) {
     const selected = model.id === (composer ? composerPinnedId : selectedSlots[pickerSlot]);
     const button = element("button", "model-option");
@@ -1214,17 +1267,22 @@ function renderModelResults() {
     button.append(element("span", "model-option-name", model.label));
     button.append(element("span", "model-option-provider", model.provider === "ollama"
       ? model.community ? "Community · Ollama" : "Local" : PROVIDERS[model.provider].name));
+    if (composer && model.provider === "ssd" && chooseGGUF)
+      button.querySelector(".model-option-provider").textContent = "GGUF / Loaded";
     if (composer) renderPickerEvidence(button, model);
     if (model.community) button.title = [model.sub, button.title].filter(Boolean).join(" · ");
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
     button.append(mark);
-    if (composer && strictZeroCostControl.checked && !allowsStrictModel(model)) {
-      button.disabled = true;
-      button.setAttribute("aria-label", model.label + " · unavailable with Strict Zero Cost");
-      button.querySelector(".model-option-provider").textContent = "Blocked by Strict Zero Cost";
-    }
-    button.addEventListener("click", () => composer ? pickComposerRoute(model.id) : choosePickerModel(model));
+    button.onclick = () => {
+      if (!composer) return choosePickerModel(model);
+      if (model.provider === "ssd" && chooseGGUF) {
+        const file = runtimeInfo.magnitude_models.find(row => row.id === model.model);
+        return chooseGGUF(file);
+      }
+      if (!pickerReady(model) || model.id === AUTO_FREE_ID) noteDirectModel(model);
+      pickComposerRoute(model.id);
+    };
     if (!composer || privateChat) {
       list.append(button);
       continue;
@@ -1251,6 +1309,20 @@ function renderModelResults() {
     row.append(button, favorite);
     list.append(row);
   }
+  if (composer) {
+    const other = MODELS.filter(m => m.isCloud && composerChoice(m) && !isModelReady(m) && matches(m));
+    if (other.length) list.append(element("h3", "picker-section", "Connect a provider to use these models"));
+    for (const model of other) {
+      const connect = element("button", "model-option");
+      connect.type = "button";
+      connect.disabled = busy;
+      connect.append(element("span", "model-option-name", model.label),
+        element("span", "model-option-provider", "Connect " + PROVIDERS[model.provider].name));
+      connect.onclick = () => choosePickerModel(model);
+      list.append(connect);
+    }
+  }
+  if (!list.children.length) list.append(element("p", "field-note", "No matching models."));
   if (focusedModel) {
     const controls = list.querySelectorAll(focusedFavorite ? ".model-favorite" : ".model-option");
     const option = Array.from(controls).find(button => (button.dataset.favoriteModelId || button.dataset.modelId) === focusedModel && !button.disabled);
@@ -1266,6 +1338,9 @@ function renderModelResults() {
       : smartAvailable ? "Choose Smart or select one model for this chat."
       : "Pick one model, or enable models for Smart in Settings → Routing pool."
     : models.length + (models.length === 1 ? " configured model" : " configured models");
+  if (composer && chooseGGUF && !busy) document.querySelector("#model-count").textContent =
+    "Select a GGUF to choose GPU, RAM or SSD.";
+  positionModelPicker(document.querySelector("#" + pickerSlot + "-trigger"));
 }
 
 async function refreshCatalogue(force = false) {
@@ -1285,12 +1360,15 @@ async function refreshCatalogue(force = false) {
 }
 
 function toggleMenu(slot) {
-  const choices = slot === "primary" ? configuredComposerModels() : configuredPickerModels(slot);
-  if (!choices.length && !(slot === "primary" && composerPinnedId)) {
+  if (slot !== "primary" && !configuredPickerModels(slot).some(visibleInPicker)) {
     openAddModels(slot);
     return;
   }
   pickerSlot = slot;
+  modelSearch.value = "";
+  modelSearch.hidden = slot !== "primary";
+  pickerFiles = [];
+  if (slot === "primary" && chooseGGUF && !busy) void scanPickerFiles();
   document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose how to answer" : "Your fallback models";
   renderModelResults();
   const trigger = document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger");
@@ -1385,6 +1463,7 @@ function useConnectedModelInChat(model, status) {
 try { strictZeroCostControl.checked = localStorage.getItem("halo.strictZeroCost") === "true"; } catch {}
 strictZeroCostControl.addEventListener("change", () => {
   try { localStorage.setItem("halo.strictZeroCost", String(strictZeroCostControl.checked)); } catch {}
+  renderSlotControls();
 });
 
 function renderOpenRouterConnection(panel, prefillModel) {
@@ -3275,13 +3354,9 @@ async function scanTeamFiles(add = false) {
   buttons.forEach(button => button.disabled = true);
   note.textContent = add ? "Choose a trusted GGUF file." : "Looking for models...";
   try {
-    const response = await fetch("/api/ram-engine", {
-      method:"POST", redirect:"error", headers:{"Content-Type":"application/json","X-HALO-Setup":"1"},
-      body:JSON.stringify({action:add ? "team-add" : "team-files"})
-    });
-    const data = await response.json();
+    const data = await engineRequest({action:add ? "team-add" : "team-files"});
     if (scan !== teamScan) return;
-    if (!response.ok || data.state !== "team-files") throw new Error(data.error || "Use the latest Windows installer for GGUF files.");
+    if (data.state !== "team-files") throw new Error(data.error || "Use the latest Windows installer for GGUF files.");
     teamFiles = data.files;
     teamFree = data.available;
     note.textContent = (teamFiles.length ? teamFiles.length + " GGUF file" + (teamFiles.length === 1 ? "" : "s") : "Browse to add a GGUF")
@@ -3528,7 +3603,7 @@ async function folderRequest(body) {
 }
 
 function disconnectProject() {
-  if (!projectFolder || busy) return;
+  if ((!projectFolder && teamFolderButton.hidden) || busy) return;
   const previous = projectFolder;
   projectFolder = null;
   resetTeam();
@@ -3537,7 +3612,8 @@ function disconnectProject() {
   documentUI("document-result").hidden = true;
   documentUI("document-result").replaceChildren();
   updatePiToggle();
-  void folderRequest({remove:previous.id}).catch(() => showNotice("Folder disconnected from this chat. Restart HALO to clear the desktop selection."));
+  teamFolderButton.hidden = true;
+  if (previous) void folderRequest({remove:previous.id}).catch(() => showNotice("Folder disconnected from this chat. Restart HALO to clear the desktop selection."));
 }
 
 async function chooseProject(team = false) {
@@ -3550,26 +3626,33 @@ async function chooseProject(team = false) {
   const button = documentUI("choose-project");
   const teamButton = documentUI("choose-team");
   if (button.disabled) return;
-  button.disabled = teamButton.disabled = true;
-  try {
-    if (team && projectFolder) {
-      openTeamSetup();
-      return;
+  if (team) {
+    if (!projectFolder) {
+      documentUI("project-name").textContent = "Set up your team";
+      documentUI("project-selection").hidden = false;
+      documentUI("remove-project").textContent = "Cancel";
+      teamFolderButton.hidden = false;
     }
+    openTeamSetup();
+    return;
+  }
+  button.disabled = teamButton.disabled = teamFolderButton.disabled = true;
+  try {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
-    resetTeam();
+    if (teamFolderButton.hidden) resetTeam();
+    teamFolderButton.hidden = true;
+    documentUI("remove-project").textContent = "Disconnect";
     documentUI("project-name").textContent = selected.name;
     documentUI("project-selection").hidden = false;
     documentUI("document-result").hidden = true;
     documentUI("document-result").replaceChildren();
     showNotice();
     updatePiToggle();
-    if (team) openTeamSetup();
-    else form.elements.goal.focus();
+    form.elements.goal.focus();
   } catch (error) { showNotice(error.message); }
-  finally { button.disabled = teamButton.disabled = false; }
+  finally { button.disabled = teamButton.disabled = teamFolderButton.disabled = false; }
 }
 
 function openTeamSetup() {
@@ -3577,7 +3660,7 @@ function openTeamSetup() {
   if (!workflow.value) workflow.value = "review";
   configureTeam();
   workflow.focus();
-  workflow.scrollIntoView({block:"nearest"});
+  documentUI("project-selection").scrollIntoView({block:"start"});
 }
 
 function isAgentPrompt(value) { return /^\/agent(?:\s|$)/i.test(value.trim()); }
@@ -3699,6 +3782,11 @@ async function runExecution(compare, continuation = null) {
   }
   if (clearingAllHistory) return;
   if (busy) return;
+  if (!teamFolderButton.hidden) {
+    showNotice("Choose a project folder to start, or cancel team setup to chat.");
+    teamFolderButton.focus();
+    return;
+  }
   const privateRun = privateChat;
   const runHistoryEpoch = historyClearEpoch();
   const canSaveRunHistory = () => !forgetSharedHistoryOnIdle && runHistoryEpoch === historyClearEpoch();
@@ -4135,13 +4223,14 @@ function openPreflight() {
 }
 
 /* Wire UI interactions */
+const teamFolderButton = documentUI("team-choose-folder");
 const teamSetup = documentUI("team-setup"), teamConfig = documentUI("team-config");
 const teamCount = documentUI("team-count"), teamLimit = documentUI("team-limit");
 const teamRows = documentUI("team-rows");
 documentUI("project-workflow").onchange = teamCount.onchange = configureTeam;
 documentUI("team-add").onclick = () => scanTeamFiles(true);
 documentUI("team-refresh").onclick = () => scanTeamFiles();
-documentUI("choose-project").onclick = () => chooseProject();
+teamFolderButton.onclick = documentUI("choose-project").onclick = () => chooseProject();
 documentUI("choose-team").onclick = () => chooseProject(true);
 documentUI("remove-project").onclick = () => { disconnectProject(); form.elements.goal.focus(); };
 document.querySelector("#pi-toggle").onclick = () => {
@@ -4199,6 +4288,7 @@ document.addEventListener("keydown", event => {
       (modelPicker.open && pickerSlot !== "primary")) return;
   if (cycleFavoriteModel()) event.preventDefault();
 });
+document.querySelector("#start-add-models").onclick = () => openAddModels("primary");
 document.querySelector("#browse-models").addEventListener("click", () => openAddModels(pickerSlot));
 document.querySelector('.halo-nav a[href="/workbench"]').addEventListener("click", event => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
