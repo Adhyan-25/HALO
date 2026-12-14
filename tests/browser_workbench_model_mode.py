@@ -268,8 +268,14 @@ def check_ram_engine(browser, host):
         if (url === '/api/project-folder') return json({name:'Sample',id:'test-folder'});
         if (url === '/api/pi-agent') {
           window.teamCall=JSON.parse(opts.body);
-          return json({text:"Plan complete",agent:{modelCalls:1,toolCalls:0},model:teamCall.modelId,
-            input_tokens:20,output_tokens:5,actions:[{reviewer:"Test reviewer",findings:"Check invalid inputs"}]});
+          const result={text:"Plan complete",agent:{modelCalls:1,toolCalls:0},model:teamCall.modelId,
+            input_tokens:20,output_tokens:5,actions:[{reviewer:"Test reviewer",findings:"Check invalid inputs"}]};
+          return new Response(new ReadableStream({start(controller) {
+            const emit=value=>controller.enqueue(new TextEncoder().encode(JSON.stringify(value)+"\\n"));
+            emit({index:0,phase:"approval",tools:0});
+            emit({index:1,phase:"generating",tools:1});
+            window.finishTeam=()=>{emit({result});controller.close();};
+          }}),{headers:{"Content-Type":"application/x-ndjson"}});
         }
         if (url === '/api/models') return json({local_models:[],magnitude_models:models});
         if (url !== '/api/ram-engine') return base(url,opts);
@@ -280,7 +286,7 @@ def check_ram_engine(browser, host):
         if (action === 'cancel') state = state === 'transferring' ? 'off' : 'running';
         if (action === 'stop') { state = 'off'; models = []; }
         const file = {id:'local:ssd-123',name:'Large GGUF',context:2048,size:23000000000};
-        if (action === 'ssd-cpu' && JSON.parse(opts.body).parallel && JSON.parse(opts.body).model === file.id) {
+        if (action === 'ssd-cpu' && JSON.parse(opts.body).parallel === 3 && JSON.parse(opts.body).model === file.id) {
           state='running';
           models=[{...file,provider:'ssd'}];
         }
@@ -323,7 +329,7 @@ def check_ram_engine(browser, host):
     page.locator("#ram-toggle", has_text="Pause download").click()
     page.locator("#ram-ssd .project-help summary").click()
     page.locator("#ram-no-gpu").check()
-    page.locator("#ram-parallel").check()
+    page.locator("#ram-parallel").select_option("3")
     assert page.locator("#ram-resident").is_disabled()
     page.locator("#ram-load").click()
     page.locator("#ram-chat").wait_for()
@@ -334,10 +340,28 @@ def check_ram_engine(browser, host):
     assert page.evaluate("composerPinnedId==='ssd:local:ssd-123' && !getModelById(composerPinnedId).isCloud")
     page.locator("#composer-tools summary").click()
     page.locator("#choose-project").click()
+    page.evaluate("""() => {
+      runtimeInfo.local_models = ["other:7b"];
+      runtimeInfo.local_model_versions = {"other:7b":"sha256:"+"1".repeat(64)};
+      installLocalTaskModels(runtimeInfo.local_models);
+    }""")
     page.locator("#project-workflow").select_option("review")
+    page.locator("#team-count").select_option("6")
+    assert page.locator("#team-limit").input_value() == "6"
+    page.locator("#team-limit").select_option("2")
+    page.get_by_label("Agent 2 model").select_option("ollama:other:7b")
+    page.get_by_label("Agent 2 task").fill("Check dates")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#goal").fill("Review the tests")
     page.locator("#run-button").click()
+    page.locator('.team-progress[data-phase="approval"]').wait_for(timeout=8000)
+    assert page.locator('.team-progress[data-phase="queued"]').count() == 4
+    assert "other:7b" in page.locator('.team-progress[data-phase="generating"]').inner_text()
+    assert page.evaluate("teamCall.team.parallel===2 && teamCall.team.agents[1].task==='Check dates'")
+    assert page.evaluate("teamCall.team.agents[1].expectedDigest==='sha256:'+'1'.repeat(64)")
+    page.evaluate("finishTeam()")
     page.locator("#document-result summary").wait_for(timeout=8000)
+    assert page.locator('.team-progress[data-phase="done"]').count() == 7
     assert page.evaluate("teamCall.workflow==='review' && teamCall.project==='test-folder'")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#remove-project").click()

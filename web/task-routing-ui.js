@@ -36,7 +36,7 @@ function initRamEngine() {
   }
   function fitMessage(row, free) {
     if (!row || free == null) return "";
-    const needed = Math.ceil(row.size / 1024**3 + (get("parallel").checked ? 2 : 1));
+    const needed = Math.ceil(row.size / 1024**3 + Number(get("parallel").value));
     return "About " + needed + " GiB RAM needed, " + free + " GiB free. " +
       (free < needed ? "Try SSD or a smaller model." : "May fit in RAM.");
   }
@@ -65,7 +65,7 @@ function initRamEngine() {
         choice("Back", "RAM and SSD options", () => { diskList = false; showLocal(data); });
       } else {
         if (data.catalog?.length) choice("Download a model", "See sizes, coding models and available space", openLibrary);
-        for (const file of (data.files || []).filter(row => data.available >= row.size / 1024**3 + (get("parallel").checked ? 2 : 1))) {
+        for (const file of (data.files || []).filter(row => data.available >= row.size / 1024**3 + Number(get("parallel").value))) {
           choice(file.name, "Load in RAM - " + weightSize(file), () => { pickLoaded = true; update("ram", file.id); });
         }
         choice("Run in RAM", "Start the engine and find models that fit in memory", () => update("start"));
@@ -161,7 +161,7 @@ function initRamEngine() {
       const response = await fetch("/api/ram-engine", {
         method:"POST", headers:{"Content-Type":"application/json", "X-HALO-Setup":"1"},
         body:JSON.stringify({action, model, ...(["ssd", "ssd-cpu", "ram", "ram-cpu"].includes(action)
-          && get("parallel").checked ? {parallel:true} : {})})
+          && Number(get("parallel").value) > 1 ? {parallel:Number(get("parallel").value)} : {})})
       });
       if (response.status === 404) {
         local("status").textContent = "Local engines require the Windows installer.";
@@ -194,7 +194,7 @@ function initRamEngine() {
           const row = data.files[files.selectedIndex];
           get("fit").textContent = fitMessage(row, data.available);
           get("resident").disabled = !row || data.available == null ||
-            data.available < row.size / 1024**3 + (get("parallel").checked ? 2 : 1);
+            data.available < row.size / 1024**3 + Number(get("parallel").value);
         };
         get("parallel").onchange = () => { files.onchange(); catalog.onchange?.(); };
       }
@@ -228,7 +228,7 @@ function initRamEngine() {
           if (!row) return;
           if (data.mapped) {
             status.textContent = data.mapped.resident ? "RAM - " + weightSize(row) + " loaded. " + device : "SSD · " + weightSize(row) + " mapped · " + device + ".";
-            status.textContent += data.mapped.slots === 2 ? " Two slots, 4,096 tokens each." : " Text only, 2,048 tokens.";
+            status.textContent += data.mapped.slots > 1 ? " " + data.mapped.slots + " slots, 4,096 tokens each." : " Text only, 2,048 tokens.";
             return;
           }
           const usage = row.ram + " GiB RAM" + (row.vram ? " + " + row.vram + " GiB VRAM" : "");
@@ -453,6 +453,7 @@ function installLocalTaskModels(names) {
       tag:community ? "Community" : "Local",community,isCloud:false,rates:null,slots:["primary","cloud"]
     });
   }
+  if (typeof updateTeamModels === "function") updateTeamModels();
 }
 async function refreshInstalledTaskModels() {
   const response = await fetch("/api/models", { cache: "no-store", signal: AbortSignal.timeout(6500) });

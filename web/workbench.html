@@ -184,7 +184,7 @@
         </div>
         <section id="project-selection" aria-label="Selected project" hidden>
           <div><strong id="project-name"></strong>
-            <p class="field-note">Choose one local model. Approve each file, folder or command in Windows. Answers stay out of history.</p>
+            <p class="field-note">Choose a local lead model in chat. Windows asks before each project action. Results stay out of history.</p>
             <label class="project-mode">Workflow
               <select id="project-workflow">
                 <option value="">One agent</option>
@@ -192,9 +192,23 @@
                 <option value="implement">Parallel review, then build</option>
               </select>
             </label>
+            <details id="team-setup" class="project-help" hidden>
+              <summary>Set up subagents</summary>
+              <fieldset id="team-config">
+                <legend class="sr-only">Subagent assignments</legend>
+                <div class="team-size">
+                  <label>Subagents <select id="team-count">
+                    <option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+                  </select></label>
+                  <label>Run at once <select id="team-limit"></select></label>
+                </div>
+                <div id="team-rows"></div>
+                <p class="field-note">Write the shared goal in chat. Each agent gets that goal and its own task. Their findings go to the lead.</p>
+              </fieldset>
+            </details>
             <details class="project-help"><summary>How the team works</summary>
-              <p>Two local subagents check the code and tests independently. A lead combines their findings. Review only blocks changes and commands for everyone. Build lets the lead request changes and tests.</p>
-              <p>All three use the selected model. For simultaneous replies, turn on two slots before loading a model. Other engines may queue requests. Team runs use more memory and tokens.</p>
+              <p>Subagents can list, read and search approved files independently. A lead combines their findings. Review only blocks changes and commands for everyone. Build lets the lead request changes and tests.</p>
+              <p>Use the active GGUF or RAM engine and installed Ollama models with tool support. For concurrent GGUF replies, set parallel slots before loading. Engines can queue requests. More agents use more memory and tokens.</p>
             </details>
           </div>
           <button type="button" class="chip-button" id="remove-project">Disconnect</button>
@@ -366,8 +380,10 @@
           <p class="field-note" id="ram-fit"></p>
           <details class="project-help">
             <summary>Advanced loading options</summary>
-            <label><input id="ram-parallel" type="checkbox"> Two slots for parallel agents</label>
-            <p class="field-note">Allows two requests at once, each with 4,096 tokens. Uses extra memory. Reload the model to change this.</p>
+            <label>Parallel slots <select id="ram-parallel">
+              <option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+            </select></label>
+            <p class="field-note">Choose how many requests can run together. Multiple slots use 4,096 tokens each and need more memory. Reload the model to change this.</p>
             <label><input id="ram-no-gpu" type="checkbox"> CPU only</label>
           </details>
         </div>
@@ -592,7 +608,7 @@
     </header>
     <div class="dialog-body">
       <div id="local-windows" hidden>
-        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose a single agent or parallel code and test reviewers. Windows asks for approval before each action.</p>
+        <p>On Windows, open RAM / SSD and choose Download a model. Run it in RAM or from SSD. Choose + → Project folder to let a local model inspect files, propose edits and run developer commands. Choose up to six subagents, give each a local model and task, and follow their progress in chat. Windows asks for approval before each action.</p>
         <a class="button button-primary compact" href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Get HALO for Windows</a>
       </div>
       <div id="local-desktop" hidden>

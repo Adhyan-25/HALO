@@ -23,6 +23,7 @@ import local_models
 import projects
 import project_tools
 import pi_document
+import ram_engine
 
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -304,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Send a JSON request body.")
         return json.loads(self.rfile.read(length))
 
-    def stream_local_relay(self, args, digest, effort):
+    def start_events(self):
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -321,6 +322,34 @@ class Handler(BaseHTTPRequestHandler):
                 # Stop working once the Workbench has disconnected.
                 raise ConnectionAbortedError from None
 
+        return event
+
+    def stream_project(self, payload, actions):
+        send = self.start_events()
+        lock = threading.Lock()
+
+        def report(index, phase, count):
+            with lock:
+                try:
+                    send(dict(index=index, phase=phase, tools=count))
+                except OSError:
+                    actions.stopped.set()
+                    raise project_tools.Refused("Workbench disconnected.") from None
+
+        actions.on_progress = report
+        try:
+            try:
+                result = pi_document.agent_stage(payload, actions)
+            except (project_tools.Refused, pi_document.EditError) as exc:
+                result = {"error": str(exc)}
+            except Exception:
+                result = {"error": "The project workflow could not finish."}
+            send({"result": dict(result, actions=actions.audit)})
+        except OSError:
+            actions.stopped.set()
+
+    def stream_local_relay(self, args, digest, effort):
+        event = self.start_events()
         try:
             event({"phase": "accepted"})
             try:
@@ -373,6 +402,8 @@ class Handler(BaseHTTPRequestHandler):
                         if not folder or not folder.matches(payload.pop("project")):
                             return self.respond(400, {"error":"Choose the project folder again."})
                         actions = project_tools.Actions(folder, payload.get("modelId"), pi_document._node_executable())
+                        if "workflow" in payload and self.headers.get("Accept") == "application/x-ndjson":
+                            return self.stream_project(payload, actions)
                         try:
                             result = pi_document.agent_stage(payload, actions)
                         except (project_tools.Refused, pi_document.EditError) as exc:
@@ -403,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json(128)
                 if isinstance(body, dict) and body.get("action") in ("ssd", "ssd-cpu", "ram", "ram-cpu"):
                     if (set(body) - {"action", "model", "parallel"} or not isinstance(body.get("model", ""), str)
-                            or type(body.get("parallel", False)) is not bool):
+                            or not ram_engine.valid_slots(body.get("parallel", False))):
                         raise ValueError()
                 elif isinstance(body, dict) and body.get("action") == "ssd-download":
                     if set(body) - {"action", "model"} or not isinstance(body.get("model", ""), str):

@@ -98,6 +98,11 @@ def prefer_discrete_vulkan(env):
         env["VK_LOADER_DRIVERS_SELECT"] = "*nv-vk64.json"
 
 
+def valid_slots(value):
+    # Earlier Workbench clients sent a two-slot checkbox.
+    return type(value) is bool or (type(value) is int and 1 <= value <= 6)
+
+
 class Engine:
     def __init__(self, root, data, picker, file_picker=None):
         self.file_picker = file_picker
@@ -214,12 +219,15 @@ class Engine:
                 return
             path = Path(picked[0])
             info = ssd_engine.model_info(path)
+        if not valid_slots(parallel):
+            raise ValueError("Choose between one and six slots.")
+        slots = 1 + int(parallel) if type(parallel) is bool else parallel
         if resident:
             free = _ram_gb(available=True)
-            if free is None or free < info["size"] / 1024**3 + (2 if parallel else 1):
+            if free is None or free < info["size"] / 1024**3 + slots:
                 raise ValueError("Not enough free memory to load this model in RAM. Choose SSD or a smaller model.")
-        info = dict(info, resident=resident, slots=2 if parallel else 1,
-                    context=4096 if parallel else info["context"])
+        info = dict(info, resident=resident, slots=slots,
+                    context=4096 if slots > 1 else info["context"])
         env = self.child_env()
         prefer_discrete_vulkan(env)
         self.mapped = ssd_engine.MappedModel(self.root / "llama", path, info, cpu, env, self.token)

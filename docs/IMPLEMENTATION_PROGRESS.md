@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Configurable local teams and live Workbench progress
+
+Project workflows support one to six separate Pi sessions, a concurrency limit, individual local model selections and per-agent tasks. The lead runs after reviewers finish. Status events stream over the same local request. Project access stays read-only for subagents, and the lead has a separate action budget. GGUF supports one to six slots with memory checks.
+
+Tested mixed model routing with fixtures, live progress with scripted Pi replies and an isolated project, and desktop/mobile layouts. Queueing inside external inference services is opaque to HALO.
+
 ### Larger model downloads and parallel coding workflows
 
 The Windows RAM / SSD picker links to 17 pinned GGUF downloads, including seven new choices. Resident loading checks available memory. SSD mode maps weights. Optional dual slots support concurrent model calls. The project workflow uses two read-only Pi sessions and one lead, with host-enforced approval, file search, exclusive creation and per-agent activity. The hosted app explains where to access the Windows tools.

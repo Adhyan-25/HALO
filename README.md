@@ -51,11 +51,11 @@ The [portable EXE](https://github.com/Adhyan-25/HALO/releases/latest/download/HA
 1. Install the latest [HALO-Setup.exe](https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe). The EXE-only updater cannot add the engine. You can skip Ollama for this path.
 2. Open **RAM / SSD → Download a model** or **Add models**. If the RAM engine is running, select **Stop engine** first.
 3. Open **Download a model**, pick a size and select **Download**. If you already have the weights, skip the download and choose a detected GGUF or use **Browse files**. For split weights, keep all parts in one folder and open the first file, such as model-00001-of-00002.gguf. No merge or second copy is needed.
-4. For a downloaded or detected model, select **Run from SSD** or **Load in RAM**. For concurrent model requests, enable **Advanced loading options → Two slots for parallel agents** before loading. Choose **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
+4. For a downloaded or detected model, select **Run from SSD** or **Load in RAM**. For concurrent model requests, enable **Advanced loading options → Parallel slots** before loading. Choose **Use in chat** once the model is ready. Start with a short prompt. **Stop engine** releases the model. If GPU loading fails, try **CPU only** before loading again.
 
 ### Coding with a local team
 
-Choose **+** and **Project folder**, then select **Parallel review only** or **Parallel review, then build**. One subagent checks the code while another looks for edge cases and tests. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
+Choose **+** and **Project folder**, then select **Parallel review only** or **Parallel review, then build**. Open **Set up subagents**, choose one to six agents and set **Run at once** to limit concurrency. Pick a local model and write a task for each agent. The default pair checks the code and tests. Type the shared goal in chat and send. Watch each agent's status and completed actions in Workbench. The lead combines their findings. Only build mode lets the team request edits, new files or developer commands. The default single agent also supports these actions. [Project controls and approvals](docs/HALO_PROJECTS.md)
 
 ### GGUF downloads
 
@@ -82,7 +82,7 @@ HALO sets no time limit on SSD loading or generation. Use **Stop engine** during
 
 HALO ships [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). It maps weights from disk, lets Windows cache pages in RAM, keeps expert weights on the CPU side and fits other layers to a compatible Vulkan GPU when possible. The displayed GB figure is the size of the files. Actual RAM and VRAM usage varies. An SSD helps when the active weights exceed RAM. Loading and even a short answer can take minutes.
 
-This mode supports text generation on compatible GGUF architectures and quantizations. It uses one model at a time, a 2,048-token context by default and up to 512 new tokens per request. Two-slot mode allocates 4,096 tokens per slot. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
+This mode supports text generation on compatible GGUF architectures and quantizations. It uses one model at a time, a 2,048-token context by default and up to 512 new tokens per request. With two to six parallel slots, each gets 4,096 tokens. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
 
 ## Web and cloud models
 

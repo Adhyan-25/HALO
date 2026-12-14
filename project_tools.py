@@ -178,27 +178,47 @@ class Actions:
         self.folder, self.model, self.node = folder, model, node
         self.reads = {}
         self.audit = []
+        self.action_count = 0
         self.read_only = False
         self.stopped = threading.Event()
         self.review_lock = threading.Lock()
+        self.on_progress = None
+        self.index = -1  # The lead runs after the numbered workers.
 
-    def reviewer(self, role):
-        worker = Actions(self.folder, role + " - " + self.model, self.node)
+    def progress(self, phase):
+        if self.on_progress:
+            self.on_progress(self.index, phase, self.action_count)
+
+    def reviewer(self, role, model=None, index=0):
+        worker = Actions(self.folder, role + " - " + (model or self.model), self.node)
+        worker.index, worker.on_progress = index, self.on_progress
         worker.read_only = True
         worker.stopped, worker.review_lock = self.stopped, self.review_lock
         return worker
 
     def ask(self, action, detail=""):
+        self.progress("waiting-review")
         with self.review_lock:
-            if self.stopped.is_set() or not self.folder.approve(self.folder.root, self.model, action, detail):
+            if self.stopped.is_set():
+                raise Refused("Project request stopped.")
+            self.progress("approval")
+            if not self.folder.approve(self.folder.root, self.model, action, detail):
                 if self.read_only:
                     self.stopped.set()
                 raise Refused("Denied. Project request stopped.")
+            self.progress("tool")
 
     def perform(self, name, args):
         if self.stopped.is_set() or (self.read_only and name not in ("read_file", "list_files", "search_file")):
             raise Refused("This agent cannot perform that action.")
-        if not isinstance(args, dict) or len(self.audit) >= 5:
+        if not isinstance(args, dict) or self.action_count >= 5:
+            raise Refused("Invalid project action.")
+        result = self._perform(name, args)
+        self.action_count += 1
+        return result
+
+    def _perform(self, name, args):
+        if not isinstance(name, str):
             raise Refused("Invalid project action.")
         if name == "run_cli" and set(args) == {"command"}:
             command = args["command"]

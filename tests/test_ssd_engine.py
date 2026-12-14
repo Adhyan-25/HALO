@@ -50,6 +50,12 @@ class MappedTests(unittest.TestCase):
                 self.engine.open_ssd(True, None)
             launch.assert_not_called()
 
+    def test_slot_limits(self):
+        for value in (False, True, 1, 2, 3, 4, 5, 6):
+            self.assertTrue(ram_engine.valid_slots(value))
+        for value in (0, -1, "2", 2.5, 7, None):
+            self.assertFalse(ram_engine.valid_slots(value))
+
     def test_resident_parallel_load_and_memory_guard(self):
         self.engine.file_picker.return_value = [str(self.path)]
         with patch("ram_engine._ram_gb", return_value=1), self.assertRaisesRegex(ValueError, "free memory"):

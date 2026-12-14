@@ -1846,7 +1846,8 @@ async function readLocalRelayEvents(response, progress) {
       for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
         const event = JSON.parse(buffer.slice(0, newline));
         buffer = buffer.slice(newline + 1);
-        if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
+        if (Number.isInteger(event.index)) progress(event);
+        else if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
         else if (event.result) return event.result;
         else if (typeof event.error === "string") return { error: event.error, code: event.code };
       }
@@ -3243,6 +3244,132 @@ async function runWorkbenchImage(attachment, compare) {
 }
 
 let projectFolder = null;
+const teamTasks = [
+  "Find the cause and suggest a small fix.",
+  "Check edge cases and recommend tests.",
+  "Review how the change affects other files.",
+  "Look for slow or unnecessary work.",
+  "Check error handling and recovery.",
+  "Identify documentation and examples to update."
+];
+
+function resetTeam() {
+  documentUI("project-workflow").value = "";
+  teamSetup.hidden = true;
+  teamSetup.open = false;
+  teamCount.value = "2";
+  teamLimit.replaceChildren();
+  teamRows.replaceChildren();
+}
+
+function teamModels() {
+  return MODELS.filter(m => !m.isCloud && m.model !== "auto" && isModelReady(m))
+    .map(taskModel).filter(m => engineAgentModel(m) || (m.provider === "ollama" && m.verifiedVersion));
+}
+
+function updateTeamModels() {
+  if (teamSetup.hidden || teamConfig.disabled) return;
+  const choices = teamModels();
+  for (const menu of teamRows.querySelectorAll("select")) {
+    const previous = menu.value;
+    menu.replaceChildren(new Option("Same as lead", ""), ...choices.map(m =>
+      new Option(m.label + " / " + (m.provider === "ollama" ? "Ollama" : "Built-in"), m.id)));
+    if (previous && !choices.some(m => m.id === previous)) {
+      menu.add(new Option("Unavailable - choose again", previous));
+    }
+    menu.value = previous;
+  }
+}
+
+function configureTeam() {
+  teamSetup.hidden = !documentUI("project-workflow").value;
+  if (teamSetup.hidden) return;
+  teamSetup.open = true;
+  const count = Number(teamCount.value);
+  const all = teamLimit.selectedIndex === teamLimit.length - 1;
+  const limit = all ? count : Math.min(count, Number(teamLimit.value));
+  teamLimit.replaceChildren(...Array.from({length:count}, (_, i) => new Option(String(i + 1))));
+  teamLimit.value = String(limit);
+  while (teamRows.children.length < count) {
+    const i = teamRows.children.length;
+    const row = element("div", "team-row");
+    const title = element("strong", "", "Agent " + (i + 1));
+    const menu = element("select");
+    menu.setAttribute("aria-label", title.textContent + " model");
+    const task = element("textarea");
+    task.setAttribute("aria-label", title.textContent + " task");
+    task.placeholder = "Give this agent a task";
+    task.maxLength = 500;
+    task.rows = 2;
+    task.value = teamTasks[i];
+    row.append(title, menu, task);
+    teamRows.append(row);
+  }
+  Array.from(teamRows.children).forEach((row, i) => { row.hidden = i >= count; });
+  updateTeamModels();
+}
+
+function teamAssignments(lead) {
+  const models = teamModels();
+  const agents = Array.from(teamRows.children).slice(0, Number(teamCount.value)).map((row, i) => {
+    const task = row.querySelector("textarea").value.trim();
+    const id = row.querySelector("select").value || lead;
+    const model = models.find(m => m.id === id);
+    if (!model || !task) {
+      teamSetup.open = true;
+      row.querySelector(model ? "textarea" : "select").focus();
+      throw new Error((model ? "Enter a task" : "Choose an available local model") + " for agent " + (i + 1) + ".");
+    }
+    return {task, modelId:model.model, ...(model.provider === "ollama"
+      ? {expectedDigest:model.verifiedVersion} : {provider:model.provider})};
+  });
+  return {agents, parallel:Number(teamLimit.value)};
+}
+
+const teamPhases = {
+  queued:"Queued", "waiting-team":"Waiting for agents", "waiting-model":"Waiting for model",
+  running:"Working", generating:"Generating", "waiting-review":"Waiting for review",
+  approval:"Needs your approval", tool:"Using tool", done:"Done", failed:"Failed", stopped:"Stopped"
+};
+function teamProgress(panel, team, lead) {
+  const board = element("div", "team-board");
+  const title = element("h3");
+  const rows = new Map();
+  board.append(title);
+  function add(index, model, task) {
+    const row = element("div", "team-progress");
+    const label = element("div");
+    label.append(element("strong", "", (index < 0 ? "Lead" : "Agent " + (index + 1)) + " / " + model),
+      element("small", "", task));
+    const status = element("span");
+    row.append(label, status);
+    board.append(row);
+    rows.set(index, {row, status});
+    update({index, phase:index < 0 ? "waiting-team" : "queued"});
+  }
+  function update({index, phase, tools}) {
+    const record = rows.get(index);
+    if (!record || !Object.hasOwn(teamPhases, phase)) return;
+    record.row.dataset.phase = phase;
+    record.status.textContent = teamPhases[phase] + (tools ? " / " + tools + (tools === 1 ? " action" : " actions") : "");
+    const done = [...rows].filter(([i, r]) => i >= 0 && r.row.dataset.phase === "done").length;
+    title.textContent = "Team progress (" + done + " of " + team.agents.length + " agents done)";
+  }
+  const models = teamModels();
+  team.agents.forEach((agent, i) => {
+    const model = models.find(m => m.provider === (agent.provider || "ollama") && m.model === agent.modelId);
+    add(i, model?.label || agent.modelId, agent.task);
+  });
+  add(-1, lead, "Combine findings and answer");
+  panel.replaceChildren(board);
+  panel.scrollIntoView({block:"nearest"});
+  return {update, finish(success) {
+    for (const [index, {row}] of rows) {
+      if (!["done", "failed", "stopped"].includes(row.dataset.phase)) update({index,phase:success ? "done" : "stopped"});
+    }
+    panel.prepend(board);
+  }};
+}
 async function folderRequest(body) {
   const response = await fetch("/api/project-folder", {method:"POST", redirect:"error",
     headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
@@ -3255,6 +3382,7 @@ function disconnectProject() {
   if (!projectFolder || busy) return;
   const previous = projectFolder;
   projectFolder = null;
+  resetTeam();
   documentUI("project-selection").hidden = true;
   documentUI("project-name").textContent = "";
   documentUI("document-result").hidden = true;
@@ -3276,7 +3404,7 @@ async function chooseProject() {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
-    documentUI("project-workflow").value = "";
+    resetTeam();
     documentUI("project-name").textContent = selected.name;
     documentUI("project-selection").hidden = false;
     documentUI("document-result").hidden = true;
@@ -3358,28 +3486,32 @@ function piDocumentText(attachment) {
   return text;
 }
 
-async function callPiStage(entry, prompt, maxTokens, attachments, audit) {
+async function callPiStage(entry, prompt, maxTokens, attachments, audit, tracker) {
   if (!localAgentModel(entry)) throw new Error("Choose a local model for Pi tools.");
   const engine = engineAgentModel(entry);
-  const stop = entry.provider === "ssd" && document.querySelector("#stop-ssd");
+  const stop = (entry.provider === "ssd" || attachments.team?.agents.some(a => a.provider === "ssd")) && document.querySelector("#stop-ssd");
   if (stop) { stop.hidden = false; runButton.hidden = true; }
-  const response = await fetch("/api/pi-agent", {
-    method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({modelId:entry.model, ...(engine ? {provider:entry.provider} : {expectedDigest:entry.verifiedVersion}),
-      cli:true,prompt,maxTokens,...attachments}),
-    signal:engine || attachments.project ? undefined : AbortSignal.timeout(145000)
-  }).finally(() => {
+  try {
+    const response = await fetch("/api/pi-agent", {
+      method:"POST", redirect:"error", headers:{"Content-Type":"application/json",
+        Accept:tracker ? "application/x-ndjson" : "application/json"},
+      body:JSON.stringify({modelId:entry.model, ...(engine ? {provider:entry.provider} : {expectedDigest:entry.verifiedVersion}),
+        cli:true,prompt,maxTokens,...attachments}),
+      signal:engine || attachments.project ? undefined : AbortSignal.timeout(145000)
+    });
+    if (attachments.project) {
+      const result = tracker && response.headers.get("content-type")?.startsWith("application/x-ndjson")
+        ? await readLocalRelayEvents(response, tracker.update) : await response.json();
+      audit.push(...(result.actions || []));
+      if (!response.ok || result.error) throw new Error(result.error || "The project request stopped.");
+      return result;
+    }
+    if (!response.ok && engine) throw new Error((await response.json()).error || "The local engine could not finish.");
+    if (!response.ok) throw new Error(attachments?.image ? "Choose a local model with both vision and tools, and check the image." : "Local Pi stage failed. Check installed model tools support and refresh your models.");
+    return response.json();
+  } finally {
     if (stop) { stop.hidden = true; runButton.hidden = false; }
-  });
-  if (attachments.project) {
-    const result = await response.json();
-    audit.push(...(result.actions || []));
-    if (!response.ok) throw new Error(result.error || "The project request stopped.");
-    return result;
   }
-  if (!response.ok && engine) throw new Error((await response.json()).error || "The local engine could not finish.");
-  if (!response.ok) throw new Error(attachments?.image ? "Choose a local model with both vision and tools, and check the image." : "Local Pi stage failed. Check installed model tools support and refresh your models.");
-  return response.json();
 }
 
 async function runExecution(compare) {
@@ -3410,6 +3542,7 @@ async function runExecution(compare) {
   const agentAttachment = agent && (project || imageAttachment || workbenchDocument);
   const currentAttachment = () => projectFolder || getWorkbenchImageAttachment() || workbenchDocument;
   const audit = [];
+  let tracker, teamSuccess = false;
   if (agent && workbenchDocument && !documentAgent) {
     showNotice("Select Local Pi agent in Document mode to let the model read the attachment. Nothing was sent.");
     return;
@@ -3507,7 +3640,7 @@ async function runExecution(compare) {
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
     call: (entry, prompt, stage, context, limit) => agent ? (agentAttachment && agentAttachment !== currentAttachment()
-      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments, audit)) : callModelStage(entry, prompt, stage, context, limit,
+      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments, audit, tracker)) : callModelStage(entry, prompt, stage, context, limit,
       strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running" && step.model_id===entry.id);
         if (!attempt || attempt.request_phases?.includes(phase)) return;
@@ -3558,7 +3691,10 @@ async function runExecution(compare) {
         attachments.project = project.id;
         if (workflow.value) {
           attachments.workflow = workflow.value;
-          panel.textContent = "Code and test reviewers are working. The lead will combine their findings. Review any file requests in Windows.";
+          attachments.team = teamAssignments(route.pinnedId);
+          teamSetup.open = false;
+          teamConfig.disabled = true;
+          tracker = teamProgress(panel, attachments.team, getModelById(route.pinnedId).label);
         }
       }
       else if (imageAttachment) attachments.image = await fileImageBase64(imageAttachment.file);
@@ -3568,6 +3704,7 @@ async function runExecution(compare) {
       const result = await executeTask({goal:goalText,policy,budget,primaryId,cloudId});
       if (!current()) return;
       if (result.status !== "completed") throw new Error(result.error || "Local Pi stopped.");
+      teamSuccess = true;
       const answer = element("div", "assistant-content");
       panel.replaceChildren(element("h3", "", "Local Pi · Unsaved answer"),answer);
       renderAssistantMarkdown(answer, result.result);
@@ -3579,6 +3716,8 @@ async function runExecution(compare) {
       busy = false;
       runButton.disabled = false;
       workflow.disabled = false;
+      teamConfig.disabled = false;
+      if (current()) tracker?.finish(teamSuccess);
       documentUI("remove-project").disabled = false;
       if (project && current()) {
         panel.append(element("h3", "", audit.length ? "Project activity" : "No project actions completed."));
@@ -3799,6 +3938,10 @@ function openPreflight() {
 }
 
 /* Wire UI interactions */
+const teamSetup = documentUI("team-setup"), teamConfig = documentUI("team-config");
+const teamCount = documentUI("team-count"), teamLimit = documentUI("team-limit");
+const teamRows = documentUI("team-rows");
+documentUI("project-workflow").onchange = teamCount.onchange = configureTeam;
 documentUI("choose-project").onclick = chooseProject;
 documentUI("remove-project").onclick = () => { disconnectProject(); form.elements.goal.focus(); };
 document.querySelector("#pi-toggle").onclick = () => {

@@ -96,6 +96,85 @@ class ProjectToolsTests(unittest.TestCase):
         self.assertEqual(len(self.actions.audit), 4)
         self.assertEqual(self.review.call_count, 2)
 
+    def test_team_uses_assigned_models_limit_and_independent_action_budgets(self):
+        import threading
+        from unittest.mock import patch
+        import pi_document
+        events = []
+        self.actions.on_progress = lambda *event: events.append(event)
+        team = {"parallel":2, "agents":[
+            {"task":"Review logic", "modelId":"local:ram", "provider":"magnitude"},
+            {"task":"Review tests", "modelId":"other:7b", "expectedDigest":"sha256:"+"a"*64},
+            {"task":"Review docs", "modelId":"other:7b", "expectedDigest":"sha256:"+"a"*64},
+        ]}
+        barrier = threading.Barrier(2, timeout=5)
+        def stage(body, actions):
+            if actions is self.actions:
+                self.assertEqual(body["modelId"], "local:lead")
+                self.assertEqual(actions.action_count, 0)
+                self.assertTrue(all("note " + str(i) in body["prompt"] for i in range(3)))
+                actions.perform("create_file", {"path":"test.py", "text":"# reviewed"})
+                return {"text":"built"}
+            i = actions.index
+            self.assertTrue(actions.read_only)
+            self.assertIn(team["agents"][i]["task"], body["prompt"])
+            for key in ("modelId","provider","expectedDigest"):
+                self.assertEqual(body.get(key), team["agents"][i].get(key))
+            self.assertIn(body["modelId"],actions.model)
+            if i < 2:
+                barrier.wait()
+            else:
+                self.assertTrue(any(e[1] == "done" for e in events))
+            actions.perform("read_file", {"path":"hello.txt"})
+            return {"text":"note "+str(i)}
+        with patch.object(pi_document, "_interactive_stage", side_effect=stage):
+            pi_document.agent_stage(dict(provider="ssd", modelId="local:lead", prompt="test",
+                                         workflow="implement", team=team, maxTokens=100), self.actions)
+        for i in range(3):
+            self.assertIn((i,"approval",0), events)
+            self.assertIn((i,"done",1), events)
+        self.assertEqual(events[-1], (-1,"done",1))
+        self.assertEqual((self.root / "test.py").read_text(), "# reviewed")
+
+    def test_team_failure_or_denial_stops_queued_work_and_lead(self):
+        from unittest.mock import patch
+        import pi_document
+        for denied in (True, False):
+            lead = Actions(self.actions.folder, "fixture", "node")
+            phases = []
+            lead.on_progress = lambda i, phase, tools: phases.append((i,phase))
+            def stage(body, actions):
+                if denied:
+                    self.review.return_value = False
+                    actions.perform("read_file", {"path":"hello.txt"})
+                raise pi_document.EditError("Model stopped.")
+            team = {"parallel":1,"agents":[dict(task="Check",provider="ssd",modelId="local:test")]*3}
+            with patch.object(pi_document, "_interactive_stage", side_effect=stage) as run:
+                with self.assertRaises(Refused if denied else pi_document.EditError):
+                    pi_document.agent_stage(dict(provider="ssd", modelId="local:lead", prompt="test",
+                                                 workflow="implement", team=team, maxTokens=100), lead)
+                self.assertEqual(run.call_count, 1)
+                self.assertIn((0, "stopped" if denied else "failed"), phases)
+                self.assertIn((2, "stopped"), phases)
+                self.assertNotIn((-1, "running"), phases)
+
+    def test_rejects_bad_team_before_work(self):
+        from unittest.mock import patch
+        import pi_document
+        row = dict(provider="ssd", modelId="local:test", task="Review")
+        body = dict(provider="ssd", modelId="local:test",prompt="test",workflow="review",maxTokens=100)
+        with patch.object(pi_document, "_interactive_stage") as run:
+            for team in [
+                dict(parallel=1, agents=[]), dict(parallel=1, agents=[row]*7),
+                dict(parallel=True, agents=[row]), dict(parallel=2, agents=[row]),
+                *[dict(parallel=1, agents=[dict(row, **change)]) for change in (
+                    {"task":" "}, {"task":"x"*2001}, {"provider":"gemini"}, {"apiKey":"bad"},
+                    {"modelId":"abc"}, {"expectedDigest":"a"*64}, {"readOnly":False})],
+            ]:
+                with self.subTest(team=team), self.assertRaises(pi_document.EditError):
+                    pi_document.agent_stage(dict(body, team=team), self.actions)
+            run.assert_not_called()
+
     def test_no_overwrite_after_external_change(self):
         self.read()
         self.review.side_effect = lambda *_: self.file.write_text("other") > 0
