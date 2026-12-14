@@ -63,6 +63,12 @@ On Windows, select a detected GGUF or **Browse GGUF files**. Choose **Run on GPU
 
 When a direct GGUF reply reaches its length limit, Workbench keeps the text and offers **Continue reply** in the active chat. Leave the same model selected and the message box empty. HALO sends the start of your request and the end of the previous answer to that model. This button is for plain chat. Incomplete tool calls, structured work and reviewer handoffs remain blocked.
 
+### Project editor
+
+In Workbench choose **+ → Project editor**. On Windows choose a project folder, or use **Open editor** on an attached project. Browse files, edit in tabs, find text with **Ctrl+F**, inspect **Changes**, then press **Ctrl+S** and review the save. **Save copy** makes a separate draft. The **Terminal** runs supported commands with Windows approval. **Preview** shows static HTML, Markdown or a running local site. These actions do not require a model.
+
+On the website, use **Open files** for local text copies or **+** in the explorer for a new draft. Use **Download** to keep each edited file before returning to chat. The browser editor cannot run desktop commands. [Editor controls and limits](docs/HALO_PROJECTS.md#project-editor)
+
 ### Coding with a local team
 
 On Windows, choose a local model, then **+ → Set up subagents**. Start with the default pair or choose one to six agents, assign tasks and models, and set **Run at once**. Choose **Done** and send a shared question in chat. Follow each agent in Workbench and read the lead's answer. Each request uses only the current message and assignments. Choose **Use solo chat** to stop using the team.

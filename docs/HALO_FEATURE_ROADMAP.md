@@ -8,6 +8,10 @@ Use the [current handoff](IMPLEMENTATION_PROGRESS.md#current-handoff) to see wha
 2. Start from current `main`, test through the actual entrypoint, and record the tested SHA. For owner-directed work, commit and push focused changes directly to `main`; use a branch or PR only when the owner asks for one.
 3. Keep coding help, writing, study and everyday questions as the primary experience. Advanced tools should support that experience, not replace it. Expand Pi or project permissions only with an explicit, reviewed scope.
 
+## Workbench release order
+
+Ship and verify each feature separately. After the integrated editor, prioritize persistent agent sessions with pause, resume and redirection. Next address model and hardware scheduling, then autonomous delegation. Follow with isolated Git worktrees for independent implementation, additional coding agent providers and remote control. Keep project access and command approvals explicit throughout.
+
 ## Magnitude local inference
 
 Direct and Smart text requests can use an existing [Magnitude inference server](https://docs.magnitude.dev/api/overview) on this computer. Model discovery, exact-ID checks and local-only operation are implemented. The Windows installer also includes Magnitude for resident models and llama.cpp for disk-backed GGUF inference. Both offer automatic GPU use and a CPU-only choice. The SSD panel offers resumable GGUF downloads across all memory tiers. The Workbench picker can pin a RAM or SSD model for local Pi text tools. Remaining work includes measuring tool reliability and long tasks on more hardware and validating additional formats and architectures. Magnitude browser automation remains separate work.

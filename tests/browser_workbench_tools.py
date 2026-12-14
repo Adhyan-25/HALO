@@ -40,11 +40,12 @@ def check(browser, base, width, theme):
     expect(panel).to_be_visible()
     assert panel.evaluate("""e=>{
       const a=e.getBoundingClientRect(), t=e.previousElementSibling.getBoundingClientRect();
-      return a.height<=204 && a.top>=0 && a.bottom<=visualViewport.height+1 &&
+      return a.height<=248 && a.top>=0 && a.bottom<=visualViewport.height+1 &&
         a.left>=0 && a.right<=innerWidth && a.height===e.scrollHeight+2 &&
         (Math.abs(a.top-t.bottom)<=9 || Math.abs(a.bottom-t.top)<=9);
     }""")
-    assert panel.get_by_role("button").count() == 4
+    assert panel.get_by_role("button").count() == 5
+    expect(panel.get_by_role("button", name="Project editor", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Attach files", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Task templates", exact=True)).to_have_count(0)
     assert panel.get_by_role("combobox").count() == 0

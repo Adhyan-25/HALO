@@ -1927,7 +1927,8 @@ async function readLocalRelayEvents(response, progress) {
       for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
         const event = JSON.parse(buffer.slice(0, newline));
         buffer = buffer.slice(newline + 1);
-        if (Number.isInteger(event.index)) {
+        if (typeof event.output === "string") progress(event);
+        else if (Number.isInteger(event.index)) {
           if (event.resources) total -= newline + 1; // Periodic samples are discarded after display.
           progress(event);
         } else if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
@@ -3617,11 +3618,12 @@ function teamProgress(panel, team, lead) {
     panel.prepend(board);
   }};
 }
-async function folderRequest(body) {
-  const response = await fetch("/api/project-folder", {method:"POST", redirect:"error",
+async function folderRequest(body, progress, signal) {
+  const response = await fetch("/api/project-folder", {method:"POST", redirect:"error", signal,
     headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Could not open that folder.");
+  const result = progress && response.headers.get("content-type")?.startsWith("application/x-ndjson")
+    ? await readLocalRelayEvents(response, progress) : await response.json();
+  if (!response.ok || result.error) throw new Error(result.error || "Could not open that folder.");
   return result;
 }
 
@@ -3629,6 +3631,7 @@ function disconnectProject() {
   if (documentUI("project-selection").hidden || busy) return;
   const previous = projectFolder;
   projectFolder = null;
+  documentUI("project-edit").hidden = true;
   resetTeam();
   documentUI("project-selection").hidden = true;
   documentUI("project-name").textContent = "";
@@ -3668,6 +3671,7 @@ async function chooseProject(team = false) {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
+    documentUI("project-edit").hidden = false;
     if (teamFolderButton.hidden) resetTeam();
     else {
       teamChatProgress.hidden = true;

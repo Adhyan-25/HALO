@@ -22,6 +22,7 @@ from credential_store import CredentialStore, CredentialStoreUnavailable
 import local_models
 import projects
 import project_tools
+import project_editor
 import pi_document
 import ram_engine
 
@@ -74,6 +75,8 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/model-history.js": ("model-history.js", "text/javascript"),
           "/local-fit.js": ("local-fit.js", "text/javascript"),
           "/local-model-inventory.js": ("local-model-inventory.js", "text/javascript"),
+          "/project-editor.css": ("project-editor.css", "text/css"),
+          "/project-editor.js": ("project-editor.js", "text/javascript"),
           "/catalogue.css": ("catalogue.css", "text/css"),
           "/motion-polish.css": ("motion-polish.css", "text/css"),
           "/scroll-reveal.js": ("scroll-reveal.js", "text/javascript"),
@@ -177,7 +180,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/vendor/halo-pdf/pdf.worker.min.mjs":
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'none'; object-src 'none'")
         else:
-            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
+            frames = ""
+            if self.path == "/workbench" and getattr(self.server, "desktop", False):
+                frames = "frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*; "
+            self.send_header("Content-Security-Policy", frames + "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -402,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
                 return self.respond(403, {"error": "Open Workbench to use Pi." if agent else "Open Workbench to edit a document."})
             try:
-                payload = self._read_json(3000000 if agent else 18000)
+                payload = self._read_json(3000000 if agent else 850000 if self.path == "/api/project-folder" else 18000)
                 if not RUN_LOCK.acquire(blocking=False):
                     return self.respond(409, {"error": "Another HALO task is running."})
                 try:
@@ -417,6 +423,14 @@ class Handler(BaseHTTPRequestHandler):
                             self.server.project_folder = folder
                             return self.respond(200, {"id":folder.token, "name":folder.root.name})
                         folder = getattr(self.server, "project_folder", None)
+                        if isinstance(payload, dict) and "editor" in payload:
+                            if not folder or not folder.matches(payload.get("editor")):
+                                return self.respond(400, {"error":"Choose the project folder again."})
+                            payload.pop("editor")
+                            if set(payload) == {"command"} and isinstance(payload["command"], str):
+                                return project_editor.terminal(folder, payload["command"],
+                                                               pi_document._node_executable(), self.start_events())
+                            return self.respond(200, project_editor.request(folder, payload))
                         if folder and payload == {"remove":folder.token}:
                             self.server.project_folder = None
                             return self.respond(200, {"removed":True})

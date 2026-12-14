@@ -62,6 +62,8 @@ class Folder:
             raise Refused("Choose a project folder on a local drive.")
         self.approve = approve
         self.token = secrets.token_urlsafe(32)
+        self.editor_revisions = {}
+        self.agent_originals = {}
         self.expires = time.monotonic() + 1800
         self.identity = None
         with self.directory(()) as root:
@@ -141,10 +143,11 @@ def _command(command, node):
     return [str(Path(exe).resolve()), *args]
 
 
-def run_command(argv, root):
+def run_command(argv, root, progress=None):
     env = {k: os.environ[k] for k in ("PATH", "PATHEXT", "SystemRoot", "COMSPEC", "WINDIR",
            "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "ProgramFiles") if k in os.environ}
     env.update(CI="true", GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", NO_COLOR="1")
+    limit = 65536 if progress else 4096
     output = bytearray()
     with subprocess.Popen(argv, cwd=root, env=env, shell=False, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -156,12 +159,22 @@ def run_command(argv, root):
                 job = bind_lifetime(proc)
 
             def collect():
-                for block in iter(lambda: proc.stdout.read(4096), b""):
-                    output.extend(block[:4097-len(output)])
+                for block in iter(lambda: proc.stdout.read1(4096), b""):
+                    output.extend(block[:limit+1-len(output)])
 
             reader = threading.Thread(target=collect, daemon=True)
             reader.start()
-            code = proc.wait(timeout=120)
+            sent = 0
+            deadline = time.monotonic() + 120
+            while progress and proc.poll() is None and time.monotonic() < deadline:
+                end = min(len(output), limit)
+                progress(bytes(output[sent:end]).decode("utf-8", "replace"))
+                sent = end
+                try:
+                    proc.wait(timeout=0.4)
+                except subprocess.TimeoutExpired:
+                    pass
+            code = proc.wait(timeout=max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             raise Refused("Command stopped after two minutes.") from None
         finally:
@@ -170,7 +183,7 @@ def run_command(argv, root):
             if proc.poll() is None:
                 proc.kill()
         reader.join(timeout=2)
-    return dict(exit=code, output=output[:4096].decode("utf-8", "replace"), truncated=len(output)>4096)
+    return dict(exit=code, output=output[:limit].decode("utf-8", "replace"), truncated=len(output)>limit)
 
 
 class Actions:
@@ -287,6 +300,7 @@ class Actions:
             with self.folder.directory(parts[:-1]) as root:
                 with (root / parts[-1]).open("xb") as stream:
                     stream.write(content)
+            self.folder.agent_originals.setdefault(rel, "")
             self.audit.append("Created " + rel)
             return {"created": rel}
         if name == "read_file" and set(args) <= {"path", "offset"}:
@@ -319,6 +333,7 @@ class Actions:
                  json.dumps([old, new], ensure_ascii=False))
         with self.folder.directory(parts[:-1]) as root:
             _replace(root / parts[-1], before, after)
+        self.folder.agent_originals.setdefault(rel, before)
         self.audit.append("Edited " + rel)
         del self.reads[rel]
         return {"edited":rel}

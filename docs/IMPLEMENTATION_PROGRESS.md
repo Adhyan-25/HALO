@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Integrated project editor
+
+Workbench has a file explorer, tabbed editor, draft and agent change review, static preview, and Windows-only project saves, terminal and local site preview. Browser sessions use client-side file copies and downloads. Project actions share the desktop folder checks and native approval path. The editor never submits prompts.
+
+The Windows browser test uses a temporary folder and scripted native choices with real local HTTP endpoints, file reads and writes, Node output, cancellation and a loopback development site. It also checks the browser-only editor at mobile width. Native dialog clicks, arbitrary interactive shells and full framework compatibility are outside this check.
+
 ### Chat teams and returning from model selection
 
 Windows Workbench supports a local chat team without project access. The chat workflow rejects project tools, CLI requests and attachments. The lead's reply uses normal chat history rules. Adding a folder explicitly switches to project review with native approvals. GGUF loads from the picker or Models return to the draft when ready. Reopening a loaded GGUF offers Done.

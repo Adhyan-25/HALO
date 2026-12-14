@@ -28,6 +28,7 @@
   <script defer src="/vendor/markdown-it-15.0.3.min.js"></script>
   <script defer src="/answer-markdown.js"></script>
   <script defer src="/app.js"></script>
+  <script defer src="/project-editor.js"></script>
 <meta property="og:type" content="website">
   <meta property="og:site_name" content="HALO">
   <meta property="og:url" content="https://halo-adhyan-25.vercel.app/workbench">
@@ -48,6 +49,7 @@
   <link rel="stylesheet" href="/minimal.css">
   <link rel="stylesheet" href="/motion-polish.css">
   <link rel="stylesheet" href="/catalogue.css">
+  <link rel="stylesheet" href="/project-editor.css">
   <link rel="stylesheet" href="./halo-transition.css">
   <script src="./halo-transition.js"></script>
 </head>
@@ -186,6 +188,7 @@
         <section id="project-selection" aria-label="Team and project settings" hidden>
           <div><strong id="project-name"></strong>
             <p class="field-note" id="team-scope"></p>
+            <button type="button" id="project-edit" class="chip-button" hidden>Open editor</button>
             <button type="button" id="team-lead" class="text-button"></button>
             <button type="button" id="team-choose-folder" class="text-button" hidden>Add project folder (optional)</button>
             <label id="project-mode" class="project-mode">Workflow
@@ -287,6 +290,9 @@
                   </button>
                   <button class="text-button" id="attach-document" type="button" title="Attach a text file or image">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9m-3 12 6-6"/></svg><span>Attach files</span>
+                  </button>
+                  <button class="text-button" type="button" id="open-editor" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14m4-10 3 3-3 3"/></svg><span>Project editor</span>
                   </button>
                   <button class="text-button" id="task-templates-open" type="button" hidden aria-haspopup="dialog" aria-controls="task-templates">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg><span>Task templates</span>
@@ -485,6 +491,92 @@
     </section>
     </div>
   </main>
+  <dialog id="project-editor" aria-label="Project editor">
+    <header class="ed-bar">
+      <button id="ed-files" type="button" aria-pressed="true" aria-controls="ed-sidebar" title="Toggle file explorer">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>Files</button>
+      <strong id="ed-root"></strong>
+      <div class="ed-space"></div>
+      <button id="ed-terminal" aria-pressed="false" aria-controls="ed-console">
+        <svg viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Terminal</button>
+      <button id="ed-preview" aria-pressed="false" aria-controls="ed-browser">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 10h20M6 7h1m3 0h1"/></svg>Preview</button>
+      <button id="ed-close" title="Back to chat (Esc)" aria-label="Back to chat"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div id="ed-layout">
+      <aside id="ed-sidebar" aria-label="Project files">
+        <div class="ed-row"><strong>Explorer</strong><span class="ed-space"></span>
+          <button id="ed-open">Open files</button><input type="file" id="ed-input" hidden multiple>
+          <button id="ed-reload" title="Refresh folder" aria-label="Refresh folder"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg></button>
+          <button id="ed-new" title="New file" aria-label="New file"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button>
+        </div>
+        <form id="ed-create" hidden><input id="ed-name" placeholder="Name, e.g. index.html" aria-label="New filename" maxlength="120" required>
+          <div class="ed-row"><button class="ed-accent">Create draft</button><button id="ed-cancel" type="button">Cancel</button></div>
+        </form>
+        <button id="ed-up" hidden></button>
+        <input id="ed-filter" placeholder="Filter files" type="search" aria-label="Filter files in this folder">
+        <div id="ed-list"></div>
+        <small id="ed-privacy"></small>
+      </aside>
+      <section id="ed-work" aria-label="Editor">
+        <div id="ed-tabs" aria-label="Open files"></div>
+        <div id="ed-empty">
+          <svg viewBox="0 0 48 48"><path d="M9 8h18l11 11v21H9zM27 8v11h11M20 24l-5 5 5 5m7-10 5 5-5 5"/></svg>
+          <h2>Open a file to start</h2>
+          <p id="ed-hint"></p>
+          <button id="ed-start" class="ed-accent">New file</button>
+        </div>
+        <div id="ed-document" hidden>
+          <div class="ed-row ed-tools">
+            <button id="ed-code" aria-pressed="true">Code</button>
+            <button id="ed-changes" aria-pressed="false">Changes</button>
+            <span class="ed-space"></span>
+            <button id="ed-search" aria-label="Find in file" title="Find in file (Ctrl+F)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button>
+            <button id="ed-revert">Revert</button>
+            <button id="ed-download">Download</button>
+            <button id="ed-save" class="ed-accent">Save</button>
+          </div>
+          <form id="ed-find" class="ed-row" hidden>
+            <input type="search" aria-label="Find text" id="ed-query" placeholder="Find in file">
+            <button id="ed-previous" type="button">Previous</button>
+            <button>Next</button>
+            <button type="button" id="ed-find-close" aria-label="Close search">&times;</button>
+          </form>
+          <div id="ed-source">
+            <pre id="ed-lines" aria-hidden="true"></pre>
+            <div id="ed-canvas">
+              <pre id="ed-colors" aria-hidden="true"></pre>
+              <textarea id="ed-text" aria-label="File contents" autocapitalize="off" autocomplete="off" spellcheck="false" wrap="off"></textarea>
+            </div>
+          </div>
+          <div id="ed-diff" tabindex="0" aria-label="File changes" hidden></div>
+          <div class="ed-row ed-info"><span id="ed-path"></span><span id="ed-position"></span></div>
+        </div>
+      </section>
+      <section id="ed-browser" aria-label="Browser preview" hidden>
+        <form class="ed-row" id="ed-navigate">
+          <button type="button" id="ed-current">Current file</button>
+          <input id="ed-url" type="text" aria-label="Local development address" placeholder="localhost:3000">
+          <button id="ed-go">Go</button>
+          <button type="button" id="ed-refresh" title="Reload preview" aria-label="Reload preview"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg></button>
+        </form>
+        <small id="ed-preview-note"></small>
+        <div id="ed-frame"></div>
+      </section>
+      <section id="ed-console" aria-label="Project terminal" hidden>
+        <div class="ed-row"><strong>Terminal</strong><small id="ed-exit"></small><span class="ed-space"></span>
+          <button id="ed-clear">Clear</button><button id="ed-stop" hidden>Stop</button></div>
+        <pre id="ed-output" tabindex="0"></pre>
+        <form class="ed-row" id="ed-run">
+          <span aria-hidden="true">&rsaquo;</span>
+          <select id="ed-command" aria-label="Project command"></select>
+          <button class="ed-accent" id="ed-submit">Run</button>
+        </form>
+      </section>
+    </div>
+    <footer class="ed-row"><span id="ed-status" role="status"></span><span class="ed-space"></span><button id="ed-back">Back to chat</button></footer>
+    <dialog id="ed-confirm"><p id="ed-question"></p><div class="ed-row"><button id="ed-keep" autofocus>Keep editing</button><button id="ed-discard">Discard</button></div></dialog>
+  </dialog>
 
   <dialog id="workspace-usage" class="settings-dialog" aria-labelledby="workspace-usage-title">
     <header class="dialog-head"><div><h2 id="workspace-usage-title">Usage</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close usage">&#215;</button></form></header>

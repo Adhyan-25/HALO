@@ -1,5 +1,15 @@
 # Local projects
 
+## Project editor
+
+Choose **+ → Project editor** in Workbench. Desktop connects a project folder to this chat. The folder expires after 30 minutes. Editor actions use separate Windows approvals. Opening a file does not send it to any model or save it in chat history. The website edits local copies only and supports downloading them. Close the editor to return to your draft. Unsaved tabs prompt before closing. Closing a window or restarting the app may lose drafts.
+
+- **Files** shows eligible text files up to 128 KiB. Browse a directory, filter its names or use **+** to create a draft. Windows excludes hidden files, sensitive names, links and unsupported file types. A directory scan checks the first 1,500 entries.
+- **Changes** compares the working draft with the opened or saved text. Windows marks files edited by project agents during this connection. Open one to compare against the version before the agent changes. This comparison lasts until a manual save or disconnect. It does not compare Git branches.
+- **Save** asks for approval and checks the file revision. If another process changed the file, choose **Save copy**, create a new draft and save under a different name before reopening the original. **Revert** discards unsaved edits.
+- **Terminal** on Windows runs a selected supported command in the project root. It streams output, reports the exit code and offers Stop. The display limit is 64 KiB and the time limit is two minutes. It does not accept arbitrary shell input. Build and test scripts can use the network and change files outside the folder with your Windows permissions.
+- **Preview** renders static HTML and Markdown. Open linked CSS files in tabs to include their styles. Scripts are disabled for file previews. In Windows you can also enter a local development address such as `localhost:3000` after starting a server. That separate sandbox allows scripts. Sites that block embedding or require same-origin storage may need an external browser.
+
 ## Windows Workbench
 
 Choose a local Ollama model with tools or a built-in RAM or SSD model, then **+ → Project folder**. The native picker selects a local folder for up to 30 minutes. Select it again to renew. Disconnect or start a new chat to remove it. Choose a local lead model. Each agent has its own allowance of up to five tool calls. The hosted website links to Windows. The standalone CLI retains its separate excerpt and attachment workflows.
