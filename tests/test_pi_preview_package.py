@@ -27,6 +27,7 @@ class PreviewPackageTests(unittest.TestCase):
             (module / "LICENSE").write_text("Fixture Pi license", encoding="utf-8")
             with patch.dict(os.environ, {"HALO_BUILD_PI_PREVIEW": "1"}), \
                     patch.object(build_desktop, "ROOT", root), \
+                    patch.object(build_desktop, "BUILD", root), \
                     patch.object(build_desktop.shutil, "which", return_value=str(node)):
                 args, notices = build_desktop.pi_preview_args()
                 self.assertIn(f"{node.resolve()};tools/pi-harness", args)
@@ -34,6 +35,11 @@ class PreviewPackageTests(unittest.TestCase):
                 self.assertTrue(any("run-agent.mjs" in arg for arg in args))
                 self.assertTrue(any("local-cli.cjs" in arg for arg in args))
                 self.assertIn(f"{root / 'tools' / 'pi-harness' / 'agent.mjs'};tools/pi-harness", args)
+                import pi_document
+                with patch.object(pi_document, "ROOT", root), patch.object(pi_document.sys, "frozen", True, create=True):
+                    pi_document._prepare_modules()
+                    pi_document._prepare_modules()
+                    self.assertTrue((root / "node_modules/@earendil-works/pi-agent-core/package.json").is_file())
                 self.assertIn("Fixture Node license", notices)
                 self.assertIn("Fixture Pi license", notices)
                 self.assertIn("Fixture upstream Pi license", notices)

@@ -11,8 +11,8 @@
 .halo-stream-landing-crown::before { opacity: var(--halo-arrival-ink, 0) !important; }
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  [data-halo-arrival-pending] :is(#home-travelling-halo, .welcome img[src$='classic-halo-logo.svg'], .account-orbit),
-  [data-halo-arrival-pending] body:not(.home-page, .workbench-page, .account-page) .halo-nav-brand::before {
+  [data-halo-arrival-pending] :is(#home-travelling-halo, .account-orbit),
+  [data-halo-arrival-pending] body:not(.home-page, .account-page) .halo-nav-brand::before {
     opacity: 0 !important;
   }
 }

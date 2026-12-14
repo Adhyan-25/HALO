@@ -89,7 +89,7 @@ jobs:
         run: |
           $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','local-cli.cjs','pi-agent-core')) {
+          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','local-cli.cjs','pi-modules.zip','HALO-Update.exe')) {
             if (!$archive.Contains($part)) { throw "Document runtime is missing $part" }
           }
           if ($archive -notmatch 'pi-harness[\\/]+agent[.]mjs') { throw 'Pi stage module missing' }

@@ -1,4 +1,4 @@
-"""A homepage prompt remains a same-tab draft until the user chooses to send it."""
+"""Home opens an empty chat without sending a request."""
 from functools import partial
 from http.server import ThreadingHTTPServer
 import os
@@ -86,11 +86,13 @@ def check(browser, origin, width):
     }""", midpoint)
     expect(stream).to_have_count(0)
     assert "halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")
-    page.locator("#home-prompt").fill(draft)
-    page.locator("#home-draft button[type=submit]").click()
+    expect(page.locator(".home-start textarea")).to_have_count(0)
+    page.locator("#home-workbench").click()
     expect(page).to_have_url(origin + "/workbench")
     page.wait_for_function("window.haloReady")
-    expect(page.locator("#goal")).to_have_value(draft)
+    expect(page.locator(".welcome img")).to_have_count(0)
+    expect(page.locator("#goal")).to_have_value("")
+    page.locator("#goal").fill(draft)
     assert page.evaluate("sessionStorage.getItem('halo-home-draft') === null")
     assert page.evaluate("!JSON.stringify(localStorage).includes('Explain <example>')")
     assert not writes, writes
@@ -99,9 +101,9 @@ def check(browser, origin, width):
     page.goto(origin + "/")
     page.reload()
     expect(page.locator("#halo-loading")).to_have_count(0)
-    expect(page.locator("#home-prompt")).to_be_editable()
+    expect(page.locator("#home-workbench")).to_be_visible()
     page.close()
-    print(f"PASS {width}px draft handoff, no auto-send or repeat draft")
+    print(f"PASS {width}px clean chat handoff")
 
 
 if __name__ == "__main__":

@@ -214,7 +214,7 @@
     clearPending();
     if (!armed || !enabled()) return;
 
-    const mark = document.querySelector("#home-travelling-halo, .welcome img[src$='classic-halo-logo.svg'], .account-orbit");
+    const mark = document.querySelector("#home-travelling-halo, .account-orbit");
     const actual = box(mark);
     const target = actual ? mark : brand();
     const to = actual || crown(target);

@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Faster Windows updates and simpler navigation
+
+Home links to a blank Workbench. Settings separates chat help from advanced controls. Add models keeps manual IDs under Advanced setup.
+
+Windows launches a small bundled updater from the verified staging folder. Older releases can still invoke the full executable with --apply-update. Both use independent extraction folders. Pi dependencies unpack once per session when a tool first runs, so opening HALO and installing updates skip that work.
+
 ### Project tools on Windows
 
 The Workbench folder picker grants no automatic file reads. Each list, read, replacement and [developer command](HALO_PROJECTS.md) requires a native review. Project runs stay out of chat history. The host reports completed actions even on a later denial. Direct file edits check the reviewed contents before replacing a file. Approved test and build scripts run with the user's Windows permissions.

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import zipfile
 import project_tools
 import projects
 
@@ -29,11 +30,32 @@ def _node_executable():
     return shutil.which("node")
 
 
+_modules_lock = threading.Lock()
+
+
+def _prepare_modules():
+    if not getattr(sys, "frozen", False):
+        return
+    modules = ROOT / "node_modules"
+    with _modules_lock:
+        if modules.is_dir():
+            return
+        temporary = ROOT / "pi-unpacking"
+        try:
+            with zipfile.ZipFile(ROOT / "pi-modules.zip") as archive:
+                archive.extractall(temporary)
+            temporary.rename(modules)
+        except (OSError, zipfile.BadZipFile):
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise EditError("Could not prepare local tools. Check free space and try again.") from None
+
+
 def available():
     flag = os.environ.get("HALO_PI_DOCUMENT_PREVIEW")
     enabled = flag != "0" if getattr(sys, "frozen", False) else flag == "1"
     return (enabled and bool(_node_executable()) and SCRIPT.is_file()
-            and (ROOT / "node_modules" / "@earendil-works" / "pi-agent-core").is_dir())
+            and ((ROOT / "node_modules" / "@earendil-works" / "pi-agent-core").is_dir()
+                 or (getattr(sys, "frozen", False) and (ROOT / "pi-modules.zip").is_file())))
 
 
 def cloud_editing_enabled():
@@ -47,6 +69,7 @@ def _valid_text(value, limit):
 
 
 def _run(payload, script=SCRIPT):
+    _prepare_modules()
     node = _node_executable()
     if not node:
         raise EditError("The Pi document preview is not configured.")
@@ -93,6 +116,7 @@ def _interactive_stage(body, actions=None):
     import ram_engine
     from providers import ProviderError, relay_stage
 
+    _prepare_modules()
     node = _node_executable()
     engine = ram_engine.engine
     provider = body.get("provider")

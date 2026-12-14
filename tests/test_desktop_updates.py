@@ -151,6 +151,20 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(manager.snapshot()['state'], 'available')
             self.assertIsNotNone(manager.snapshot()['error'])
 
+    def test_verification_failure_never_relaunches_running_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'HALO.exe'
+            target.write_bytes(b'old')
+            cache = Path(folder) / 'update'
+            cache.mkdir()
+            (cache / 'HALO.exe').write_bytes(b'corrupt')
+            config = cache / 'update.json'
+            config.write_text(json.dumps({'target': str(target), 'sha256': DIGEST, 'pid': 123}))
+            with patch.object(updates.subprocess, 'Popen') as launch, patch.object(updates.logging, 'exception'):
+                updates.apply_update(config)
+            launch.assert_not_called()
+            self.assertFalse((cache / 'helper-ready').exists())
+
     def test_failed_restart_restores_previous_binary(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
@@ -198,6 +212,27 @@ class UpdateTests(unittest.TestCase):
                 with self.assertRaisesRegex(TimeoutError, 'did not become ready'):
                     updates.wait_for_helper(process, Path(folder), timeout=0.25)
             self.assertLess(clock[0], 0.36)
+
+    def test_frozen_update_runs_independent_small_helper(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / 'HALO.exe'
+            target.write_bytes(b'old')
+            (root / 'HALO-Update.exe').write_bytes(b'helper')
+            close = unittest.mock.Mock()
+            manager = updates.UpdateManager('0.3.0', target, root / 'Updates', close)
+            with (patch.object(updates, 'urlopen', return_value=Response(DATA)),
+                  patch.object(updates.sys, 'frozen', True, create=True),
+                  patch.object(updates.sys, '_MEIPASS', str(root), create=True),
+                  patch.object(updates.subprocess, 'Popen') as launch,
+                  patch.object(updates, 'wait_for_helper') as ready):
+                manager._install(updates.release_info(release(), '0.3.0'))
+            ready.assert_called_once()
+            close.assert_called_once()
+            helper = Path(launch.call_args.args[0][0])
+            self.assertEqual(helper.read_bytes(), b'helper')
+            self.assertEqual(helper.with_name('HALO.exe').read_bytes(), DATA)
+            self.assertEqual(launch.call_args.kwargs['env']['PYINSTALLER_RESET_ENVIRONMENT'], '1')
 
     def test_helper_failure_does_not_close_running_app(self):
         with tempfile.TemporaryDirectory() as folder:

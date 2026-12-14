@@ -17,7 +17,7 @@ def check(browser, base, width):
     expect(page.locator(".benchmark-ticket")).to_have_count(0)
     expect(page.locator(".budget-example")).to_have_count(0)
     expect(page.get_by_role("button", name="Run demo")).to_be_hidden()
-    expect(page.locator("#home-prompt")).to_be_visible()
+    expect(page.locator("#home-workbench")).to_be_visible()
 
     page.goto(base + "/#routing-demo")
     expect(page.get_by_role("button", name="Run demo")).to_be_visible()

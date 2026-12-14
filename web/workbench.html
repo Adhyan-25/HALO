@@ -152,9 +152,8 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="workbench" class="view workbench" aria-label="Workbench">
       <div class="welcome">
-        <img src="./classic-halo-logo.svg" alt="" width="96" height="48">
         <h1>How can HALO help?</h1>
-        <p class="field-note">Ask a question, work through code, or learn something new.</p>
+        <p class="field-note">Ask a question or use + to add a file.</p>
       </div>
       <article class="trace-panel" aria-labelledby="trace-title" aria-busy="false" hidden>
         <header class="sr-only">
@@ -279,7 +278,7 @@
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
         <div class="chat-start" hidden>
-          <span>Choose a model to send your first prompt.</span> <a href="/guide">Setup guide</a>
+          <span>Choose Add models to start chatting.</span> <a href="/guide">Setup guide</a>
         </div>
         <div class="chat-examples" role="group" aria-label="Try a prompt" hidden>
           <button type="button" data-example="Explain how a solar eclipse works, in simple terms."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8Zm1 4h4"/></svg>Learn</button>
@@ -300,7 +299,7 @@
       <header class="model-library-header">
         <div>
           <h1 id="model-library-title" class="minimal-title" tabindex="-1">Add models</h1>
-          <p>Connect a cloud provider to chat here, or use the Windows app to run models on your PC.</p>
+          <p>A model is the AI that answers you. Connect an online service or use the Windows app to run one on your PC.</p>
         </div>
         <a class="text-link model-library-back" href="#workbench" data-view="workbench">Back to Workbench</a>
       </header>
@@ -308,7 +307,9 @@
         <button id="library-connect" class="button button-primary compact" type="button" aria-haspopup="dialog">Connect a provider</button>
         <button type="button" id="library-download" class="button button-secondary compact" aria-controls="model-downloads" aria-expanded="false" hidden>Download model</button>
         <a id="library-local-guide" class="button button-secondary compact" href="/guide#topic-local">Set up Ollama</a>
-        <button id="library-custom" class="text-button" type="button" aria-haspopup="dialog">Add by model ID</button>
+        <details class="model-advanced"><summary>Advanced setup</summary>
+          <button id="library-custom" class="text-button" type="button" aria-haspopup="dialog">Add by model ID</button>
+        </details>
       </div>
       <section id="ram-engine" aria-labelledby="ram-title" hidden>
         <div class="ram-resident">
@@ -464,6 +465,13 @@
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <header class="dialog-head"><div><h2 id="settings-title">Settings</h2></div><form method="dialog"><button class="close-button" aria-label="Close settings">×</button></form></header>
     <div class="settings-body">
+      <details class="settings-section chat-help" id="chat-help">
+        <summary>How to use chat</summary>
+        <p><strong>Choose an AI.</strong> Select Add models to connect an online service. On Windows, RAM / SSD lets you pick a model file on your computer.</p>
+        <p><strong>Start small.</strong> Try asking &ldquo;Explain this in simple words.&rdquo; Use + to attach a file. An online AI receives the content you send.</p>
+        <p><strong>Keep chatting.</strong> Ask for a shorter answer or an example. Use + and choose Incognito to keep a new chat out of your history.</p>
+        <a href="/guide" target="_blank" rel="noopener">Open the full guide</a>
+      </details>
       <section class="settings-section" aria-labelledby="allowance-title">
         <h3 id="allowance-title">Usage</h3>
         <p class="field-note">Adjust reply length and spending limits in Advanced settings.</p>
@@ -518,7 +526,6 @@
         <button class="button button-secondary compact chat-delete-confirm" id="delete-history-setting" type="button" aria-haspopup="dialog" aria-describedby="delete-history-scope" disabled>Delete all history</button>
         <p class="field-note" id="delete-history-feedback" role="status"></p>
       </section>
-      </details>
       <section class="settings-section community-inventory" id="community-inventory" aria-labelledby="community-inventory-title" hidden>
         <h3 id="community-inventory-title">Community models on desktop</h3>
         <p class="field-note">Review entries reported by your Ollama installation. This list does not download models, run them, or change routing.</p>
@@ -541,6 +548,7 @@
         <p class="field-note">Compare Smart with individual models on the same prompt. Each live request may cost money.</p>
         <div class="settings-actions"><button type="button" id="compare-button" class="button button-secondary"><span>Compare policies</span></button><button type="button" id="open-benchmark" class="text-button">View comparison →</button></div>
       </section>
+      </details>
       <section class="settings-section">
         <h3>Help &amp; project</h3>
         <p class="field-note">Get help connecting models and using the desktop app.</p>

@@ -18,7 +18,7 @@ class PreviewServer(ThreadingHTTPServer):
 
 
 PAGES = {
-    "/": "How can HALO help?",
+    "/": "Meet HALO",
     "/guide": "Setup guide",
     "/why-halo": "One assistant. Your choice of models.",
     "/workbench": "How can HALO help?",
@@ -81,7 +81,7 @@ def verify(browser, width, height, theme, origin):
                              parseFloat(getComputedStyle(el).outlineWidth) >= 2""")
 
             if path == "/":
-                expect(page.locator("#home-prompt")).to_be_in_viewport()
+                expect(page.locator("#home-workbench")).to_be_in_viewport()
                 page.locator("#routing-demo > summary").focus()
                 page.keyboard.press("Enter")
                 assert page.locator("#routing-demo").evaluate("el => el.open")

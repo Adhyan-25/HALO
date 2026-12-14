@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -81,7 +82,7 @@ def download_release(release, destination, progress=None):
                     digest.update(chunk)
                     stream.write(chunk)
                     if progress:
-                        progress(round(received * 100 / release["size"]))
+                        progress(min(99, round(received * 100 / release["size"])))
         if received != release["size"] or digest.hexdigest() != release["sha256"]:
             raise ValueError("The update download could not be verified. Please try again.")
         with partial.open("rb") as stream:
@@ -148,7 +149,7 @@ def wait_for_process(pid, cancelled=None):
     return True
 
 
-def wait_for_helper(process, directory, timeout=120):
+def wait_for_helper(process, directory, timeout=300):
     # Windows can take over a minute to start the bundled one-file installer.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -160,6 +161,11 @@ def wait_for_helper(process, directory, timeout=120):
     raise TimeoutError("The update helper did not become ready.")
 
 
+def restart_environment():
+    # Each one-file process must outlive its parent and own its extraction folder.
+    return dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+
+
 def apply_update(config_path):
     config_path = Path(config_path).resolve()
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -167,7 +173,7 @@ def apply_update(config_path):
     staged = config_path.parent / "HALO.exe"
     backup = config_path.parent / "previous.exe.bak"
     error_path = config_path.parent.parent / "last-error.txt"
-    replaced = False
+    closed = replaced = False
     try:
         if target.suffix.lower() != ".exe" or target == staged or not target.is_file():
             raise ValueError("The update destination is invalid.")
@@ -177,15 +183,18 @@ def apply_update(config_path):
         cancelled = config_path.parent / "cancelled"
         if not wait_for_process(int(config["pid"]), cancelled) or cancelled.exists():
             return
+        closed = True
         install_staged(staged, target, backup, config["sha256"])
         replaced = True
-        subprocess.Popen([str(target)], cwd=str(target.parent))
+        subprocess.Popen([str(target)], cwd=str(target.parent), env=restart_environment())
     except Exception as exc:
         logging.exception("Desktop update could not be installed")
         error_path.write_text("Update could not be installed. Your previous version is available. " + str(exc), encoding="utf-8")
+        if not closed:
+            return  # The original window is still running.
         if replaced and backup.exists():
             shutil.copy2(backup, target)
-        subprocess.Popen([str(target)], cwd=str(target.parent))
+        subprocess.Popen([str(target)], cwd=str(target.parent), env=restart_environment())
 
 
 class UpdateManager:
@@ -255,16 +264,26 @@ class UpdateManager:
             directory = self.cache / uuid.uuid4().hex
             staged = directory / "HALO.exe"
             download_release(release, staged, lambda percent: self.set_state(progress=percent))
+            self.set_state(progress=100)
+            executable = staged
+            if getattr(sys, "frozen", False):
+                executable = directory / "HALO-Update.exe"
+                shutil.copyfile(Path(sys._MEIPASS) / executable.name, executable)
             config = directory / "update.json"
             config.write_text(json.dumps({"target": str(self.target), "sha256": release["sha256"], "pid": os.getpid()}), encoding="utf-8")
-            helper = subprocess.Popen([str(staged), "--apply-update", str(config)], cwd=str(directory),
+            helper = subprocess.Popen([str(executable), "--apply-update", str(config)], cwd=str(directory), env=restart_environment(),
                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             wait_for_helper(helper, directory)
             self.set_state(state="installing", progress=100)
             self.close_window()
-        except Exception:
+        except Exception as exc:
             if directory and directory.exists():
                 (directory / "cancelled").touch()
             logging.exception("Could not prepare the HALO update")
             self.set_state(state="available", progress=0,
-                           error="Update couldn't be downloaded or installed. HALO is still open; please try again. Check that its folder is writable.")
+                           error="Restart preparation timed out. HALO is still open. Please retry." if isinstance(exc, TimeoutError)
+                           else "Update failed. HALO is still open. Check your connection and folder permissions, then retry.")
+
+
+if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--apply-update":
+    apply_update(sys.argv[2])

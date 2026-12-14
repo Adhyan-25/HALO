@@ -5,12 +5,13 @@
   function describe(status) {
     const state = status.state;
     const pending = ["checking", "downloading", "installing"].includes(state);
+    const preparing = state === "downloading" && status.progress === 100;
     const titles = {
       idle: "Ready to check for updates",
       checking: "Checking for updates…",
       up_to_date: "Up to date",
       available: `Update available — v${status.latest_version}`,
-      downloading: `Downloading update… ${status.progress || 0}%`,
+      downloading: preparing ? "Preparing to restart..." : `Downloading update… ${status.progress || 0}%`,
       installing: "Restarting HALO to finish the update…",
       error: "Couldn't check for updates"
     };
@@ -18,10 +19,11 @@
       title: titles[state] || titles.idle,
       detail: status.install_warning || status.error || (state === "up_to_date" ? "You're using the latest version of HALO."
         : state === "available" ? "Install the latest version when you're ready. HALO will restart."
+        : preparing ? "Download verified. HALO will close and reopen automatically."
         : state === "downloading" ? "Downloading and verifying the new version. Keep HALO open."
         : "HALO checks when it opens. You choose when to install."),
       install: Boolean(status.supported && ["available", "downloading", "installing"].includes(state)),
-      installLabel: state === "downloading" ? "Downloading…" : state === "installing" ? "Restarting…" : "Update & restart",
+      installLabel: preparing ? "Preparing..." : state === "downloading" ? "Downloading…" : state === "installing" ? "Restarting…" : "Update & restart",
       installDisabled: pending,
       checkDisabled: pending
     };

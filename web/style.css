@@ -290,7 +290,15 @@ tbody th { min-width: 160px; max-width: 380px; overflow-wrap: anywhere; }
 .workspace-main { padding-block: 48px 70px; }
 .workbench { width: min(750px, 100%); margin-inline: auto; }
 .welcome { text-align: center; text-wrap: balance; }
-.welcome img { display: block; margin: 0 auto 4px; }
+.welcome a, .chat-help a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.chat-help, .model-advanced { font-size: 14px; line-height: 1.6; }
+.chat-help p { color: var(--muted); }
+.chat-help summary, .model-advanced summary, #advanced-settings > summary {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
 .welcome h1 { font: 400 clamp(1.75rem, 5vw, 3rem)/1.15 var(--display); letter-spacing: -.045em; margin: 0; }
 .welcome p { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
 .composer-panel { background: var(--paper-input); border: 1px solid #c2b69b; border-radius: 17px; box-shadow: 0 4px 16px #41311808; }

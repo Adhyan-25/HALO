@@ -1,33 +1,5 @@
 "use strict";
 
-const workbench = document.querySelector("#home-workbench");
-const form = document.querySelector("#home-draft");
-const promptField = document.querySelector("#home-prompt");
-
-// The static preview links to a different origin, which cannot read this tab's draft.
-if (workbench.origin === location.origin) {
-  form.hidden = false;
-  promptField.addEventListener("input", () => {
-    promptField.setCustomValidity(promptField.value.trim() ? "" : "Enter a prompt to continue.");
-  });
-  promptField.addEventListener("keydown", event => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-    event.preventDefault();
-    form.requestSubmit();
-  });
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    try {
-      sessionStorage.setItem("halo-home-draft", promptField.value);
-    } catch {
-      document.querySelector("#draft-error").hidden = false;
-      promptField.select();
-      return;
-    }
-    location.assign(workbench.href);
-  });
-}
-
 const routingDemo = document.querySelector("#routing-demo");
 function openLinkedRoutingDemo() {
   if (location.hash !== "#routing-demo") return;
@@ -246,7 +218,6 @@ if (haloAnchor && homeHalo && haloDock) {
     observer.observe(haloAnchor);
     observer.observe(haloDock);
     observer.observe(haloAnchor.parentElement);
-    observer.observe(form);
     observer.observe(homeHeader);
   }
 }

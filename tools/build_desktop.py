@@ -70,8 +70,11 @@ def pi_preview_args():
     node_license = node.parent / "LICENSE"
     if not node_license.is_file():
         raise SystemExit("Cannot bundle Node without its distribution license.")
+    # Keep thousands of optional tool files out of the Windows startup path.
+    BUILD.mkdir(parents=True, exist_ok=True)
+    archive = shutil.make_archive(str(BUILD / "pi-modules"), "zip", modules)
     args = ["--add-binary", f"{node};tools/pi-harness",
-            "--add-data", f"{modules};tools/pi-harness/node_modules"]
+            "--add-data", f"{archive};tools/pi-harness"]
     for filename in ("edit-document.mjs", "run-agent.mjs", "agent.mjs", "local-cli.cjs", "preview.mjs", "ollama.mjs", "gemini.mjs"):
         args.extend(("--add-data", f"{source / filename};tools/pi-harness"))
     pi_license = source / "PI-LICENSE"
@@ -132,6 +135,12 @@ def main():
     version_hook = write_version_runtime_hook()
     pi_args, pi_notices = pi_preview_args()
     notices = write_notices(pi_notices)
+    subprocess.run([
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed",
+        "--name", "HALO-Update", "--workpath", str(BUILD / "update-work"),
+        "--specpath", str(BUILD), "--distpath", str(BUILD / "update"),
+        str(ROOT / "desktop_updates.py"),
+    ], cwd=ROOT, check=True)
     subprocess.run(
         [
             sys.executable, "-m", "PyInstaller",
@@ -144,6 +153,7 @@ def main():
             "--distpath", str(DIST),
             "--add-data", f"{ROOT / 'web'};web",
             "--add-data", f"{notices};.",
+            "--add-data", f"{BUILD / 'update' / 'HALO-Update.exe'};.",
             *pi_args,
             "--exclude-module", "PyQt5",
             "--exclude-module", "PyQt6",

@@ -97,44 +97,6 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
   margin: .7rem auto clamp(1.25rem, 3.5svh, 2rem);
   text-wrap: balance;
 }
-#home-draft {
-  width: 100%;
-  min-width: 0;
-  padding: 16px 14px 12px 20px;
-  border: 1px solid var(--entry-line);
-  border-radius: 26px;
-  background: var(--paper-input);
-  box-shadow: var(--entry-shadow);
-  text-align: left;
-}
-#home-draft:focus-within { border-color: var(--line); }
-#home-draft:has(textarea:focus) { outline: 2px solid var(--rust); }
-#home-prompt {
-  display: block;
-  width: 100%;
-  min-height: 3em;
-  max-height: 32svh;
-  field-sizing: content;
-  resize: none;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: inherit;
-  font-size: 1.0625rem;
-  line-height: 1.5;
-}
-#home-prompt::placeholder { color: var(--muted); opacity: 1; }
-.draft-actions {
-  margin-top: 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  font-size: .8125rem;
-  line-height: 1.4;
-  color: var(--muted);
-}
 .home-page main :is(button, .home-button) {
   flex-shrink: 0;
   background: var(--ink);
@@ -146,9 +108,7 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
 }
 .home-page main :is(button, .home-button):hover { background: var(--rust); text-decoration: none; }
 .home-page main button svg { flex-shrink: 0; }
-#draft-error { font-size: .875rem; margin-bottom: 0; color: var(--rust); }
 .hero-actions { margin-top: 12px; color: var(--muted); }
-#home-workbench { color: var(--ink); font-weight: 600; }
 
 .home-page .receipt-strip {
   border-block: 1px solid var(--line-soft);
@@ -262,7 +222,7 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
     from { opacity: .25; transform: translateY(-8px) scale(.92); }
     to { opacity: 1; transform: none; }
   }
-  .home-page :is(a, button, summary, #home-draft) {
+  .home-page :is(a, button, summary) {
     transition: background-color .22s, box-shadow .22s, color .22s, border-color .22s;
   }
   .examples blockquote { transition: color .22s; }
@@ -274,7 +234,6 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
   .home-page .receipt-strip a:hover span { transform: scale(1.25); }
 }
 @media (hover: hover) {
-  #home-draft:hover { border-color: var(--line); box-shadow: 0 8px 32px #18160712; }
   .examples article:hover blockquote { color: var(--rust); }
   .home-page .receipt-strip a:hover { color: var(--ink); text-decoration: none; }
 }
@@ -289,8 +248,6 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
   .home-page .receipt-strip { column-gap: 12px; }
   .home-page .receipt-strip a { font-size: .75rem; }
   .home-intro { font-size: .875rem; }
-  #home-draft { padding: 14px 12px; border-radius: 22px; }
-  .draft-actions { font-size: .75rem; gap: 8px; }
   .home-page main button { padding-inline: 12px; }
   .home-page footer nav { display: grid; grid-template-columns: auto auto; column-gap: 24px; }
   .home-page footer a { font-size: .75rem; }
@@ -314,3 +271,13 @@ body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
 @media (max-width: 355px) {
   .home-page .hero-actions a { padding-inline: 7px; font-size: .8rem; }
 }
+
+.home-page .hero-actions #home-workbench {
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 2rem;
+  padding: .8rem 1.35rem;
+  font-weight: 600;
+}
+.home-page .hero-actions #home-workbench:hover { background: var(--rust); }
+.home-intro { line-height: 1.6; }

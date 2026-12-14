@@ -25,9 +25,9 @@ if __name__ == "__main__":
                                         has_touch=True, is_mobile=True, reduced_motion="reduce")
                 page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
                 page.goto(base + "/")
-                page.locator("#home-prompt").wait_for()
+                page.locator("#home-workbench").wait_for()
                 boxes = page.evaluate("""() => ({
-                    fold: innerHeight, composer: document.querySelector('#home-draft').getBoundingClientRect().bottom,
+                    fold: innerHeight, composer: document.querySelector('.hero-actions').getBoundingClientRect().bottom,
                     overflow: document.documentElement.scrollWidth - innerWidth,
                 })""")
                 assert boxes["composer"] <= boxes["fold"] and boxes["overflow"] == 0, (width, height, boxes)

@@ -45,12 +45,15 @@ def check(browser, base, width, desktop):
 
     page.route("**/*", route)
     page.goto(base + "/")
-    expect(page.locator("#home-prompt")).to_be_editable()
-    link = page.locator(".hero-actions").get_by_role("link", name="Add models", exact=True)
+    expect(page.locator("#home-workbench")).to_be_visible()
+    link = page.locator("#home-workbench")
     expect(link).to_be_in_viewport()
     assert not link.evaluate("el => el.classList.contains('button')")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     link.press("Enter")
+    expect(page).to_have_url(base + "/workbench")
+    page.wait_for_function("window.haloReady", timeout=20000)
+    page.locator("#primary-trigger").click()
     expect(page).to_have_url(base + "/workbench#models")
     expect(page.get_by_role("heading", name="Add models", exact=True)).to_be_visible()
     if desktop:
