@@ -75,6 +75,10 @@ In Workbench choose **+ → Project editor**. On Windows choose a project folder
 
 On the website, use **Open files** for local text copies or **+** in the explorer for a new draft. Use **Download** to keep each edited file before returning to chat. The browser editor cannot run desktop commands. [Editor controls and limits](docs/HALO_PROJECTS.md#project-editor)
 
+### Follow a local team
+
+The progress bar counts completed reviewers and the lead. Open **Activity** to see the latest 150 status changes, most recent first. Filter by agent to trace waits, tool approvals and model placement. Times are relative to the start of this run. The activity list stays in the current view.
+
 ### Pause before the lead answers
 
 In a Windows team, turn on **Review findings before the lead answers**. Uncheck excerpts to omit them from the lead’s prompt. The activity view still shows the findings. Add up to 500 characters of direction and continue or stop. A review-only project stays read-only. In a build workflow, choose **Plan only** to keep this run read-only or **Build with approvals** to allow the lead to request changes. Windows still asks before each project action. The local run stays occupied for up to three minutes and stops if you do nothing. Reviewers do not run again. Closing the app loses the pause.

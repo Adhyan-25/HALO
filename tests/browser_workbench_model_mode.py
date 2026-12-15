@@ -439,6 +439,12 @@ def check_ram_engine(browser, host):
     assert page.evaluate("teamCall.team.agents[0].task==='Check edge cases' && teamCall.team.parallel===2")
     page.locator("#team-chat-progress .team-progress[data-phase=generating]").first.wait_for(timeout=5000)
     page.get_by_text("A: Compare sites").wait_for(timeout=4000)
+    assert page.locator("#team-chat-progress .team-progress[data-phase=paused]").count() == 1
+    assert page.locator(".team-completion").evaluate("el=>el.max===3")
+    page.locator(".team-activity summary").click()
+    page.get_by_label("Filter activity by agent").select_option("-1")
+    assert page.locator(".team-activity li:visible strong").all_inner_texts() == ["Lead","Lead"]
+    assert "Compare sites" not in page.locator(".team-activity").inner_text()
     page.get_by_label("Optional direction for the lead").fill("Prefer Saturday")
     page.get_by_label("B: Check dates").uncheck()
     with page.expect_download() as checkpoint:
@@ -451,6 +457,9 @@ def check_ram_engine(browser, host):
     page.evaluate("finishTeam()")
     page.wait_for_function("!busy && selectedRun?.result==='Plan complete'")
     assert page.locator("#team-chat-progress .team-progress[data-phase=done]").count() == 3
+    assert page.locator(".team-completion").evaluate("el=>el.value===3")
+    assert page.locator(".team-heading h3").inner_text() == "Team finished"
+    assert page.locator(".team-activity li:visible").first.inner_text().endswith("Done")
     assert page.locator("#goal").input_value() == ""
     page.locator("#team-setup summary").first.click()
     page.locator("#resume-file").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})

@@ -2684,7 +2684,7 @@ function setupOutline() {
   };
   input.oninput = render;
   dialog.querySelector("button").onclick = () => dialog.close();
-  dialog.onclose = () => { input.value = ""; results.replaceChildren(); summary.textContent = ""; };
+  dialog.onclose = () => { if (dialog.open) return; input.value = ""; results.replaceChildren(); summary.textContent = ""; };
   dialog.onkeydown = event => {
     if (event.target !== input && !results.contains(event.target)) return;
     if (event.key === "Enter" && event.target === input) {
@@ -2758,7 +2758,7 @@ function setupJump() {
   };
   dialog.querySelector(".close-button").type = "button";
   dialog.querySelector(".close-button").onclick = () => dialog.close();
-  dialog.onclose = () => { input.value = ""; results.replaceChildren(); };
+  dialog.onclose = () => { if (dialog.open) return; input.value = ""; results.replaceChildren(); };
   dialog.addEventListener("keydown", event => {
     if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
     event.preventDefault();
@@ -3688,7 +3688,7 @@ function teamAssignments(lead) {
 }
 
 const teamPhases = {
-  rebalancing:"Redistributing memory", "waiting-memory":"Waiting for memory", "retry-cpu":"Retrying on CPU",
+  paused:"Waiting for your decision", rebalancing:"Redistributing memory", "waiting-memory":"Waiting for memory", "retry-cpu":"Retrying on CPU",
   loading:"Loading GGUF", queued:"Queued", "waiting-team":"Waiting for agents", "waiting-model":"Waiting for model",
   running:"Working", generating:"Generating", "waiting-review":"Waiting for review",
   approval:"Needs your approval", tool:"Using tool", done:"Done", failed:"Failed", stopped:"Stopped"
@@ -3762,7 +3762,45 @@ function teamProgress(panel, team, lead, exportGoal) {
   const board = element("div", "team-board");
   const title = element("h3");
   const rows = new Map();
-  board.append(title);
+  const header = element("div","team-heading");
+  const elapsed = element("time", "team-clock");
+  const progress = element("progress","team-completion");
+  progress.max = team.agents.length + 1;
+  progress.value = 0;
+  progress.setAttribute("aria-label","Completed reviewers and lead");
+  title.setAttribute("role","status");
+  header.append(title,elapsed);
+  board.append(header,progress);
+  const started = performance.now();
+  const stamp = () => {
+    const seconds = Math.floor((performance.now() - started) / 1000);
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2,"0");
+  };
+  elapsed.textContent = stamp();
+  const clock = setInterval(() => { elapsed.textContent = stamp(); }, 1000);
+  const activity = element("details","team-activity");
+  const filter = element("select");
+  filter.setAttribute("aria-label","Filter activity by agent");
+  filter.add(new Option("All agents","all"));
+  const events = element("ol");
+  const summary = element("summary","","Activity");
+  activity.append(summary,filter,events);
+  filter.onchange = () => {
+    for (const row of events.children)
+      row.hidden = filter.value !== "all" && row.dataset.actor !== filter.value;
+  };
+  function log(index, message) {
+    const record = rows.get(index);
+    if (record.last === message) return;
+    record.last = message;
+    const item = element("li");
+    item.dataset.actor = String(index);
+    item.hidden = filter.value !== "all" && filter.value !== item.dataset.actor;
+    item.append(element("time","",stamp()),element("strong","",record.actor),element("span","",message));
+    events.prepend(item);
+    if (events.children.length > 150) events.lastChild.remove();
+    summary.textContent = "Activity · " + events.children.length + (events.children.length === 150 ? " most recent" : "");
+  }
   const resources = teamResources(board, rows, team);
   function add(index, model, task) {
     const row = element("div", "team-progress");
@@ -3775,12 +3813,15 @@ function teamProgress(panel, team, lead, exportGoal) {
     label.append(usage);
     row.append(label, status);
     board.append(row);
-    rows.set(index, {row, status, usage, label:label.querySelector("strong").textContent});
+    const actor = index < 0 ? "Lead" : "Agent " + (index + 1);
+    filter.add(new Option(actor, String(index)));
+    rows.set(index, {actor,row,status,usage,label:label.querySelector("strong").textContent});
     update({index, phase:index < 0 ? "waiting-team" : "queued"});
   }
   const review = element("section", "team-checkpoint");
   function update({index, phase, tools, resources:sample, checkpoint, notes, workflow}) {
     if (checkpoint) {
+      update({index:-1,phase:"paused"});
       const direction = element("textarea", "");
       direction.maxLength = 500;
       direction.placeholder = "Optional direction for the lead";
@@ -3842,14 +3883,18 @@ function teamProgress(panel, team, lead, exportGoal) {
     const placement = {"gpu-ram":"GPU auto + RAM","gpu-ssd":"GPU auto + SSD","cpu-ram":"CPU + RAM","cpu-ssd":"CPU + SSD"}[phase];
     if (placement) {
       record.row.querySelector("strong").textContent = record.label + " / " + placement;
+      log(index,placement);
       return;
     }
     if (!Object.hasOwn(teamPhases, phase)) return;
     record.row.dataset.phase = phase;
     if (["done", "stopped", "failed"].includes(phase)) record.usage.hidden = true;
     record.status.textContent = teamPhases[phase] + (tools ? " / " + tools + (tools === 1 ? " action" : " actions") : "");
-    const done = [...rows].filter(([i, r]) => i >= 0 && r.row.dataset.phase === "done").length;
-    title.textContent = team.resume ? "Resuming with the lead" : "Team progress (" + done + " of " + team.agents.length + " agents done)";
+    log(index,record.status.textContent);
+    progress.value = [...rows.values()].filter(r => r.row.dataset.phase === "done").length;
+    const heading = rows.get(-1)?.row.dataset.phase === "paused" ? "Review findings" :
+      team.resume ? "Resuming with the lead" : "Team progress · " + progress.value + " of " + progress.max + " done";
+    if (title.textContent !== heading) title.textContent = heading;
   }
   const models = teamModels();
   team.agents.forEach((agent, i) => {
@@ -3857,14 +3902,18 @@ function teamProgress(panel, team, lead, exportGoal) {
     add(i, model?.label || agent.modelId, agent.task);
   });
   add(-1, lead, "Combine findings and answer");
+  board.append(activity);
   panel.replaceChildren(board);
   panel.scrollIntoView({block:"nearest"});
   return {update, finish(success) {
+    clearInterval(clock);
+    elapsed.textContent = stamp();
     review.remove();
     resources.finish();
     for (const [index, {row}] of rows) {
       if (!["done", "failed", "stopped"].includes(row.dataset.phase)) update({index,phase:success ? "done" : "stopped"});
     }
+    title.textContent = success ? (team.resume ? "Lead finished" : "Team finished") : "Team stopped";
     panel.prepend(board);
   }};
 }

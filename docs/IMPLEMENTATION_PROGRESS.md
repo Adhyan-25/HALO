@@ -2,10 +2,15 @@
 
 ## Current handoff
 
+### Team activity
+
+- [x] Show elapsed time, completed agents including the lead, review pauses and a filterable event list for chat and project teams. Activity uses status changes only and stays in memory.
+- [ ] Recover interrupted tasks and add durable project sessions with fresh approvals.
+
 ### Active conversations
 
 - [x] Search the displayed conversation locally, jump to a question or answer, and quote selected text or a full response in a draft. Completed turns show the answering model when available. No additional history or provider calls.
-- [ ] Continue the redesign with team progress, editor and model setup.
+- [ ] Continue the redesign with editor and model setup.
 
 ### Project editor navigation
 

@@ -157,7 +157,7 @@
       };
       detail.tabIndex = 0;
       detail.setAttribute("aria-label", "Template preview");
-      dialog.onclose = () => { search.value = ""; filter(); };
+      dialog.onclose = () => { if (!dialog.open) { search.value = ""; filter(); } };
       group.append(search, list, detail, footer);
       filter();
     } else group.append(summary, label, button, status);
