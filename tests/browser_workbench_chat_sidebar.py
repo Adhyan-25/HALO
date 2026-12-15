@@ -73,6 +73,21 @@ def verify(browser, base, width):
     open_sidebar()
     assert page.locator("#chat-list .saved-chat-row").count() == 1
 
+    page.locator("#jump-open").click()
+    search = page.locator("#jump input")
+    search.fill("answer FIRST")
+    assert page.locator("#jump-results button").count() == 1
+    search.fill("missing-qa")
+    assert page.locator("#jump-results").inner_text() == "No matches"
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+k")
+    assert search.input_value() == ""
+    search.fill("FOLLOW-UP")
+    search.press("ArrowDown")
+    page.keyboard.press("Enter")
+    assert page.locator("#jump").is_hidden()
+    open_sidebar()
+
     # Rename is an independent keyboard action, not a click on the archived chat.
     summary = page.locator(".saved-chat-actions > summary", has_text="⋯")
     summary.focus()

@@ -2592,6 +2592,81 @@ function chatSidebarItem(group, row) {
   return item;
 }
 
+function setupJump() {
+  const dialog = document.querySelector("#jump");
+  const input = dialog.querySelector("input");
+  const results = dialog.querySelector("#jump-results");
+  const trigger = document.querySelector("#jump-open");
+  if (/Mac/.test(navigator.platform)) trigger.querySelector("kbd").textContent = "⌘ K";
+  function render() {
+    results.replaceChildren();
+    const words = input.value.toLowerCase().trim().split(/\s+/);
+    const matches = value => words.every(word => value.includes(word));
+    const add = (title, hint, target) => {
+      const button = element("button", "");
+      button.type = "button";
+      button.append(element("span", "", title), element("small", "", hint));
+      button.onclick = () => {
+        dialog.close();
+        if (target.isConnected) target.click();
+        else [...chatList.querySelectorAll(".saved-chat-row")].find(row => row.dataset.key === target.dataset.key)?.click();
+      };
+      results.append(button);
+    };
+    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"],
+      ["Choose model","primary-trigger"], ["Settings","settings-open"]]) {
+      const target = document.getElementById(id);
+      if (!target.disabled && !target.hidden && matches(title.toLowerCase())) add(title, "Tool", target);
+    }
+    if (!privateChat && !(busy && (projectFolder || chatTeamActive()))) {
+      const byKey = new Map([...chatList.querySelectorAll(".saved-chat-row")].map(row => [row.dataset.key, row]));
+      const groups = new Map(savedChatGroups().map(group => [group.key, group]));
+      const later = [];
+      for (const key of byKey.keys()) {
+        const group = groups.get(key);
+        if (!group) continue;
+        const title = group.title || "Untitled chat";
+        if (matches(title.toLowerCase())) add(title, pinnedChatKeys.has(group.key) ? "Pinned" : "Chat", byKey.get(group.key));
+        else if (group.turns.some(turn => matches([turn.goal,turn.result].join(" ").toLowerCase())))
+          later.push(group);
+      }
+      for (const group of later) add(group.title || "Untitled chat", "Message", byKey.get(group.key));
+    }
+    if (!results.children.length) results.append(element("p", "", "No matches"));
+  }
+  function open() {
+    const menu = document.querySelector("#workbench-menu");
+    if (document.querySelector("dialog[open]:not(#workbench-menu)")) return;
+    menu.close();
+    input.value = "";
+    render();
+    dialog.showModal();
+    input.focus();
+  }
+  trigger.onclick = open;
+  input.oninput = render;
+  dialog.querySelector("form").onsubmit = event => {
+    event.preventDefault();
+    results.querySelector("button")?.click();
+  };
+  dialog.querySelector(".close-button").type = "button";
+  dialog.querySelector(".close-button").onclick = () => dialog.close();
+  dialog.onclose = () => { input.value = ""; results.replaceChildren(); };
+  dialog.addEventListener("keydown", event => {
+    if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const targets = [input, ...results.querySelectorAll("button")];
+    targets[(targets.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1) + targets.length) % targets.length].focus();
+  });
+  document.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      open();
+    }
+  });
+}
+setupJump();
+
 function renderChatSidebar() {
   const groups = savedChatGroups();
   const activeKey = activeChatKey();
@@ -2609,6 +2684,7 @@ function renderChatSidebar() {
     for (const group of rows) {
       const row = element("button", "saved-chat-row");
       row.type = "button";
+      row.dataset.key = group.key;
       row.title = group.title || "Untitled chat";
       row.append(element("span", "", row.title));
       const date = new Date(group.recent?.created_at);

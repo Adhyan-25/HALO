@@ -84,6 +84,10 @@
     </div>
   </header>
 
+  <dialog id="jump" aria-label="Search chats and tools">
+    <form method="dialog"><input type="search" autocomplete="off" autofocus aria-label="Search chats and tools" placeholder="Search chats and tools"><button class="close-button" aria-label="Close search">×</button></form>
+    <div id="jump-results"></div>
+  </dialog>
   <dialog id="workbench-menu" class="workbench-menu" aria-labelledby="workbench-menu-title">
     <header class="workbench-menu-head">
       <h2 id="workbench-menu-title">HALO menu</h2>
@@ -114,6 +118,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 17.5 10.5M4.5 19.5l4-.8L20 7.2a2.8 2.8 0 0 0-4-4L4.5 14.7z"/></svg><span>New chat</span>
         </button>
         <div class="chat-sidebar-scroll">
+          <button type="button" id="jump-open" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Search<kbd>Ctrl K</kbd></button>
           <h2 id="chat-list-title">Chats</h2>
           <nav id="chat-list" aria-label="Saved chats"></nav>
         </div>

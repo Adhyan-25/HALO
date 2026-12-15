@@ -2,6 +2,16 @@
 
 ## Current handoff
 
+### Workbench command palette
+
+Search loaded conversation titles before messages and launch tools from the keyboard. Incognito excludes history. Inspired by Paseo workspace search. No new persisted index.
+
+Remaining coverage to verify and implement in batches
+- Paseo desktop sessions, pause and redirect, isolated worktrees, providers, diffs and terminal workflows. Exclude remote control and mobile apps.
+- Magnitude local inference and browser workflows, including action review and replay.
+- Hermes Agent durable memory, skills, scheduling, delegation and recovery.
+- Workbench, editor, model setup and website design across input modes and themes.
+
 ### Workbench controls and landing artwork
 
 Workbench keeps model search and actions visible while results scroll. Team assignments come before optional Memory and GPU controls. Empty chat keeps setup actions without repeating instructions. The decorative halo stays in the landing hero and uses a still image with reduced motion. Navigation keeps its text links without a halo or a cross-page flight.
