@@ -7,9 +7,9 @@
 - [x] Find literal text across open tabs, including drafts, with case matching and keyboard navigation. Jump to an open file or line without additional file reads.
 - [ ] Search unopened files with explicit folder approval and show results alongside changes.
 
-### Home halo restored
+### Home hero animation
 
-The original gold ring travels between the opening, Home wordmark and Windows download section again. Reduced motion and forced colors keep a still mark. Other pages keep their existing navigation.
+The gold ring animates in place in the Home hero. The navbar stays text-only at every scroll position. There is no entrance or travel transition. Reduced motion and forced colors keep a still mark.
 
 ### Workbench start and template library
 
@@ -39,7 +39,7 @@ Remaining coverage to verify and implement in batches
 
 ### Workbench controls and landing artwork
 
-Workbench keeps model search and actions visible while results scroll. Team assignments come before optional Memory and GPU controls. Empty chat keeps setup actions without repeating instructions. Home now uses the restored scroll animation described above.
+Workbench keeps model search and actions visible while results scroll. Team assignments come before optional Memory and GPU controls. Empty chat keeps setup actions without repeating instructions.
 
 ### Integrated project editor
 

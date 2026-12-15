@@ -28,8 +28,9 @@ def check(browser, origin, width):
 
     page.route("**/*", guard)
     page.goto(origin + "/")
-    ring = page.locator("#home-travelling-halo")
+    ring = page.locator("#home-hero-halo")
     expect(ring.locator("canvas")).to_have_css("visibility", "visible")
+    expect(ring.locator("canvas")).to_have_css("animation-name", "none")
     assert ring.evaluate("el => getComputedStyle(el).pointerEvents === 'none'")
     assert ring.locator("canvas").evaluate("""async canvas => {
       const start = canvas.toDataURL();
@@ -39,35 +40,19 @@ def check(browser, origin, width):
     assert not page.evaluate("""() => [...document.querySelectorAll('a[href^="#"]')]
         .filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash)""")
     stream = page.locator(".halo-particle-stream")
-    expect(stream).to_have_count(0)
-    midpoint = page.evaluate("""() => {
-      const anchor = document.querySelector('.home-halo-anchor').getBoundingClientRect();
-      const brand = document.querySelector('.halo-nav-brand').getBoundingClientRect();
-      return Math.round(Math.max(110, anchor.top + scrollY - brand.top - 1) / 2);
-    }""")
-    page.evaluate("top => scrollTo({top, behavior:'instant'})", midpoint)
-    expect(stream).to_have_count(1)
-    assert stream.evaluate("""canvas => {
-      const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-      return data.some((value, index) => index % 4 === 3 && value > 0);
-    }""")
+    brand = page.get_by_role("link", name="HALO home")
+    assert brand.evaluate('el => getComputedStyle(el, "::before").content === "none"')
+    assert ring.evaluate("el => el.parentElement.classList.contains('home-halo-anchor')")
     page.locator("#overview").evaluate("el => el.scrollIntoView({block:'start',behavior:'instant'})")
-    expect(ring).to_have_attribute("data-docked", "true")
+    expect(ring).not_to_be_in_viewport()
     expect(stream).to_have_count(0)
-    brand = page.locator(".halo-nav-brand").bounding_box()
-    dock = ring.bounding_box()
-    assert abs((dock["x"] + dock["width"]/2) - (brand["x"] + brand["width"]/2)) < 2
-    assert abs(dock["y"] - brand["y"]) < 4
+    expect(brand).to_be_visible()
+    assert brand.evaluate('el => getComputedStyle(el, "::before").content === "none"')
+    expect(page.locator("header .gold-orbit, header canvas")).to_have_count(0)
     page.locator(".nav-download").evaluate("el => el.click()")
     expect(page).to_have_url(origin + "/#download-for-windows")
-    expect(ring).to_have_attribute("data-position", "download")
-    expect(ring).to_have_css("opacity", "1")
+    expect(ring).not_to_be_in_viewport()
     expect(stream).to_have_count(0)
-    assert ring.locator("canvas").evaluate("""async canvas => {
-      const before = canvas.toDataURL();
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return canvas.toDataURL() !== before;
-    }""")
     for question in page.locator("#questions summary").all():
         question.click()
         assert question.evaluate("el=>el.parentElement.open")
@@ -77,18 +62,13 @@ def check(browser, origin, width):
     expect(page.locator("#dispatch")).to_be_visible()
     page.locator("#routing-demo > summary").click()
     page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
-    expect(ring).to_have_attribute("data-docked", "false")
+    expect(ring).to_be_in_viewport()
     page.emulate_media(reduced_motion="reduce")
     expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
-    page.evaluate("""async top => {
-      scrollTo({top, behavior:'instant'});
-      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-    }""", midpoint)
+    assert "classic-halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")
     expect(stream).to_have_count(0)
-    assert "halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")
     page.emulate_media(reduced_motion="no-preference", forced_colors="active")
     expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
-    expect(stream).to_have_count(0)
     page.emulate_media(reduced_motion="reduce", forced_colors="none")
     expect(page.locator(".home-start textarea")).to_have_count(0)
     page.locator("#home-workbench").click()
