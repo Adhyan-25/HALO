@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Reusable local team assignments
+
+Windows team setup includes four templates and explicit JSON task import, preview and export. Applying a template cannot grant folder access or increase concurrency. Running agent state is not checkpointed.
+
 ### Workbench command palette
 
 Search loaded conversation titles before messages and launch tools from the keyboard. Incognito excludes history. Inspired by Paseo workspace search. No new persisted index.

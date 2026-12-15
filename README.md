@@ -71,6 +71,10 @@ In Workbench choose **+ → Project editor**. On Windows choose a project folder
 
 On the website, use **Open files** for local text copies or **+** in the explorer for a new draft. Use **Download** to keep each edited file before returning to chat. The browser editor cannot run desktop commands. [Editor controls and limits](docs/HALO_PROJECTS.md#project-editor)
 
+### Reuse assignments
+
+On Windows, open **Set up subagents → Assignment templates**. Preview a preset or import a JSON array of one to six task strings. **Replace assignments** updates the team size and tasks. Check the models and concurrency before sending. **Export current tasks** downloads plain text as JSON, including any sensitive details you typed. It excludes chat, credentials stored by HALO, model settings and folder access.
+
 ### Coding with a local team
 
 On Windows, choose a local model, then **+ → Set up subagents**. Start with the default pair or choose one to six agents, assign tasks and models, and set **Run at once**. Choose **Done** and send a shared question in chat. Follow each agent in Workbench and read the lead's answer. Each request uses only the current message and assignments. Choose **Use solo chat** to stop using the team.

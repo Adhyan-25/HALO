@@ -204,6 +204,22 @@
               <summary>Set up subagents</summary>
               <fieldset id="team-config">
                 <legend class="sr-only">Subagent assignments</legend>
+                <details id="team-kits">
+                  <summary>Assignment templates</summary>
+                  <div class="team-library">
+                    <select id="kit" aria-label="Assignment template">
+                      <option>Research</option><option>Code review</option><option>Implementation plan</option><option>Writing</option>
+                    </select>
+                    <button type="button" class="text-button" id="kit-import">Import JSON</button>
+                    <input type="file" accept=".json" hidden id="kit-file">
+                  </div>
+                  <ol id="kit-preview"></ol>
+                  <div class="team-library">
+                    <button type="button" class="chip-button" id="kit-apply">Replace assignments</button>
+                    <button type="button" class="text-button" id="kit-save">Export current tasks</button>
+                  </div>
+                  <p class="field-note" id="kit-note" role="status"></p>
+                </details>
                 <div class="team-size">
                   <label>Subagents <select id="team-count">
                     <option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option>

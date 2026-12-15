@@ -385,6 +385,23 @@ def check_ram_engine(browser, host):
     assert page.locator("#project-workflow").input_value() == "review"
     assert page.evaluate("!window.folderOpened && !projectFolder")
     assert page.locator("#project-workflow").is_hidden()
+    page.locator("#team-kits summary").click()
+    page.locator("#kit-apply").click()
+    assert page.locator("#team-count").input_value() == "3"
+    assert page.locator("#team-limit").input_value() == "2"
+    def load_tasks(content):
+        page.locator("#kit-file").set_input_files({"name":"tasks.json", "mimeType":"application/json", "buffer":content})
+    load_tasks(b'[""]')
+    page.locator("#kit-note", has_text="Choose a JSON").wait_for()
+    load_tasks(b'["Review A","Review B"]')
+    page.locator("#kit-preview", has_text="Review B").wait_for()
+    assert page.locator("#team-count").input_value() == "3"
+    page.locator("#kit-apply").click()
+    assert page.get_by_label("Agent 2 task").input_value() == "Review B"
+    with page.expect_download() as saved:
+        page.locator("#kit-save").click()
+    assert __import__("json").loads(saved.value.path().read_text()) == ["Review A","Review B"]
+    page.locator("#team-kits summary").click()
     page.get_by_label("Agent 1 task").fill("Check edge cases")
     page.locator("#team-done").click()
     assert page.locator("#goal").evaluate("el=>el===document.activeElement")

@@ -3468,6 +3468,7 @@ function refreshTeamLead() {
 }
 
 function resetTeam() {
+  resetKits();
   teamScan++;
   teamChatProgress.hidden = true;
   teamChatProgress.replaceChildren();
@@ -4386,6 +4387,68 @@ documentUI("team-done").onclick = () => {
 const teamSetup = documentUI("team-setup"), teamConfig = documentUI("team-config");
 const teamCount = documentUI("team-count"), teamLimit = documentUI("team-limit");
 const teamRows = documentUI("team-rows");
+const resetKits = (() => {
+  const kits = [
+    ["Summarize the available evidence and identify gaps. Separate facts from inference.",
+     "Challenge the main assumptions and describe alternative explanations.",
+     "List questions that would resolve uncertainties. Do not invent sources."],
+    ["Trace behavior through the relevant code. Identify concrete regressions.",
+     "Check failure paths, boundary cases and missing tests."],
+    ["Map dependencies and define the smallest viable implementation.",
+     "Plan migration, compatibility and rollback steps.",
+     "Specify acceptance tests and measurable success criteria."],
+    ["Draft a clear structure for the intended reader.", "Edit for clarity, accuracy and tone. Flag unsupported claims."]
+  ];
+  const menu = documentUI("kit"), file = documentUI("kit-file"), note = documentUI("kit-note");
+  let assignments, generation = 0;
+  function preview(tasks) {
+    assignments = tasks;
+    documentUI("kit-preview").replaceChildren(...tasks.map(task => element("li", "", task)));
+    note.textContent = "Only tasks and team size change. Review imported instructions before sending.";
+  }
+  menu.onchange = () => { generation++; preview(kits[menu.selectedIndex]); };
+  documentUI("kit-import").onclick = () => file.click();
+  file.onchange = async () => {
+    const source = file.files[0];
+    file.value = "";
+    if (!source) return;
+    const request = ++generation;
+    try {
+      const tasks = source.size <= 32768 && JSON.parse(await source.text());
+      if (request !== generation) return;
+      if (!Array.isArray(tasks) || tasks.length < 1 || tasks.length > 6 ||
+          tasks.some(task => typeof task !== "string" || !task.trim() || task.length > 500)) throw Error();
+      menu.selectedIndex = -1;
+      preview(tasks);
+    } catch {
+      if (request === generation) note.textContent = "Choose a JSON array of 1–6 tasks, each 1–500 characters, up to 32 KiB.";
+    }
+  };
+  documentUI("kit-apply").onclick = () => {
+    const limit = teamLimit.value;
+    teamCount.value = String(assignments.length);
+    configureTeam();
+    teamLimit.value = String(Math.min(Number(limit), assignments.length));
+    assignments.forEach((task,i) => { teamRows.children[i].querySelector("textarea").value = task; });
+    note.textContent = "Assignments updated. Check models and concurrency before sending.";
+  };
+  documentUI("kit-save").onclick = () => {
+    const tasks = [...teamRows.querySelectorAll("textarea")].slice(0, Number(teamCount.value)).map(t => t.value.trim());
+    if (tasks.some(t => !t)) { note.textContent = "Fill in each task before exporting."; return; }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(tasks,null,2)], {type:"application/json"}));
+    link.download = "halo-tasks.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  };
+  function reset() {
+    documentUI("team-kits").open = false;
+    menu.selectedIndex = 0;
+    menu.onchange();
+  }
+  reset();
+  return reset;
+})();
 documentUI("project-workflow").onchange = teamCount.onchange = configureTeam;
 documentUI("team-add").onclick = () => scanTeamFiles(true);
 documentUI("team-refresh").onclick = () => scanTeamFiles();

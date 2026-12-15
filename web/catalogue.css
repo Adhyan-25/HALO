@@ -367,3 +367,11 @@
   .model-library-header { gap: .25rem; }
   .model-library-connections { gap: .3rem .45rem; }
 }
+
+#team-kits { margin:10px 0; padding:10px 12px; background:var(--paper-band); border-radius:12px; }
+#team-kits summary { cursor:pointer; font-size:.875rem; font-weight:600; }
+#team-kits[open] summary { margin-bottom:10px; }
+#team-kits select { max-width:100%; }
+#kit-preview { margin:0 0 10px; padding-left:1.4rem; font-size:.875rem; line-height:1.5; overflow-wrap:anywhere; }
+#kit-preview li + li { margin-top:6px; }
+#kit-preview li::marker { color:var(--rust); font-weight:600; }
