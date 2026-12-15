@@ -376,7 +376,11 @@
 #kit-preview li + li { margin-top:6px; }
 #kit-preview li::marker { color:var(--rust); font-weight:600; }
 
-#team-pause-option[hidden] { display:none; }
+.team-checkpoint .review-notes { min-width:0; border:0; padding:0; margin:12px 0; }
+.team-checkpoint .review-notes legend { font-size:.85rem; font-weight:600; padding:0; }
+.team-checkpoint .review-notes label { display:flex; align-items:flex-start; gap:10px; padding:12px 0; border-bottom:1px solid var(--line-soft); font-size:.9rem; cursor:pointer; }
+.team-checkpoint .review-notes input { width:18px; height:18px; flex:none; accent-color:var(--rust); }
+.team-checkpoint .review-notes span { min-width:0; white-space:pre-wrap; }
 .team-checkpoint { margin:12px 0; padding:16px; border:1px solid var(--line); border-radius:16px; background:var(--paper-input); overflow-wrap:anywhere; }
 .team-checkpoint p { white-space:pre-wrap; font-size:.9rem; line-height:1.5; }
 .team-checkpoint textarea { width:100%; box-sizing:border-box; min-height:72px; font:inherit; color:inherit; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px; }

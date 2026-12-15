@@ -107,6 +107,32 @@ class ProjectToolsTests(unittest.TestCase):
         with self.assertRaises(Refused):
             app.TeamCheckpoint().wait(stopped)
 
+    def test_project_checkpoint_filters_notes_and_only_reduces_access(self):
+        from unittest.mock import patch
+        import app
+        import pi_document
+        for workflow, decision in [("implement", "plan"), ("implement", "build"), ("review", "continue")]:
+            lead = Actions(self.actions.folder, "local:lead", None)
+            def pause(notes):
+                checkpoint = app.TeamCheckpoint(workflow, len(notes))
+                choice = dict(token=checkpoint.token, decision=decision, direction="Check dates", include=[True, False])
+                self.assertFalse(checkpoint.decide(dict(choice, include=[1,0])))
+                self.assertFalse(checkpoint.decide(dict(choice, decision="build" if workflow=="review" else "continue")))
+                self.assertTrue(checkpoint.decide(choice))
+                return checkpoint.wait(lead.stopped)
+            lead.pause_before_lead = pause
+            def reply(body, actor):
+                if actor is lead:
+                    self.assertEqual(actor.read_only, decision != "build")
+                    self.assertIn("Check dates", body["prompt"])
+                    self.assertIn("include this", body["prompt"])
+                    self.assertNotIn("omit this", body["prompt"])
+                    return dict(text="Done")
+                return dict(text="omit this" if actor.index else "include this")
+            with patch.object(pi_document, "_interactive_stage", side_effect=reply):
+                pi_document.agent_stage(dict(provider="ssd", modelId="local:lead", prompt="Test",
+                                             workflow=workflow, maxTokens=100), lead)
+
     def test_chat_team_has_no_folder_or_project_actions(self):
         import threading
         from unittest.mock import patch

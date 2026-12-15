@@ -73,7 +73,7 @@ On the website, use **Open files** for local text copies or **+** in the explore
 
 ### Pause before the lead answers
 
-In a Windows chat team without a folder, turn on **Review findings before the lead answers**. Inspect excerpts, optionally add up to 500 characters of direction, then choose **Continue with lead** or **Stop here**. The local run stays occupied for up to three minutes and stops if you do nothing. Reviewers do not run again. Closing the app loses the pause.
+In a Windows team, turn on **Review findings before the lead answers**. Uncheck excerpts to omit them from the lead’s prompt. The activity view still shows the findings. Add up to 500 characters of direction and continue or stop. A review-only project stays read-only. In a build workflow, choose **Plan only** to keep this run read-only or **Build with approvals** to allow the lead to request changes. Windows still asks before each project action. The local run stays occupied for up to three minutes and stops if you do nothing. Reviewers do not run again. Closing the app loses the pause.
 
 ### Reuse assignments
 

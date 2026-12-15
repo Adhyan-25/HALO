@@ -289,6 +289,7 @@ def check_ram_engine(browser, host):
               window.finishTeam=()=>{emit({result});controller.close();};
               return;
             }
+            window.pauseProject=()=>emit({index:-1,checkpoint:"project",workflow:teamCall.workflow,notes:["Keep this","Omit this"]});
             emit({index:0,phase:"approval",tools:0});
             emit({index:1,phase:"generating",tools:1});
             emit({index:2,phase:"gpu-ram",tools:0});
@@ -469,6 +470,12 @@ def check_ram_engine(browser, host):
     assert "Memory change pending" in page.locator(".team-usage:visible").inner_text()
     page.locator(".team-resources summary").click()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("teamCall.pauseBeforeLead")
+    page.evaluate("pauseProject()")
+    page.get_by_label("Omit this").uncheck()
+    assert not page.get_by_role("button", name="Build with approvals").count()
+    page.get_by_role("button", name="Continue read-only").click()
+    page.wait_for_function("decision.token==='project' && decision.include.join() === 'true,false'")
     page.evaluate("finishTeam()")
     page.get_by_text("Last reading", exact=False).first.wait_for(timeout=8000)
     assert not page.locator(".team-usage:visible").count()

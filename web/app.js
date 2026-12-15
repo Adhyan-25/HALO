@@ -3522,7 +3522,6 @@ function updateTeamModels() {
 }
 
 function configureTeam() {
-  documentUI("team-pause-option").hidden = !!projectFolder;
   const opening = teamSetup.hidden;
   teamSetup.hidden = !documentUI("project-workflow").value;
   if (teamSetup.hidden) return;
@@ -3666,7 +3665,7 @@ function teamProgress(panel, team, lead) {
     update({index, phase:index < 0 ? "waiting-team" : "queued"});
   }
   const review = element("section", "team-checkpoint");
-  function update({index, phase, tools, resources:sample, checkpoint, notes}) {
+  function update({index, phase, tools, resources:sample, checkpoint, notes, workflow}) {
     if (checkpoint) {
       const direction = element("textarea", "");
       direction.maxLength = 500;
@@ -3675,7 +3674,21 @@ function teamProgress(panel, team, lead) {
       const message = element("p", "field-note", "Paused for up to 3 minutes. Review these excerpts before continuing.");
       message.setAttribute("role","status");
       const controls = element("div", "team-library");
-      for (const [decision, label] of [["continue","Continue with lead"], ["stop","Stop here"]]) {
+      const choices = workflow === "implement"
+        ? [["plan","Plan only"], ["build","Build with approvals"]]
+        : [["continue", workflow === "review" ? "Continue read-only" : "Continue with lead"]];
+      const list = element("fieldset", "review-notes");
+      list.append(element("legend", "", "Include in the lead’s prompt"));
+      const checks = notes.map(note => {
+        const label = element("label", "");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = true;
+        label.append(check, element("span", "", note));
+        list.append(label);
+        return check;
+      });
+      for (const [decision, label] of [...choices, ["stop","Stop here"]]) {
         const button = element("button", "chip-button", label);
         button.type = "button";
         button.onclick = async () => {
@@ -3683,7 +3696,7 @@ function teamProgress(panel, team, lead) {
           try {
             const response = await fetch("/api/team-decision", {method:"POST", redirect:"error",
               headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({token:checkpoint, decision, direction:direction.value})});
+              body:JSON.stringify({token:checkpoint, decision, direction:direction.value, include:checks.map(check => check.checked)})});
             if (!response.ok) throw Error();
             review.remove();
           } catch {
@@ -3694,7 +3707,7 @@ function teamProgress(panel, team, lead) {
         controls.append(button);
       }
       review.append(element("strong", "", "Review team findings"), message,
-        ...notes.map(note => element("p", "", note)), direction, controls);
+        list, direction, controls);
       panel.append(review);
       review.scrollIntoView({block:"nearest"});
       return;
@@ -3784,7 +3797,6 @@ async function chooseProject(team = false) {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
-    documentUI("team-pause-option").hidden = true;
     documentUI("project-edit").hidden = false;
     if (teamFolderButton.hidden) resetTeam();
     else {
@@ -4138,6 +4150,7 @@ async function runExecution(compare, continuation = null) {
         attachments.project = project.id;
         if (workflow.value) {
           attachments.workflow = workflow.value;
+          if (documentUI("team-pause").checked) attachments.pauseBeforeLead = true;
           attachments.team = teamAssignments(route.pinnedId);
           teamSetup.open = false;
           teamConfig.disabled = true;

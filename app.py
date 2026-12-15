@@ -35,21 +35,28 @@ RUN_LOCK = threading.Lock()
 
 
 class TeamCheckpoint:
-    """One decision for one local chat run. Never persist reviewer output."""
-    def __init__(self):
+    """One decision per local run. The original workflow bounds the choices."""
+    def __init__(self, workflow="chat", count=1):
+        self.options = ("plan", "build", "stop") if workflow == "implement" else ("continue", "stop")
+        self.count = count
         self.token = secrets.token_urlsafe(32)
         self.answer = queue.Queue(maxsize=1)
         self.claim = threading.Lock()
 
     def decide(self, body):
-        if (not isinstance(body, dict) or set(body) != {"token", "decision", "direction"}
-                or body["token"] != self.token or body["decision"] not in ("continue", "stop")
+        if (not isinstance(body, dict) or set(body) - {"token", "decision", "direction", "include"}
+                or not {"token", "decision", "direction"} <= set(body)
+                or body["token"] != self.token or body["decision"] not in self.options
                 or not isinstance(body["direction"], str) or len(body["direction"]) > 500):
+            return False
+        include = body.get("include", [True] * self.count)
+        if (not isinstance(include, list) or len(include) != self.count
+                or any(type(value) is not bool for value in include)):
             return False
         body["direction"].encode()
         if not self.claim.acquire(blocking=False):
             return False
-        self.answer.put(body["direction"].strip() if body["decision"] == "continue" else None)
+        self.answer.put(None if body["decision"] == "stop" else (body["decision"], body["direction"].strip(), include))
         return True
 
     def wait(self, stopped):
@@ -396,17 +403,19 @@ class Handler(BaseHTTPRequestHandler):
                         return
                 finished.wait(1)
 
+        workflow = payload.get("workflow")
+
         def pause(notes):
-            checkpoint = TeamCheckpoint()
+            checkpoint = TeamCheckpoint(workflow, len(notes))
             self.server.team_checkpoint = checkpoint
             try:
                 with lock:
-                    send(dict(index=-1, checkpoint=checkpoint.token, notes=notes))
+                    send(dict(index=-1, checkpoint=checkpoint.token, notes=notes, workflow=workflow))
                 return checkpoint.wait(actions.stopped)
             finally:
                 self.server.team_checkpoint = None
 
-        if actions.folder is None and payload.get("workflow") == "chat" and payload.pop("pauseBeforeLead", False) is True:
+        if workflow in ("chat", "review", "implement") and payload.pop("pauseBeforeLead", False) is True:
             actions.pause_before_lead = pause
         actions.on_progress = report
         if engine:

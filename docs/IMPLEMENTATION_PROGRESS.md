@@ -5,7 +5,8 @@
 ### Local team review checkpoint
 
 - [x] Pause a folder-free Windows chat team after review, then redirect or stop before synthesis. The local process holds a single-use decision for three minutes. No extra model call or persistent checkpoint.
-- [ ] Restore after restart, pause project work safely, and recover interrupted reviewer tasks.
+- [x] Pause project teams before lead work. Filter excerpts, redirect, stop, or downgrade a build to a read-only plan. Recheck folder validity and keep native approvals. The choice applies to this run only.
+- [ ] Restore after restart and recover interrupted reviewer tasks.
 
 ### Reusable local team assignments
 
