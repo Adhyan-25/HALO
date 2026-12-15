@@ -22,6 +22,8 @@ h2 { font: 700 clamp(38px,4.4vw,62px)/1.02 var(--display); letter-spacing: -.06e
   .wrap { width: calc(100% - 36px); }
 }
 
+/* Keep the moving ring behind navigation until it reaches the wordmark. */
+body.home-page .home-halo-travel[data-docked="false"] { z-index: 5; }
 .home-page { --gutter: clamp(16px, 4vw, 48px); }
 .home-page .wrap { width: min(64rem, 100% - 2 * var(--gutter)); }
 .home-page :is(main, section, article, details, summary, main a, main button, textarea) {
@@ -160,6 +162,12 @@ h2 { font: 700 clamp(38px,4.4vw,62px)/1.02 var(--display); letter-spacing: -.06e
 .home-page :is(.split, .desktop-poster) a:not(.home-button) { color: var(--rust); font-weight: 600; }
 .desktop-section { background: var(--paper-soft); }
 .desktop-poster, .closing { text-align: center; }
+.desktop-halo-anchor {
+  display: block;
+  width: min(14rem, 100%);
+  height: 70px;
+  margin: 0 auto 24px;
+}
 .desktop-poster > div { max-width: 38rem; margin: auto; }
 .home-page .desktop-poster p:not(.label) { max-width: 31rem; margin: 20px auto 0; }
 .desktop-download { margin-block: 24px; }
@@ -209,7 +217,7 @@ h2 { font: 700 clamp(38px,4.4vw,62px)/1.02 var(--display); letter-spacing: -.06e
 
 @media (prefers-reduced-motion: no-preference) {
   html:has(.home-page) { scroll-behavior: smooth; }
-  #home-hero-halo canvas { animation: halo-appear .65s var(--ease) both; }
+  .home-halo-travel canvas { animation: halo-appear .65s var(--ease) both; }
   @keyframes halo-appear {
     from { opacity: .25; transform: translateY(-8px) scale(.92); }
     to { opacity: 1; transform: none; }
@@ -273,3 +281,12 @@ h2 { font: 700 clamp(38px,4.4vw,62px)/1.02 var(--display); letter-spacing: -.06e
 }
 .home-page .hero-actions #home-workbench:hover { background: var(--rust); }
 .home-intro { line-height: 1.6; }
+
+.halo-particle-stream {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

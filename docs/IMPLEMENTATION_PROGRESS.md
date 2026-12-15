@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Home halo restored
+
+The original gold ring travels between the opening, Home wordmark and Windows download section again. Reduced motion and forced colors keep a still mark. Other pages keep their existing navigation.
+
 ### Workbench start and template library
 
 - [x] Add prompt previews to the desktop start screen and compact starters on narrow screens. Browse twelve templates, search their full text and append to the draft from the command palette. No provider call on insertion.
@@ -30,7 +34,7 @@ Remaining coverage to verify and implement in batches
 
 ### Workbench controls and landing artwork
 
-Workbench keeps model search and actions visible while results scroll. Team assignments come before optional Memory and GPU controls. Empty chat keeps setup actions without repeating instructions. The decorative halo stays in the landing hero and uses a still image with reduced motion. Navigation keeps its text links without a halo or a cross-page flight.
+Workbench keeps model search and actions visible while results scroll. Team assignments come before optional Memory and GPU controls. Empty chat keeps setup actions without repeating instructions. Home now uses the restored scroll animation described above.
 
 ### Integrated project editor
 
