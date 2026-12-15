@@ -126,15 +126,21 @@
   function find(backward) {
     const query = ui("query").value;
     if (!query) return;
-    const at = backward ? text.value.lastIndexOf(query,text.selectionStart - 1) : text.value.indexOf(query,text.selectionEnd);
+    const at = backward ? (text.selectionStart ? text.value.lastIndexOf(query,text.selectionStart - 1) : -1)
+      : text.value.indexOf(query,text.selectionEnd);
     const start = at < 0 ? (backward ? text.value.lastIndexOf(query) : text.value.indexOf(query)) : at;
     if (start < 0) return status("No matches in this file.");
+    reveal(start,query.length);
+  }
+  function reveal(start, length) {
     text.focus();
-    text.setSelectionRange(start,start + query.length);
+    text.setSelectionRange(start,start + length);
     const row = text.value.slice(0,start).split("\n");
     text.scrollTop = (row.length - 1)*22 - text.clientHeight / 2;
     text.scrollLeft = (row.at(-1).length * 8.4) - text.clientWidth / 2;
-    status("Match on line " + row.length + ".");
+    position();
+    status((length ? "Match on line " : "Line ") + row.length + ".");
+
   }
   ui("find").onsubmit = event => { event.preventDefault(); find(false); };
   ui("previous").onclick = () => find(true);
@@ -147,6 +153,102 @@
     ui("query").select();
   }
   ui("search").onclick = startSearch;
+  const jump = ui("jump"), term = ui("term"), hits = ui("hits");
+  function searchTabs() {
+    const paths = ui("path-mode").getAttribute("aria-pressed") === "true";
+    const exact = ui("case").getAttribute("aria-pressed") === "true";
+    const line = paths && term.value.match(/:(\d+)$/);
+    const value = line ? term.value.slice(0,line.index) : term.value;
+    hits.replaceChildren();
+    if (!paths && !value) {
+      ui("summary").textContent = "Search unsaved and saved text in open tabs only.";
+      return;
+    }
+    const pattern = new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"), exact ? "gu" : "giu");
+    const results = document.createDocumentFragment();
+    let count = 0, filesFound = 0;
+    for (const file of tabs.values()) {
+      if (line && !value && file !== current) continue;
+      const source = file.value;
+      let number = 1, offset = 0, first = true;
+      for (const match of (paths ? file.path : source).matchAll(pattern)) {
+        if (count === 100) break;
+        if (paths && line) {
+          while (number < Number(line[1])) {
+            const next = source.indexOf("\n",offset);
+            if (next < 0) break;
+            offset = next + 1;
+            number++;
+          }
+          if (number !== Number(line[1])) break;
+        } else if (!paths) {
+          number += source.slice(offset,match.index).split("\n").length - 1;
+          offset = match.index;
+        }
+        if (first) {
+          first = false;
+          filesFound++;
+          results.append(element("strong","",file.path + (modified(file) ? " •" : "")));
+        }
+        const at = offset, size = paths ? 0 : match[0].length;
+        const row = button("", file.path + ":" + number, () => {
+          jump.close();
+          if (current !== file) select(file);
+          if (narrow()) { files(false); preview(false); }
+          ui("find").hidden = true;
+          changes(false);
+          reveal(at,size);
+        });
+        const snippet = element("span","");
+        snippet.append(source.slice(Math.max(0,at-28),at).split("\n").pop(),
+          element("mark","",source.slice(at,at+size)),source.slice(at+size,at+size+100).split("\n")[0]);
+        row.append(element("small","",String(number)), snippet);
+        results.append(row);
+        count++;
+        if (paths) break;
+      }
+      if (count === 100) break;
+    }
+    hits.append(results);
+    hits.scrollTop = 0;
+    ui("summary").textContent = !count ? "No matches in open tabs." :
+      (count === 100 ? "First 100 results" : count + (count === 1 ? " result" : " results")) +
+      " in " + filesFound + (filesFound === 1 ? " tab" : " tabs");
+  }
+  function openSearch(paths, value = "") {
+    ui("path-mode").setAttribute("aria-pressed",String(paths));
+    ui("content-mode").setAttribute("aria-pressed",String(!paths));
+    term.placeholder = paths ? "File name, file:line or :line" : "Find text in open tabs";
+    term.value = value;
+    searchTabs();
+    if (!jump.open) jump.showModal();
+    term.focus();
+    if (value === ":") term.setSelectionRange(1,1);
+    else term.select();
+  }
+  ui("jump-open").onclick = () => openSearch(true);
+  ui("everywhere").onclick = () => openSearch(false,ui("query").value);
+  ui("content-mode").onclick = () => openSearch(false);
+  ui("path-mode").onclick = () => openSearch(true);
+  ui("case").onclick = () => {
+    ui("case").setAttribute("aria-pressed",String(ui("case").getAttribute("aria-pressed") !== "true"));
+    searchTabs();
+    term.focus();
+  };
+  ui("jump-close").onclick = () => jump.close();
+  jump.onclose = () => { term.value = ""; hits.replaceChildren(); ui("summary").textContent = ""; };
+  term.oninput = searchTabs;
+  jump.onkeydown = event => {
+    if (event.target !== term && !hits.contains(event.target)) return;
+    if (event.key === "Enter" && event.target === term) {
+      event.preventDefault();
+      hits.querySelector("button")?.click();
+    } else if (["ArrowDown","ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      const rows = [term,...hits.querySelectorAll("button")];
+      rows[(rows.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
+    }
+  };
   function lines() {
     paint();
     const count = text.value.split("\n").length;
@@ -446,7 +548,16 @@
     }
   };
   dialog.addEventListener("keydown", event => {
-    if (ui("confirm").open) return;
+    if (ui("confirm").open || jump.open || pending) return;
+    if (current && (event.ctrlKey || event.metaKey)) {
+      const key = event.key.toLowerCase();
+      if (key === "p" || key === "g" || (key === "f" && event.shiftKey)) {
+        event.preventDefault();
+        const selected = text.value.slice(text.selectionStart,text.selectionEnd);
+        openSearch(key !== "f", key === "g" ? ":" : key === "f" && !selected.includes("\n") ? selected : "");
+        return;
+      }
+    }
     if (event.key === "Escape" && !ui("find").hidden) {
       event.preventDefault();
       ui("find-close").click();

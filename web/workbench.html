@@ -542,6 +542,7 @@
           <div class="ed-row"><button class="ed-accent">Create draft</button><button id="ed-cancel" type="button">Cancel</button></div>
         </form>
         <button id="ed-up" hidden></button>
+        <button type="button" id="ed-jump-open" aria-haspopup="dialog">Search open tabs</button>
         <input id="ed-filter" placeholder="Filter files" type="search" aria-label="Filter files in this folder">
         <div id="ed-list"></div>
         <small id="ed-privacy"></small>
@@ -568,6 +569,7 @@
             <input type="search" aria-label="Find text" id="ed-query" placeholder="Find in file">
             <button id="ed-previous" type="button">Previous</button>
             <button>Next</button>
+            <button type="button" id="ed-everywhere" aria-haspopup="dialog" title="Search open tabs (Ctrl+Shift+F)">All tabs</button>
             <button type="button" id="ed-find-close" aria-label="Close search">&times;</button>
           </form>
           <div id="ed-source">
@@ -603,6 +605,20 @@
       </section>
     </div>
     <footer class="ed-row"><span id="ed-status" role="status"></span><span class="ed-space"></span><button id="ed-back">Back to chat</button></footer>
+    <dialog id="ed-jump" aria-label="Search open tabs">
+      <div class="ed-row">
+        <button type="button" id="ed-content-mode" aria-pressed="true">Text</button>
+        <button type="button" id="ed-path-mode" aria-pressed="false">File or line</button>
+        <span class="ed-space"></span>
+        <button type="button" id="ed-jump-close" aria-label="Close tab search">×</button>
+      </div>
+      <div class="ed-row">
+        <input type="search" id="ed-term" aria-label="Search open tabs" autocomplete="off" spellcheck="false" autofocus>
+        <button type="button" id="ed-case" aria-pressed="false" aria-label="Match case" title="Match case">Aa</button>
+      </div>
+      <p id="ed-summary" role="status"></p>
+      <div id="ed-hits"></div>
+    </dialog>
     <dialog id="ed-confirm"><p id="ed-question"></p><div class="ed-row"><button id="ed-keep" autofocus>Keep editing</button><button id="ed-discard">Discard</button></div></dialog>
   </dialog>
 

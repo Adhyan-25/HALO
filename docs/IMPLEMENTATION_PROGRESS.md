@@ -2,6 +2,11 @@
 
 ## Current handoff
 
+### Project editor navigation
+
+- [x] Find literal text across open tabs, including drafts, with case matching and keyboard navigation. Jump to an open file or line without additional file reads.
+- [ ] Search unopened files with explicit folder approval and show results alongside changes.
+
 ### Home halo restored
 
 The original gold ring travels between the opening, Home wordmark and Windows download section again. Reduced motion and forced colors keep a still mark. Other pages keep their existing navigation.

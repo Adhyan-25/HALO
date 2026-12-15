@@ -69,7 +69,7 @@ When a direct GGUF reply reaches its length limit, Workbench keeps the text and 
 
 ### Project editor
 
-In Workbench choose **+ → Project editor**. On Windows choose a project folder, or use **Open editor** on an attached project. Browse files, edit in tabs, find text with **Ctrl+F**, inspect **Changes**, then press **Ctrl+S** and review the save. **Save copy** makes a separate draft. The **Terminal** runs supported commands with Windows approval. **Preview** shows static HTML, Markdown or a running local site. These actions do not require a model.
+In Workbench choose **+ → Project editor**. On Windows choose a project folder, or use **Open editor** on an attached project. Browse files, edit in tabs, find text with **Ctrl+F** or search open tabs with **Ctrl+Shift+F**, inspect **Changes**, then press **Ctrl+S** and review the save. **Save copy** makes a separate draft. The **Terminal** runs supported commands with Windows approval. **Preview** shows static HTML, Markdown or a running local site. These actions do not require a model.
 
 On the website, use **Open files** for local text copies or **+** in the explorer for a new draft. Use **Download** to keep each edited file before returning to chat. The browser editor cannot run desktop commands. [Editor controls and limits](docs/HALO_PROJECTS.md#project-editor)
 
