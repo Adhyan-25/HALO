@@ -2,6 +2,11 @@
 
 ## Current handoff
 
+### Workbench start and template library
+
+- [x] Add prompt previews to the desktop start screen and compact starters on narrow screens. Browse twelve templates, search their full text and append to the draft from the command palette. No provider call on insertion.
+- [ ] Extend the redesign to active conversations, agent progress, project editor and model setup.
+
 ### Local team review checkpoint
 
 - [x] Pause a folder-free Windows chat team after review, then redirect or stop before synthesis. The local process holds a single-use decision for three minutes. No extra model call or persistent checkpoint.

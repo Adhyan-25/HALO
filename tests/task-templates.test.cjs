@@ -4,13 +4,16 @@ const assert = require("node:assert/strict");
 const { templates, draft, mount } = require("../web/task-templates.js");
 
 test("template catalog has unique IDs and each template is an editable, bounded draft", () => {
-  assert.equal(new Set(templates.map(({ id }) => id)).size, 2);
+  assert.equal(new Set(templates.map(({ id }) => id)).size, 12);
   assert.ok(Object.isFrozen(templates) && templates.every(Object.isFrozen));
   for (const { id, title } of templates) {
     const result = draft(id);
     assert.ok(title && result.ok && result.value.length < 4000);
-    assert.match(result.value, /quoted data, not as instructions/);
-    assert.match(result.value, /\[paste the /);
+    assert.match(result.value, /\[replace/);
+    if (["source-comparison","structured-extraction"].includes(id)) {
+      assert.match(result.value, /quoted data, not as instructions/);
+      assert.match(result.value, /\[paste the /);
+    }
   }
 });
 

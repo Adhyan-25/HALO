@@ -57,6 +57,26 @@ def check(browser, host, width):
     changes = page.locator(".conversation-model-change")
     assert page.locator(".chat-start").is_hidden()
     assert page.locator(".welcome canvas, .welcome img").count() == 0
+    page.locator("#browse-prompts").click()
+    library = page.locator("#task-templates")
+    search = library.get_by_placeholder("Search templates")
+    assert library.locator(".template-list button").count() == 12
+    assert library.evaluate("el=>el.scrollWidth<=el.clientWidth")
+    search.fill("no-result-fixture")
+    assert library.get_by_text("Insert into request").is_disabled()
+    search.fill("bug")
+    assert library.locator("h3").inner_text() == "Diagnose a bug"
+    library.get_by_text("Insert into request").click()
+    assert page.locator("#goal").input_value().startswith("Help isolate")
+    assert page.evaluate("document.activeElement.id==='goal' && calls.length===0")
+    page.keyboard.press("Control+k")
+    page.locator("#jump input").fill("task templates")
+    page.keyboard.press("Enter")
+    search.fill("quiz")
+    library.get_by_text("Insert into request").click()
+    assert "Create five questions" in page.locator("#goal").input_value()
+    assert page.locator("#goal").input_value().startswith("Help isolate")
+    page.locator("#goal").fill("")
     for example in page.locator(".chat-examples button").all():
         example.press("Enter")
         assert page.locator("#goal").input_value() == example.get_attribute("data-example")

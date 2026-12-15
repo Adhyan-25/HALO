@@ -4,6 +4,8 @@
 
 HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional. With a model connected, choose **Learn**, **Write** or **Code** in a new chat to try a sample prompt. Edit it before sending.
 
+Choose **Browse templates** under a new chat or find **Task templates** with **Ctrl+K**. Search 12 prompts, preview one and insert it into your draft. Replace the selected placeholder and review before sending.
+
 Use **Search** in the chat sidebar or **Ctrl+K** (**⌘K** on Mac) to find loaded chats by title or message and open tools. Use the arrow keys and Enter to choose a result. Search runs on your device.
 
 ## Windows quick start

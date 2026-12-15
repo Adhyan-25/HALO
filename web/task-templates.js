@@ -33,6 +33,18 @@
         "[paste the second document here]",
       ].join("\n"),
     },
+    ...[
+      ["explain", "Learn a concept", "Teach me [replace with topic] at a beginner level. Start with an everyday example, explain the mechanism, and end with a question that checks my understanding."],
+      ["practice", "Make a practice quiz", "Create five questions about [replace with topic], getting harder each time. Put the answers and short explanations in a separate section."],
+      ["study", "Build a study plan", "I have [replace with time available] to learn [subject]. Plan short sessions with a concrete exercise and a way to check progress for each."],
+      ["edit", "Edit a draft", "Edit this for [replace with audience]. Preserve my voice and factual claims. Return a revised draft and explain the three most important edits.\n\n[paste draft]"],
+      ["email", "Write a follow-up email", "Write a short follow-up to [replace with recipient] about [topic]. Mention [context] and ask for [next step]. Keep the tone warm and direct."],
+      ["meeting", "Turn notes into actions", "Summarize decisions, open questions, and next actions. Include owners and deadlines only where stated.\n\n[replace with meeting notes]"],
+      ["debug", "Diagnose a bug", "Help isolate this problem in [replace with language or framework]. Rank likely causes, propose one small diagnostic check and suggest a regression test.\n\nExpected: [behavior]\nObserved: [behavior]\nCode: [paste snippet]"],
+      ["review", "Review code", "Review the following [replace with language] code for incorrect behavior and edge cases. Give a concrete example for each issue and suggest a minimal fix.\n\n[paste code]"],
+      ["tests", "Design test cases", "Design test cases for [replace with feature]. Cover the common path, boundaries, invalid inputs and recovery. Include inputs and expected results."],
+      ["decide", "Compare options", "Help me choose between [replace with options]. Compare them against [criteria], identify missing information and explain which trade-offs would change the decision."],
+    ].map(([id, title, prompt]) => ({id, title, prompt})),
   ].map(Object.freeze));
 
   function draft(templateId, existing = "", limit = 4000) {
@@ -57,7 +69,7 @@
     label.textContent = inline ? "" : "Choose a template ";
     const picker = doc.createElement("select");
     if (inline) picker.setAttribute("aria-label", "Choose a task template");
-    if (dialog) picker.autofocus = true;
+
     label.append(picker);
     for (const template of templates) {
       const option = doc.createElement("option");
@@ -89,7 +101,66 @@
       const announcement = inline ? doc.querySelector("#composer-tool-status") : status;
       if (announcement) announcement.textContent = "Template inserted. Replace the placeholders and review before sending.";
     });
-    group.append(...(dialog ? [] : [summary]), label, button, status);
+    if (dialog) {
+      group.className = "template-browser";
+      const search = doc.createElement("input");
+      search.type = "search";
+      search.autofocus = true;
+      search.placeholder = "Search templates";
+      search.setAttribute("aria-label", search.placeholder);
+      const list = doc.createElement("div");
+      list.className = "template-list";
+      const detail = doc.createElement("section");
+      const title = doc.createElement("h3");
+      const preview = doc.createElement("p");
+      const footer = doc.createElement("div");
+      footer.className = "template-footer";
+      footer.append(status, button);
+      detail.append(title, preview);
+      function choose(item, row) {
+        picker.value = item?.id || "";
+        detail.scrollTop = 0;
+        status.textContent = "";
+        button.disabled = !item;
+        title.textContent = item?.title || "No matching templates";
+        preview.textContent = item?.prompt || "Try a different search.";
+        for (const sibling of list.children) sibling.setAttribute("aria-pressed", String(sibling === row));
+      }
+      function filter() {
+        const words = search.value.toLowerCase().trim().split(/\s+/);
+        list.replaceChildren();
+        const matches = templates.filter(item => words.every(word =>
+          (item.title + " " + item.prompt).toLowerCase().includes(word)));
+        for (const item of matches) {
+          const row = doc.createElement("button");
+          row.type = "button";
+          row.textContent = item.title;
+          row.onclick = () => choose(item, row);
+          list.append(row);
+        }
+        choose(matches[0], list.firstChild);
+        list.scrollTop = 0;
+      }
+      search.oninput = filter;
+      search.onkeydown = event => {
+        if (["ArrowDown", "Enter"].includes(event.key)) {
+          event.preventDefault();
+          list.firstChild?.focus();
+        }
+      };
+      list.onkeydown = event => {
+        if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "ArrowDown" ? event.target.nextElementSibling : event.target.previousElementSibling;
+        if (next) { next.focus(); next.click(); }
+        else if (event.key === "ArrowUp") search.focus();
+      };
+      detail.tabIndex = 0;
+      detail.setAttribute("aria-label", "Template preview");
+      dialog.onclose = () => { search.value = ""; filter(); };
+      group.append(search, list, detail, footer);
+      filter();
+    } else group.append(summary, label, button, status);
     host.append(group);
     host.dataset.templatesReady = "true";
     return true;
@@ -136,10 +207,9 @@
         addEventListener("scroll", placeMenu, { passive: true });
         viewport?.addEventListener("resize", placeMenu);
         viewport?.addEventListener("scroll", placeMenu);
-        document.querySelector("#task-templates-open")?.addEventListener("click", () => {
+        document.querySelector("#browse-prompts")?.addEventListener("click", () => {
           if (!templatesDialog || templatesDialog.open) return;
           tools.open = false;
-          summary.focus();
           templatesDialog.querySelector('[role="status"]').textContent = "";
           templatesDialog.showModal();
         });

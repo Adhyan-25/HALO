@@ -321,9 +321,6 @@
                   <button class="text-button" type="button" id="open-editor" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14m4-10 3 3-3 3"/></svg><span>Project editor</span>
                   </button>
-                  <button class="text-button" id="task-templates-open" type="button" hidden aria-haspopup="dialog" aria-controls="task-templates">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg><span>Task templates</span>
-                  </button>
                   <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M6 12l2-6h8l2 6m-6 3a3 3 0 0 1 3 3m-3-3a3 3 0 0 0-3 3"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/></svg><span>Incognito</span>
                   </button>
@@ -352,10 +349,14 @@
         <div class="chat-start" hidden>
           <button type="button" class="text-button" id="start-add-models">Add models</button><a href="/guide">Setup guide</a>
         </div>
+        <div class="starter-caption">
+          <span>Try a prompt</span>
+          <button type="button" id="browse-prompts" aria-haspopup="dialog" aria-controls="task-templates">Browse templates <span aria-hidden="true">↗</span></button>
+        </div>
         <div class="chat-examples" role="group" aria-label="Try a prompt" hidden>
-          <button type="button" data-example="Explain how a solar eclipse works, in simple terms."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8Zm1 4h4"/></svg>Learn</button>
-          <button type="button" data-example="Draft a friendly thank-you note after a job interview."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M3 21l5-1L21 7a3 3 0 0 0-4-4L4 16l-1 5Z"/></svg>Write</button>
-          <button type="button" data-example="Show me a short Python function that counts words and explain each line."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code</button>
+          <button type="button" data-example="Explain how a solar eclipse works, in simple terms."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8Zm1 4h4"/></svg><span>Learn<small>How eclipses work</small></span></button>
+          <button type="button" data-example="Draft a friendly thank-you note after a job interview."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M3 21l5-1L21 7a3 3 0 0 0-4-4L4 16l-1 5Z"/></svg><span>Write<small>An interview thank-you</small></span></button>
+          <button type="button" data-example="Show me a short Python function that counts words and explain each line."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>Code<small>A Python word counter</small></span></button>
         </div>
       </article>
 

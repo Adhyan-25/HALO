@@ -2613,7 +2613,7 @@ function setupJump() {
       };
       results.append(button);
     };
-    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"],
+    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"],
       ["Choose model","primary-trigger"], ["Settings","settings-open"]]) {
       const target = document.getElementById(id);
       if (!target.disabled && !target.hidden && matches(title.toLowerCase())) add(title, "Tool", target);
