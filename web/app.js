@@ -3654,64 +3654,6 @@ function downloadTasks(data, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
-const resumePreview = documentUI("resume-preview");
-let resumeVersion = 0;
-function clearResume() {
-  resumeVersion++;
-  resumePreview.replaceChildren();
-  resumePreview.hidden = true;
-}
-documentUI("resume-open").onclick = () => documentUI("resume-file").click();
-documentUI("resume-file").onchange = async event => {
-  const file = event.target.files[0];
-  event.target.value = "";
-  if (!file || !chatTeamActive() || busy) return;
-  clearResume();
-  const version = resumeVersion;
-  try {
-    if (file.size > 65536) throw Error();
-    const data = JSON.parse(await file.text());
-    if (version !== resumeVersion || !chatTeamActive() || busy) return;
-    const {format, goal, notes, direction} = data;
-    if (format !== "halo-chat-1" || typeof goal !== "string" || !goal.trim() || goal.length > 4000 ||
-        !Array.isArray(notes) || !notes.length || notes.length > 6 ||
-        !notes.every(note => typeof note === "string" && note.trim() && note.length <= 1100) ||
-        typeof direction !== "string" || direction.length > 500) throw Error();
-    const text = element("textarea", "");
-    text.setAttribute("aria-label", "Direction for resumed lead");
-    text.maxLength = 500;
-    text.value = direction;
-    const send = element("button", "chip-button", "Run lead only");
-    const cancel = element("button", "text-button", "Discard checkpoint");
-    send.type = cancel.type = "button";
-    cancel.onclick = clearResume;
-    send.onclick = () => {
-      if (busy || !chatTeamActive() || version !== resumeVersion) return;
-      if (form.elements.goal.value || pendingPromptEdit || workbenchDocument || getWorkbenchImageAttachment()) {
-        showNotice("Clear the draft and attachments before resuming."); return;
-      }
-      form.elements.goal.value = goal;
-      runExecution(false, null, {agents:[], resume:notes, direction:text.value.trim()});
-      // Validation happens synchronously before dispatch. Never leave an imported goal in a draft.
-      if (form.elements.goal.value === goal) form.elements.goal.value = "";
-    };
-    const controls = element("div", "team-library");
-    controls.append(send, cancel);
-    const excerpts = element("ol", "");
-    for (const note of notes) excerpts.append(element("li", "", note));
-    const label = element("label", "", "Direction for the lead");
-    label.append(text);
-    resumePreview.append(element("strong", "", "Resume with the selected local lead"),
-      element("p", "field-note", "Check imported instructions before sending. Only the lead runs. Normal chat history settings apply."),
-      element("h4", "", "Original goal"), element("p", "", goal),
-      element("h4", "", "Reviewer excerpts"), excerpts, label, controls);
-  } catch {
-    if (version !== resumeVersion) return;
-    resumePreview.textContent = "Choose a HALO chat checkpoint JSON file up to 64 KiB.";
-  }
-  resumePreview.hidden = false;
-};
-
 function teamProgress(panel, team, lead, exportGoal) {
   const board = element("div", "team-board");
   const title = element("h3");
@@ -4520,6 +4462,64 @@ documentUI("team-done").onclick = () => {
 const teamSetup = documentUI("team-setup"), teamConfig = documentUI("team-config");
 const teamCount = documentUI("team-count"), teamLimit = documentUI("team-limit");
 const teamRows = documentUI("team-rows");
+const resumePreview = documentUI("resume-preview");
+let resumeVersion = 0;
+function clearResume() {
+  resumeVersion++;
+  resumePreview.replaceChildren();
+  resumePreview.hidden = true;
+}
+documentUI("resume-open").onclick = () => documentUI("resume-file").click();
+documentUI("resume-file").onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file || !chatTeamActive() || busy) return;
+  clearResume();
+  const version = resumeVersion;
+  try {
+    if (file.size > 65536) throw Error();
+    const data = JSON.parse(await file.text());
+    if (version !== resumeVersion || !chatTeamActive() || busy) return;
+    const {format, goal, notes, direction} = data;
+    if (format !== "halo-chat-1" || typeof goal !== "string" || !goal.trim() || goal.length > 4000 ||
+        !Array.isArray(notes) || !notes.length || notes.length > 6 ||
+        !notes.every(note => typeof note === "string" && note.trim() && note.length <= 1100) ||
+        typeof direction !== "string" || direction.length > 500) throw Error();
+    const text = element("textarea", "");
+    text.setAttribute("aria-label", "Direction for resumed lead");
+    text.maxLength = 500;
+    text.value = direction;
+    const send = element("button", "chip-button", "Run lead only");
+    const cancel = element("button", "text-button", "Discard checkpoint");
+    send.type = cancel.type = "button";
+    cancel.onclick = clearResume;
+    send.onclick = () => {
+      if (busy || !chatTeamActive() || version !== resumeVersion) return;
+      if (form.elements.goal.value || pendingPromptEdit || workbenchDocument || getWorkbenchImageAttachment()) {
+        showNotice("Clear the draft and attachments before resuming."); return;
+      }
+      form.elements.goal.value = goal;
+      runExecution(false, null, {agents:[], resume:notes, direction:text.value.trim()});
+      // Validation happens synchronously before dispatch. Never leave an imported goal in a draft.
+      if (form.elements.goal.value === goal) form.elements.goal.value = "";
+    };
+    const controls = element("div", "team-library");
+    controls.append(send, cancel);
+    const excerpts = element("ol", "");
+    for (const note of notes) excerpts.append(element("li", "", note));
+    const label = element("label", "", "Direction for the lead");
+    label.append(text);
+    resumePreview.append(element("strong", "", "Resume with the selected local lead"),
+      element("p", "field-note", "Check imported instructions before sending. Only the lead runs. Normal chat history settings apply."),
+      element("h4", "", "Original goal"), element("p", "", goal),
+      element("h4", "", "Reviewer excerpts"), excerpts, label, controls);
+  } catch {
+    if (version !== resumeVersion) return;
+    resumePreview.textContent = "Choose a HALO chat checkpoint JSON file up to 64 KiB.";
+  }
+  resumePreview.hidden = false;
+};
+
 const resetKits = (() => {
   const kits = [
     ["Summarize the available evidence and identify gaps. Separate facts from inference.",
