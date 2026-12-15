@@ -68,6 +68,35 @@ def verify(browser, base, width):
     assert page.evaluate(r"""() => calls.slice(1).every(call => call.provider==='ollama' &&
       JSON.parse(call.prompt.split('\n')[1]).prior_turns[0].user==='Hi')""")
     assert page.evaluate("selectedRun.steps.every(step => !step.prompt?.includes('prior_turns'))")
+    page.locator("#outline-open").click()
+    search = page.locator("#chat-outline input")
+    assert page.locator("#outline-results button").count() == 2
+    search.fill("no such reply")
+    assert page.locator("#outline-results button").count() == 0
+    search.fill("FIRST answer")
+    assert page.locator("#outline-results mark").inner_text() == "First answer"
+    search.press("ArrowDown")
+    page.keyboard.press("Enter")
+    assert page.locator("#previous-turns .assistant-content").evaluate("e=>e===document.activeElement")
+    page.wait_for_function("!document.querySelector('#outline-results').childElementCount")
+    draft = page.locator("#goal")
+    draft.fill("Keep this")
+    page.locator("#previous-turns .assistant-content p").evaluate("""e=>{
+        e.parentElement.focus();
+        const range=document.createRange();
+        range.setStart(e.firstChild,0); range.setEnd(e.firstChild,5);
+        const selection=getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    }""")
+    assert page.evaluate("getSelection().toString()") == "First"
+    page.locator("#previous-turns .assistant-quote").click()
+    assert draft.input_value() == "Keep this\n\n> First\n\n"
+    draft.fill("")
+    page.locator("#trace .assistant-quote").click()
+    assert draft.input_value() == "> Follow-up answer\n\n"
+    draft.fill("x"*4000)
+    page.locator("#trace .assistant-quote").click()
+    assert draft.input_value() == "x"*4000
+    draft.fill("")
     assert page.evaluate("calls.length") == 3
     sent = page.evaluate("calls.length")
 

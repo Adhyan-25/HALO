@@ -2073,7 +2073,8 @@ function renderStep(step) {
   return item;
 }
 
-function renderResponseActions(responseText) {
+const answerText = new WeakMap();
+function renderResponseActions(responseText, source) {
   const actions = element("div", "assistant-actions");
   const copy = element("button", "assistant-copy");
   copy.type = "button";
@@ -2090,7 +2091,36 @@ function renderResponseActions(responseText) {
   copy.append(icon);
   const feedback = element("span", "assistant-action-feedback");
   feedback.setAttribute("role", "status");
-  actions.append(copy, feedback);
+  answerText.set(actions, responseText);
+  const quote = element("button", "assistant-quote", "Quote");
+  quote.type = "button";
+  quote.title = "Quote selected text or the full response in your draft";
+  quote.addEventListener("mousedown", event => event.preventDefault());
+  quote.onclick = () => {
+    const selection = window.getSelection();
+    const content = actions.previousElementSibling;
+    const selected = selection?.rangeCount && content?.contains(selection.anchorNode) && content.contains(selection.focusNode)
+      ? selection.getRangeAt(0).toString().trim() : "";
+    const goal = form.elements.goal;
+    const block = (selected || responseText).replace(/^/gm, "> ");
+    const next = (goal.value ? goal.value + "\n\n" : "") + block + "\n\n";
+    if (next.length > goal.maxLength) {
+      showNotice("Select a shorter passage or shorten your draft. Nothing was added.");
+      return;
+    }
+    if (selected) selection.removeAllRanges();
+    goal.value = next;
+    goal.dispatchEvent(new Event("input", {bubbles:true}));
+    goal.focus();
+    goal.setSelectionRange(next.length,next.length);
+    goal.scrollTop = goal.scrollHeight;
+  };
+  actions.append(copy, quote, feedback);
+  if (source) {
+    const model = element("span", "answer-source", source);
+    model.title = source;
+    actions.append(model);
+  }
   let copying = false;
   let reset;
   copy.addEventListener("click", async () => {
@@ -2251,6 +2281,13 @@ function renderModelChange(change) {
   return element("p", "conversation-model-change", message);
 }
 
+function answerModel(run) {
+  const steps = Array.isArray(run.steps) ? run.steps : [];
+  const final = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
+    || steps.findLast(step => ["reply", "solve"].includes(step.stage) && step.status === "ok");
+  return run.result ? final?.model : null;
+}
+
 function paintEarlierTurns(turns = chatTurns) {
   priorTurnPanel.replaceChildren(...turns.map((turn, index) => {
     const message = element("article", "previous-turn");
@@ -2262,7 +2299,7 @@ function paintEarlierTurns(turns = chatTurns) {
     if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
     else answer.append(element("p", "step-error", "This request did not complete."));
     message.append(prompt, answer);
-    if (turn.answer) message.append(renderResponseActions(turn.answer));
+    if (turn.answer) message.append(renderResponseActions(turn.answer, turn.source));
     return message;
   }));
   priorTurnPanel.hidden = !turns.length;
@@ -2592,6 +2629,76 @@ function chatSidebarItem(group, row) {
   return item;
 }
 
+function setupOutline() {
+  const dialog = document.querySelector("#chat-outline");
+  const input = dialog.querySelector("input");
+  const results = document.querySelector("#outline-results");
+  const summary = dialog.querySelector("p");
+  function render() {
+    results.replaceChildren();
+    const query = input.value.trim().toLowerCase();
+    const prompts = document.querySelectorAll(".trace-panel .conversation-user-message > p");
+    function excerpt(value, index) {
+      const node = element("span", "");
+      const start = Math.max(0,index - 26);
+      if (start) node.append("…");
+      if (query && index >= 0) {
+        node.append(value.slice(start,index),element("mark","",value.slice(index,index+query.length)));
+        node.append(value.slice(index+query.length,index+query.length+120));
+      } else node.append(value.slice(0,140));
+      return node;
+    }
+    prompts.forEach((prompt, i) => {
+      const parent = prompt.closest(".previous-turn") || trace;
+      const actions = parent.querySelector(".assistant-actions");
+      const answer = answerText.get(actions) || "";
+      const q = prompt.textContent.toLowerCase().indexOf(query);
+      const a = answer.toLowerCase().indexOf(query);
+      if (q < 0 && a < 0) return;
+      const row = element("button", "");
+      row.type = "button";
+      row.append(element("small","",String(i+1).padStart(2,"0")), excerpt(prompt.textContent,q));
+      if (answer) row.append(excerpt(answer,a));
+      row.onclick = () => {
+        const target = q < 0 ? actions.previousElementSibling : prompt;
+        if (!target?.isConnected) { render(); return; }
+        dialog.close();
+        followingOutput = false;
+        target.tabIndex = -1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"center",behavior:"instant"});
+        target.classList.add("outline-target");
+        setTimeout(() => target.classList.remove("outline-target"), 1500);
+        updateConversationFollow();
+      };
+      results.append(row);
+    });
+    const count = results.children.length;
+    summary.textContent = count ? count + (count === 1 ? " exchange" : " exchanges") + " in this chat" : "No matches in this chat";
+    results.scrollTop = 0;
+  }
+  document.querySelector("#outline-open").onclick = () => {
+    render();
+    dialog.showModal();
+    input.focus();
+  };
+  input.oninput = render;
+  dialog.querySelector("button").onclick = () => dialog.close();
+  dialog.onclose = () => { input.value = ""; results.replaceChildren(); summary.textContent = ""; };
+  dialog.onkeydown = event => {
+    if (event.target !== input && !results.contains(event.target)) return;
+    if (event.key === "Enter" && event.target === input) {
+      event.preventDefault();
+      results.firstChild?.click();
+    } else if (["ArrowUp","ArrowDown"].includes(event.key)) {
+      event.preventDefault();
+      const nodes = [input, ...results.children];
+      nodes[(nodes.indexOf(event.target) + (event.key === "ArrowUp" ? -1 : 1) + nodes.length) % nodes.length].focus();
+    }
+  };
+}
+setupOutline();
+
 function setupJump() {
   const dialog = document.querySelector("#jump");
   const input = dialog.querySelector("input");
@@ -2721,7 +2828,7 @@ function showSavedTrace(run, earlier = [], key) {
   clearWorkbenchDocument();
   viewingSavedTrace = true;
   displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
-  paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result, model_change: turn.model_change })));
+  paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result, source: answerModel(turn), model_change: turn.model_change })));
   chatControls.hidden = false;
   chatContextNote.textContent = key ? "Saved chat · read-only. Sending a message starts a new chat."
     : "Viewing a saved run. Your next message starts a new chat.";
@@ -2834,10 +2941,7 @@ function renderTrace(run, { reveal = false } = {}) {
     return list;
   };
   const model = run.primary_label || run.steps?.find(step => step.model)?.model;
-  const steps = run.steps || [];
-  const finalStep = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
-    || steps.findLast(step => ["reply", "solve"].includes(step.stage) && step.status === "ok");
-  const answeredWith = run.result ? finalStep?.model : null;
+  const answeredWith = answerModel(run);
   diagnostics.append(rows([
     [answeredWith ? "Answered with" : "Selected model", answeredWith || model],
     ["Status", humanize(run.status)],
@@ -2871,7 +2975,7 @@ function renderTrace(run, { reveal = false } = {}) {
   const answer = run.result ? element("div", "assistant-content") : null;
   if (answer) {
     resultBox.setAttribute("aria-label", "Answer");
-    resultBox.append(answer, renderResponseActions(run.result));
+    resultBox.append(answer, renderResponseActions(run.result, answeredWith));
     if (run.status === "partial" && run.steps?.some(step => step.status === "partial")) {
       const notice = element("div", "response-actions");
       notice.append(element("span", "field-note", "This reply reached the length limit."));
@@ -4321,7 +4425,7 @@ async function runExecution(compare, continuation = null, resume = null) {
         continuationGoals.set(result, continuationGoals.get(continuation) || continuation.goal);
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
-      chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", scope: conversation.scope,
+      chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", source: answerModel(result), scope: conversation.scope,
         choice, model_change: modelChange, recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;

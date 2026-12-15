@@ -2,6 +2,11 @@
 
 ## Current handoff
 
+### Active conversations
+
+- [x] Search the displayed conversation locally, jump to a question or answer, and quote selected text or a full response in a draft. Completed turns show the answering model when available. No additional history or provider calls.
+- [ ] Continue the redesign with team progress, editor and model setup.
+
 ### Project editor navigation
 
 - [x] Find literal text across open tabs, including drafts, with case matching and keyboard navigation. Jump to an open file or line without additional file reads.
