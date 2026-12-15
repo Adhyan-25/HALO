@@ -75,6 +75,12 @@ On the website, use **Open files** for local text copies or **+** in the explore
 
 In a Windows team, turn on **Review findings before the lead answers**. Uncheck excerpts to omit them from the lead’s prompt. The activity view still shows the findings. Add up to 500 characters of direction and continue or stop. A review-only project stays read-only. In a build workflow, choose **Plan only** to keep this run read-only or **Build with approvals** to allow the lead to request changes. Windows still asks before each project action. The local run stays occupied for up to three minutes and stops if you do nothing. Reviewers do not run again. Closing the app loses the pause.
 
+### Resume a chat team after restart
+
+While paused in a regular Windows chat team without a project, choose **Download checkpoint** and then **Stop here**. The JSON file contains your goal, checked excerpts and direction in plain text. Keep it private. HALO excludes the live decision token, model settings and folder access. Download is unavailable in Incognito.
+
+Later, select a local lead, choose **Set up subagents → Open chat checkpoint**, and inspect the goal and excerpts. Edit the direction if needed. With an empty draft, choose **Run lead only**. This starts a new synthesis using the selected model and normal chat history settings. It does not rerun reviewers or restore an unfinished generation.
+
 ### Reuse assignments
 
 On Windows, open **Set up subagents → Assignment templates**. Preview a preset or import a JSON array of one to six task strings. **Replace assignments** updates the team size and tasks. Check the models and concurrency before sending. **Export current tasks** downloads plain text as JSON, including any sensitive details you typed. It excludes chat, credentials stored by HALO, model settings and folder access.

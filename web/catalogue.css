@@ -386,3 +386,9 @@
 .team-checkpoint textarea { width:100%; box-sizing:border-box; min-height:72px; font:inherit; color:inherit; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px; }
 .team-checkpoint .team-library { padding:10px 0 0; }
 .team-checkpoint button:first-child { color:var(--paper); background:var(--ink); }
+
+#resume-preview h4, #resume-preview label { display:block; margin:14px 0 6px; font:600 .85rem var(--sans); }
+#resume-preview ol { list-style-position:inside; padding:0; margin:0; max-height:28dvh; overflow:auto; }
+#resume-preview li { padding:10px; white-space:pre-wrap; font-size:.9rem; background:var(--paper-band); border-radius:10px; }
+#resume-preview li + li { margin-top:6px; }
+#resume-preview textarea { margin-top:6px; font:400 1rem var(--sans); }

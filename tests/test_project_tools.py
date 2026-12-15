@@ -107,6 +107,26 @@ class ProjectToolsTests(unittest.TestCase):
         with self.assertRaises(Refused):
             app.TeamCheckpoint().wait(stopped)
 
+    def test_chat_checkpoint_resumes_only_the_local_lead(self):
+        from unittest.mock import patch
+        import pi_document
+        lead = Actions(None, "local:lead", None)
+        team = dict(resume=["Compare dates"], agents=[], direction="Prefer Saturday")
+        body = dict(provider="magnitude", modelId="local:lead", prompt="Plan a picnic", maxTokens=100,
+                    cli=False, workflow="chat", team=team)
+        with patch("providers.relay_stage", return_value={"text":"Done"}) as call:
+            self.assertEqual(pi_document.agent_stage(body, lead)["text"], "Done")
+            self.assertIn("Compare dates", call.call_args.args[2])
+            self.assertIn("Prefer Saturday", call.call_args.args[2])
+            self.assertTrue(call.call_args.kwargs["strict_zero_cost"])
+            for change in [dict(resume=[]), dict(resume=["x"]*7), dict(resume=["a"*2201]),
+                           dict(direction="x"*501), dict(agents=[{}]), dict(project="folder")]:
+                with self.assertRaises(pi_document.EditError):
+                    pi_document.agent_stage(dict(body, team=dict(team, **change)), lead)
+            with self.assertRaises(pi_document.EditError):
+                pi_document.agent_stage(dict(body, workflow="implement"), self.actions)
+            self.assertEqual(call.call_count, 1)
+
     def test_project_checkpoint_filters_notes_and_only_reduces_access(self):
         from unittest.mock import patch
         import app

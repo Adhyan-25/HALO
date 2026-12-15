@@ -3468,6 +3468,7 @@ function refreshTeamLead() {
 }
 
 function resetTeam() {
+  clearResume();
   resetKits();
   documentUI("team-pause").checked = false;
   teamScan++;
@@ -3522,6 +3523,7 @@ function updateTeamModels() {
 }
 
 function configureTeam() {
+  documentUI("resume-team").hidden = !!projectFolder;
   const opening = teamSetup.hidden;
   teamSetup.hidden = !documentUI("project-workflow").value;
   if (teamSetup.hidden) return;
@@ -3644,7 +3646,73 @@ function teamResources(board, rows, team) {
   };
 }
 
-function teamProgress(panel, team, lead) {
+function downloadTasks(data, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:"application/json"}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+const resumePreview = documentUI("resume-preview");
+let resumeVersion = 0;
+function clearResume() {
+  resumeVersion++;
+  resumePreview.replaceChildren();
+  resumePreview.hidden = true;
+}
+documentUI("resume-open").onclick = () => documentUI("resume-file").click();
+documentUI("resume-file").onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file || !chatTeamActive() || busy) return;
+  clearResume();
+  const version = resumeVersion;
+  try {
+    if (file.size > 65536) throw Error();
+    const data = JSON.parse(await file.text());
+    if (version !== resumeVersion || !chatTeamActive() || busy) return;
+    const {format, goal, notes, direction} = data;
+    if (format !== "halo-chat-1" || typeof goal !== "string" || !goal.trim() || goal.length > 4000 ||
+        !Array.isArray(notes) || !notes.length || notes.length > 6 ||
+        !notes.every(note => typeof note === "string" && note.trim() && note.length <= 1100) ||
+        typeof direction !== "string" || direction.length > 500) throw Error();
+    const text = element("textarea", "");
+    text.setAttribute("aria-label", "Direction for resumed lead");
+    text.maxLength = 500;
+    text.value = direction;
+    const send = element("button", "chip-button", "Run lead only");
+    const cancel = element("button", "text-button", "Discard checkpoint");
+    send.type = cancel.type = "button";
+    cancel.onclick = clearResume;
+    send.onclick = () => {
+      if (busy || !chatTeamActive() || version !== resumeVersion) return;
+      if (form.elements.goal.value || pendingPromptEdit || workbenchDocument || getWorkbenchImageAttachment()) {
+        showNotice("Clear the draft and attachments before resuming."); return;
+      }
+      form.elements.goal.value = goal;
+      runExecution(false, null, {agents:[], resume:notes, direction:text.value.trim()});
+      // Validation happens synchronously before dispatch. Never leave an imported goal in a draft.
+      if (form.elements.goal.value === goal) form.elements.goal.value = "";
+    };
+    const controls = element("div", "team-library");
+    controls.append(send, cancel);
+    const excerpts = element("ol", "");
+    for (const note of notes) excerpts.append(element("li", "", note));
+    const label = element("label", "", "Direction for the lead");
+    label.append(text);
+    resumePreview.append(element("strong", "", "Resume with the selected local lead"),
+      element("p", "field-note", "Check imported instructions before sending. Only the lead runs. Normal chat history settings apply."),
+      element("h4", "", "Original goal"), element("p", "", goal),
+      element("h4", "", "Reviewer excerpts"), excerpts, label, controls);
+  } catch {
+    if (version !== resumeVersion) return;
+    resumePreview.textContent = "Choose a HALO chat checkpoint JSON file up to 64 KiB.";
+  }
+  resumePreview.hidden = false;
+};
+
+function teamProgress(panel, team, lead, exportGoal) {
   const board = element("div", "team-board");
   const title = element("h3");
   const rows = new Map();
@@ -3706,6 +3774,16 @@ function teamProgress(panel, team, lead) {
         };
         controls.append(button);
       }
+      if (exportGoal) {
+        const save = element("button", "text-button", "Download checkpoint");
+        save.type = "button";
+        save.onclick = () => {
+          const selected = notes.filter((_,i) => checks[i].checked);
+          if (!selected.length) { message.textContent = "Select at least one excerpt to save."; return; }
+          downloadTasks({format:"halo-chat-1", goal:exportGoal, notes:selected, direction:direction.value.trim()}, "halo-chat.json");
+        };
+        controls.append(save, element("small", "field-note", "Saves the goal, checked excerpts and direction as plain text. Stop here to finish later."));
+      }
       review.append(element("strong", "", "Review team findings"), message,
         list, direction, controls);
       panel.append(review);
@@ -3725,7 +3803,7 @@ function teamProgress(panel, team, lead) {
     if (["done", "stopped", "failed"].includes(phase)) record.usage.hidden = true;
     record.status.textContent = teamPhases[phase] + (tools ? " / " + tools + (tools === 1 ? " action" : " actions") : "");
     const done = [...rows].filter(([i, r]) => i >= 0 && r.row.dataset.phase === "done").length;
-    title.textContent = "Team progress (" + done + " of " + team.agents.length + " agents done)";
+    title.textContent = team.resume ? "Resuming with the lead" : "Team progress (" + done + " of " + team.agents.length + " agents done)";
   }
   const models = teamModels();
   team.agents.forEach((agent, i) => {
@@ -3797,6 +3875,8 @@ async function chooseProject(team = false) {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
+    clearResume();
+    documentUI("resume-team").hidden = true;
     documentUI("project-edit").hidden = false;
     if (teamFolderButton.hidden) resetTeam();
     else {
@@ -3942,7 +4022,7 @@ function continuationContext(run) {
   return [previous];
 }
 
-async function runExecution(compare, continuation = null) {
+async function runExecution(compare, continuation = null, resume = null) {
   if (workbenchDocumentsLoading) {
     showNotice("Wait for the attachments to finish loading. Nothing was sent.");
     return;
@@ -4075,8 +4155,8 @@ async function runExecution(compare, continuation = null) {
   if (chatTeam) {
     try {
       attachments.workflow = "chat";
-      if (documentUI("team-pause").checked) attachments.pauseBeforeLead = true;
-      attachments.team = teamAssignments(route.pinnedId);
+      if (!resume && documentUI("team-pause").checked) attachments.pauseBeforeLead = true;
+      attachments.team = resume || teamAssignments(route.pinnedId);
     } catch (error) { showNotice(error.message); return; }
   }
   const executeTask = async values => {
@@ -4249,7 +4329,9 @@ async function runExecution(compare, continuation = null) {
       teamSetup.open = false;
       teamConfig.disabled = teamFolderButton.disabled = documentUI("remove-project").disabled = true;
       teamChatProgress.hidden = false;
-      tracker = teamProgress(teamChatProgress, attachments.team, getModelById(route.pinnedId).label);
+      clearResume();
+      tracker = teamProgress(teamChatProgress, attachments.team, getModelById(route.pinnedId).label,
+        privateRun ? null : submittedGoal);
     }
   }
 
@@ -4291,7 +4373,7 @@ async function runExecution(compare, continuation = null) {
       }
       if (chatTeam) {
         teamSuccess = result.status === "completed";
-        activeChatNote = "Local team · " + attachments.team.agents.length + (attachments.team.agents.length === 1 ? " subagent" : " subagents") + " · Only this message was shared.";
+        activeChatNote = resume ? "Resumed from selected findings · Lead only" : "Local team · " + attachments.team.agents.length + (attachments.team.agents.length === 1 ? " subagent" : " subagents") + " · Only this message was shared.";
       }
       if (continuation && result.status === "partial")
         continuationGoals.set(result, continuationGoals.get(continuation) || continuation.goal);
@@ -4486,11 +4568,7 @@ const resetKits = (() => {
   documentUI("kit-save").onclick = () => {
     const tasks = [...teamRows.querySelectorAll("textarea")].slice(0, Number(teamCount.value)).map(t => t.value.trim());
     if (tasks.some(t => !t)) { note.textContent = "Fill in each task before exporting."; return; }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(tasks,null,2)], {type:"application/json"}));
-    link.download = "halo-tasks.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    downloadTasks(tasks, "halo-tasks.json");
   };
   function reset() {
     documentUI("team-kits").open = false;
