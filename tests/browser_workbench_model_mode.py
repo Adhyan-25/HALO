@@ -272,6 +272,10 @@ def check_ram_engine(browser, host):
           window.folderOpened=true;
           return json({name:'Sample',id:'test-folder'});
         }
+        if (url === '/api/team-decision') {
+          window.decision=JSON.parse(opts.body);
+          return json({ok:true});
+        }
         if (url === '/api/pi-agent') {
           window.teamCall=JSON.parse(opts.body);
           const result={text:"Plan complete",agent:{modelCalls:1,toolCalls:0},model:teamCall.modelId,
@@ -281,6 +285,7 @@ def check_ram_engine(browser, host):
             if (teamCall.workflow === 'chat') {
               emit({index:0,phase:"generating",tools:0});
               emit({index:1,phase:"generating",tools:0});
+              if (teamCall.pauseBeforeLead) emit({index:-1,checkpoint:"fixture",notes:["A: Compare sites","B: Check dates"]});
               window.finishTeam=()=>{emit({result});controller.close();};
               return;
             }
@@ -402,6 +407,7 @@ def check_ram_engine(browser, host):
         page.locator("#kit-save").click()
     assert __import__("json").loads(saved.value.path().read_text()) == ["Review A","Review B"]
     page.locator("#team-kits summary").click()
+    page.locator("#team-pause").check()
     page.get_by_label("Agent 1 task").fill("Check edge cases")
     page.locator("#team-done").click()
     assert page.locator("#goal").evaluate("el=>el===document.activeElement")
@@ -411,6 +417,10 @@ def check_ram_engine(browser, host):
     assert page.evaluate("!window.folderOpened && !teamCall.cli && !('project' in teamCall)")
     assert page.evaluate("teamCall.team.agents[0].task==='Check edge cases' && teamCall.team.parallel===2")
     page.locator("#team-chat-progress .team-progress[data-phase=generating]").first.wait_for(timeout=5000)
+    page.get_by_text("A: Compare sites").wait_for(timeout=4000)
+    page.get_by_label("Optional direction for the lead").fill("Prefer Saturday")
+    page.get_by_role("button", name="Continue with lead").click()
+    page.wait_for_function("window.decision?.direction==='Prefer Saturday' && decision.token==='fixture' && decision.decision==='continue'")
     page.evaluate("finishTeam()")
     page.wait_for_function("!busy && selectedRun?.result==='Plan complete'")
     assert page.locator("#team-chat-progress .team-progress[data-phase=done]").count() == 3

@@ -2,6 +2,11 @@
 
 ## Current handoff
 
+### Local team review checkpoint
+
+- [x] Pause a folder-free Windows chat team after review, then redirect or stop before synthesis. The local process holds a single-use decision for three minutes. No extra model call or persistent checkpoint.
+- [ ] Restore after restart, pause project work safely, and recover interrupted reviewer tasks.
+
 ### Reusable local team assignments
 
 Windows team setup includes four templates and explicit JSON task import, preview and export. Applying a template cannot grant folder access or increase concurrency. Running agent state is not checkpointed.

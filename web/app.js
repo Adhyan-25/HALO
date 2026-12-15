@@ -3469,6 +3469,7 @@ function refreshTeamLead() {
 
 function resetTeam() {
   resetKits();
+  documentUI("team-pause").checked = false;
   teamScan++;
   teamChatProgress.hidden = true;
   teamChatProgress.replaceChildren();
@@ -3521,6 +3522,7 @@ function updateTeamModels() {
 }
 
 function configureTeam() {
+  documentUI("team-pause-option").hidden = !!projectFolder;
   const opening = teamSetup.hidden;
   teamSetup.hidden = !documentUI("project-workflow").value;
   if (teamSetup.hidden) return;
@@ -3663,7 +3665,40 @@ function teamProgress(panel, team, lead) {
     rows.set(index, {row, status, usage, label:label.querySelector("strong").textContent});
     update({index, phase:index < 0 ? "waiting-team" : "queued"});
   }
-  function update({index, phase, tools, resources:sample}) {
+  const review = element("section", "team-checkpoint");
+  function update({index, phase, tools, resources:sample, checkpoint, notes}) {
+    if (checkpoint) {
+      const direction = element("textarea", "");
+      direction.maxLength = 500;
+      direction.placeholder = "Optional direction for the lead";
+      direction.setAttribute("aria-label", direction.placeholder);
+      const message = element("p", "field-note", "Paused for up to 3 minutes. Review these excerpts before continuing.");
+      message.setAttribute("role","status");
+      const controls = element("div", "team-library");
+      for (const [decision, label] of [["continue","Continue with lead"], ["stop","Stop here"]]) {
+        const button = element("button", "chip-button", label);
+        button.type = "button";
+        button.onclick = async () => {
+          controls.inert = true;
+          try {
+            const response = await fetch("/api/team-decision", {method:"POST", redirect:"error",
+              headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({token:checkpoint, decision, direction:direction.value})});
+            if (!response.ok) throw Error();
+            review.remove();
+          } catch {
+            message.textContent = "Could not confirm the decision. Check whether the team is still paused.";
+            controls.inert = false;
+          }
+        };
+        controls.append(button);
+      }
+      review.append(element("strong", "", "Review team findings"), message,
+        ...notes.map(note => element("p", "", note)), direction, controls);
+      panel.append(review);
+      review.scrollIntoView({block:"nearest"});
+      return;
+    }
     if (sample) return resources.show(sample);
     const record = rows.get(index);
     if (!record) return;
@@ -3688,6 +3723,7 @@ function teamProgress(panel, team, lead) {
   panel.replaceChildren(board);
   panel.scrollIntoView({block:"nearest"});
   return {update, finish(success) {
+    review.remove();
     resources.finish();
     for (const [index, {row}] of rows) {
       if (!["done", "failed", "stopped"].includes(row.dataset.phase)) update({index,phase:success ? "done" : "stopped"});
@@ -3748,6 +3784,7 @@ async function chooseProject(team = false) {
     const selected = await folderRequest({action:"choose"});
     if (selected.cancelled) return;
     projectFolder = selected;
+    documentUI("team-pause-option").hidden = true;
     documentUI("project-edit").hidden = false;
     if (teamFolderButton.hidden) resetTeam();
     else {
@@ -4026,6 +4063,7 @@ async function runExecution(compare, continuation = null) {
   if (chatTeam) {
     try {
       attachments.workflow = "chat";
+      if (documentUI("team-pause").checked) attachments.pauseBeforeLead = true;
       attachments.team = teamAssignments(route.pinnedId);
     } catch (error) { showNotice(error.message); return; }
   }

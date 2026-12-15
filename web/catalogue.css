@@ -375,3 +375,10 @@
 #kit-preview { margin:0 0 10px; padding-left:1.4rem; font-size:.875rem; line-height:1.5; overflow-wrap:anywhere; }
 #kit-preview li + li { margin-top:6px; }
 #kit-preview li::marker { color:var(--rust); font-weight:600; }
+
+#team-pause-option[hidden] { display:none; }
+.team-checkpoint { margin:12px 0; padding:16px; border:1px solid var(--line); border-radius:16px; background:var(--paper-input); overflow-wrap:anywhere; }
+.team-checkpoint p { white-space:pre-wrap; font-size:.9rem; line-height:1.5; }
+.team-checkpoint textarea { width:100%; box-sizing:border-box; min-height:72px; font:inherit; color:inherit; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px; }
+.team-checkpoint .team-library { padding:10px 0 0; }
+.team-checkpoint button:first-child { color:var(--paper); background:var(--ink); }

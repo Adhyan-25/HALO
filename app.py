@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import re
+import queue
+import secrets
 import socket
 import sqlite3
 import threading
@@ -30,6 +32,41 @@ import ram_engine
 WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
+
+
+class TeamCheckpoint:
+    """One decision for one local chat run. Never persist reviewer output."""
+    def __init__(self):
+        self.token = secrets.token_urlsafe(32)
+        self.answer = queue.Queue(maxsize=1)
+        self.claim = threading.Lock()
+
+    def decide(self, body):
+        if (not isinstance(body, dict) or set(body) != {"token", "decision", "direction"}
+                or body["token"] != self.token or body["decision"] not in ("continue", "stop")
+                or not isinstance(body["direction"], str) or len(body["direction"]) > 500):
+            return False
+        body["direction"].encode()
+        if not self.claim.acquire(blocking=False):
+            return False
+        self.answer.put(body["direction"].strip() if body["decision"] == "continue" else None)
+        return True
+
+    def wait(self, stopped):
+        for _ in range(180):
+            if stopped.is_set():
+                break
+            try:
+                direction = self.answer.get(timeout=1)
+            except queue.Empty:
+                continue
+            if direction is not None and not stopped.is_set():
+                return direction
+            break
+        raise project_tools.Refused("Team stopped before the lead replied.")
+
+
+
 _RELAY_GATE = threading.Lock()
 _ACTIVE_SOLVES = {}
 
@@ -359,6 +396,18 @@ class Handler(BaseHTTPRequestHandler):
                         return
                 finished.wait(1)
 
+        def pause(notes):
+            checkpoint = TeamCheckpoint()
+            self.server.team_checkpoint = checkpoint
+            try:
+                with lock:
+                    send(dict(index=-1, checkpoint=checkpoint.token, notes=notes))
+                return checkpoint.wait(actions.stopped)
+            finally:
+                self.server.team_checkpoint = None
+
+        if actions.folder is None and payload.get("workflow") == "chat" and payload.pop("pauseBeforeLead", False) is True:
+            actions.pause_before_lead = pause
         actions.on_progress = report
         if engine:
             threading.Thread(target=monitor, name="Team memory", daemon=True).start()
@@ -398,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
-        if self.path in ("/api/pi-document-edit", "/api/pi-agent", "/api/project-folder"):
+        if self.path in ("/api/pi-document-edit", "/api/pi-agent", "/api/project-folder", "/api/team-decision"):
             agent = self.path == "/api/pi-agent"
             if not pi_document.available():
                 return self.respond(404, {"error": "Pi execution is not enabled." if agent else "Pi document editing is not enabled."})
@@ -406,6 +455,12 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
                 return self.respond(403, {"error": "Open Workbench to use Pi." if agent else "Open Workbench to edit a document."})
             try:
+                if self.path == "/api/team-decision":
+                    decision = self._read_json(4096)
+                    checkpoint = getattr(self.server, "team_checkpoint", None)
+                    if not checkpoint or not checkpoint.decide(decision):
+                        return self.respond(409, {"error":"This review is no longer available."})
+                    return self.respond(200, {"ok":True})
                 payload = self._read_json(3000000 if agent else 850000 if self.path == "/api/project-folder" else 18000)
                 if not RUN_LOCK.acquire(blocking=False):
                     return self.respond(409, {"error": "Another HALO task is running."})

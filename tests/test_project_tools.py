@@ -73,6 +73,40 @@ class ProjectToolsTests(unittest.TestCase):
             self.read()
         self.review.assert_called_once()
 
+    def test_checkpoint_is_single_use_and_stops_before_lead(self):
+        import app
+        import threading
+        import pi_document
+        from unittest.mock import patch
+        for choice in ("stop", "continue"):
+            checkpoint = app.TeamCheckpoint()
+            lead = Actions(None, "local:lead", None)
+            def pause(notes):
+                self.assertIn("Review complete", notes[0])
+                decision = dict(token=checkpoint.token, decision=choice, direction="Prefer Saturday")
+                self.assertFalse(checkpoint.decide(dict(decision, token="stale")))
+                self.assertFalse(checkpoint.decide(dict(decision, direction="x"*501)))
+                self.assertTrue(checkpoint.decide(decision))
+                self.assertFalse(checkpoint.decide(decision))
+                return checkpoint.wait(lead.stopped)
+            lead.pause_before_lead = pause
+            agent = dict(provider="magnitude", modelId="local:A", task="Check dates")
+            body = dict(provider="magnitude", modelId="local:lead", prompt="Plan", maxTokens=100,
+                        cli=False, workflow="chat", team=dict(parallel=1, agents=[agent]))
+            with patch("providers.relay_stage", return_value=dict(text="Review complete")) as call:
+                if choice == "stop":
+                    with self.assertRaises(Refused):
+                        pi_document.agent_stage(body, lead)
+                    self.assertEqual(call.call_count, 1)
+                else:
+                    pi_document.agent_stage(body, lead)
+                    self.assertEqual(call.call_count, 2)
+                    self.assertIn("Prefer Saturday", call.call_args.args[2])
+        stopped = threading.Event()
+        stopped.set()
+        with self.assertRaises(Refused):
+            app.TeamCheckpoint().wait(stopped)
+
     def test_chat_team_has_no_folder_or_project_actions(self):
         import threading
         from unittest.mock import patch

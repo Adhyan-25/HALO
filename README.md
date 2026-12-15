@@ -71,6 +71,10 @@ In Workbench choose **+ → Project editor**. On Windows choose a project folder
 
 On the website, use **Open files** for local text copies or **+** in the explorer for a new draft. Use **Download** to keep each edited file before returning to chat. The browser editor cannot run desktop commands. [Editor controls and limits](docs/HALO_PROJECTS.md#project-editor)
 
+### Pause before the lead answers
+
+In a Windows chat team without a folder, turn on **Review findings before the lead answers**. Inspect excerpts, optionally add up to 500 characters of direction, then choose **Continue with lead** or **Stop here**. The local run stays occupied for up to three minutes and stops if you do nothing. Reviewers do not run again. Closing the app loses the pause.
+
 ### Reuse assignments
 
 On Windows, open **Set up subagents → Assignment templates**. Preview a preset or import a JSON array of one to six task strings. **Replace assignments** updates the team size and tasks. Check the models and concurrency before sending. **Export current tasks** downloads plain text as JSON, including any sensitive details you typed. It excludes chat, credentials stored by HALO, model settings and folder access.
