@@ -1,8 +1,18 @@
 # Local projects
 
+## Sidebar projects
+
+Open **Projects** below Search and choose **+** to create a project. A GitHub repository is optional. Enter `owner/repository` for a shortcut that opens GitHub. This link does not clone, synchronize or publish files.
+
+- **Chats**. Choose **+** beside a folder to start a chat inside it. Move a saved conversation from its **⋯** menu. Pin a chat to bring it to the top of its folder. Click the folder name to collapse or expand the list. **Show more** reveals older chats.
+- **Files**. Hover over a folder or focus its controls and open **⋯**. Choose **Link folder** and select a directory. Link additional directories the same way. Open a listed folder to browse its files. Use **New file** or the editor’s **+** to create a draft and **Save** to write it.
+- **Windows**. The picker saves the selected path in this profile. One folder connects to the current chat at a time. Reopening a disconnected folder requires selecting the same path again. The editor and local project tools use Windows approvals.
+- **Web**. In browsers with directory selection, only the folder name is saved. Select the directory again each time and check the location, especially when folders share a name. Choose the matching filename and directory in the save picker. Browsers without folder access can still open individual text files and download drafts. Terminal commands require Windows.
+- **Privacy**. Project names, links and chat associations stay in plain text in this profile. Grouping conversations gives a model no additional context. Incognito hides the project controls. **Edit project → Remove** returns chats to the main list. **Delete all history** also clears sidebar projects. Neither action deletes files on disk.
+
 ## Project editor
 
-Choose **+ → Project editor** in Workbench. Desktop connects a project folder to this chat. The folder expires after 30 minutes. Editor actions use separate Windows approvals. Opening a file does not send it to any model or save it in chat history. The website edits local copies only and supports downloading them. Close the editor to return to your draft. Unsaved tabs prompt before closing. Closing a window or restarting the app may lose drafts.
+Choose **+ → Project editor** in Workbench. Desktop connects a project folder to this chat. The folder expires after 30 minutes. Editor actions use separate Windows approvals. Opening a file does not send it to any model or save it in chat history. The website supports local copies and downloads. Use a sidebar project to open a folder in compatible browsers. Close the editor to return to your draft. Unsaved tabs prompt before closing. Closing a window or restarting the app may lose drafts.
 
 - **Files** shows eligible text files up to 128 KiB. Browse a directory, filter its names or use **+** to create a draft. Windows excludes hidden files, sensitive names, links and unsupported file types. A directory scan checks the first 1,500 entries.
 - **Changes** compares the working draft with the opened or saved text. Windows marks files edited by project agents during this connection. Open one to compare against the version before the agent changes. This comparison lasts until a manual save or disconnect. It does not compare Git branches.

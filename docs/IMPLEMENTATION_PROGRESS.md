@@ -2,6 +2,13 @@
 
 ## Current handoff
 
+### Sidebar projects
+
+- [x] Organize local chat IDs in named projects with collapse, pin, show more, move, new chat and removal. Link GitHub and multiple folder references. Project menus open files and create drafts through the editor. Browser folder handles last only until close. Windows path links require fresh selection after disconnect. See [sidebar projects](HALO_PROJECTS.md#sidebar-projects).
+- [x] Exercise chat organization, browser save conflict detection and approved Windows file creation with isolated fixtures. Browser tests use a temporary browser filesystem and a simulated desktop picker.
+- [ ] GitHub synchronization and isolated Git worktrees remain separate from these shortcuts.
+
+
 ### Workbench performance and maintenance
 
 - [x] Replace the 30-second reminder poll and 15-second dialog poll with one timer for the next deadline. No reminder timer runs in Incognito or without a future deadline. Refresh on focus, storage changes, local edits and mode changes. Cap long delays at the browser timer limit.

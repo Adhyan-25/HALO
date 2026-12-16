@@ -8,7 +8,48 @@
   let project, current, directory = "", items = [], pending = false, terminal, address, previewTimer;
   const modified = file => file.draft || file.value !== file.original;
   const label = file => file.path.split("/").pop();
-  const native = body => folderRequest({ editor: project.id, ...body });
+  // Directory handles live only until the editor closes. Ask for the exact save destination.
+  async function browserFile(body) {
+    const parts = body.path.split("/").filter(Boolean);
+    const filename = body.action === "list" ? "" : parts.pop();
+    let dir = project.directory;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    const eligible = name => !name.startsWith(".") && !/^(node_modules|credentials|secrets?|id_rsa)(\.|$)/i.test(name);
+    const textFile = name => eligible(name) && /\.(txt|md|markdown|html?|css|js|jsx|ts|tsx|mjs|cjs|py|json|yaml|yml|toml|csv|rs|go|java|cpp|h|c|xml|sql|sh|vue|svelte)$/i.test(name);
+    if (body.action === "list") {
+      const items = [];
+      let count = 0;
+      for await (const [name,handle] of dir.entries()) {
+        if (++count > 1500) break;
+        if (handle.kind === "directory" && eligible(name)) items.push(name+"/");
+        else if (handle.kind === "file" && textFile(name)) items.push(name);
+      }
+      return {items:items.sort(),commands:[]};
+    }
+    if (!textFile(filename)) throw Error("Choose a supported text filename, such as notes.md.");
+    async function read(handle) {
+      const file = await handle.getFile();
+      if (file.size > 131072) throw Error("Choose a file up to 128 KiB.");
+      const value = new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+      if (value.includes("\0")) throw Error("Choose a plain text file.");
+      return value;
+    }
+    if (body.action === "read") {
+      const text = await read(await dir.getFileHandle(filename));
+      return {text,revision:text};
+    }
+    if (new Blob([body.text]).size > 131072) throw Error("Keep the file under 128 KiB.");
+    const handle = await window.showSaveFilePicker({startIn:dir,suggestedName:filename});
+    const path = await dir.resolve(handle);
+    if (path?.length !== 1 || path[0] !== filename) throw Error("Choose the matching filename in the current folder.");
+    const before = await read(handle);
+    if (before !== (body.revision ?? "")) throw Error("The file changed or already exists. Review it before saving.");
+    const stream = await handle.createWritable();
+    try { await stream.write(body.text); await stream.close(); }
+    catch (e) { await stream.abort().catch(() => {}); throw e; }
+    return {revision:body.text};
+  }
+  const native = body => project.directory ? browserFile(body) : folderRequest({ editor: project.id, ...body });
   const status = (message, error = false) => {
     ui("status").textContent = message;
     ui("status").dataset.error = error;
@@ -24,7 +65,7 @@
   function lock(active) {
     pending = active;
     ui("layout").inert = active;
-    if (active && project) status("Review the request in the Windows approval dialog.");
+    if (active && project && !project.directory) status("Review the request in the Windows approval dialog.");
   }
   async function operation(run) {
     if (pending || terminal) return status("Finish the current action first.", true);
@@ -303,7 +344,7 @@
   }
   async function save() {
     if (!current || pending) return;
-    if (!project) return download();
+    if (!project || (project.directory && !window.showSaveFilePicker)) return download();
     if (!modified(current)) return;
     const file = current;
     await operation(async () => {
@@ -418,7 +459,7 @@
   ui("navigate").onsubmit = event => {
     event.preventDefault();
     const value = ui("url").value.trim();
-    if (!project || !value) return;
+    if (!project || project.directory || !value) return;
     try {
       const url = new URL(/^https?:\/\//i.test(value) ? value : "http://" + value);
       if (!["localhost","127.0.0.1"].includes(url.hostname) || !["http:","https:"].includes(url.protocol)
@@ -432,7 +473,7 @@
   ui("refresh").onclick = updatePreview;
   ui("run").onsubmit = async event => {
     event.preventDefault();
-    if (!project || pending || terminal) return;
+    if (!project || project.directory || pending || terminal) return;
     const command = ui("command").value;
     if (!command) return status("Refresh the folder before running a command.", true);
     const log = ui("output");
@@ -521,7 +562,7 @@
   };
   ui("save").onclick = save;
   ui("download").onclick = () => {
-    if (!project) return download();
+    if (!project || project.directory) return download();
     ui("new").click();
     ui("name").value = label(current);
     ui("create").copySource = current.value;
@@ -595,14 +636,14 @@
       event.returnValue = true;
     }
   });
-  async function openEditor() {
+  async function openEditor(options = {}) {
     documentUI("composer-tools").open = false;
     if (busy) return showNotice("Finish the current task first.");
     if (!projectFolder && !documentUI("choose-project").hidden) {
       await chooseProject();
       if (!projectFolder) return;
     }
-    project = projectFolder;
+    project = options.directory ? {name:options.directory.name,directory:options.directory} : projectFolder;
     directory = "";
     ui("filter").value = "";
     ui("download").textContent = project ? "Save copy" : "Download";
@@ -612,6 +653,12 @@
       "Open text files from your computer or create a new draft. Install HALO for Windows for project folders and the terminal.";
     ui("create").hidden = true;
     ui("terminal").hidden = ui("save").hidden = ui("reload").hidden = ui("url").hidden = ui("go").hidden = !project;
+    if (project?.directory) {
+      ui("terminal").hidden = ui("url").hidden = ui("go").hidden = true;
+      ui("privacy").textContent = "Local folder · Save opens a file picker. Choose the exact file in this folder.";
+      ui("download").textContent = "Download";
+      ui("save").hidden = !window.showSaveFilePicker;
+    }
     ui("open").hidden = !!project;
     ui("output").textContent = "Windows asks before running each command.";
     toggle("terminal","console",false);
@@ -620,6 +667,8 @@
     status("Local editor · Ctrl+S to download");
     dialog.showModal();
     if (project) await browse("");
+    if (options.newFile && dialog.open) ui("new").click();
   }
+  documentUI("open-editor").addEventListener("projectopen",event => openEditor(event.detail));
   documentUI("project-edit").onclick = documentUI("open-editor").onclick = openEditor;
 })();

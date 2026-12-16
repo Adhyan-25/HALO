@@ -166,6 +166,53 @@ def check(browser, server, root, desktop, site):
         expect(p("#project-editor")).to_be_hidden()
         expect(p("#goal")).to_have_value("Keep this draft")
         assert page.evaluate("runs.length") == history
+        if desktop:
+            p("#remove-project").click()
+        else:
+            p("#workbench-menu-open").click()
+            page.evaluate("""async () => {
+              const root = await navigator.storage.getDirectory();
+              const folder = await root.getDirectoryHandle("Example",{create:true});
+              window.showDirectoryPicker = async () => folder;
+              window.showSaveFilePicker = async opts => folder.getFileHandle(opts.suggestedName,{create:true});
+            }""")
+        page.get_by_role("button",name="New project",exact=True).click()
+        p(".chat-project-dialog input").first.fill("Example")
+        p(".chat-project-dialog input").last.fill("example/demo")
+        p(".chat-project-dialog button[type=submit]").click()
+        tools = page.get_by_role("button",name="Project tools: Example")
+        tools.click()
+        expect(p(".sidebar-project-menu a")).to_have_attribute("href","https://github.com/example/demo")
+        p(".sidebar-project-menu [aria-label='New file']").click()
+        expect(p("#ed-name")).to_be_visible()
+        p("#ed-name").fill("project-note.md")
+        p("#ed-create button").first.click()
+        p("#ed-text").fill("Local fixture")
+        p("#ed-save").click()
+        expect(p("#ed-status")).to_contain_text("Saved project-note.md")
+        if desktop:
+            assert (root/"project-note.md").read_text() == "Local fixture"
+            assert "Create project-note.md" in reviews
+        else:
+            assert page.evaluate("""async () => {
+              const dir = await window.showDirectoryPicker();
+              const h = await dir.getFileHandle("project-note.md");
+              const value = await (await h.getFile()).text();
+              const writer = await h.createWritable();
+              await writer.write("External change");
+              await writer.close();
+              return value;
+            }""") == "Local fixture"
+            p("#ed-text").fill("Do not overwrite")
+            p("#ed-save").click()
+            expect(p("#ed-status")).to_contain_text("file changed")
+        p("#ed-close").click()
+        if not desktop:
+            p("#ed-discard").click()
+            p("#workbench-menu-open").click()
+        tools.click()
+        expect(p(".linked-folder")).to_have_count(1)
+        assert page.evaluate("!localStorage.getItem(CHAT_PROJECTS_KEY).includes('Local fixture')")
         assert not errors, errors
         print("PASS", "Windows" if desktop else "web", reviews)
     except Exception:

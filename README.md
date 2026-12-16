@@ -16,7 +16,7 @@ HALO is an AI assistant for chat, document analysis and coding. Use a single mod
 
 ## Find what you need
 
-- **Web** · [Open Workbench](https://halo-adhyan-25.vercel.app/workbench), connect a cloud provider and ask a question. The browser editor works on local file copies you open and download.
+- **Web** · [Open Workbench](https://halo-adhyan-25.vercel.app/workbench), connect a cloud provider and ask a question. Open and download file copies, or link a folder in a browser that supports directory selection.
 - **Windows** · [Install HALO](#windows-quick-start) for local inference, project folders, agent teams and approved commands. You can also use cloud models.
 - **Terminal** · [Run the CLI](docs/HALO_CLI.md) interactively or pipe in a task. It uses the Workbench router with separate settings. CLI runs stay out of Workbench history.
 - **Contributors** · [Run HALO from source](#run-or-build-from-source) and [verify changes](#verification).
@@ -58,7 +58,7 @@ On Windows, select a detected GGUF or **Browse GGUF files**. Choose **Run on GPU
 | **Readable replies** | Replies support Markdown, scrollable tables, code, equations, and matrices. New answers appear progressively **after** HALO accepts them, rather than streaming raw model tokens or showing drafts. Reduced motion and reopened chats show answers immediately. **Copy** copies the original response text. |
 | **Chats** | Start a **New chat**, or use a saved chat's **⋯** menu to pin, unpin, rename, or delete it. You can browse older chats while a reply runs. Older saved chats open read-only; sending from that view starts a new chat. Edit an earlier prompt in the active chat, then choose **Send edited prompt** to branch without changing the original. |
 | **Incognito** | Use **Tools → Incognito** for a chat that HALO keeps out of browser storage and its local database. Leaving incognito or reloading clears it. Cloud models still receive the prompts you send, and provider retention is separate. |
-| **Delete all history** | In **Settings → Advanced settings → Saved history**, choose **Delete all history** and confirm. The same action is available from **History**. It deletes saved chats, runs, and pins in this browser profile; on HALO Desktop, it also clears saved runs on this computer, including older runs not shown in the list. Accounts, settings, provider keys, and other browser profiles are unaffected. |
+| **Delete all history** | In **Settings → Advanced settings → Saved history**, choose **Delete all history** and confirm. The same action is available from **History**. It deletes saved chats, runs, pins and sidebar project links in this browser profile. Files on disk remain unchanged. On HALO Desktop, it also clears saved runs on this computer, including older runs not shown in the list. Accounts, settings, provider keys, and other browser profiles are unaffected. |
 
 ### Find and reuse answers
 
@@ -104,6 +104,8 @@ For a ready-made starting point, open **Browse templates** in a new chat or find
 Choose a supported local Ollama model, attach one text or Markdown file (up to 2 KB), and choose **Edit document**. HALO shows the proposed text and lets you download an edited copy. It does not overwrite the original or save the edit to chat history. Compatible models can use Pi's bounded document tools; Qwen3 4B uses a separate guided local edit. The hosted Workbench and cloud models do not offer this editing mode.
 
 ## Projects and local agent teams
+
+Use **Projects → +** in the Workbench sidebar to group conversations. Choose **+** beside a project to start a chat, or use **⋯ → Move to project** on a saved chat. The project’s **⋯** menu lets you link folders, open the editor, create a file and edit the project name or GitHub link. [Project storage, permissions and browser support](docs/HALO_PROJECTS.md#sidebar-projects)
 
 Suppose a change to a date parser broke a test. In Windows Workbench, choose a local model, attach a trusted **Project folder** and choose a read-only review or **Parallel review, then build**.
 
@@ -307,6 +309,8 @@ python tests/browser_public_release.py
 python tests/browser_local_model_setup.py
 python tests/browser_local_model_fit.py
 python tests/browser_workbench_model_mode.py
+python tests/browser_chat_projects.py
+python tests/browser_project_editor.py
 python tests/browser_workbench_chat.py
 python tests/browser_workbench_chat_privacy.py
 python tests/browser_workbench_clear_history.py

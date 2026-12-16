@@ -31,7 +31,7 @@
 /* One chat navigation list: sidebar on desktop, existing drawer on mobile. */
 .workbench-page .chat-sidebar[hidden] { display: none; }
 .workbench-page .workspace-main:has(> .chat-sidebar:not([hidden])) {
-  grid-template-columns: 60px var(--chat-sidebar-width, 248px) minmax(0, 1fr);
+  grid-template-columns: 60px var(--chat-sidebar-width, 312px) minmax(0, 1fr);
 }
 .chat-sidebar {
   position: sticky;

@@ -2324,6 +2324,297 @@ function paintEarlierTurns(turns = chatTurns) {
   priorTurnPanel.hidden = !turns.length;
 }
 
+// Sidebar projects organize chat IDs only. They never grant filesystem or model access.
+const CHAT_PROJECTS_KEY = "halo.workbench.chat-projects.v1";
+let chatProjects = [], draftProject = null, projectsOpen = true;
+const foldedProjects = new Set(), expandedProjects = new Set();
+const draftProjectButton = document.querySelector("#project-draft");
+draftProjectButton.onclick = () => { draftProject = null; renderChatSidebar(); };
+function loadChatProjects() {
+  try {
+    const data = JSON.parse(localStorage.getItem(CHAT_PROJECTS_KEY) || "[]");
+    if (!Array.isArray(data) || !data.every(p => typeof p?.name === "string" && p.name.length <= 80 &&
+        typeof p.id === "string" && (!p.folders || (Array.isArray(p.folders) && p.folders.every(f => typeof f === "string"))) &&
+        (!p.repo || typeof p.repo === "string") && Array.isArray(p.chats) && p.chats.every(k => typeof k === "string" && k.startsWith("chat:")))) return;
+    chatProjects = data;
+  } catch { /* Chat history remains usable without local project storage. */ }
+}
+loadChatProjects();
+window.addEventListener("storage", event => {
+  if (event.key === CHAT_PROJECTS_KEY || event.key === null) { loadChatProjects(); renderChatSidebar(); }
+});
+function saveChatProjects(next) {
+  try {
+    if (next.length) localStorage.setItem(CHAT_PROJECTS_KEY,JSON.stringify(next));
+    else localStorage.removeItem(CHAT_PROJECTS_KEY);
+    chatProjects = next;
+    return true;
+  } catch { showNotice("Could not save projects in this profile."); return false; }
+}
+function assignChatProject(key,id,projects = chatProjects) {
+  const next = projects.map(p => {
+    const chats = p.chats.filter(k => k !== key);
+    if (p.id === id) chats.unshift(key);
+    return {...p,chats};
+  });
+  return saveChatProjects(next);
+}
+function projectControl(label, text, run) {
+  const button = element("button","project-control",text);
+  button.type = "button";
+  button.setAttribute("aria-label",label);
+  button.title = label;
+  button.onclick = run;
+  return button;
+}
+function editChatProject(project,group) {
+  if (privateChat) return;
+  const dialog = element("dialog","chat-rename-dialog chat-project-dialog");
+  const title = group ? "Move to project" : project ? "Edit project" : "New project";
+  dialog.setAttribute("aria-label",title);
+  const panel = element("form","");
+  panel.append(element("h2","",title));
+  const select = element("select","");
+  const label = element("label","","Project name");
+  const input = element("input","");
+  input.maxLength = 80;
+  input.autocomplete = "off";
+  input.value = project?.name || "";
+  label.append(input);
+  if (group) {
+    const target = element("label","","Destination");
+    select.add(new Option("Chats (no project)",""));
+    for (const p of chatProjects) select.add(new Option(p.name,p.id));
+    select.add(new Option("New project…","new"));
+    select.value = chatProjects.find(p => p.chats.includes(group.key))?.id || (chatProjects.length ? "" : "new");
+    select.onchange = () => { label.hidden = select.value !== "new"; };
+    select.onchange();
+    target.append(select);
+    panel.append(target);
+  }
+  const repo = element("input","");
+  repo.placeholder = "owner/repository";
+  repo.value = project?.repo || "";
+  repo.maxLength = 150;
+  const repoLabel = element("label","","GitHub repository (optional)");
+  repoLabel.append(repo);
+  const note = element("p","field-note","Chats stay separate. Folder links are saved in this profile and require permission to reopen.");
+  const actions = element("div","chat-rename-actions");
+  if (project) actions.append(projectControl("Remove project","Remove",() => {
+    if (window.confirm("Remove this project? Its chats will return to Chats.") &&
+        saveChatProjects(chatProjects.filter(p => p.id !== project.id))) {
+      if (project.folders?.includes(projectFolder?.path)) disconnectProject();
+      dialog.close();
+      renderChatSidebar();
+    }
+  }));
+  const submit = element("button","chip-button",group ? "Move" : project ? "Save" : "Create");
+  submit.type = "submit";
+  actions.append(projectControl("Cancel","Cancel",() => dialog.close()),submit);
+  panel.append(label);
+  if (!group) panel.append(repoLabel);
+  panel.append(note,actions);
+  panel.onsubmit = event => {
+    event.preventDefault();
+    if (privateChat) return;
+    let next = chatProjects, id = select.value || null;
+    if (!label.hidden) {
+      const name = input.value.trim();
+      if (!name || next.some(p => p.id !== project?.id && p.name.toLowerCase() === name.toLowerCase())) {
+        note.textContent = "Enter a unique project name."; input.focus(); return;
+      }
+      const repository = repo.value.trim().replace(/^https:\/\/github\.com\//i,"").replace(/\/$/,"");
+      if (repository && !validProjectRepo(repository)) {
+        note.textContent = "Enter a GitHub repository as owner/repository."; repo.focus(); return;
+      }
+      id = project?.id || crypto.randomUUID();
+      next = project ? next.map(p => p.id === id ? {...p,name,repo:repository} : p) : [...next,{id,name,repo:repository,chats:[]}];
+    }
+    if (!(group ? assignChatProject(group.key,id,next) : saveChatProjects(next))) return;
+    projectsOpen = true;
+    foldedProjects.delete(id);
+    dialog.close();
+    renderChatSidebar();
+    if (group) focusChatActions(group.key);
+  };
+  dialog.append(panel);
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  (group && label.hidden ? select : input).focus();
+}
+
+function validProjectRepo(repo) {
+  return /^[\w-]+\/[\w-][\w.-]*$/.test(repo);
+}
+
+function projectMenu(project,anchor) {
+  if (privateChat) return;
+  const dialog = element("dialog","sidebar-project-menu");
+  dialog.setAttribute("aria-label",project.name + " project tools");
+  function action(text,run,icon="folder") {
+    const button = projectControl(text,"",run);
+    button.append(chatActionIcon(icon),element("span","",text));
+    return button;
+  }
+  function close() { dialog.close(); document.querySelector("#workbench-menu").close(); }
+  if (project.repo && validProjectRepo(project.repo)) {
+    const link = element("a","project-control");
+    link.href = "https://github.com/" + project.repo;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.append(chatActionIcon("folder"),element("span","",project.repo));
+    dialog.append(link);
+  }
+  function folders(next) {
+    if (!chatProjects.some(p => p.id === project.id)) return false;
+    return saveChatProjects(chatProjects.map(p => p.id === project.id ? {...p,folders:next} : p));
+  }
+  const desktop = !documentUI("choose-project").hidden;
+  const browserFolders = !desktop && typeof window.showDirectoryPicker === "function";
+  const linked = project.folders || [];
+  async function openFolder(path,newFile=false) {
+    if (busy || privateChat) return;
+    close();
+    try {
+      let directory, selected;
+      if (desktop) {
+        if (path && projectFolder?.path === path && Date.now() < projectFolder.expiresAt) selected = projectFolder;
+        else {
+          if (projectFolder && !window.confirm("Disconnect the current project folder before choosing another?")) return;
+          if (projectFolder) disconnectProject();
+          selected = await chooseProject(false,true);
+          if (!selected) return;
+          if (path && selected.path !== path) {
+            disconnectProject();
+            return showNotice("That folder does not match the saved path. Choose the linked folder or add another.");
+          }
+        }
+      } else if (browserFolders) {
+        directory = await window.showDirectoryPicker({mode:"read"});
+        if (path && directory.name !== path) return showNotice("Select the linked folder or add another.");
+      }
+      if (privateChat || busy) return;
+      const name = selected?.path || directory?.name;
+      const current = chatProjects.find(p => p.id === project.id)?.folders || [];
+      if (name && !current.includes(name) && folders([...current,name])) renderChatSidebar();
+      documentUI("open-editor").dispatchEvent(new CustomEvent("projectopen",{detail:{directory,newFile}}));
+    } catch (e) { if (e.name !== "AbortError") showNotice(e.message); }
+  }
+  for (const path of linked) {
+    const row = element("div","linked-folder");
+    const open = action(path,() => openFolder(path));
+    open.disabled = busy || !(desktop || browserFolders);
+    const unlink = projectControl("Unlink " + path,"×",() => {
+      if (!window.confirm("Remove this link? Files on disk will stay unchanged.")) return;
+      if (folders(linked.filter(item => item !== path))) {
+        if (projectFolder?.path === path) disconnectProject();
+        dialog.close();
+        renderChatSidebar();
+      }
+    });
+    unlink.disabled = busy;
+    row.append(open,unlink);
+    dialog.append(row);
+  }
+  if (desktop || browserFolders) {
+    const add = action("Link folder",() => openFolder());
+    add.disabled = busy;
+    dialog.append(add);
+    dialog.append(element("small","",desktop ? "Saves the path in this profile and connects the folder to this chat. Windows asks before each action." :
+      "Only the folder name is saved. Choose the folder again to reopen it."));
+  }
+  const editor = action("Open editor",() => {
+    if (desktop || (browserFolders && linked.length)) {
+      openFolder(linked.find(path => path === projectFolder?.path) || (linked.length === 1 ? linked[0] : undefined));
+    } else { close(); documentUI("open-editor").click(); }
+  });
+  editor.disabled = busy;
+  const create = action("New file",() => {
+    const active = linked.find(path => path === projectFolder?.path);
+    openFolder(active || (linked.length === 1 ? linked[0] : undefined),true);
+  },"rename");
+  create.disabled = busy;
+  dialog.append(editor,create,action("Edit project",() => { dialog.close(); editChatProject(project); },"settings"));
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+  const rect = anchor.getBoundingClientRect();
+  dialog.showModal();
+  dialog.style.left = Math.max(6,Math.min(rect.right-32,innerWidth-dialog.offsetWidth-8))+"px";
+  dialog.style.top = Math.max(6,Math.min(rect.bottom,innerHeight-dialog.offsetHeight-8))+"px";
+}
+
+function renderChatProjects(groups) {
+  const targets = new Map();
+  const draft = !privateChat && chatProjects.find(p => p.id === draftProject);
+  draftProjectButton.hidden = !draft;
+  draftProjectButton.textContent = draft ? draft.name + "  ×" : "";
+  if (!draft) draftProject = null;
+  if (privateChat) return targets;
+  const section = element("div","chat-projects");
+  const header = element("div","project-heading");
+  const content = element("div","project-folders");
+  const toggle = projectControl("Projects","Projects",() => {
+    projectsOpen = !projectsOpen;
+    content.hidden = !projectsOpen;
+    toggle.setAttribute("aria-expanded",String(projectsOpen));
+  });
+  toggle.setAttribute("aria-expanded",String(projectsOpen));
+  content.hidden = !projectsOpen;
+  header.append(toggle,projectControl("New project","+",() => editChatProject()));
+  section.append(header,content);
+  chatList.append(section);
+  const byKey = new Map(groups.map(g => [g.key,g]));
+  for (const project of chatProjects) {
+    const head = element("div","project-heading project-folder");
+    const rows = element("div","project-rows");
+    const folder = projectControl(project.name,"",() => {
+      rows.hidden = !rows.hidden;
+      if (rows.hidden) foldedProjects.add(project.id); else foldedProjects.delete(project.id);
+      folder.setAttribute("aria-expanded",String(!rows.hidden));
+    });
+    rows.hidden = foldedProjects.has(project.id);
+    folder.setAttribute("aria-expanded",String(!rows.hidden));
+    folder.append(chatActionIcon("folder"),element("span","",project.name));
+    const create = projectControl("New chat in " + project.name,"+",() => {
+      if (form.elements.goal.value && !window.confirm("Discard your current draft and start a new chat?")) return;
+      startNewChat();
+      draftProject = project.id;
+      foldedProjects.delete(project.id);
+      renderChatSidebar();
+    });
+    create.disabled = busy;
+    head.append(folder,create,projectControl("Project tools: " + project.name,"⋯",event => projectMenu(project,event.currentTarget)));
+    content.append(head,rows);
+    const chats = project.chats.map(key => byKey.get(key)).filter(Boolean);
+    const more = projectControl("Show more chats in " + project.name,"Show more",() => {
+      if (expandedProjects.has(project.id)) expandedProjects.delete(project.id);
+      else expandedProjects.add(project.id);
+      updateRows();
+    });
+    more.classList.add("project-more");
+    function updateRows() {
+      const expanded = expandedProjects.has(project.id);
+      [...rows.querySelectorAll(".saved-chat-item,.project-pending")].forEach((item,i) => {
+        item.hidden = !expanded && i >= 5 && !item.querySelector('[aria-current="true"]');
+      });
+      more.textContent = expanded ? "Show less" : "Show more";
+      more.setAttribute("aria-expanded",String(expanded));
+      more.setAttribute("aria-label",more.textContent + " chats in " + project.name);
+    }
+    if (chats.length > 5) rows.append(more);
+    for (const chat of chats) targets.set(chat.key,{rows,more,updateRows});
+    if (!chats.length) {
+      const empty = projectControl("Start chat in " + project.name,"New chat",create.onclick);
+      empty.disabled = busy;
+      empty.classList.add("project-more");
+      rows.append(empty);
+    }
+  }
+  return targets;
+}
+
 const CHAT_PINS_KEY = "halo.workbench.chat-pins.v1";
 const PIN_LIMIT = 20;
 let pinnedChatKeys = new Set();
@@ -2378,6 +2669,7 @@ function activeChatKey() {
 }
 
 function showActiveChat() {
+  draftProject = null;
   viewingSavedTrace = false;
   unseenActiveResult = false;
   displayedChatKey = activeChatKey();
@@ -2513,6 +2805,7 @@ function deleteSavedChat(group) {
         next.delete(group.key);
         if (!writeChatPins(next)) pinnedChatKeys = next; // The deleted chat must not stay pinned onscreen.
       }
+      if (chatProjects.some(project => project.chats.includes(group.key))) assignChatProject(group.key,null);
       deleted = true;
       if (activeChatKey() === group.key) startNewChat();
       else if (displayedChatKey === group.key) {
@@ -2571,6 +2864,8 @@ function chatActionIcon(kind) {
   icon.setAttribute("aria-hidden", "true");
   icon.setAttribute("focusable", "false");
   const paths = {
+    settings: "M10 2h4l1 3 3 1 3-1 2 4-2 2v3l2 2-2 4-3-1-3 1-1 2h-4l-1-2-3-1-3 1-2-4 2-2v-3L1 9l2-4 3 1 3-1z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+    folder: "M2 8V5a1 1 0 0 1 1-1h6l2 2h7a2 2 0 0 1 2 2v2M2 8l1 10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-1.5l2-7a1 1 0 0 0-1-1.5H7a2 2 0 0 0-2 1.5L3 18",
     pin: "M15 3l6 6-3 1-3 4v3l-3 1-6-6 1-3h3l4-3 1-3zM9 15l-5 5",
     unpin: "M15 3l6 6-3 1-2 3M6 12l1-3h2l8 8-3 1-8-6zM9 15l-5 5M3 3l18 18",
     rename: "M4 20l4-.9L20 7l-3-3L5 16l-1 4zM14.5 6.5l3 3",
@@ -2612,6 +2907,7 @@ function chatSidebarItem(group, row) {
     }
   }
   add("Rename chat", "Rename", "rename", () => renameSavedChat(group), true);
+  if (group.recorded && !privateChat) add("Move to project", "Move to project", "folder", () => editChatProject(null,group), true);
   const del = add(group.recorded ? "Delete chat" : "Delete run", "Delete", "delete", () => deleteSavedChat(group), true);
   del.disabled = !canDeleteSavedChat(group);
   if (del.disabled) {
@@ -3025,12 +3321,14 @@ function renderChatSidebar() {
     groups.unshift({ key: activeKey, recorded: true, title: activeChatTitle, recent: null, turns: [] });
   openSavedChatActions = null;
   chatList.replaceChildren();
+  const targets = renderChatProjects(groups);
+  chatList.append(element("h2","","Chats"));
   if (!groups.length) chatList.append(element("p", "", "No saved chats yet."));
   const pinned = groups.filter(group => group.recorded && pinnedChatKeys.has(group.key));
   const standard = groups.filter(group => group.recorded && !pinnedChatKeys.has(group.key));
-  for (const [heading, rows] of [["Pinned", pinned], [pinned.length ? "Recent" : "", standard],
+  for (const [heading, rows] of [["Pinned", pinned], [pinned.some(g => !targets.has(g.key)) ? "Recent" : "", standard],
     ["Earlier individual runs", groups.filter(group => !group.recorded)]]) {
-    if (heading && rows.length) chatList.append(element("h3", "", heading));
+    if (heading && rows.some(g => !targets.has(g.key))) chatList.append(element("h3", "", heading));
     for (const group of rows) {
       const row = element("button", "saved-chat-row");
       row.type = "button";
@@ -3056,13 +3354,29 @@ function renderChatSidebar() {
         document.querySelector("#trace-title").focus({ preventScroll: true });
         document.querySelector(".trace-panel").scrollIntoView({ block: "start" });
       });
-      chatList.append(chatSidebarItem(group, row));
+      const item = chatSidebarItem(group,row);
+      const target = targets.get(group.key);
+      if (!target) chatList.append(item);
+      else {
+        if (item === row) row.classList.add("project-pending");
+        else {
+          const pinned = pinnedChatKeys.has(group.key);
+          const pin = projectControl((pinned ? "Unpin " : "Pin ") + row.title,"",() => toggleSavedChatPin(group));
+          pin.classList.add("project-pin");
+          pin.setAttribute("aria-pressed",String(pinned));
+          pin.append(chatActionIcon("pin"));
+          item.append(pin);
+        }
+        target.rows.insertBefore(item,target.more.parentElement ? target.more : null);
+      }
     }
   }
+  for (const update of new Set([...targets.values()].map(target => target.updateRows))) update();
   sidebarNewChat.disabled = busy;
 }
 
 function showSavedTrace(run, earlier = [], key) {
+  draftProject = null;
   if ((projectFolder || chatTeamActive()) && busy) return;
   disconnectProject();
   if (privateChat) { showNotice("Exit incognito before opening a saved chat."); return; }
@@ -3071,6 +3385,7 @@ function showSavedTrace(run, earlier = [], key) {
   clearWorkbenchDocument();
   viewingSavedTrace = true;
   displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
+  draftProject = chatProjects.find(p => p.chats.includes(displayedChatKey))?.id || null;
   paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result, source: answerModel(turn), model_change: turn.model_change })));
   chatControls.hidden = false;
   chatContextNote.textContent = key ? "Saved chat · read-only. Sending a message starts a new chat."
@@ -3084,6 +3399,7 @@ function showSavedTrace(run, earlier = [], key) {
 
 function startNewChat({ preserveView = false } = {}) {
   if (busy) return;
+  draftProject = null;
   disconnectProject();
   removeWorkbenchImageResult();
   cancelPromptEdit(false);
@@ -4184,7 +4500,7 @@ function disconnectProject() {
   if (previous) void folderRequest({remove:previous.id}).catch(() => showNotice("Folder disconnected from this chat. Restart HALO to clear the desktop selection."));
 }
 
-async function chooseProject(team = false) {
+async function chooseProject(team = false, link = false) {
   if (busy || workbenchDocumentsLoading) return;
   documentUI("composer-tools").open = false;
   if (workbenchDocument || getWorkbenchImageAttachment() || pendingPromptEdit) {
@@ -4210,8 +4526,9 @@ async function chooseProject(team = false) {
   }
   button.disabled = teamButton.disabled = teamFolderButton.disabled = true;
   try {
-    const selected = await folderRequest({action:"choose"});
+    const selected = await folderRequest({action:link ? "link" : "choose"});
     if (selected.cancelled) return;
+    if (link) selected.expiresAt = Date.now() + 1800000;
     projectFolder = selected;
     clearResume();
     documentUI("resume-team").hidden = true;
@@ -4236,6 +4553,7 @@ async function chooseProject(team = false) {
     showNotice();
     updatePiToggle();
     form.elements.goal.focus();
+    return selected;
   } catch (error) { showNotice(error.message); }
   finally { button.disabled = teamButton.disabled = teamFolderButton.disabled = false; }
 }
@@ -4464,6 +4782,7 @@ async function runExecution(compare, continuation = null, resume = null) {
     // Keep the old saved chat and edit only the in-memory continuation on Send.
     chatTurns = chatTurns.slice(0, pendingPromptEdit.index);
     activeChatPrefix = privateRun ? [] : chatTurns.map(turn => turn.id).filter(Boolean).slice(-20);
+    if (!privateRun) draftProject = chatProjects.find(p => p.chats.includes(activeChatKey()))?.id || null;
     activeChatId = null;
     activeChatTitle = "";
     activeChatResult = null;
@@ -4634,6 +4953,10 @@ async function runExecution(compare, continuation = null, resume = null) {
     chatContextNote.textContent = activeChatNote;
     if (!privateRun && !activeChatId) {
       activeChatId = globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2);
+      if (draftProject) {
+        assignChatProject(activeChatKey(),draftProject);
+        draftProject = null;
+      }
       activeChatTitle = submittedGoal.replace(/\s+/g, " ").slice(0, 100);
     }
     displayedChatKey = activeChatKey();
@@ -5110,7 +5433,7 @@ function initializeChatSidebarResize() {
   const workspace = grip?.closest(".workspace-main");
   if (!workspace || !chatSidebar) return;
   const key = "halo.chat-sidebar-width";
-  const defaultWidth = 248;
+  const defaultWidth = 312;
   const minimum = 180;
   const maximum = () => Math.min(420, Math.floor(window.innerWidth * .42));
   let preferred = defaultWidth;
@@ -5327,11 +5650,15 @@ function updateHistoryDeletionControls() {
   document.querySelector("#delete-history-scope").textContent = hasLocalHistoryDatabase()
     ? `Delete saved chats and runs in this browser profile and ${runtimeInfo.desktop ? "HALO Desktop" : "local HALO"} on this computer.`
     : "Delete the saved chats and runs in this HALO browser profile.";
+  if (chatProjects.length) document.querySelector("#delete-history-scope").textContent +=
+    " Sidebar projects and their links will also be removed. Files on disk stay unchanged.";
 }
 
 function forgetAllHistoryView() {
   runs = [];
   pinnedChatKeys = new Set();
+  chatProjects = [];
+  draftProject = null;
   if (busy) {
     forgetSharedHistoryOnIdle = true;
     renderHistory();
@@ -5384,6 +5711,7 @@ deleteHistoryConfirm.addEventListener("click", async () => {
     try {
       localStorage.removeItem(HISTORY_STORAGE_KEY);
       localStorage.removeItem(CHAT_PINS_KEY);
+      localStorage.removeItem(CHAT_PROJECTS_KEY);
       localStorage.setItem(HISTORY_CLEAR_EPOCH_KEY, globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
     } catch {
       throw new Error(desktopCleared

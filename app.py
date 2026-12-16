@@ -477,13 +477,16 @@ class Handler(BaseHTTPRequestHandler):
                     if self.path == "/api/project-folder":
                         if not getattr(self.server, "desktop", False) or not hasattr(self.server, "pick_project"):
                             return self.respond(404, {"error": "Choose a folder in HALO Desktop."})
-                        if payload == {"action":"choose"}:
+                        if payload in ({"action":"choose"}, {"action":"link"}):
                             selected = self.server.pick_project()
                             if not selected:
                                 return self.respond(200, {"cancelled":True})
                             folder = project_tools.Folder(selected[0], self.server.review_project)
                             self.server.project_folder = folder
-                            return self.respond(200, {"id":folder.token, "name":folder.root.name})
+                            result = {"id":folder.token, "name":folder.root.name}
+                            if payload["action"] == "link":
+                                result["path"] = str(folder.root)
+                            return self.respond(200, result)
                         folder = getattr(self.server, "project_folder", None)
                         if isinstance(payload, dict) and "editor" in payload:
                             if not folder or not folder.matches(payload.get("editor")):
