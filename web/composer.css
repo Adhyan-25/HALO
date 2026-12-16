@@ -838,3 +838,24 @@
   -webkit-user-select:text;
   user-select:text;
 }
+
+#skills-open { margin-left:auto; flex:none; }
+#skill-library { width:min(640px,94vw); max-height:88dvh; background:var(--paper-input); color:var(--ink); }
+#skill-library .settings-body { display:grid; gap:14px; padding-top:14px; }
+#skill-library :is(p,label) { margin:0; line-height:1.5; }
+#skill-library label { display:grid; gap:5px; font-weight:500; font-size:.88rem; }
+#skill-library :is(input,textarea,select) { width:100%; min-width:0; box-sizing:border-box; color:var(--ink); background:var(--paper); font:400 1rem/1.45 var(--sans); border:1px solid var(--line-soft); border-radius:10px; padding:10px; }
+#skill-library textarea { resize:vertical; min-height:96px; }
+#skills-fields { display:grid; gap:10px; }
+#skills-fields:empty, #skills-status:empty { display:none; }
+#skills-status { color:var(--muted); font-size:.875rem; }
+.skill-tools { display:flex; gap:8px 14px; align-items:center; flex-wrap:wrap; }
+#skill-library #skills-list { flex:1 1 185px; }
+#skills-insert { margin-left:auto; }
+#skills-delete { color:var(--danger,#b53930); }
+@media(max-width:480px) {
+  #skills-insert { width:100%; }
+  #skill-library .settings-body { padding:12px; }
+  #task-templates .dialog-head { gap:6px; padding-inline:12px; }
+  #task-templates .dialog-head h2 { font-size:1rem; }
+}

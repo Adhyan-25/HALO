@@ -647,8 +647,34 @@
     </div>
   </dialog>
 
+  <dialog id="skill-library" class="settings-dialog" aria-labelledby="skills-heading">
+    <header class="dialog-head">
+      <h2 id="skills-heading">My skills</h2>
+      <button type="button" id="skills-close" class="close-button" aria-label="Close skills">×</button>
+    </header>
+    <div class="settings-body">
+      <p class="field-note">Saved in this browser profile as plain text. Anyone using this profile can read them. Leave out passwords and keys.</p>
+      <div class="skill-tools">
+        <select id="skills-list" aria-label="Saved skills"></select>
+        <button type="button" class="chip-button" id="skills-import">Import Markdown</button>
+        <input type="file" accept=".md,.markdown,text/markdown" id="skills-file" hidden>
+      </div>
+      <label>Skill name<input id="skills-name" maxlength="80" placeholder="Weekly review" autocomplete="off"></label>
+      <label>Instructions<textarea id="skills-body" maxlength="3800" rows="7" placeholder="Summarize the week for {{audience}}. List decisions and open questions."></textarea></label>
+      <p class="field-note">Use {{name}} for a field you fill in each time. Imported instructions stay editable. Scripts and linked files are never loaded.</p>
+      <div id="skills-fields"></div>
+      <div class="skill-tools">
+        <button type="button" id="skills-save" class="chip-button">Save skill</button>
+        <button type="button" id="skills-export" class="text-button">Export</button>
+        <button type="button" id="skills-delete" class="text-button">Delete</button>
+        <button type="button" id="skills-insert" class="button button-primary compact">Add to draft</button>
+      </div>
+      <p id="skills-status" role="status"></p>
+    </div>
+  </dialog>
   <dialog id="task-templates" class="settings-dialog" aria-labelledby="task-templates-title">
-    <header class="dialog-head"><div><h2 id="task-templates-title">Task templates</h2></div><form method="dialog"><button type="submit" class="close-button" aria-label="Close task templates">&#215;</button></form></header>
+    <header class="dialog-head"><div><h2 id="task-templates-title">Task templates</h2></div>
+      <button type="button" id="skills-open" class="chip-button" aria-haspopup="dialog">My skills</button><form method="dialog"><button type="submit" class="close-button" aria-label="Close task templates">&#215;</button></form></header>
     <div class="settings-body" data-halo-task-templates data-template-inline></div>
   </dialog>
 

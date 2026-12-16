@@ -62,6 +62,36 @@ def check(browser, host, width):
     search = library.get_by_placeholder("Search templates")
     assert library.locator(".template-list button").count() == 12
     assert library.evaluate("el=>el.scrollWidth<=el.clientWidth")
+    page.locator("#skills-open").click()
+    skill = page.locator("#skill-library")
+    assert skill.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#skills-file").set_input_files({"name":"SKILL.md","mimeType":"text/markdown",
+        "buffer":b"---\nname: Weekly review\n---\nSummarize for {{audience}}."})
+    page.get_by_label("audience", exact=True).fill("Private fixture")
+    page.locator("#skills-save").click()
+    assert "Private fixture" not in page.evaluate("JSON.stringify(localStorage)")
+    assert page.locator("#skills-name").input_value() == "Weekly review"
+    assert page.get_by_label("audience", exact=True).input_value() == "Private fixture"
+    with page.expect_download() as export:
+        page.locator("#skills-export").click()
+    assert "Private fixture" not in export.value.path().read_text()
+    assert "{{audience}}" in export.value.path().read_text()
+    page.locator("#skills-close").click()
+    page.locator("#skills-open").click()
+    assert page.locator("#skills-body").input_value() == "Summarize for {{audience}}."
+    page.get_by_label("audience", exact=True).fill("engineers")
+    page.locator("#skills-insert").click()
+    assert page.locator("#goal").input_value() == "Instructions:\nSummarize for engineers."
+    assert page.evaluate("calls.length===0")
+    page.locator("#goal").fill("")
+    page.keyboard.press("Control+k")
+    page.locator("#jump input").fill("my skills")
+    page.keyboard.press("Enter")
+    page.locator("#skills-delete").click()
+    page.locator("#skills-delete").click()
+    assert page.evaluate("!localStorage.getItem('halo.skills.v1')")
+    page.locator("#skills-close").click()
+    page.locator("#browse-prompts").click()
     search.fill("no-result-fixture")
     assert library.get_by_text("Insert into request").is_disabled()
     search.fill("bug")

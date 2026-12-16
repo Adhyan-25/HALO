@@ -71,3 +71,13 @@ test("insertion helper changes the draft only on click and emits only an input e
   assert.deepEqual(dispatched, ["input"]);
   assert.match(status.textContent, /review before sending/);
 });
+
+test("skill imports read bounded plain text with a simple Markdown header", () => {
+  const {readSkill} = require("../web/task-templates.js");
+  assert.deepEqual(readSkill('---\r\nname: "Weekly review"\r\n---\r\nHello {{name}}', "SKILL.md"),
+    {name:"Weekly review",body:"Hello {{name}}"});
+  assert.equal(readSkill("# Plan\nWrite a plan","report.md").name,"Plan");
+  assert.throws(() => readSkill("---\nname: broken","SKILL.md"));
+  assert.throws(() => readSkill("x".repeat(3801),"SKILL.md"));
+  assert.throws(() => readSkill("","SKILL.md"));
+});

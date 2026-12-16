@@ -2181,6 +2181,7 @@ let pendingPromptEdit = null;
 function updateChatModeControls() {
   privateChatToggle.querySelector("span").textContent = privateChat ? "Exit incognito" : "Incognito";
   privateChatToggle.setAttribute("aria-pressed", String(privateChat));
+  document.querySelector("#skills-open").hidden = privateChat;
   privateChatToggle.disabled = busy;
   document.querySelector("#private-chat-exit").disabled = busy;
   privateChatNote.hidden = !privateChat;
@@ -2720,7 +2721,7 @@ function setupJump() {
       };
       results.append(button);
     };
-    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"],
+    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"], ["My skills","skills-open"],
       ["Choose model","primary-trigger"], ["Settings","settings-open"]]) {
       const target = document.getElementById(id);
       if (!target.disabled && !target.hidden && matches(title.toLowerCase())) add(title, "Tool", target);

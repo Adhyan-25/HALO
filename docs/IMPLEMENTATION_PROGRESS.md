@@ -2,6 +2,13 @@
 
 ## Current handoff
 
+### Reusable skills and related coverage
+
+- [x] Workbench skills inspired by [Hermes skill documents](https://github.com/NousResearch/hermes-agent/blob/main/tools/skills_tool.py). Create, edit, delete and export local instructions. Import a single Markdown file, fill in named fields, and insert into a draft. Browser and Windows profiles are separate. No automatic loading or execution.
+- [ ] Hermes Agent workflows still need opt-in memory, scheduling, session recovery, skill discovery and reviewed supporting resources.
+- [ ] Paseo desktop workflows still need isolated worktrees, provider sessions and persistent project permissions with renewed consent. Keep remote control and mobile apps excluded.
+- [ ] Magnitude local inference still needs broader hardware verification. Browser actions need explicit review, lifecycle tracking, interruption and replay.
+
 ### Team activity
 
 - [x] Show elapsed time, completed agents including the lead, review pauses and a filterable event list for chat and project teams. Activity uses status changes only and stays in memory.

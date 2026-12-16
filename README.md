@@ -4,6 +4,10 @@
 
 HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional. With a model connected, choose **Learn**, **Write** or **Code** in a new chat to try a sample prompt. Edit it before sending.
 
+To reuse instructions, choose **Browse templates → My skills** or search for **My skills** with **Ctrl+K**. Write a skill or import a Markdown file, review the instructions and use `{{audience}}` for a field you fill in each time. **Save skill** stores the name and instructions in plain text in this browser profile. Anyone sharing the profile can read them. **Add to draft** inserts the completed instructions for review before sending. Check your model before sending sensitive information.
+
+You can save up to 50 skills with 3,800 characters each. Export a Markdown copy to move between the website and desktop. Import reads the body and a simple name from the header. HALO does not execute skill scripts or load linked files. Incognito hides My skills. Clearing chat history leaves skills intact. Delete them in My skills.
+
 Use **Find in chat** above the message box to jump to an exchange. Select part of an answer and choose **Quote** to append it to your draft. With no selection, Quote adds the whole reply. Check the selected model before sending.
 
 Choose **Browse templates** under a new chat or find **Task templates** with **Ctrl+K**. Search 12 prompts, preview one and insert it into your draft. Replace the selected placeholder and review before sending.

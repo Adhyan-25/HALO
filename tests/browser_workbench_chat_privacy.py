@@ -129,6 +129,11 @@ def test_page(browser, base, width):
         observations: JSON.stringify(routingPrefs.samples()),
         evidence: JSON.stringify([...workbenchContractEvidence.entries()]),
     })""")
+    assert page.locator("#skills-open").evaluate("el=>el.hidden")
+    page.keyboard.press("Control+k")
+    page.locator("#jump input").fill("my skills")
+    assert page.locator("#jump-results button").count() == 0
+    page.locator('#jump .close-button').click()
     out_before = len(outbound)
     send("First " + PRIVATE_TOKEN)
     send("Second " + PRIVATE_TOKEN)

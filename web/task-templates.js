@@ -166,12 +166,184 @@
     return true;
   }
 
-  const api = Object.freeze({ templates, draft, mount });
+  // Skills are plain instructions. The user reviews them before insertion and again before sending.
+  const slot = /\{\{([\w -]{1,40})\}\}/g;
+  function readSkill(markdown, filename) {
+    const source = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+    const header = source.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+    if (source.startsWith("---\n") && !header) throw Error("Incomplete Markdown header.");
+    const body = source.slice(header?.[0].length || 0).trim();
+    let name = (header?.[1].match(/^name:[ \t]*(.+)$/m)?.[1] || body.match(/^# (.+)$/m)?.[1]
+      || filename.replace(/\.md(?:own)?$|\.markdown$/i, "")).trim();
+    if (name.startsWith('"') && name.endsWith('"')) name = JSON.parse(name);
+    else if (name.startsWith("'") && name.endsWith("'")) name = name.slice(1,-1);
+    if (typeof name !== "string" || /[\x00-\x1f]/.test(name) || body.includes("\0")) throw Error("Choose a plain text skill.");
+    if (!name || name.length > 80 || !body || body.length > 3800)
+      throw Error("Use a name up to 80 characters and instructions up to 3,800 characters.");
+    return {name,body};
+  }
+
+  function mountSkills(doc, goal) {
+    const get = key => doc.getElementById("skills-" + key);
+    const dialog = doc.getElementById("skill-library");
+    if (!dialog || !goal) return;
+    const key = "halo.skills.v1";
+    const name = get("name"), body = get("body"), list = get("list"), fields = get("fields");
+    const note = message => { get("status").textContent = message; };
+    let snapshot, saved, generation = 0, deleting = false, selected = "";
+    function discardEdits() {
+      const item = saved[selected];
+      return (name.value === (item?.name || "") && body.value === (item?.body || ""))
+        || window.confirm("Discard unsaved skill instructions?");
+    }
+    function resetDelete() {
+      deleting = false;
+      get("delete").textContent = "Delete";
+    }
+    function variables() {
+      const previous = new Map([...fields.querySelectorAll("input")].map(input => [input.name,input.value]));
+      fields.replaceChildren();
+      const keys = new Set(Array.from(body.value.matchAll(slot), match => match[1]));
+      for (const id of keys) {
+        const label = doc.createElement("label"), input = doc.createElement("input");
+        input.autocomplete = "off";
+        input.maxLength = 1000;
+        input.name = id;
+        input.value = previous.get(id) || "";
+        label.append(id, input);
+        fields.append(label);
+      }
+    }
+    function show(item) {
+      selected = list.value;
+      generation++;
+      resetDelete();
+      name.value = item?.name || "";
+      body.value = item?.body || "";
+      fields.replaceChildren();
+      variables();
+      get("delete").hidden = list.value === "";
+      note("");
+    }
+    function options(index = "") {
+      list.replaceChildren(new Option("New skill",""));
+      saved.forEach((item,i) => list.add(new Option(item.name,String(i))));
+      list.value = String(index);
+      show(saved[list.value]);
+    }
+    get("open").onclick = () => {
+      if (get("open").hidden || dialog.open) return;
+      try {
+        snapshot = localStorage.getItem(key);
+        saved = JSON.parse(snapshot || "[]");
+        if (!Array.isArray(saved) || saved.length > 50 || saved.some(item => typeof item?.name !== "string"
+            || typeof item.body !== "string" || item.name.length > 80 || item.body.length > 3800)) throw Error();
+        options(saved.length ? 0 : "");
+      } catch {
+        saved = [];
+        snapshot = undefined;
+        options();
+        note("Saved skills unavailable. You can still import, export or add to a draft.");
+      }
+      dialog.showModal();
+      list.focus();
+    };
+    get("close").onclick = () => { if (discardEdits()) dialog.close(); };
+    dialog.oncancel = event => { if (!discardEdits()) event.preventDefault(); };
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      saved = [];
+      snapshot = undefined;
+      options();
+    };
+    list.onchange = () => {
+      if (discardEdits()) show(saved[list.value]);
+      else list.value = selected;
+    };
+    dialog.oninput = event => {
+      resetDelete();
+      if (event.target === body || event.target === name) generation++;
+      if (event.target === body) variables();
+    };
+    function commit(next,index,message) {
+      try {
+        if (snapshot !== localStorage.getItem(key)) return note("Storage changed. Reopen My skills before saving.");
+        const data = next.length ? JSON.stringify(next) : null;
+        if (data) localStorage.setItem(key,data);
+        else localStorage.removeItem(key);
+        snapshot = data;
+        saved = next;
+        const values = new Map([...fields.querySelectorAll("input")].map(input => [input.name,input.value]));
+        options(index);
+        for (const input of fields.querySelectorAll("input")) input.value = values.get(input.name) || "";
+        note(message);
+      } catch { note("Could not save in this browser. Export a Markdown copy instead."); }
+    }
+    get("save").onclick = () => {
+      const item = {name:name.value.trim(), body:body.value.trim()};
+      if (!item.name || !item.body) return note("Enter a name and instructions.");
+      const index = list.value === "" ? saved.length : Number(list.value);
+      if (index >= 50) return note("Remove a skill first. This profile holds up to 50.");
+      if (saved.some((other,i) => i !== index && other.name.toLowerCase() === item.name.toLowerCase()))
+        return note("Choose a different name or select the existing skill to edit it.");
+      const next = saved.slice();
+      next[index] = item;
+      commit(next,index,"Saved instructions without field values.");
+    };
+    get("delete").onclick = () => {
+      if (!list.value) return;
+      if (!deleting) {
+        deleting = true;
+        get("delete").textContent = "Confirm delete";
+        return;
+      }
+      commit(saved.filter((_,i) => i !== Number(list.value)),"","Deleted from this browser.");
+    };
+    get("import").onclick = () => get("file").click();
+    get("file").onchange = async event => {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      const request = ++generation;
+      try {
+        if (file.size > 32768) throw Error("Choose a Markdown file under 32 KiB.");
+        const item = readSkill(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()),file.name);
+        if (!dialog.open || generation !== request || !discardEdits()) return;
+        list.value = "";
+        show(item);
+        note("Review these instructions before saving or using them.");
+      } catch (error) { if (generation === request) note(error.message); }
+    };
+    get("export").onclick = () => {
+      if (!name.value.trim() || !body.value.trim()) return note("Enter a name and instructions.");
+      const link = doc.createElement("a");
+      link.download = "SKILL.md";
+      link.href = URL.createObjectURL(new Blob(["---\nname: " + JSON.stringify(name.value.trim()) + "\n---\n\n" + body.value], {type:"text/markdown"}));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href),10000);
+    };
+    get("insert").onclick = () => {
+      const values = new Map([...fields.querySelectorAll("input")].map(input => [input.name,input.value.trim()]));
+      if (!body.value.trim() || [...values.values()].some(value => !value)) return note("Fill in the instructions and all fields.");
+      const instruction = body.value.trim().replace(slot, (_,id) => values.get(id));
+      const value = (goal.value ? goal.value + "\n\n" : "") + "Instructions:\n" + instruction;
+      if (value.length > goal.maxLength) return note("Shorten your draft or instructions. Nothing was added.");
+      dialog.close();
+      doc.getElementById("task-templates").close();
+      goal.value = value;
+      goal.dispatchEvent(new Event("input",{bubbles:true}));
+      goal.focus();
+      goal.setSelectionRange(value.length,value.length);
+    };
+  }
+
+  const api = Object.freeze({ templates, draft, mount, readSkill });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else {
     globalThis.HaloTaskTemplates = api;
     if (typeof document !== "undefined") {
       const initialize = () => {
+        mountSkills(document, document.querySelector("#goal"));
         mount(document.querySelector("[data-halo-task-templates]"), document.querySelector("#goal"));
         const tools = document.querySelector("#composer-tools");
         if (!tools) return;
