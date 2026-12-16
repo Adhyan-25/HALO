@@ -281,7 +281,7 @@ The model picker and Harness readiness view use the shared registry in `web/harn
 - Python 3.10+, Node 22, and Git: install locked deps with `npm ci --ignore-scripts`, stage the browser PDF worker with `npm run stage:pdf`, and run `python app.py --port 8765`. Use the optional `RELAY_DATA_DIR` setting and a separate browser profile for isolated fixtures. No provider secrets are needed to start the UI or run synthetic tests. See [README run/build instructions](../README.md#run-or-build-from-source).
 - Core QA: from the root run `python -m unittest discover -s tests -p 'test_*.py'` and `node --test tests/*.test.cjs`. For browser suites use `python -m pip install playwright` and `python -m playwright install chromium` in a virtual environment. If a fixture assumes the repository root or a free port, follow its docstring; do not stop a real service for a test.
 - Pi tests: `npm ci --prefix tools/pi-harness --ignore-scripts`, then `npm test --prefix tools/pi-harness`. The optional full endpoint test redirects the test sidecar to an ephemeral local fixture port. The production [Windows workflow](../.github/workflows/desktop.yml) packages the Pi runtime; a basic local build and a published release are not interchangeable.
-- Start owner-directed work from current `main`, run the affected local/browser checks, and report the tested commit and any limitations. Commit and push focused changes directly to `main`; use a feature branch or PR only when the owner requests one. [CLAUDE.md](../CLAUDE.md) is the Claude Code entrypoint; credentials and a user's Claude sessions are not carried by Git.
+- Start owner-directed work from current `main`, run the affected local/browser checks, and report the tested commit and any limitations. Commit and push focused changes directly to `main`; use a feature branch or PR only when the owner requests one.
 
 ### Next actions and owners
 
@@ -300,7 +300,7 @@ Original plans and design specs are preserved in [one archive](ARCHIVED_IMPLEMEN
 
 - The Workbench already shared one `MODELS` registry across the browser and desktop. It supported primary and fallback selection, search, basic filters, model details, manually entered IDs, provider key onboarding and installed Ollama discovery.
 - Python and Vercel already forwarded OpenRouter inference to a fixed provider URL. Their model ID validators rejected OpenRouter's leading-tilde aliases. The registry contained one bundled OpenRouter router entry and did not refresh public metadata.
-- The working tree and staged diff were clean before the task. No repository `AGENTS.md` was found.
+- The working tree and staged diff were clean before the task.
 
 ### Implemented
 
@@ -328,7 +328,7 @@ Only public OpenRouter text chat metadata is discovered. Account limits, uptime,
 ### Verified starting point
 
 - The working tree already contained uncommitted Task 01 catalogue changes, including the shared picker, anonymous metadata refresh, a verified-free filter, model limits, and a bundled `openrouter/free` entry. The existing modal opened for locked providers. Both relays already supported OpenRouter text inference.
-- The generic key form offered plaintext browser persistence and a live completion for connection checks. Neither relay validated a key with OpenRouter metadata or enforced a strict zero-cost policy. Both workflows already tracked per-run cloud attempts and token use. There was no repository `AGENTS.md`.
+- The generic key form offered plaintext browser persistence and a live completion for connection checks. Neither relay validated a key with OpenRouter metadata or enforced a strict zero-cost policy. Both workflows already tracked per-run cloud attempts and token use.
 
 ### Changes
 
@@ -352,7 +352,7 @@ A real account is only needed to use OpenRouter. OAuth/PKCE and HALO sign-in and
 
 ### Starting point and scope
 
-- The current tree already supported anonymous Workbench use, local desktop history and provider key connections. It had no HALO auth or account sessions, user schema, or Supabase configuration. The connected Supabase project inventory was empty and Vercel reported no project integrations in its listing. No repository `AGENTS.md` was found. Task 01 and Task 01A changes were present in the working tree.
+- The current tree already supported anonymous Workbench use, local desktop history and provider key connections. It had no HALO auth or account sessions, user schema, or Supabase configuration. The connected Supabase project inventory was empty and Vercel reported no project integrations in its listing. Task 01 and Task 01A changes were present in the working tree.
 - The new account page supports registration, typed email verification, password sign-in and reset, a display name, logout, and password-confirmed deletion. Vercel runs the pinned Supabase SDK in its account function. Supabase Auth remains the authority for verified emails, passwords, sessions and rate limits. Cookies are HttpOnly, Secure, SameSite Strict and host-only. Account requests require an exact allowed origin, and profile access uses the verified Supabase identity and row-level security.
 - Desktop opens the official account page in the system browser by default. Owners can override or disable the handoff with `HALO_ACCOUNT_ORIGIN`. The guest Workbench remains available without signing in. The Vercel page also supports this guest state. Account sessions, passwords, and server keys stay out of the desktop runtime.
 - Added one versioned profile migration, local code templates, a safe environment example and owner setup for the Free plan. Prompt/history sync is off. Provider-key sync and owner admin are handled in Tasks 14A and 14B below.

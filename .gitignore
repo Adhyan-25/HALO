@@ -16,3 +16,9 @@ dist/
 
 # Source-checkout Pi and front-end dependencies
 node_modules
+
+# Local coding assistant instructions and settings
+AGENTS.md
+CLAUDE.md
+.claude/
+.serena/

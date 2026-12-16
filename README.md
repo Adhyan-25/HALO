@@ -268,7 +268,7 @@ This mode supports text generation on compatible GGUF architectures and quantiza
 
 ## Run or build from source
 
-See [contributor setup](CLAUDE.md) and the [implementation handoff](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
+See [verification steps](#verification) and the [implementation handoff](docs/IMPLEMENTATION_PROGRESS.md#current-handoff).
 
 The local service requires Python 3.10 or newer. To test searchable PDFs, use Node 22 and stage the pinned PDF worker:
 
