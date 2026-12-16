@@ -107,6 +107,8 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 Use **Projects → +** in the Workbench sidebar to group conversations. Choose **+** beside a project to start a chat, or use **⋯ → Move to project** on a saved chat. The project’s **⋯** menu lets you link folders, open the editor, create a file and edit the project name or GitHub link. [Project storage, permissions and browser support](docs/HALO_PROJECTS.md#sidebar-projects)
 
+For [GitHub sync](docs/HALO_PROJECTS.md#github-sync), add `owner/repository` to a project and choose **⋯ → GitHub sync**. Windows can clone or pull a checkout, open it for edits, commit selected files locally and ask again before pushing. The browser prepares changes in the current tab and publishes only after approval.
+
 Suppose a change to a date parser broke a test. In Windows Workbench, choose a local model, attach a trusted **Project folder** and choose a read-only review or **Parallel review, then build**.
 
 > Review the failing date test. Have one reviewer trace how the parser handles empty input and another check the expected behavior in the tests. Compare their findings and propose the smallest fix.
@@ -310,6 +312,8 @@ python tests/browser_local_model_setup.py
 python tests/browser_local_model_fit.py
 python tests/browser_workbench_model_mode.py
 python tests/browser_chat_projects.py
+python tests/browser_github_sync.py
+python -m unittest discover -s tests -p test_project_sync.py
 python tests/browser_project_editor.py
 python tests/browser_workbench_chat.py
 python tests/browser_workbench_chat_privacy.py

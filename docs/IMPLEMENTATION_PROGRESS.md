@@ -6,7 +6,9 @@
 
 - [x] Organize local chat IDs in named projects with collapse, pin, show more, move, new chat and removal. Link GitHub and multiple folder references. Project menus open files and create drafts through the editor. Browser folder handles last only until close. Windows path links require fresh selection after disconnect. See [sidebar projects](HALO_PROJECTS.md#sidebar-projects).
 - [x] Exercise chat organization, browser save conflict detection and approved Windows file creation with isolated fixtures. Browser tests use a temporary browser filesystem and a simulated desktop picker.
-- [ ] GitHub synchronization and isolated Git worktrees remain separate from these shortcuts.
+- [x] [GitHub sync](HALO_PROJECTS.md#github-sync) adds approved Windows clone, clean fast-forward pull, reviewed text commits and single-commit push. Browser users can pull a default-branch tree and prepare text changes in memory before approving an atomic GitHub commit. Existing editor permissions remain separate.
+- [x] Verified Windows Git operations with a disposable bare remote, including denial, stale edits, pre-staged work and upstream conflicts. Browser fixtures cover both UI flows, token clearing and cancellation. Read the public HALO repository through GitHub with the browser editor. Authenticated GitHub writes and physical Windows installation remain unverified.
+- [ ] Isolated worktrees, branch creation and pull requests remain open.
 
 
 ### Workbench performance and maintenance

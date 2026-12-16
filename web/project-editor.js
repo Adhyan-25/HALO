@@ -49,7 +49,7 @@
     catch (e) { await stream.abort().catch(() => {}); throw e; }
     return {revision:body.text};
   }
-  const native = body => project.directory ? browserFile(body) : folderRequest({ editor: project.id, ...body });
+  const native = body => project.remote ? project.remote(body) : project.directory ? browserFile(body) : folderRequest({ editor: project.id, ...body });
   const status = (message, error = false) => {
     ui("status").textContent = message;
     ui("status").dataset.error = error;
@@ -65,7 +65,7 @@
   function lock(active) {
     pending = active;
     ui("layout").inert = active;
-    if (active && project && !project.directory) status("Review the request in the Windows approval dialog.");
+    if (active && project && !project.directory && !project.remote) status("Review the request in the Windows approval dialog.");
   }
   async function operation(run) {
     if (pending || terminal) return status("Finish the current action first.", true);
@@ -330,7 +330,7 @@
       const value = data.text.replace(/\r\n?/g,"\n");
       select({path, value, original:value, previous:data.previous?.replace(/\r\n?/g,"\n"), revision:data.revision});
       if (data.previous != null) changes(true);
-      status("Editing locally · Ctrl+S to review and save");
+      status(project.remote ? "Ctrl+S to stage in this tab" : "Editing locally · Ctrl+S to review and save");
     });
     if (current?.path === path && !ui("source").hidden) text.focus();
   }
@@ -355,7 +355,7 @@
       if (file.path === directory + label(file) && !items.includes(label(file))) items.push(label(file));
       renderTabs();
       changes(false);
-      status("Saved " + file.path);
+      status((project.remote ? "Staged in this tab: " : "Saved ") + file.path);
     });
   }
   function discard(rows, done) {
@@ -459,7 +459,7 @@
   ui("navigate").onsubmit = event => {
     event.preventDefault();
     const value = ui("url").value.trim();
-    if (!project || project.directory || !value) return;
+    if (!project || project.remote || project.directory || !value) return;
     try {
       const url = new URL(/^https?:\/\//i.test(value) ? value : "http://" + value);
       if (!["localhost","127.0.0.1"].includes(url.hostname) || !["http:","https:"].includes(url.protocol)
@@ -473,7 +473,7 @@
   ui("refresh").onclick = updatePreview;
   ui("run").onsubmit = async event => {
     event.preventDefault();
-    if (!project || project.directory || pending || terminal) return;
+    if (!project || project.remote || project.directory || pending || terminal) return;
     const command = ui("command").value;
     if (!command) return status("Refresh the folder before running a command.", true);
     const log = ui("output");
@@ -537,7 +537,7 @@
     ui("create").hidden = true;
     ui("filter").value = "";
     select({path, value:ui("create").copySource, original:"", draft:true, revision:null});
-    status(project ? "New draft · Save to create it on disk." : "New draft · Download to keep a copy.");
+    status(project?.remote ? "New draft · Save to stage in this tab." : project ? "New draft · Save to create it on disk." : "New draft · Download to keep a copy.");
     text.focus();
   };
   ui("open").onclick = () => ui("input").click();
@@ -562,7 +562,7 @@
   };
   ui("save").onclick = save;
   ui("download").onclick = () => {
-    if (!project || project.directory) return download();
+    if (!project || project.directory || project.remote) return download();
     ui("new").click();
     ui("name").value = label(current);
     ui("create").copySource = current.value;
@@ -643,7 +643,7 @@
       await chooseProject();
       if (!projectFolder) return;
     }
-    project = options.directory ? {name:options.directory.name,directory:options.directory} : projectFolder;
+    project = options.github ? options.github : options.directory ? {name:options.directory.name,directory:options.directory} : projectFolder;
     directory = "";
     ui("filter").value = "";
     ui("download").textContent = project ? "Save copy" : "Download";
@@ -658,6 +658,11 @@
       ui("privacy").textContent = "Local folder · Save opens a file picker. Choose the exact file in this folder.";
       ui("download").textContent = "Download";
       ui("save").hidden = !window.showSaveFilePicker;
+    }
+    if (project?.remote) {
+      ui("terminal").hidden = ui("url").hidden = ui("go").hidden = true;
+      ui("download").textContent = "Download";
+      ui("privacy").textContent = "GitHub · Save stages changes in this tab. Close the editor to review and publish.";
     }
     ui("open").hidden = !!project;
     ui("output").textContent = "Windows asks before running each command.";

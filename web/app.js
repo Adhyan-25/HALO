@@ -2464,7 +2464,21 @@ function projectMenu(project,anchor) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.append(chatActionIcon("folder"),element("span","",project.repo));
-    dialog.append(link);
+    const sync = action("GitHub sync",() => {
+      close();
+      openGitHubSync(project, path => {
+        const current = chatProjects.find(p => p.id === project.id)?.folders || [];
+        if (!current.includes(path) && folders([...current,path])) renderChatSidebar();
+      });
+    },"sync");
+    sync.disabled = busy;
+    dialog.append(link,sync);
+  } else {
+    dialog.append(action("Connect GitHub",() => {
+      dialog.close();
+      editChatProject(project);
+      document.querySelector(".chat-project-dialog input[placeholder]").focus();
+    },"sync"));
   }
   function folders(next) {
     if (!chatProjects.some(p => p.id === project.id)) return false;
@@ -2864,6 +2878,7 @@ function chatActionIcon(kind) {
   icon.setAttribute("aria-hidden", "true");
   icon.setAttribute("focusable", "false");
   const paths = {
+    sync: "M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6",
     settings: "M10 2h4l1 3 3 1 3-1 2 4-2 2v3l2 2-2 4-3-1-3 1-1 2h-4l-1-2-3-1-3 1-2-4 2-2v-3L1 9l2-4 3 1 3-1z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
     folder: "M2 8V5a1 1 0 0 1 1-1h6l2 2h7a2 2 0 0 1 2 2v2M2 8l1 10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-1.5l2-7a1 1 0 0 0-1-1.5H7a2 2 0 0 0-2 1.5L3 18",
     pin: "M15 3l6 6-3 1-3 4v3l-3 1-6-6 1-3h3l4-3 1-3zM9 15l-5 5",

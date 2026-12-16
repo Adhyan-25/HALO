@@ -25,6 +25,7 @@ import local_models
 import projects
 import project_tools
 import project_editor
+import project_sync
 import pi_document
 import ram_engine
 
@@ -120,6 +121,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/local-fit.js": ("local-fit.js", "text/javascript"),
           "/local-model-inventory.js": ("local-model-inventory.js", "text/javascript"),
           "/project-editor.css": ("project-editor.css", "text/css"),
+          "/github-sync.js": ("github-sync.js", "text/javascript"),
           "/project-editor.js": ("project-editor.js", "text/javascript"),
           "/catalogue.css": ("catalogue.css", "text/css"),
           "/motion-polish.css": ("motion-polish.css", "text/css"),
@@ -225,7 +227,8 @@ class Handler(BaseHTTPRequestHandler):
             frames = ""
             if self.path == "/workbench" and getattr(self.server, "desktop", False):
                 frames = "frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*; "
-            self.send_header("Content-Security-Policy", frames + "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
+            github = " https://api.github.com" if self.path == "/workbench" and not getattr(self.server, "desktop", False) else ""
+            self.send_header("Content-Security-Policy", frames + "default-src 'self'; connect-src 'self' https://openrouter.ai/api/v1/models" + github + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -488,6 +491,10 @@ class Handler(BaseHTTPRequestHandler):
                                 result["path"] = str(folder.root)
                             return self.respond(200, result)
                         folder = getattr(self.server, "project_folder", None)
+                        if isinstance(payload, dict) and "sync" in payload:
+                            if not folder or not folder.matches(payload.get("sync")):
+                                return self.respond(400, {"error":"Choose the project folder again."})
+                            return self.respond(200, project_sync.request(folder, payload))
                         if isinstance(payload, dict) and "editor" in payload:
                             if not folder or not folder.matches(payload.get("editor")):
                                 return self.respond(400, {"error":"Choose the project folder again."})

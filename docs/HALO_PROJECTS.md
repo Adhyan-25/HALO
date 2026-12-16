@@ -2,13 +2,34 @@
 
 ## Sidebar projects
 
-Open **Projects** below Search and choose **+** to create a project. A GitHub repository is optional. Enter `owner/repository` for a shortcut that opens GitHub. This link does not clone, synchronize or publish files.
+Open **Projects** below Search and choose **+** to create a project. A GitHub repository is optional. Enter `owner/repository` for a shortcut that opens GitHub. Choose **GitHub sync** separately when you want to work with repository files.
 
 - **Chats**. Choose **+** beside a folder to start a chat inside it. Move a saved conversation from its **⋯** menu. Pin a chat to bring it to the top of its folder. Click the folder name to collapse or expand the list. **Show more** reveals older chats.
 - **Files**. Hover over a folder or focus its controls and open **⋯**. Choose **Link folder** and select a directory. Link additional directories the same way. Open a listed folder to browse its files. Use **New file** or the editor’s **+** to create a draft and **Save** to write it.
 - **Windows**. The picker saves the selected path in this profile. One folder connects to the current chat at a time. Reopening a disconnected folder requires selecting the same path again. The editor and local project tools use Windows approvals.
 - **Web**. In browsers with directory selection, only the folder name is saved. Select the directory again each time and check the location, especially when folders share a name. Choose the matching filename and directory in the save picker. Browsers without folder access can still open individual text files and download drafts. Terminal commands require Windows.
 - **Privacy**. Project names, links and chat associations stay in plain text in this profile. Grouping conversations gives a model no additional context. Incognito hides the project controls. **Edit project → Remove** returns chats to the main list. **Delete all history** also clears sidebar projects. Neither action deletes files on disk.
+
+## GitHub sync
+
+Choose **Projects → +** or open an existing project’s **⋯ → Connect GitHub**. Enter `owner/repository` or its GitHub URL and save. Open **⋯ → GitHub sync**. Sync actions are user controls. A project agent cannot approve a commit or push.
+
+### Windows checkout
+
+1. Install Git for Windows, configure a commit name and email, and sign in to GitHub through Git. HALO uses the installed Git credentials. Work only in trusted checkouts because Git can run configured hooks and filters.
+2. Choose **Clone into empty folder** to download the default branch, or **Choose checkout** to pick an existing repository root. **Use connected folder** reuses a linked checkout while its permission lasts. Both fetch and push URLs for `origin` must match the project on github.com.
+3. **Pull** downloads the current branch and advances a clean checkout only when it can fast-forward. Resolve conflicts, divergence or local changes in Git first.
+4. **Open editor** to create or edit files. To ask local agents for changes, close sync and use the connected folder in Workbench. Review and approve each edit. Reopen sync and **Refresh changes**.
+5. Select new or modified text files, write a one-line message and choose **Review commit**. Windows shows the proposed diff. **Allow once** commits locally. Existing staged work blocks this action. If Git fails after staging, inspect the index before retrying.
+6. Choose **Review push** separately. Check the repository, branch, commit and diff in the Windows prompt. Approving sends one commit to the matching branch. HALO refuses a mismatched remote or a branch whose tip is not the parent of the reviewed commit. Use Git directly for multiple unpublished commits, merges, deletions, binary files or pull requests. There is no force push.
+
+### Browser workspace
+
+**Pull** reads the default branch and file list directly from GitHub. Opening a file fetches its contents. Public reads can work without a token. For private reads or publishing, use a fine-grained GitHub token restricted to that repository with the appropriate Contents access. Writes require read and write access. Enter the token only in the sync dialog. HALO sends it directly to GitHub and clears the field on close.
+
+Open the editor and save changes to stage them in this tab. Regular UTF-8 text files up to 128 KiB are supported. Close the editor, enter a message, choose **Prepare commit** and review the before and after text. **Approve preparation** keeps the draft in the tab. **Review push → Approve push** asks for a final confirmation. GitHub creates the commit and advances the branch together only if the expected branch tip still matches. Branch protection and token permissions still apply.
+
+Unpublished browser changes disappear when the sync session closes. Download copies before closing if a push fails. If the network drops during publication, check GitHub before retrying. Browser changes are separate from local folders and are not passed to an agent.
 
 ## Project editor
 
