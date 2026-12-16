@@ -5,7 +5,8 @@
 ### Reusable skills and related coverage
 
 - [x] Workbench skills inspired by [Hermes skill documents](https://github.com/NousResearch/hermes-agent/blob/main/tools/skills_tool.py). Create, edit, delete and export local instructions. Import a single Markdown file, fill in named fields, and insert into a draft. Browser and Windows profiles are separate. No automatic loading or execution.
-- [ ] Hermes Agent workflows still need opt-in memory, scheduling, session recovery, skill discovery and reviewed supporting resources.
+- [x] Opt-in memory inspired by [Hermes memory tools](https://github.com/NousResearch/hermes-agent/blob/main/tools/memory_tool.py). Save reviewed answer excerpts or personal notes, edit, forget and insert individual notes into a draft. Storage is profile-local and separate from chat history. No automatic injection or access in Incognito. Browser fixtures at 320 and 1440 pixels verify persistence, manual recall, deletion and absence from unrelated requests against the loopback server.
+- [ ] Hermes Agent workflows still need scheduling, session recovery, skill discovery and reviewed supporting resources.
 - [ ] Paseo desktop workflows still need isolated worktrees, provider sessions and persistent project permissions with renewed consent. Keep remote control and mobile apps excluded.
 - [ ] Magnitude local inference still needs broader hardware verification. Browser actions need explicit review, lifecycle tracking, interruption and replay.
 

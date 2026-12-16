@@ -4,6 +4,10 @@
 
 HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional. With a model connected, choose **Learn**, **Write** or **Code** in a new chat to try a sample prompt. Edit it before sending.
 
+Choose **Remember** beneath a reply to review the selected passage or the entire answer before saving. Open **+ → Saved memories** or search with **Ctrl+K** to write, edit or forget notes. Choose **New memory** to create another note. **Add to draft** copies only the current note. Review your draft and model before sending. HALO never adds memories automatically.
+
+Each browser or desktop profile can store 50 plain-text notes of up to 2,000 characters each. Anyone with access to the profile can read them. Avoid secrets. Incognito hides memories. Deleting a chat leaves notes intact, and forgetting a note leaves previously sent copies in chats.
+
 To reuse instructions, choose **Browse templates → My skills** or search for **My skills** with **Ctrl+K**. Write a skill or import a Markdown file, review the instructions and use `{{audience}}` for a field you fill in each time. **Save skill** stores the name and instructions in plain text in this browser profile. Anyone sharing the profile can read them. **Add to draft** inserts the completed instructions for review before sending. Check your model before sending sensitive information.
 
 You can save up to 50 skills with 3,800 characters each. Export a Markdown copy to move between the website and desktop. Import reads the body and a simple name from the header. HALO does not execute skill scripts or load linked files. Incognito hides My skills. Clearing chat history leaves skills intact. Delete them in My skills.

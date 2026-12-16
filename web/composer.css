@@ -806,13 +806,13 @@
 /* Conversation navigation */
 #workbench #chat-controls { gap:8px; margin:0 3px 6px; }
 #chat-context-note { flex:1; min-width:0; }
-#outline-open, #workbench .assistant-quote {
+#outline-open, #workbench :is(.assistant-quote,.assistant-remember) {
   background:transparent; color:var(--muted); border:0; padding:0 9px; border-radius:9px;
   display:inline-flex; align-items:center; gap:6px; cursor:pointer; min-height:34px;
   font:500 .8rem var(--sans); white-space:nowrap;
 }
 #outline-open svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; }
-#outline-open:hover, #workbench .assistant-quote:hover { color:var(--ink); background:var(--paper-band); }
+#outline-open:hover, #workbench :is(.assistant-quote,.assistant-remember):hover { color:var(--ink); background:var(--paper-band); }
 #workbench .answer-source { margin-left:auto; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font:400 .75rem var(--sans); color:var(--muted); }
 #workbench .assistant-actions { width:100%; min-width:0; }
 #workbench .previous-turn { padding-bottom:16px; border-bottom:1px solid var(--line-soft); }
@@ -832,7 +832,7 @@
 #outline-results mark { background:#ffe3a0; color:#342609; border-radius:3px; }
 @media(max-width:560px), (pointer:coarse) {
   #outline-open span { display:none; }
-  #outline-open, #workbench .assistant-quote { min-width:44px; min-height:44px; justify-content:center; }
+  #outline-open, #workbench :is(.assistant-quote,.assistant-remember) { min-width:44px; min-height:44px; justify-content:center; }
 }
 #workbench :is(.assistant-content, .assistant-content :is(h1,h2,h3,h4), .conversation-user-message p) {
   -webkit-user-select:text;
@@ -840,22 +840,26 @@
 }
 
 #skills-open { margin-left:auto; flex:none; }
-#skill-library { width:min(640px,94vw); max-height:88dvh; background:var(--paper-input); color:var(--ink); }
-#skill-library .settings-body { display:grid; gap:14px; padding-top:14px; }
-#skill-library :is(p,label) { margin:0; line-height:1.5; }
-#skill-library label { display:grid; gap:5px; font-weight:500; font-size:.88rem; }
-#skill-library :is(input,textarea,select) { width:100%; min-width:0; box-sizing:border-box; color:var(--ink); background:var(--paper); font:400 1rem/1.45 var(--sans); border:1px solid var(--line-soft); border-radius:10px; padding:10px; }
-#skill-library textarea { resize:vertical; min-height:96px; }
+:is(#skill-library,#memory-library) { width:min(640px,94vw); max-height:88dvh; background:var(--paper-input); color:var(--ink); }
+:is(#skill-library,#memory-library) .settings-body { display:grid; gap:14px; padding-top:14px; }
+:is(#skill-library,#memory-library) :is(p,label) { margin:0; line-height:1.5; }
+:is(#skill-library,#memory-library) label { display:grid; gap:5px; font-weight:500; font-size:.88rem; }
+:is(#skill-library,#memory-library) :is(input,textarea,select) { width:100%; min-width:0; box-sizing:border-box; color:var(--ink); background:var(--paper); font:400 1rem/1.45 var(--sans); border:1px solid var(--line-soft); border-radius:10px; padding:10px; }
+:is(#skill-library,#memory-library) textarea { resize:vertical; min-height:96px; }
 #skills-fields { display:grid; gap:10px; }
 #skills-fields:empty, #skills-status:empty { display:none; }
 #skills-status { color:var(--muted); font-size:.875rem; }
 .skill-tools { display:flex; gap:8px 14px; align-items:center; flex-wrap:wrap; }
-#skill-library #skills-list { flex:1 1 185px; }
-#skills-insert { margin-left:auto; }
-#skills-delete { color:var(--danger,#b53930); }
+:is(#skill-library,#memory-library) #skills-list { flex:1 1 185px; }
+#skills-insert, #memory-insert { margin-left:auto; }
+#skills-delete, #memory-delete { color:var(--danger,#b53930); }
 @media(max-width:480px) {
-  #skills-insert { width:100%; }
-  #skill-library .settings-body { padding:12px; }
+  #skills-insert, #memory-insert { width:100%; }
+  :is(#skill-library,#memory-library) .settings-body { padding:12px; }
   #task-templates .dialog-head { gap:6px; padding-inline:12px; }
   #task-templates .dialog-head h2 { font-size:1rem; }
 }
+
+#memory-status:empty { display:none; }
+#memory-library label { min-width:0; }
+#memory-library .settings-body { grid-template-columns:minmax(0,1fr); }

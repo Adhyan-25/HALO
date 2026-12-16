@@ -332,6 +332,9 @@
                   <button class="text-button" type="button" id="open-editor" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14m4-10 3 3-3 3"/></svg><span>Project editor</span>
                   </button>
+                  <button class="text-button" type="button" id="memory-open" aria-haspopup="dialog" aria-controls="memory-library">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Saved memories</span>
+                  </button>
                   <button type="button" id="private-chat-toggle" class="text-button private-chat-toggle" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M6 12l2-6h8l2 6m-6 3a3 3 0 0 1 3 3m-3-3a3 3 0 0 0-3 3"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/></svg><span>Incognito</span>
                   </button>
@@ -644,6 +647,24 @@
         <p class="field-note">Requests are cloud attempts HALO recorded, including retries. HALO retains up to 50 runs. Token totals use reported counts only. Incognito and document analysis are excluded.</p>
         <a class="text-link" href="#history" id="workspace-usage-history">View history and OpenRouter limits</a>
       </details>
+    </div>
+  </dialog>
+
+  <dialog id="memory-library" class="settings-dialog" aria-labelledby="memory-title">
+    <header class="dialog-head">
+      <h2 id="memory-title">Saved memories</h2>
+      <button type="button" id="memory-close" class="close-button" aria-label="Close memories">&#215;</button>
+    </header>
+    <div class="settings-body">
+      <p class="field-note">Saved in plain text for anyone using this profile. Memories survive chat deletion. Only text you add to a draft and send reaches your chosen model.</p>
+      <label>Memory<select id="memory-list"></select></label>
+      <label>Details<textarea id="memory-body" rows="6" maxlength="2000" placeholder="I prefer dates written as day, month, year."></textarea></label>
+      <div class="skill-tools">
+        <button type="button" id="memory-save" class="chip-button">Save memory</button>
+        <button type="button" id="memory-delete" class="text-button">Forget</button>
+        <button type="button" id="memory-insert" class="button button-primary compact">Add to draft</button>
+      </div>
+      <p id="memory-status" role="status"></p>
     </div>
   </dialog>
 

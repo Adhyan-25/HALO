@@ -2096,11 +2096,14 @@ function renderResponseActions(responseText, source) {
   quote.type = "button";
   quote.title = "Quote selected text or the full response in your draft";
   quote.addEventListener("mousedown", event => event.preventDefault());
-  quote.onclick = () => {
+  function selectedAnswer() {
     const selection = window.getSelection();
     const content = actions.previousElementSibling;
-    const selected = selection?.rangeCount && content?.contains(selection.anchorNode) && content.contains(selection.focusNode)
+    return selection?.rangeCount && content?.contains(selection.anchorNode) && content.contains(selection.focusNode)
       ? selection.getRangeAt(0).toString().trim() : "";
+  }
+  quote.onclick = () => {
+    const selected = selectedAnswer();
     const goal = form.elements.goal;
     const block = (selected || responseText).replace(/^/gm, "> ");
     const next = (goal.value ? goal.value + "\n\n" : "") + block + "\n\n";
@@ -2108,14 +2111,23 @@ function renderResponseActions(responseText, source) {
       showNotice("Select a shorter passage or shorten your draft. Nothing was added.");
       return;
     }
-    if (selected) selection.removeAllRanges();
+    if (selected) window.getSelection().removeAllRanges();
     goal.value = next;
     goal.dispatchEvent(new Event("input", {bubbles:true}));
     goal.focus();
     goal.setSelectionRange(next.length,next.length);
     goal.scrollTop = goal.scrollHeight;
   };
-  actions.append(copy, quote, feedback);
+  actions.append(copy, quote);
+  if (!privateChat) {
+    const remember = element("button", "assistant-remember", "Remember");
+    remember.type = "button";
+    remember.title = "Review selected text or this answer before saving";
+    remember.addEventListener("mousedown", event => event.preventDefault());
+    remember.onclick = () => openMemories(selectedAnswer() || responseText);
+    actions.append(remember);
+  }
+  actions.append(feedback);
   if (source) {
     const model = element("span", "answer-source", source);
     model.title = source;
@@ -2182,6 +2194,7 @@ function updateChatModeControls() {
   privateChatToggle.querySelector("span").textContent = privateChat ? "Exit incognito" : "Incognito";
   privateChatToggle.setAttribute("aria-pressed", String(privateChat));
   document.querySelector("#skills-open").hidden = privateChat;
+  document.querySelector("#memory-open").hidden = privateChat;
   privateChatToggle.disabled = busy;
   document.querySelector("#private-chat-exit").disabled = busy;
   privateChatNote.hidden = !privateChat;
@@ -2700,6 +2713,94 @@ function setupOutline() {
 }
 setupOutline();
 
+document.querySelector("#memory-open").onclick = () => openMemories();
+function openMemories(candidate = "") {
+  if (privateChat) return;
+  const get = id => document.getElementById("memory-" + id);
+  const dialog = get("library"), list = get("list"), body = get("body");
+  if (dialog.open) return;
+  if (candidate.length > body.maxLength) return showNotice("Select a passage of up to 2,000 characters to remember.");
+  document.querySelector("#composer-tools").open = false;
+  const key = "halo.memories.v1";
+  let snapshot, notes, selected;
+  try {
+    snapshot = localStorage.getItem(key);
+    notes = JSON.parse(snapshot ?? "[]");
+    if (!Array.isArray(notes) || notes.length > 50 ||
+        notes.some(note => typeof note !== "string" || !note.trim() || note.length > body.maxLength)) throw Error();
+  } catch { return showNotice("Cannot read memories in this profile. Saved data was left untouched."); }
+  const status = message => { get("status").textContent = message; };
+  function display(index) {
+    list.value = selected = String(index);
+    body.value = notes[selected] ?? "";
+    get("delete").hidden = selected === "";
+    status("");
+  }
+  function render(index) {
+    list.replaceChildren(new Option("New memory",""));
+    notes.forEach((note,i) => list.add(new Option((i+1) + ". " + note.slice(0,70),String(i))));
+    display(index);
+  }
+  function discard() {
+    return body.value === (notes[selected] ?? "") || window.confirm("Discard unsaved memory changes?");
+  }
+  function commit(next,index,message) {
+    if (privateChat || !dialog.open) return;
+    try {
+      if (snapshot !== localStorage.getItem(key)) return status("Memories changed in another tab. Reopen to refresh.");
+      const data = next.length ? JSON.stringify(next) : null;
+      if (data) localStorage.setItem(key,data);
+      else localStorage.removeItem(key);
+      snapshot = data;
+      notes = next;
+      render(index);
+      status(message);
+    } catch { status("Could not update memories. Check browser storage."); }
+  }
+  list.onchange = () => {
+    if (discard()) display(list.value);
+    else list.value = selected;
+  };
+  get("save").onclick = () => {
+    const text = body.value.trim();
+    if (!text) return status("Enter something to remember.");
+    const index = selected === "" ? notes.length : Number(selected);
+    if (index >= 50) return status("Forget a memory first. This profile holds 50.");
+    if (notes.some((note,i) => i !== index && note === text)) return status("Already saved.");
+    const next = notes.slice();
+    next[index] = text;
+    commit(next,index,"Saved in this profile.");
+  };
+  get("delete").onclick = () => {
+    if (selected !== "" && window.confirm("Forget this memory? Copies in chats will remain."))
+      commit(notes.filter((_,i) => i !== Number(selected)),"","Memory removed.");
+  };
+  get("insert").onclick = () => {
+    if (privateChat || !dialog.open) return;
+    if (!body.value.trim()) return status("Enter a memory first.");
+    const goal = form.elements.goal;
+    const draft = (goal.value ? goal.value + "\n\n" : "") + "Context:\n" + body.value.trim();
+    if (draft.length > goal.maxLength) return status("Shorten your draft or memory. Nothing was added.");
+    dialog.close();
+    goal.value = draft;
+    goal.dispatchEvent(new Event("input",{bubbles:true}));
+    goal.focus();
+    goal.setSelectionRange(draft.length,draft.length);
+  };
+  get("close").onclick = () => { if (discard()) dialog.close(); };
+  dialog.oncancel = event => { if (!discard()) event.preventDefault(); };
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    notes = [];
+    snapshot = null;
+    render("");
+  };
+  render(candidate || !notes.length ? "" : 0);
+  if (candidate) body.value = candidate;
+  dialog.showModal();
+  (candidate || !notes.length ? body : list).focus();
+}
+
 function setupJump() {
   const dialog = document.querySelector("#jump");
   const input = dialog.querySelector("input");
@@ -2721,7 +2822,7 @@ function setupJump() {
       };
       results.append(button);
     };
-    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"], ["My skills","skills-open"],
+    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"], ["My skills","skills-open"], ["Saved memories","memory-open"],
       ["Choose model","primary-trigger"], ["Settings","settings-open"]]) {
       const target = document.getElementById(id);
       if (!target.disabled && !target.hidden && matches(title.toLowerCase())) add(title, "Tool", target);

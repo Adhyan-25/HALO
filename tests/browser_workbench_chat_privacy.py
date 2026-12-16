@@ -62,7 +62,18 @@ def test_page(browser, base, width):
         page.wait_for_function("last => !busy && selectedRun?.id !== last && selectedRun?.status === 'completed'", arg=last)
 
     send("First fixture question")
+    before_memory = len(outbound)
+    page.locator("#trace .assistant-remember").click()
+    memory = page.locator("#memory-body")
+    assert memory.input_value() == "Fixture reply."
+    assert page.evaluate("localStorage.getItem('halo.memories.v1')") is None
+    memory.fill("Synthetic preference 384")
+    page.locator("#memory-save").click()
+    assert page.locator("#memory-library").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#memory-close").click()
+    assert len(outbound) == before_memory
     send("Second fixture question")
+    assert all("Synthetic preference" not in (data or "") for _, data in outbound)
     original = db_rows()
     assert len(original) == 2 and original[-1]["conversation_id"] == original[0]["conversation_id"]
     page.locator("#goal").fill("unsent draft")
@@ -120,6 +131,19 @@ def test_page(browser, base, width):
         page.get_by_role("button", name="Close Workbench menu").click()
 
     page.locator("#composer-tools > summary").click()
+    page.locator("#memory-open").click()
+    assert memory.input_value() == "Synthetic preference 384"
+    memory.fill("Revised preference")
+    page.locator("#memory-save").click()
+    page.locator("#memory-close").click()
+    page.locator("#goal").fill("Draft")
+    page.keyboard.press("Control+k")
+    page.locator("#jump input").fill("saved memories")
+    page.locator("#jump-results button").click()
+    page.locator("#memory-insert").click()
+    assert page.locator("#goal").input_value() == "Draft\n\nContext:\nRevised preference"
+    page.locator("#goal").fill("")
+    page.locator("#composer-tools > summary").click()
     page.get_by_role("button", name="Incognito", exact=True).click()
     assert page.locator("#private-chat-note").is_visible()
     assert "Cloud models still receive" in page.locator("#private-chat-note").inner_text()
@@ -129,6 +153,7 @@ def test_page(browser, base, width):
         observations: JSON.stringify(routingPrefs.samples()),
         evidence: JSON.stringify([...workbenchContractEvidence.entries()]),
     })""")
+    assert page.locator("#memory-open").evaluate("el=>el.hidden")
     assert page.locator("#skills-open").evaluate("el=>el.hidden")
     page.keyboard.press("Control+k")
     page.locator("#jump input").fill("my skills")
@@ -137,6 +162,7 @@ def test_page(browser, base, width):
     out_before = len(outbound)
     send("First " + PRIVATE_TOKEN)
     send("Second " + PRIVATE_TOKEN)
+    assert page.locator(".assistant-remember").count() == 0
     assert page.evaluate("activeChatId === null && activeChatTitle === ''")
     assert page.locator("#previous-turns").get_by_text("First " + PRIVATE_TOKEN).is_visible()
     assert db_rows() == db_before
@@ -159,6 +185,12 @@ def test_page(browser, base, width):
     page.wait_for_function("() => typeof historyBackendReady !== 'undefined' && historyBackendReady")
     assert page.locator("#private-chat-note").is_hidden()
     assert page.locator("#goal").input_value() == ""
+    page.locator("#composer-tools > summary").click()
+    page.locator("#memory-open").click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#memory-delete").click()
+    assert page.evaluate("localStorage.getItem('halo.memories.v1')") is None
+    page.locator("#memory-close").click()
     assert page.evaluate("(token) => !JSON.stringify(runs).includes(token)", PRIVATE_TOKEN)
     assert db_rows() == db_before
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
