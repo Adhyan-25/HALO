@@ -2,7 +2,7 @@
 
 ## Sidebar projects
 
-Open **Projects** below Search and choose **+** to create a project. A GitHub repository is optional. Enter `owner/repository` for a shortcut that opens GitHub. Choose **GitHub sync** separately when you want to work with repository files.
+Open **Projects** below Search and choose **+** to create a project. A GitHub repository is optional. Pick a repository or enter `owner/repository` for a shortcut that opens GitHub. Choose **GitHub sync** separately when you want to work with repository files.
 
 - **Chats**. Choose **+** beside a folder to start a chat inside it. Move a saved conversation from its **⋯** menu. Pin a chat to bring it to the top of its folder. Click the folder name to collapse or expand the list. **Show more** reveals older chats.
 - **Files**. Hover over a folder or focus its controls and open **⋯**. Choose **Link folder** and select a directory. Link additional directories the same way. Open a listed folder to browse its files. Use **New file** or the editor’s **+** to create a draft and **Save** to write it.
@@ -12,7 +12,18 @@ Open **Projects** below Search and choose **+** to create a project. A GitHub re
 
 ## GitHub sync
 
-Choose **Projects → +** or open an existing project’s **⋯ → Connect GitHub**. Enter `owner/repository` or its GitHub URL and save. Open **⋯ → GitHub sync**. Sync actions are user controls. A project agent cannot approve a commit or push.
+Choose **Projects → +** or edit a project. Select **Sign in with GitHub**, finish in GitHub and choose a repository from **My repositories**. You can also enter a repository URL. Save the project and choose **⋯ → GitHub sync**.
+
+- **Windows** uses [GitHub CLI](https://cli.github.com/) for sign-in, the repository picker and draft pull requests. If you already signed in through the CLI, choose **My repositories** directly. Git itself still needs credentials for private clones and pushes.
+- **Hosted Workbench** shows a one-time code. Open GitHub from the panel, enter the code and review the permissions. Public access is the default. Including private repositories requests full GitHub repo scope. Signed-in operations pass through the HALO server. The encrypted browser session expires after an hour. **Disconnect GitHub** clears this browser session. Revoke the app in GitHub settings to withdraw authorization.
+
+### Branches and draft pull requests
+
+After connecting a checkout or pulling a repository, expand **Branches and worktrees**. On Windows, switch between local branches or create a new one from the displayed commit. For a separate working directory, enter a new branch name and choose **New isolated worktree**. Select an empty folder outside the checkout and review both paths. HALO connects to the new folder. Uncommitted edits stay in the original folder. Both folders share repository history.
+
+The web picker lists up to 100 remote branches. **Create branch** asks before creating a remote branch from the displayed commit. Publish pending edits before switching. A browser branch has no local Git worktree.
+
+After pushing, expand **Open draft pull request**. Set the destination branch, title and description. Check the source commit and destination before approving. HALO checks the published branch tip and links to the draft on GitHub. Merging stays on GitHub.
 
 ### Windows checkout
 
@@ -21,11 +32,11 @@ Choose **Projects → +** or open an existing project’s **⋯ → Connect GitH
 3. **Pull** downloads the current branch and advances a clean checkout only when it can fast-forward. Resolve conflicts, divergence or local changes in Git first.
 4. **Open editor** to create or edit files. To ask local agents for changes, close sync and use the connected folder in Workbench. Review and approve each edit. Reopen sync and **Refresh changes**.
 5. Select new or modified text files, write a one-line message and choose **Review commit**. Windows shows the proposed diff. **Allow once** commits locally. Existing staged work blocks this action. If Git fails after staging, inspect the index before retrying.
-6. Choose **Review push** separately. Check the repository, branch, commit and diff in the Windows prompt. Approving sends one commit to the matching branch. HALO refuses a mismatched remote or a branch whose tip is not the parent of the reviewed commit. Use Git directly for multiple unpublished commits, merges, deletions, binary files or pull requests. There is no force push.
+6. Choose **Review push** separately. Check the repository, branch, commit and diff in the Windows prompt. Approving sends one commit to the matching branch. HALO refuses a mismatched remote or a branch whose tip is not the parent of the reviewed commit. Use Git directly for multiple unpublished commits, merges, deletions, or binary files. Publishing a new branch requires separate approval and a parent commit at an existing remote branch tip. There is no force push.
 
 ### Browser workspace
 
-**Pull** reads the default branch and file list directly from GitHub. Opening a file fetches its contents. Public reads can work without a token. For private reads or publishing, use a fine-grained GitHub token restricted to that repository with the appropriate Contents access. Writes require read and write access. Enter the token only in the sync dialog. HALO sends it directly to GitHub and clears the field on close.
+**Pull** starts with the default branch. Opening a file fetches its contents. Public reads work without signing in. You can also use a fine-grained token for a single repository. A manual token takes precedence, goes directly to GitHub and clears when the dialog closes. Grant Contents access for file operations and Pull requests write access for drafts.
 
 Open the editor and save changes to stage them in this tab. Regular UTF-8 text files up to 128 KiB are supported. Close the editor, enter a message, choose **Prepare commit** and review the before and after text. **Approve preparation** keeps the draft in the tab. **Review push → Approve push** asks for a final confirmation. GitHub creates the commit and advances the branch together only if the expected branch tip still matches. Branch protection and token permissions still apply.
 

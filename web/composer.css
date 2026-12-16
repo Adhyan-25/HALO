@@ -945,3 +945,14 @@ html[data-theme=dark] .sidebar-project-menu { background:#302c2b; color:#f7f4f3;
 #sync-status[data-error=true] { color:var(--danger,#c05540); }
 #github-sync pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--paper-band); padding:12px; font-size:13px; }
 #sync-push { margin-left:auto; }
+
+#github-sync details { border:1px solid var(--line-soft); padding:12px; border-radius:12px; }
+#github-sync summary { cursor:pointer; font-weight:550; }
+#github-sync details[open] > :not(summary), .github-account > * { margin-top:10px; }
+.github-account { display:grid; gap:2px; min-width:0; }
+.github-account [hidden] { display:none !important; }
+.github-account :is(input,select) { max-width:100%; min-width:0; }
+.github-account small { overflow-wrap:anywhere; line-height:1.5; }
+.github-account strong { user-select:all; }
+.chat-project-dialog { overflow:auto; max-height:90dvh; }
+#sync-link:not([hidden]) { display:block; }

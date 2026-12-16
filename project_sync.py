@@ -1,5 +1,6 @@
 """User-operated GitHub sync. Never callable as a model tool."""
 import os
+import json
 import re
 import shutil
 import subprocess
@@ -120,7 +121,102 @@ def _commit(folder, repo, branch, head, paths, message):
     return _git(root,"rev-parse","HEAD")
 
 
-def request(folder, body):
+def _gh():
+    exe = shutil.which("gh")
+    if not exe:
+        raise Refused("Install GitHub CLI from cli.github.com, then restart HALO.")
+    return exe
+
+
+def _api(endpoint, payload=None):
+    command = [_gh(), "api", "--hostname", "github.com", endpoint]
+    if payload is not None:
+        command.extend(["--method", "POST", "--input", "-"])
+    try:
+        run = subprocess.run(command, input=json.dumps(payload).encode() if payload is not None else b"",
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=40,
+                             creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    except subprocess.TimeoutExpired:
+        raise Refused("GitHub timed out. Check GitHub before retrying.") from None
+    if run.returncode:
+        raise Refused("Check GitHub CLI sign-in, repository access and branch names. A pull request may already exist.")
+    return json.loads(run.stdout)
+
+
+def account(body, approve):
+    action, page = body.get("action"), body.get("page",1)
+    if type(page) is not int or not 1 <= page <= 1000:
+        raise Refused("Invalid repository page.")
+    if action == "github-login":
+        if not approve("GitHub.com","GitHub CLI","Sign in to GitHub",
+                       "Open the GitHub CLI sign-in window. Finish in your browser. GitHub CLI manages the saved login."):
+            raise Refused("Sign-in cancelled.")
+        subprocess.Popen([_gh(),"auth","login","--hostname","github.com","--web","--git-protocol","https"],
+                         creationflags=getattr(subprocess,"CREATE_NEW_CONSOLE",0))
+        return {"started": True}
+    if action != "github-repos" or not approve("GitHub.com","GitHub CLI","List repositories",
+            f"Use the active GitHub CLI account to show repository names and visibility in Workbench (page {page})."):
+        raise Refused("Repository access declined.")
+    user = _api("user")
+    rows = _api(f"user/repos?sort=updated&per_page=100&page={page}")
+    return {"login":user["login"],"repos":[{"name":r["full_name"],"private":r["private"]} for r in rows]}
+
+
+def _branch(name):
+    if (not isinstance(name,str) or not BRANCH.fullmatch(name) or ".." in name or name == "HEAD"
+            or any(not part or part.startswith(".") or part.endswith((".lock",".")) for part in name.split("/"))):
+        raise Refused("Use a valid branch name, such as feature/search.")
+    return name
+
+
+def _change_branch(folder, repo, action, branch, head, name, destination):
+    root = folder.root
+    name = _branch(name)
+    if action != "worktree" and _files(root)[1]:
+        raise Refused("Commit your changes first or create an isolated worktree.")
+    if action == "worktree":
+        if not destination or destination.root == root or root in destination.root.parents or any(destination.root.iterdir()):
+            raise Refused("Select an empty folder outside the checkout.")
+        detail = f"Create a new branch and checkout in {destination.root}. Only committed files are included. The checkouts share Git history."
+    else:
+        detail = "Create a local branch and switch to it." if action == "branch" else "Switch to the selected local branch."
+    _approve(folder,{"branch":"Create branch","switch":"Switch branch","worktree":"Create isolated worktree"}[action],
+             f"{repo}\nFrom {branch} · {head}\nTo {name}\n{detail}")
+    if _head(root) != (branch,head):
+        raise Refused("The checkout changed. Refresh before trying again.")
+    if action == "worktree":
+        with destination.directory(()) as dest:
+            if any(dest.iterdir()):
+                raise Refused("The destination is no longer empty.")
+            _git(root,"worktree","add","-b",name,str(dest),head)
+        return destination
+    if _files(root)[1]:
+        raise Refused("The working tree changed during approval.")
+    if action == "branch":
+        _git(root,"switch","--no-overwrite-ignore","-c",name,head)
+    else:
+        _git(root,"switch","--no-overwrite-ignore","--no-guess",name)
+    folder.editor_revisions.clear()
+    folder.agent_originals.clear()
+    return folder
+
+
+def _pull_request(folder, repo, branch, head, body):
+    base = _branch(body.get("base"))
+    _branch(branch)
+    title, description = body.get("title"), body.get("description","")
+    if (base == branch or not isinstance(title,str) or not 1 <= len(title.strip()) <= 200
+            or not isinstance(description,str) or len(description)>4000 or "\n" in title or "\r" in title):
+        raise Refused("Enter a title and a different base branch.")
+    _approve(folder,"Publish draft pull request",f"{repo}\n{branch} · {head} → {base}\n\n{title}\n\n{description}\n\nThis will not merge or push files.")
+    if _head(folder.root) != (branch,head) or _api(f"repos/{repo}/git/ref/heads/{branch}")["object"]["sha"] != head:
+        raise Refused("The branch has changed. Push the reviewed commit before opening a pull request.")
+    result = _api(f"repos/{repo}/pulls",dict(head=branch,base=base,title=title,body=description,draft=True))
+    return int(result["number"])
+
+
+def request(folder, body, destination=None):
+    extra = {}
     repo, action = body.get("repo"), body.get("action")
     if not isinstance(repo,str) or not REPO.fullmatch(repo) or len(repo)>150:
         raise Refused("Set a GitHub owner/repository in Edit project.")
@@ -133,16 +229,24 @@ def request(folder, body):
             if _git(root,"ls-remote","--get-url",url) != url:
                 raise Refused("Git would rewrite the clone URL. Use the exact GitHub address.")
             _git(root,"clone","--single-branch","--",url,".")
-        elif action not in ("status","pull","commit","push"):
+        elif action not in ("status","pull","commit","push","branch","switch","worktree","pr"):
             raise Refused("Unknown sync action.")
         elif action == "status":
             _approve(folder,"Inspect local Git changes",repo + "\nRead branch, revision and eligible filenames. No network access.")
         branch, head = _head(root)
         url = _origin(root,repo)
         target = "refs/heads/" + branch
-        if action in ("commit","pull","push") and (body.get("head"),body.get("branch")) != (head,branch):
+        if action not in ("status","clone") and (body.get("head"),body.get("branch")) != (head,branch):
             raise Refused("Branch changed. Refresh before proceeding.")
-        if action == "commit":
+        if action in ("branch","switch","worktree"):
+            folder = _change_branch(folder,repo,action,branch,head,body.get("name"),destination)
+            root = folder.root
+            branch, head = _head(root)
+            if action == "worktree":
+                extra["checkout"] = dict(id=folder.token,name=root.name,path=str(root))
+        elif action == "pr":
+            extra["pr"] = _pull_request(folder,repo,branch,head,body)
+        elif action == "commit":
             head = _commit(folder,repo,branch,head,body.get("files"),body.get("message"))
         elif action == "pull":
             if _files(root)[1]:
@@ -167,10 +271,17 @@ def request(folder, body):
             detail = _git(root,"show","--no-ext-diff","--no-textconv","--format=fuller",head)
             _approve(folder,"Push one commit to GitHub",f"{url}\n{target}\n{detail}")
             remote = _git(root,"ls-remote","--refs",url,target).split()
-            if not remote or remote[0] != parent:
+            if not remote:
+                heads = _git(root,"ls-remote","--heads",url).splitlines()
+                if not any(line.startswith(parent+"\t") for line in heads):
+                    raise Refused("Publish a new branch from a commit already on GitHub.")
+                _approve(folder,"Create remote branch and push",f"{url}\nNew branch {branch} · {head}")
+            elif remote[0] != parent:
                 raise Refused("GitHub must be exactly one commit behind. Refresh and reconcile changes in Git.")
             if _head(root) != (branch,head) or _origin(root,repo) != url:
                 raise Refused("Branch or origin changed during review.")
             _git(root,"push","--no-follow-tags","--recurse-submodules=no",url,head+":"+target)
         files, dirty = _files(root)
-        return dict(head=head,branch=branch,files=files,dirty=dirty)
+        branches = _git(root,"for-each-ref","--format=%(refname:strip=2)","refs/heads/").splitlines()
+        return dict(head=head,branch=branch,files=files,dirty=dirty,
+                    branches=[name for name in branches if BRANCH.fullmatch(name)],**extra)

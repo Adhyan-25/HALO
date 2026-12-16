@@ -1,4 +1,107 @@
-/* GitHub session data lives only while the sync dialog is open. No model tools. */
+let githubSignedIn = false;
+
+async function githubGateway(payload) {
+  const response = await fetch("/api/github",{method:"POST",headers:{"Content-Type":"application/json","X-HALO-GitHub":"1"},
+    body:JSON.stringify(payload),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(45000)});
+  if (response.status===401) githubSignedIn=false;
+  const result = await response.json().catch(()=>({error:"Use the hosted Workbench for GitHub sign-in."}));
+  if (!response.ok || result.error) throw Error(result.error || "GitHub sync failed.");
+  if (typeof result.signedIn==="boolean") githubSignedIn=result.signedIn;
+  return result;
+}
+
+function githubAccountControls(dialog,repoInput,nameInput) {
+  const desktop = !documentUI("choose-project").hidden;
+  const box=element("div","github-account");
+  const note=element("small","field-note");
+  note.setAttribute("role","status");
+  const scope=element("select","");
+  scope.setAttribute("aria-label","GitHub access");
+  scope.add(new Option("Public repositories","public"));
+  scope.add(new Option("Include private repositories (full repo access)","private"));
+  const choices=element("select","");
+  choices.setAttribute("aria-label","Choose GitHub repository");
+  choices.hidden=true;
+  choices.onchange=()=>{
+    if (!choices.value) return;
+    repoInput.value=choices.value;
+    if (!nameInput.value.trim()) nameInput.value=choices.value.split("/")[1];
+    repoInput.dispatchEvent(new Event("input",{bubbles:true}));
+  };
+  let page=1;
+  function button(text,run) {
+    const b=element("button","chip-button",text);
+    b.type="button";
+    b.onclick=async()=>{
+      if (box.dataset.busy || privateChat) return;
+      box.dataset.busy="yes";
+      note.textContent="Connecting…";
+      try { await run(); }
+      catch (error) { note.textContent=error.message; }
+      finally { delete box.dataset.busy; update(); }
+    };
+    return b;
+  }
+  async function list(n) {
+    const data=desktop ? await folderRequest({action:"github-repos",page:n}) : await githubGateway({page:n});
+    if (!desktop) githubSignedIn=true;
+    if (n===1) choices.replaceChildren(new Option("Choose repository…",""));
+    for (const r of data.repos) choices.add(new Option(r.name+(r.private?" · Private":""),r.name));
+    page=n;
+    choices.hidden=false;
+    more.hidden=data.repos.length<100;
+    note.textContent=(data.login ? "@"+data.login+" · " : "")+(choices.length-1)+" repositories";
+  }
+  const login=button("Sign in with GitHub",async()=>{
+    if (desktop) {
+      await folderRequest({action:"github-login"});
+      note.textContent="Finish GitHub CLI sign-in, then choose My repositories.";
+      return;
+    }
+    const start=await githubGateway({action:"start",privateRepos:scope.value==="private"});
+    const link=element("a","","Open GitHub");
+    link.href="https://github.com/login/device";
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+    note.replaceChildren(link," and enter ",element("strong","",start.code),". Keep this panel open.");
+    let delay=Math.max(5,start.interval||5);
+    while (dialog.open && box.isConnected) {
+      await new Promise(done=>setTimeout(done,delay*1000));
+      if (!dialog.open || !box.isConnected) return;
+      const result=await githubGateway({action:"poll"});
+      if (result.slow) delay+=5;
+      if (!result.signedIn) continue;
+      note.textContent="Connected to GitHub.";
+      if (repoInput && dialog.open && box.isConnected) await list(1);
+      return;
+    }
+  });
+  const logout=button("Disconnect GitHub",async()=>{
+    await githubGateway({action:"disconnect"});
+    choices.replaceChildren();
+    more.hidden=choices.hidden=true;
+    note.textContent="Disconnected in this browser.";
+  });
+  const mine=button("My repositories",()=>list(1));
+  const more=button("Load more repositories",()=>list(page+1));
+  more.hidden=true;
+  function update() {
+    login.hidden=!desktop && githubSignedIn;
+    scope.hidden=desktop || githubSignedIn;
+    logout.hidden=desktop || !githubSignedIn;
+    mine.hidden=!desktop && !githubSignedIn;
+  }
+  box.append(scope,login,logout);
+  if (repoInput) box.append(mine,choices,more);
+  box.append(note);
+  update();
+  if (!desktop && location.protocol==="https:") {
+    login.disabled=true;
+    githubGateway({action:"session"}).then(update).catch(()=>{}).finally(()=>{login.disabled=false;});
+  }
+  return box;
+}
+
 function openGitHubSync(project, rememberFolder) {
   const dialog = document.getElementById("github-sync");
   const get = id => document.getElementById("sync-"+id);
@@ -13,26 +116,30 @@ function openGitHubSync(project, rememberFolder) {
   const changes = new Map();
   const api = async (path, body) => {
     const token = get("token").value.trim();
+    if (!token && githubSignedIn) return githubGateway({repo,path,body});
     const headers = {Accept:"application/vnd.github+json"};
     if (body) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = "Bearer "+token;
-    const url = body ? "https://api.github.com/graphql" : "https://api.github.com/repos/"+repo+path;
+    const url = body && !path ? "https://api.github.com/graphql" : "https://api.github.com/repos/"+repo+path;
     const response = await fetch(url,{headers,method:body?"POST":"GET",body:body?JSON.stringify(body):undefined,
       cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});
     if (!response.ok) throw Error("GitHub returned "+response.status+". Check the repository, token permissions and branch rules.");
     return response.json();
   };
-  async function pull() {
+  async function pull(requested) {
     if (changes.size) throw Error("Publish your staged changes or close this session before pulling.");
-    if (!window.confirm("Read the default branch of "+repo+" from GitHub? Files download when opened.")) return;
+    if (!window.confirm("Read "+(requested||state?.branch||"the default branch")+" of "+repo+" from GitHub? Files download when opened.")) return status("Cancelled.");
     const info = await api("");
     if (info.full_name?.toLowerCase() !== repo.toLowerCase()) throw Error("Check the repository name and reconnect.");
-    const branch = info.default_branch;
+    const branch = requested || state?.branch || info.default_branch;
+    const refs = await api("/branches?per_page=100");
     const tip = await api("/commits/"+encodeURIComponent(branch));
     const listing = await api("/git/trees/"+tip.commit.tree.sha+"?recursive=1");
     if (listing.truncated) throw Error("This repository is too large for browser sync. Use HALO Desktop.");
     tree = new Map(listing.tree.map(entry => [entry.path,entry]));
-    state = {branch,head:tip.sha};
+    state = {branch,head:tip.sha,branches:[...new Set([branch,...refs.map(r=>r.name)])]};
+    get("base").value=info.default_branch;
+    get("link").hidden=true;
     status("Ready. Open the editor to make changes.");
   }
   function eligible(path) {
@@ -81,12 +188,23 @@ function openGitHubSync(project, rememberFolder) {
   async function native(action, extra={}) {
     if (!folder || folder !== projectFolder) throw Error("Choose the checkout again.");
     const result = await folderRequest({sync:folder.id,repo,action,branch:state?.branch,head:state?.head,...extra});
+    if (result.cancelled) return status("Cancelled.");
+    if (result.checkout) {
+      projectFolder = folder = {...result.checkout,expiresAt:Date.now()+1800000};
+      documentUI("project-name").textContent=folder.name;
+    }
+    if (state?.branch!==result.branch) {
+      get("link").hidden=true;
+      get("name").value="";
+    }
     state = result;
+    if (result.pr) showPR(result.pr);
     rememberFolder(folder.path);
     if (action === "commit") get("message").value = "";
     status(({clone:"Cloned into the selected folder.",pull:"Local checkout is up to date.",
       status:result.dirty ? "Select eligible new or modified text files to commit." : "Clean working tree.",
-      commit:"Committed locally. Review push to publish.",push:"Pushed to GitHub."})[action]);
+      commit:"Committed locally. Review push to publish.",push:"Pushed to GitHub.",
+      branch:"Local branch created.",switch:"Branch switched.",worktree:"Connected to the new worktree.",pr:"Draft pull request opened."})[action]);
   }
   async function connect(action) {
     if (action === "status" && projectFolder?.path && project.folders?.includes(projectFolder.path)
@@ -113,7 +231,12 @@ function openGitHubSync(project, rememberFolder) {
       && Date.now() < projectFolder.expiresAt ? "Use connected folder" : "Choose checkout";
     get("refresh").hidden = !desktop || !state;
     get("pull").hidden = desktop && !state;
-    get("edit").hidden = !state;
+    get("branches").hidden=get("request").hidden=!state;
+    get("worktree").hidden=!desktop;
+    get("branch-help").textContent=desktop ? "Switch local branches or choose an empty folder for an isolated checkout of the current commit." :
+      "Creates a branch on GitHub. For isolated filesystem worktrees, use Windows.";
+    get("refs").replaceChildren(...(state?.branches||[]).map(name=>new Option(name,name,false,name===state.branch)));
+    get("edit").hidden = !state || !!state.needsPull;
     get("caption").hidden = get("commit").hidden = !state;
     get("push").hidden = !state || (!desktop && !prepared);
     get("push").textContent = review === "push" ? "Approve push" : "Review push";
@@ -152,6 +275,49 @@ function openGitHubSync(project, rememberFolder) {
       }
     };
   }
+  function showPR(number) {
+    if (!Number.isInteger(number)) throw Error("Check GitHub for the pull request.");
+    const link=get("link");
+    link.href="https://github.com/"+repo+"/pull/"+number;
+    link.textContent="Open draft #"+number;
+    link.hidden=false;
+  }
+  function requireLogin() {
+    if (!githubSignedIn && !get("token").value.trim()) throw Error("Sign in with GitHub first.");
+  }
+  bind("switch",()=>{
+    const name=get("refs").value;
+    if (name===state.branch) return status("Already on this branch.");
+    return desktop ? native("switch",{name}) : pull(name);
+  });
+  for (const action of ["branch","worktree"]) bind(action,async()=>{
+    const name=get("name").value.trim();
+    if (!/^[\w][\w./-]{0,199}$/.test(name) || name.includes("..")) throw Error("Enter a valid new branch name.");
+    if (desktop) return native(action,{name});
+    requireLogin();
+    if (action!=="branch" || changes.size) throw Error("Publish or discard staged changes first.");
+    if (!confirm("Create "+repo+" · "+name+" on GitHub from "+state.branch+" at "+state.head+"?")) return status("Cancelled.");
+    await api("/git/refs",{ref:"refs/heads/"+name,sha:state.head});
+    state.branch=name;
+    state.branches.push(name);
+    get("link").hidden=true;
+    get("name").value="";
+    status("Created and switched to "+name+".");
+  });
+  bind("pr",async()=>{
+    const title=get("title-input").value.trim(), base=get("base").value.trim(), description=get("description").value;
+    if (!title || !base || base===state.branch) throw Error("Enter a title and a different base branch.");
+    if (desktop) return native("pr",{title,base,description});
+    requireLogin();
+    if (changes.size) throw Error("Publish your edits first.");
+    if (!confirm("Open a draft pull request on "+repo+"?\n"+state.branch+" · "+state.head+" → "+base+"\n\n"+title+"\n\n"+description))
+      return status("Cancelled.");
+    const tip=await api("/commits/"+encodeURIComponent(state.branch));
+    if (tip.sha!==state.head) throw Error("The branch moved. Pull and review the new commit.");
+    const result=await api("/pulls",{title,base,head:state.branch,body:description,draft:true});
+    showPR(result.number);
+    status("Draft pull request opened.");
+  });
   bind("clone",() => connect("clone"));
   bind("connect",() => connect("status"));
   bind("refresh",() => native("status"));
@@ -188,7 +354,7 @@ function openGitHubSync(project, rememberFolder) {
     if (desktop) return native("push");
     if (!prepared || prepared !== get("message").value.trim()) throw Error("Prepare your changes first.");
     if (review !== "push") { review = "push"; status("Review the destination and changes before publishing."); return; }
-    if (!get("token").value.trim()) throw Error("Enter a fine-grained token with Contents read and write access for this repository.");
+    requireLogin();
     if (!window.confirm("Create and publish “"+prepared+"” on "+repo+" · "+state.branch+"?")) {
       review = null; return status("Push cancelled.");
     }
@@ -202,7 +368,9 @@ function openGitHubSync(project, rememberFolder) {
         message:{headline:prepared},fileChanges:{additions}}}});
     const oid = result.data?.createCommitOnBranch?.commit?.oid;
     if (!oid) throw Error("GitHub declined the update. Check branch protection, write permission and whether the branch moved. Download drafts before closing.");
-    state = prepared = review = null;
+    state.head=oid;
+    state.needsPull=true;
+    prepared = review = null;
     changes.clear();
     tree.clear();
     get("message").value = "";
@@ -232,10 +400,16 @@ function openGitHubSync(project, rememberFolder) {
     get("message").oninput = dialog.oncancel = dialog.onclose = null;
   };
   get("repo").textContent = repo;
+  get("account").replaceChildren();
+  if (!desktop) get("account").append(githubAccountControls(dialog));
+  get("branches").open=get("request").open=false;
+  get("link").hidden=true;
+  get("base").value="main";
+  for (const field of ["name","title-input","description"]) get(field).value="";
   get("auth").hidden = desktop;
   get("help").textContent = desktop ?
     "Use a trusted folder. Installed Git uses your credentials and repository hooks. Windows asks before each sync action. Close this panel to work with local agents." :
-    "Pull loads the default branch. Edits stay in this tab until you approve publishing. A fine-grained token goes directly to GitHub and clears when this dialog closes.";
+    "Pull loads the selected branch or the default on first use. Edits stay in this tab until you approve publishing. A fine-grained token goes directly to GitHub and clears when this dialog closes.";
   status("");
   render();
   dialog.showModal();

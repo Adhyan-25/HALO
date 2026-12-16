@@ -134,3 +134,59 @@ class GitSync(unittest.TestCase):
             self.run_sync("commit",files=["hello.md"],message="fixture")
         self.assertEqual(self.git(self.local,"diff","--cached","--name-only"),"")
         self.assertEqual(self.git(self.local,"rev-parse","HEAD"),self.state["head"])
+
+
+    def test_branches_worktrees_and_pr(self):
+        self.allowed = False
+        with self.assertRaises(Refused):
+            self.run_sync("branch",name="review")
+        self.assertEqual(self.git(self.local,"branch","--show-current"),"main")
+        self.allowed = True
+        self.run_sync("branch",name="review")
+        self.assertEqual(self.state["branch"],"review")
+        self.run_sync("switch",name="main")
+        (self.local/"hello.md").write_text("uncommitted")
+        with self.assertRaises(Refused):
+            self.run_sync("switch",name="review")
+        target = self.base/"isolated"
+        target.mkdir()
+        other = Folder(target,self.review)
+        req = dict(self.state,repo="example/demo",action="worktree",name="feature/test")
+        self.allowed = False
+        with self.assertRaises(Refused):
+            sync.request(self.folder,req,other)
+        self.assertFalse(any(target.iterdir()))
+        self.allowed = True
+        self.state = sync.request(self.folder,req,other)
+        self.assertEqual(self.state["checkout"]["id"],other.token)
+        self.assertEqual(self.state["branch"],"feature/test")
+        self.assertEqual((target/"hello.md").read_text(),"first")
+        self.assertEqual((self.local/"hello.md").read_text(),"uncommitted")
+        self.folder = other
+        (target/"hello.md").write_text("branch only")
+        self.run_sync("commit",files=["hello.md"],message="branch test")
+        self.run_sync("push")
+        self.assertEqual(self.git(self.remote,"show","feature/test:hello.md"),"branch only")
+        self.assertEqual(self.git(self.remote,"show","main:hello.md"),"first")
+        with patch.object(sync,"_api") as api:
+            self.allowed = False
+            with self.assertRaises(Refused):
+                self.run_sync("pr",title="Fixture",base="main")
+            api.assert_not_called()
+            self.allowed = True
+            api.return_value = {"object":{"sha":"stale"}}
+            with self.assertRaises(Refused):
+                self.run_sync("pr",title="Fixture",base="main")
+            api.side_effect = [{"object":{"sha":self.state["head"]}},{"number":123}]
+            self.run_sync("pr",title="Fixture",base="main",description="Notes")
+            self.assertEqual(self.state["pr"],123)
+            api.assert_called_with("repos/example/demo/pulls",dict(title="Fixture",body="Notes",head="feature/test",base="main",draft=True))
+
+    def test_picker(self):
+        with patch.object(sync,"_api") as api:
+            with self.assertRaises(Refused):
+                sync.account(dict(action="github-repos"),lambda *_:False)
+            api.assert_not_called()
+            api.side_effect = [{"login":"fixture"},[{"full_name":"fixture/demo","private":True}]]
+            data = sync.account(dict(action="github-repos"),self.review)
+            self.assertEqual(data["repos"],[{"name":"fixture/demo","private":True}])

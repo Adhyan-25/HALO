@@ -18,6 +18,23 @@ def check(browser, origin, desktop):
     page.add_init_script("("+FIXTURE+")();")
     def route(r):
         req = r.request
+        if req.url == origin+"/api/github":
+            body=req.post_data_json
+            if body.get("action")=="start":
+                return r.fulfill(json={"code":"TEST-CODE","interval":5})
+            if body.get("action")=="poll":
+                return r.fulfill(json={"signedIn":True})
+            if "page" in body:
+                return r.fulfill(json={"repos":[{"name":"example/demo","private":True}]})
+            if body["path"]=="/git/refs":
+                writes.append(body)
+                return r.fulfill(json={"ref":body["body"]["ref"]})
+            if body["path"]=="/pulls":
+                writes.append(body)
+                return r.fulfill(json={"number":42})
+            if body["path"].startswith("/commits/"):
+                return r.fulfill(json={"sha":"b"*40})
+            return r.abort()
         if req.url == origin+"/api/project-folder":
             body = req.post_data_json
             native.append(body)
@@ -37,6 +54,8 @@ def check(browser, origin, desktop):
             assert req.url=="https://api.github.com/graphql"
             writes.append(req.post_data_json)
             data = {"data":{"createCommitOnBranch":{"commit":{"oid":"b"*40}}}}
+        elif "/branches?" in req.url:
+            data = [{"name":"main"}]
         elif "/commits/" in req.url:
             data = {"sha":"a"*40,"commit":{"tree":{"sha":"tree"}}}
         elif "/git/trees/" in req.url:
@@ -56,6 +75,13 @@ def check(browser, origin, desktop):
       renderChatSidebar();
     }""",desktop)
     p = page.locator
+    if not desktop:
+        page.evaluate("editChatProject(chatProjects[0])")
+        page.get_by_text("Sign in with GitHub",exact=True).click()
+        expect(p(".github-account strong")).to_have_text("TEST-CODE")
+        p('[aria-label="Choose GitHub repository"]').select_option("example/demo",timeout=12000)
+        expect(p('[placeholder="owner/repository"]')).to_have_value("example/demo")
+        p(".chat-project-dialog button[type=submit]").click()
     p('[aria-label="Project tools: Demo"]').click()
     p('[aria-label="GitHub sync"]').click()
     if desktop:
@@ -99,6 +125,25 @@ def check(browser, origin, desktop):
         payload=writes[0]["variables"]["input"]
         assert payload["expectedHeadOid"]=="a"*40 and payload["branch"]["repositoryNameWithOwner"]=="example/demo"
         assert base64.b64decode(payload["fileChanges"]["additions"][0]["contents"])==b"modified fixture"
+        p("#sync-token").fill("")
+        p("#sync-branches summary").click()
+        p("#sync-name").fill("topic/new")
+        page.once("dialog",lambda d:d.dismiss())
+        p("#sync-branch").click()
+        assert len(writes)==1
+        page.once("dialog",lambda d:d.accept())
+        p("#sync-branch").click()
+        expect(p("#sync-location")).to_contain_text("topic/new")
+        assert writes[-1]["body"]["sha"]=="b"*40
+        p("#sync-request summary").click()
+        p("#sync-title-input").fill("Review")
+        page.once("dialog",lambda d:d.dismiss())
+        p("#sync-pr").click()
+        assert len(writes)==2
+        page.once("dialog",lambda d:d.accept())
+        p("#sync-pr").click()
+        expect(p("#sync-link")).to_have_text("Open draft #42")
+        assert writes[-1]["body"]["draft"] and len(writes)==3
     p("#sync-close").click()
     expect(p("#sync-token")).to_have_value("")
     assert page.evaluate("!JSON.stringify(localStorage).includes('fixture-token') && !calls.length")

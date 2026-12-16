@@ -663,7 +663,8 @@
     <div class="settings-body">
       <strong id="sync-repo"></strong>
       <p class="field-note" id="sync-help"></p>
-      <label id="sync-auth">GitHub token<input id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Optional for public reads"></label>
+      <div id="sync-account"></div>
+      <label id="sync-auth">Optional manual GitHub token<input id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Optional for public reads"></label>
       <div class="skill-tools">
         <button type="button" id="sync-clone" class="chip-button">Clone into empty folder</button>
         <button type="button" id="sync-connect" class="chip-button">Choose checkout</button>
@@ -672,12 +673,31 @@
         <button type="button" id="sync-edit" class="chip-button">Open editor</button>
       </div>
       <p id="sync-location"></p>
+      <details id="sync-branches" hidden>
+        <summary>Branches and worktrees</summary>
+        <label>Switch branch<select id="sync-refs"></select></label>
+        <button type="button" id="sync-switch" class="chip-button">Switch branch</button>
+        <label>New branch<input id="sync-name" maxlength="200" placeholder="feature/search" autocomplete="off"></label>
+        <div class="skill-tools">
+          <button type="button" id="sync-branch" class="chip-button">Create branch</button>
+          <button type="button" id="sync-worktree" class="chip-button">New isolated worktree</button>
+        </div>
+        <p class="field-note" id="sync-branch-help"></p>
+      </details>
       <div id="sync-changes"></div>
       <label id="sync-caption">Commit message<input id="sync-message" maxlength="200" autocomplete="off" placeholder="Describe the change"></label>
       <div class="skill-tools">
         <button type="button" id="sync-commit" class="chip-button">Review commit</button>
         <button type="button" id="sync-push" class="button button-primary compact">Review push</button>
       </div>
+      <details id="sync-request" hidden>
+        <summary>Open draft pull request</summary>
+        <label>Base branch<input id="sync-base" maxlength="200" placeholder="main"></label>
+        <label>Title<input id="sync-title-input" maxlength="200" autocomplete="off"></label>
+        <label>Description<textarea id="sync-description" rows="3" maxlength="4000"></textarea></label>
+        <button id="sync-pr" type="button" class="chip-button">Review draft pull request</button>
+        <a id="sync-link" hidden target="_blank" rel="noopener noreferrer"></a>
+      </details>
       <p id="sync-status" role="status"></p>
     </div>
   </dialog>

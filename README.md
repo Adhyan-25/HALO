@@ -107,7 +107,7 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 Use **Projects → +** in the Workbench sidebar to group conversations. Choose **+** beside a project to start a chat, or use **⋯ → Move to project** on a saved chat. The project’s **⋯** menu lets you link folders, open the editor, create a file and edit the project name or GitHub link. [Project storage, permissions and browser support](docs/HALO_PROJECTS.md#sidebar-projects)
 
-For [GitHub sync](docs/HALO_PROJECTS.md#github-sync), add `owner/repository` to a project and choose **⋯ → GitHub sync**. Windows can clone or pull a checkout, open it for edits, commit selected files locally and ask again before pushing. The browser prepares changes in the current tab and publishes only after approval.
+In [GitHub sync](docs/HALO_PROJECTS.md#github-sync), sign in to pick a repository, work on a branch and review each push and draft pull request. Windows also supports isolated Git worktrees.
 
 Suppose a change to a date parser broke a test. In Windows Workbench, choose a local model, attach a trusted **Project folder** and choose a read-only review or **Parallel review, then build**.
 

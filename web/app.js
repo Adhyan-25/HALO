@@ -2412,7 +2412,7 @@ function editChatProject(project,group) {
   submit.type = "submit";
   actions.append(projectControl("Cancel","Cancel",() => dialog.close()),submit);
   panel.append(label);
-  if (!group) panel.append(repoLabel);
+  if (!group) panel.append(repoLabel,githubAccountControls(dialog,repo,input));
   panel.append(note,actions);
   panel.onsubmit = event => {
     event.preventDefault();

@@ -480,6 +480,8 @@ class Handler(BaseHTTPRequestHandler):
                     if self.path == "/api/project-folder":
                         if not getattr(self.server, "desktop", False) or not hasattr(self.server, "pick_project"):
                             return self.respond(404, {"error": "Choose a folder in HALO Desktop."})
+                        if isinstance(payload,dict) and payload.get("action") in ("github-login","github-repos"):
+                            return self.respond(200, project_sync.account(payload,self.server.review_project))
                         if payload in ({"action":"choose"}, {"action":"link"}):
                             selected = self.server.pick_project()
                             if not selected:
@@ -494,7 +496,16 @@ class Handler(BaseHTTPRequestHandler):
                         if isinstance(payload, dict) and "sync" in payload:
                             if not folder or not folder.matches(payload.get("sync")):
                                 return self.respond(400, {"error":"Choose the project folder again."})
-                            return self.respond(200, project_sync.request(folder, payload))
+                            destination = None
+                            if payload.get("action") == "worktree":
+                                selected = self.server.pick_project()
+                                if not selected:
+                                    return self.respond(200, {"cancelled":True})
+                                destination = project_tools.Folder(selected[0], self.server.review_project)
+                            result = project_sync.request(folder, payload, destination)
+                            if destination:
+                                self.server.project_folder = destination
+                            return self.respond(200, result)
                         if isinstance(payload, dict) and "editor" in payload:
                             if not folder or not folder.matches(payload.get("editor")):
                                 return self.respond(400, {"error":"Choose the project folder again."})
