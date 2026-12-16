@@ -5,7 +5,7 @@
   width: min(100%, 22rem);
   height: clamp(74px, 17vw, 104px);
   pointer-events: none;
-  background: url("./halo-logo.svg") center / 100% auto no-repeat !important;
+  background: var(--orbit-fallback, url("./halo-logo.svg")) center / 100% auto no-repeat !important;
 }
 .gold-orbit canvas { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
@@ -13,7 +13,7 @@
   .gold-orbit.is-drawn canvas { visibility: visible; }
 }
 body.home-page .gold-orbit {
-  background-image: url("./classic-halo-logo.svg") !important;
+  --orbit-fallback: url("./classic-halo-logo.svg");
 }
 body.home-page .gold-orbit canvas { height: calc(100% + 220px); }
 

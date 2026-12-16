@@ -31,6 +31,7 @@ def check(browser, origin, width):
     ring = page.locator("#home-hero-halo")
     expect(ring.locator("canvas")).to_have_css("visibility", "visible")
     expect(ring.locator("canvas")).to_have_css("animation-name", "none")
+    expect(ring).to_have_css("background-image", "none")
     assert ring.evaluate("el => getComputedStyle(el).pointerEvents === 'none'")
     assert ring.locator("canvas").evaluate("""async canvas => {
       const start = canvas.toDataURL();

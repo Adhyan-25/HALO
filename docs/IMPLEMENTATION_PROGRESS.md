@@ -33,7 +33,7 @@
 
 ### Home hero animation
 
-The gold ring animates in place in the Home hero. The navbar stays text-only at every scroll position. There is no entrance or travel transition. Reduced motion and forced colors keep a still mark.
+The gold ring animates in place in the Home hero. The static SVG is a fallback only. The browser handoff test checks that it disappears once the canvas is visible. The navbar stays text-only at every scroll position. There is no entrance or travel transition. Reduced motion and forced colors keep a still mark.
 
 ### Workbench start and template library
 
