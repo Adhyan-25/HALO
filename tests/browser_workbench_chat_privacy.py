@@ -61,6 +61,47 @@ def test_page(browser, base, width):
         page.get_by_role("button", name="Send edited prompt" if edit else "Send request", exact=True).click()
         page.wait_for_function("last => !busy && selectedRun?.id !== last && selectedRun?.status === 'completed'", arg=last)
 
+    # Schedules are local reminders. Advance a synthetic job by changing its stored deadline.
+    def schedules():
+        page.locator("#composer-tools > summary").click()
+        page.locator("#schedule-open").click()
+
+    def make_due():
+        page.evaluate("""() => {
+            const key = 'halo.schedules.v1', jobs = JSON.parse(localStorage.getItem(key));
+            jobs[0].at = Date.now() - 10 * 86400000;
+            localStorage.setItem(key,JSON.stringify(jobs));
+            refreshScheduleCount();
+        }""")
+
+    before_schedule = len(outbound)
+    page.locator("#goal").fill("Schedule fixture")
+    schedules()
+    page.locator("#schedule-copy").click()
+    page.locator("#schedule-save").click()
+    page.locator("#schedule-close").click()
+    make_due()
+    page.locator("#schedule-due").click()
+    page.locator("#schedule-list").get_by_text("Done").click()
+    assert page.evaluate("localStorage.getItem('halo.schedules.v1')") is None
+    page.locator("#schedule-copy").click()
+    page.locator("#schedule-repeat").select_option("7")
+    page.locator("#schedule-save").click()
+    assert page.locator("#schedule-list p").inner_text() == "Schedule fixture"
+    assert page.locator("#schedule-library").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#schedule-close").click()
+    assert page.locator("#schedule-due").is_hidden()
+    make_due()
+    page.locator("#goal").fill("Context")
+    page.locator("#schedule-due").click()
+    page.locator("#schedule-list").get_by_text("Add to draft").click()
+    assert page.locator("#goal").input_value() == "Context\n\nSchedule fixture"
+    page.locator("#schedule-due").click()
+    page.locator("#schedule-list").get_by_text("Done").click()
+    assert page.evaluate("Math.round((JSON.parse(localStorage.getItem('halo.schedules.v1'))[0].at-Date.now())/86400000)") == 4
+    page.locator("#schedule-close").click()
+    make_due()
+    assert len(outbound) == before_schedule
     send("First fixture question")
     before_memory = len(outbound)
     page.locator("#trace .assistant-remember").click()
@@ -153,6 +194,10 @@ def test_page(browser, base, width):
         observations: JSON.stringify(routingPrefs.samples()),
         evidence: JSON.stringify([...workbenchContractEvidence.entries()]),
     })""")
+    assert page.locator("#schedule-open").evaluate("el=>el.hidden")
+    assert page.locator("#schedule-due").is_hidden()
+    assert page.locator("#schedule-list").inner_text() == ""
+    assert all("Schedule fixture" not in (data or "") for _, data in outbound)
     assert page.locator("#memory-open").evaluate("el=>el.hidden")
     assert page.locator("#skills-open").evaluate("el=>el.hidden")
     page.keyboard.press("Control+k")
@@ -175,6 +220,11 @@ def test_page(browser, base, width):
         evidence: JSON.stringify([...workbenchContractEvidence.entries()]),
     })""") == persistent_state
     page.locator("#private-chat-exit").click()
+    page.locator("#schedule-due").click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#schedule-list").get_by_text("Delete").click()
+    assert page.evaluate("localStorage.getItem('halo.schedules.v1')") is None
+    page.locator("#schedule-close").click()
     assert page.locator("#private-chat-note").is_hidden()
     assert not page.get_by_text("Second " + PRIVATE_TOKEN, exact=True).count()
     page.locator("#composer-tools > summary").click()

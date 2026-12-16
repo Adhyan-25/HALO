@@ -840,26 +840,34 @@
 }
 
 #skills-open { margin-left:auto; flex:none; }
-:is(#skill-library,#memory-library) { width:min(640px,94vw); max-height:88dvh; background:var(--paper-input); color:var(--ink); }
-:is(#skill-library,#memory-library) .settings-body { display:grid; gap:14px; padding-top:14px; }
-:is(#skill-library,#memory-library) :is(p,label) { margin:0; line-height:1.5; }
-:is(#skill-library,#memory-library) label { display:grid; gap:5px; font-weight:500; font-size:.88rem; }
-:is(#skill-library,#memory-library) :is(input,textarea,select) { width:100%; min-width:0; box-sizing:border-box; color:var(--ink); background:var(--paper); font:400 1rem/1.45 var(--sans); border:1px solid var(--line-soft); border-radius:10px; padding:10px; }
-:is(#skill-library,#memory-library) textarea { resize:vertical; min-height:96px; }
+:is(#skill-library,#memory-library,#schedule-library) { width:min(640px,94vw); max-height:88dvh; background:var(--paper-input); color:var(--ink); }
+:is(#skill-library,#memory-library,#schedule-library) .settings-body { display:grid; gap:14px; padding-top:14px; }
+:is(#skill-library,#memory-library,#schedule-library) :is(p,label) { margin:0; line-height:1.5; }
+:is(#skill-library,#memory-library,#schedule-library) label { display:grid; gap:5px; font-weight:500; font-size:.88rem; }
+:is(#skill-library,#memory-library,#schedule-library) :is(input,textarea,select) { width:100%; min-width:0; box-sizing:border-box; color:var(--ink); background:var(--paper); font:400 1rem/1.45 var(--sans); border:1px solid var(--line-soft); border-radius:10px; padding:10px; }
+:is(#skill-library,#memory-library,#schedule-library) textarea { resize:vertical; min-height:96px; }
 #skills-fields { display:grid; gap:10px; }
 #skills-fields:empty, #skills-status:empty { display:none; }
 #skills-status { color:var(--muted); font-size:.875rem; }
 .skill-tools { display:flex; gap:8px 14px; align-items:center; flex-wrap:wrap; }
-:is(#skill-library,#memory-library) #skills-list { flex:1 1 185px; }
+:is(#skill-library,#memory-library,#schedule-library) #skills-list { flex:1 1 185px; }
 #skills-insert, #memory-insert { margin-left:auto; }
 #skills-delete, #memory-delete { color:var(--danger,#b53930); }
 @media(max-width:480px) {
   #skills-insert, #memory-insert { width:100%; }
-  :is(#skill-library,#memory-library) .settings-body { padding:12px; }
+  :is(#skill-library,#memory-library,#schedule-library) .settings-body { padding:12px; }
   #task-templates .dialog-head { gap:6px; padding-inline:12px; }
   #task-templates .dialog-head h2 { font-size:1rem; }
 }
 
 #memory-status:empty { display:none; }
 #memory-library label { min-width:0; }
-#memory-library .settings-body { grid-template-columns:minmax(0,1fr); }
+:is(#memory-library,#schedule-library) .settings-body { grid-template-columns:minmax(0,1fr); }
+
+#schedule-due { grid-column:1/-1; justify-self:start; color:var(--rust); }
+#schedule-library label { min-width:0; max-width:100%; }
+#schedule-list article { display:grid; gap:8px; padding:12px 0; border-bottom:1px solid var(--line-soft); }
+#schedule-list p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:9em; overflow:auto; }
+#schedule-list strong { font-size:.86rem; }
+#schedule-list .due { color:var(--rust); }
+#schedule-list:empty, #schedule-status:empty { display:none; }

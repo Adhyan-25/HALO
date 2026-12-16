@@ -2195,6 +2195,8 @@ function updateChatModeControls() {
   privateChatToggle.setAttribute("aria-pressed", String(privateChat));
   document.querySelector("#skills-open").hidden = privateChat;
   document.querySelector("#memory-open").hidden = privateChat;
+  document.querySelector("#schedule-open").hidden = privateChat;
+  refreshScheduleCount();
   privateChatToggle.disabled = busy;
   document.querySelector("#private-chat-exit").disabled = busy;
   privateChatNote.hidden = !privateChat;
@@ -2713,6 +2715,138 @@ function setupOutline() {
 }
 setupOutline();
 
+function scheduledPrompts() {
+  const snapshot = localStorage.getItem("halo.schedules.v1");
+  const jobs = JSON.parse(snapshot ?? "[]");
+  if (!Array.isArray(jobs) || jobs.length > 50 || jobs.some(job =>
+    typeof job?.text !== "string" || !job.text.trim() || job.text.length > 4000 ||
+    ![0,1,7].includes(job.days) || !Number.isSafeInteger(job.at) || job.at < 0 || job.at > 253402300799999))
+    throw Error("Invalid schedules");
+  return {snapshot, jobs:jobs.sort((a,b) => a.at-b.at)};
+}
+
+function refreshScheduleCount() {
+  const due = document.querySelector("#schedule-due");
+  let count = 0;
+  if (!privateChat) {
+    try { count = scheduledPrompts().jobs.filter(job => job.at <= Date.now()).length; }
+    catch { /* Storage availability is explained when opening the dialog. */ }
+  }
+  due.hidden = !count;
+  due.textContent = count ? count + (count === 1 ? " prompt due" : " prompts due") : "";
+}
+
+function openSchedules() {
+  const get = id => document.getElementById("schedule-" + id);
+  const dialog = get("library"), body = get("body"), time = get("time"), list = get("list");
+  const goal = form.elements.goal;
+  if (privateChat || dialog.open || dialog.onclose) return;
+  document.querySelector("#composer-tools").open = false;
+  let state;
+  try { state = scheduledPrompts(); }
+  catch { return showNotice("Cannot read schedules in this profile. Existing data was left untouched."); }
+  const status = message => { get("status").textContent = message; };
+  function save(jobs) {
+    if (privateChat || !dialog.open) return false;
+    try {
+      const key = "halo.schedules.v1";
+      if (state.snapshot !== localStorage.getItem(key)) {
+        status("Schedules changed in another tab. Reopen to refresh.");
+        return false;
+      }
+      const snapshot = jobs.length ? JSON.stringify(jobs) : null;
+      if (snapshot) localStorage.setItem(key,snapshot);
+      else localStorage.removeItem(key);
+      state = {snapshot,jobs:jobs.sort((a,b) => a.at-b.at)};
+      render();
+      refreshScheduleCount();
+      status("Schedule updated.");
+      return true;
+    } catch { status("Could not update schedules. Check browser storage."); return false; }
+  }
+  const discard = () => !body.value.trim() || window.confirm("Discard the unscheduled prompt?");
+  function render() {
+    list.replaceChildren();
+    for (const job of state.jobs) {
+      const due = job.at <= Date.now();
+      const row = element("article","");
+      const frequency = job.days === 7 ? "Weekly" : job.days ? "Daily" : "Once";
+      const actions = element("div","skill-tools");
+      row.append(element("strong",due ? "due" : "",(due ? "Due · " : "") + frequency + " · " +
+        new Date(job.at).toLocaleString()), element("p","",job.text),actions);
+      function action(label,run) {
+        const button = element("button","chip-button",label);
+        button.type = "button";
+        button.onclick = run;
+        actions.append(button);
+      }
+      action("Add to draft",() => {
+        const draft = goal.value ? goal.value + "\n\n" + job.text : job.text;
+        if (draft.length > goal.maxLength) return status("Shorten the current draft. Nothing was added.");
+        if (privateChat || !discard()) return;
+        dialog.close();
+        goal.value = draft;
+        goal.dispatchEvent(new Event("input",{bubbles:true}));
+        goal.focus();
+        goal.setSelectionRange(draft.length,draft.length);
+      });
+      const others = () => state.jobs.filter(item => item !== job);
+      if (due) action("Done",() => {
+        const next = others();
+        if (job.days) {
+          const date = new Date(job.at);
+          const now = new Date();
+          const elapsed = (Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) -
+            Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())) / 86400000;
+          date.setDate(date.getDate() + Math.floor(elapsed/job.days)*job.days);
+          if (date <= now) date.setDate(date.getDate()+job.days);
+          next.push({...job,at:date.getTime()});
+        }
+        save(next);
+      });
+      action("Delete",() => { if (window.confirm("Remove this prompt and all future reminders?")) save(others()); });
+      list.append(row);
+    }
+  }
+  get("copy").onclick = () => {
+    if (!goal.value.trim()) return status("The current draft is empty.");
+    if (discard()) body.value = goal.value;
+  };
+  get("save").onclick = () => {
+    const at = new Date(time.value).getTime();
+    if (!body.value.trim()) return status("Enter a prompt first.");
+    if (!time.validity.valid || !Number.isFinite(at) || at <= Date.now() || at > 253402300799999)
+      return status("Choose a future date and time.");
+    if (state.jobs.length >= 50) return status("Remove a schedule first. This profile holds 50.");
+    if (save([...state.jobs,{text:body.value.trim(),at,days:Number(get("repeat").value)}])) body.value = "";
+  };
+  get("close").onclick = () => { if (discard()) dialog.close(); };
+  dialog.oncancel = event => { if (!discard()) event.preventDefault(); };
+  const timer = setInterval(() => {
+    if (state.jobs.filter(job => job.at <= Date.now()).length !== list.querySelectorAll(".due").length) render();
+  },15000);
+  dialog.onclose = () => {
+    clearInterval(timer);
+    dialog.onclose = null;
+    state = null;
+    list.replaceChildren();
+    body.value = "";
+    status("");
+  };
+  const later = new Date(Date.now()+3600000);
+  time.value = new Date(later.getTime()-later.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  get("repeat").value = "0";
+  render();
+  dialog.showModal();
+}
+document.querySelector("#schedule-open").onclick = openSchedules;
+document.querySelector("#schedule-due").onclick = openSchedules;
+setInterval(refreshScheduleCount,30000);
+window.addEventListener("focus",refreshScheduleCount);
+window.addEventListener("storage",event => {
+  if (event.key === "halo.schedules.v1" || !event.key) refreshScheduleCount();
+});
+
 document.querySelector("#memory-open").onclick = () => openMemories();
 function openMemories(candidate = "") {
   if (privateChat) return;
@@ -2822,7 +2956,7 @@ function setupJump() {
       };
       results.append(button);
     };
-    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"], ["My skills","skills-open"], ["Saved memories","memory-open"],
+    for (const [title, id] of [["New chat","sidebar-new-chat"], ["Project editor","open-editor"], ["Task templates","browse-prompts"], ["My skills","skills-open"], ["Saved memories","memory-open"], ["Scheduled prompts","schedule-open"],
       ["Choose model","primary-trigger"], ["Settings","settings-open"]]) {
       const target = document.getElementById(id);
       if (!target.disabled && !target.hidden && matches(title.toLowerCase())) add(title, "Tool", target);

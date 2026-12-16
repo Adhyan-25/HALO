@@ -307,6 +307,7 @@
               <button type="button" id="remove-attached-image" aria-label="Remove attached image">×</button>
             </div>
             <p id="attachment-status" class="attachment-status" role="status"></p>
+            <button id="schedule-due" type="button" class="chip-button" aria-haspopup="dialog" hidden></button>
             <label class="field goal-field" for="goal">
               <span class="field-title sr-only">Your question</span>
               <textarea name="goal" id="goal" rows="1" autocomplete="off" required maxlength="4000" placeholder="Ask HALO anything…"></textarea>
@@ -331,6 +332,9 @@
                   </button>
                   <button class="text-button" type="button" id="open-editor" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14m4-10 3 3-3 3"/></svg><span>Project editor</span>
+                  </button>
+                  <button class="text-button" type="button" id="schedule-open" aria-haspopup="dialog" aria-controls="schedule-library">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span>Scheduled prompts</span>
                   </button>
                   <button class="text-button" type="button" id="memory-open" aria-haspopup="dialog" aria-controls="memory-library">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Saved memories</span>
@@ -647,6 +651,27 @@
         <p class="field-note">Requests are cloud attempts HALO recorded, including retries. HALO retains up to 50 runs. Token totals use reported counts only. Incognito and document analysis are excluded.</p>
         <a class="text-link" href="#history" id="workspace-usage-history">View history and OpenRouter limits</a>
       </details>
+    </div>
+  </dialog>
+
+  <dialog id="schedule-library" class="settings-dialog" aria-labelledby="schedule-title">
+    <header class="dialog-head">
+      <h2 id="schedule-title">Scheduled prompts</h2>
+      <button type="button" id="schedule-close" class="close-button" aria-label="Close schedules">&#215;</button>
+    </header>
+    <div class="settings-body">
+      <p class="field-note">Reminders appear here when Workbench is open. Prompts stay in plain text in this profile until removed. Nothing runs automatically.</p>
+      <div id="schedule-list"></div>
+      <label>Prompt<textarea id="schedule-body" rows="3" maxlength="4000" placeholder="Review this week’s project milestones"></textarea></label>
+      <div class="skill-tools">
+        <label>Next reminder (local time)<input type="datetime-local" id="schedule-time" required></label>
+        <label>Repeat<select id="schedule-repeat"><option value="0">Once</option><option value="1">Daily</option><option value="7">Weekly</option></select></label>
+      </div>
+      <div class="skill-tools">
+        <button id="schedule-copy" type="button" class="text-button">Use current draft</button>
+        <button id="schedule-save" type="button" class="button button-primary compact">Schedule</button>
+      </div>
+      <p role="status" id="schedule-status"></p>
     </div>
   </dialog>
 

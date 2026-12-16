@@ -4,6 +4,10 @@
 
 HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional. With a model connected, choose **Learn**, **Write** or **Code** in a new chat to try a sample prompt. Edit it before sending.
 
+Choose **+ → Scheduled prompts** or search with **Ctrl+K** to set a one-time, daily or weekly reminder. Write a prompt or use the current draft. Only text is saved. Files, permissions and model settings stay out of the reminder. Up to 50 prompts are stored in plain text in this profile, separately from chat history. Anyone sharing the profile can read them.
+
+When a prompt is due, open the reminder above the composer. **Add to draft** appends the text for review. Check your model, attachments and chat before sending. **Done** removes a one-time prompt or advances a recurring prompt to the next future occurrence in local time. **Delete** cancels the whole series. Missed reminders appear once when you return. Incognito hides reminders. HALO does not run scheduled prompts unattended or issue system notifications.
+
 Choose **Remember** beneath a reply to review the selected passage or the entire answer before saving. Open **+ → Saved memories** or search with **Ctrl+K** to write, edit or forget notes. Choose **New memory** to create another note. **Add to draft** copies only the current note. Review your draft and model before sending. HALO never adds memories automatically.
 
 Each browser or desktop profile can store 50 plain-text notes of up to 2,000 characters each. Anyone with access to the profile can read them. Avoid secrets. Incognito hides memories. Deleting a chat leaves notes intact, and forgetting a note leaves previously sent copies in chats.
