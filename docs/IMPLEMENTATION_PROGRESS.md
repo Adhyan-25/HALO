@@ -2,6 +2,11 @@
 
 ## Current handoff
 
+### Workbench performance and maintenance
+
+- [x] Replace the 30-second reminder poll and 15-second dialog poll with one timer for the next deadline. No reminder timer runs in Incognito or without a future deadline. Refresh on focus, storage changes, local edits and mode changes. Cap long delays at the browser timer limit.
+- [x] Share composer insertion and overflow handling across quotes, memories and reminders. Browser checks cover live deadlines, completed reminders, draft preservation and Incognito. See [Workbench usage](../README.md#reuse-text-and-schedule-reminders).
+
 ### Reusable skills and related coverage
 
 - [x] Workbench skills inspired by [Hermes skill documents](https://github.com/NousResearch/hermes-agent/blob/main/tools/skills_tool.py). Create, edit, delete and export local instructions. Import a single Markdown file, fill in named fields, and insert into a draft. Browser and Windows profiles are separate. No automatic loading or execution.

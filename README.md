@@ -4,23 +4,13 @@
 
 HALO is a desktop and web assistant. Pick one model for a direct reply, or let **Smart routing** divide a task among eligible models, pass results between steps and check the answer. You can start with a plain prompt. Files and citations are optional. With a model connected, choose **Learn**, **Write** or **Code** in a new chat to try a sample prompt. Edit it before sending.
 
-Choose **+ → Scheduled prompts** or search with **Ctrl+K** to set a one-time, daily or weekly reminder. Write a prompt or use the current draft. Only text is saved. Files, permissions and model settings stay out of the reminder. Up to 50 prompts are stored in plain text in this profile, separately from chat history. Anyone sharing the profile can read them.
+## Find what you need
 
-When a prompt is due, open the reminder above the composer. **Add to draft** appends the text for review. Check your model, attachments and chat before sending. **Done** removes a one-time prompt or advances a recurring prompt to the next future occurrence in local time. **Delete** cancels the whole series. Missed reminders appear once when you return. Incognito hides reminders. HALO does not run scheduled prompts unattended or issue system notifications.
-
-Choose **Remember** beneath a reply to review the selected passage or the entire answer before saving. Open **+ → Saved memories** or search with **Ctrl+K** to write, edit or forget notes. Choose **New memory** to create another note. **Add to draft** copies only the current note. Review your draft and model before sending. HALO never adds memories automatically.
-
-Each browser or desktop profile can store 50 plain-text notes of up to 2,000 characters each. Anyone with access to the profile can read them. Avoid secrets. Incognito hides memories. Deleting a chat leaves notes intact, and forgetting a note leaves previously sent copies in chats.
-
-To reuse instructions, choose **Browse templates → My skills** or search for **My skills** with **Ctrl+K**. Write a skill or import a Markdown file, review the instructions and use `{{audience}}` for a field you fill in each time. **Save skill** stores the name and instructions in plain text in this browser profile. Anyone sharing the profile can read them. **Add to draft** inserts the completed instructions for review before sending. Check your model before sending sensitive information.
-
-You can save up to 50 skills with 3,800 characters each. Export a Markdown copy to move between the website and desktop. Import reads the body and a simple name from the header. HALO does not execute skill scripts or load linked files. Incognito hides My skills. Clearing chat history leaves skills intact. Delete them in My skills.
-
-Use **Find in chat** above the message box to jump to an exchange. Select part of an answer and choose **Quote** to append it to your draft. With no selection, Quote adds the whole reply. Check the selected model before sending.
-
-Choose **Browse templates** under a new chat or find **Task templates** with **Ctrl+K**. Search 12 prompts, preview one and insert it into your draft. Replace the selected placeholder and review before sending.
-
-Use **Search** in the chat sidebar or **Ctrl+K** (**⌘K** on Mac) to find loaded chats by title or message and open tools. Use the arrow keys and Enter to choose a result. Search runs on your device.
+- **Start chatting** with [Windows setup](#windows-quick-start) or [web and cloud models](#web-and-cloud-models).
+- **Choose a model** with [direct selection](#choose-a-model-in-workbench) or [Smart routing](#try-smart-routing).
+- **Use Workbench** for [chat and privacy controls](#workbench), [reusable prompts](#reuse-text-and-schedule-reminders) and [documents](#documents-and-usage).
+- **Work on code** with the [project editor](#project-editor), [Windows project tools](#work-on-a-project-in-windows) or [CLI](docs/HALO_CLI.md).
+- **Contribute** by [running from source](#run-or-build-from-source) and [verifying changes](#verification).
 
 ## Windows quick start
 
@@ -168,6 +158,30 @@ Use **Local only** to keep all steps on your computer. Cloud steps can receive i
 | **Incognito** | Use **Tools → Incognito** for a chat that HALO keeps out of browser storage and its local database. Leaving incognito or reloading clears it. Cloud models still receive the prompts you send, and provider retention is separate. |
 | **Delete all history** | In **Settings → Advanced settings → Saved history**, choose **Delete all history** and confirm. The same action is available from **History**. It deletes saved chats, runs, and pins in this browser profile; on HALO Desktop, it also clears saved runs on this computer, including older runs not shown in the list. Accounts, settings, provider keys, and other browser profiles are unaffected. |
 
+### Find and reuse answers
+
+Open **Search** in the sidebar or press **Ctrl+K** (**⌘K** on Mac). Search runs locally across loaded chat titles, messages and tools. Use the arrow keys and Enter to open a result.
+
+Use **Find in chat** to jump to an exchange in the current conversation. Select part of a reply and choose **Quote** to append the passage to your draft. With no selection, HALO quotes the whole reply.
+
+### Reuse text and schedule reminders
+
+For a ready-made starting point, open **Browse templates** in a new chat or find **Task templates** with **Ctrl+K**. Preview a prompt, insert it and replace the highlighted placeholder.
+
+| What you want to do | Where to start | What gets saved |
+| --- | --- | --- |
+| Keep a preference or answer excerpt | Select text and choose **Remember**, or open **+ → Saved memories** and choose **New memory**. | One editable note of up to 2,000 characters. Use **Forget** to remove it. |
+| Reuse instructions with different inputs | Open **Browse templates → My skills**. Write instructions or import Markdown. Use `{{audience}}` for a fillable field. | A name and up to 3,800 characters of instructions. Field values stay out of saved and exported skills. |
+| Return to a prompt later | Open **+ → Scheduled prompts**. Type a prompt or choose **Use current draft**. Pick a local time and choose once, daily or weekly. | Up to 4,000 characters of prompt text and the schedule. Files, permissions and model settings stay out of reminders. |
+
+**Add to draft** appends text for review. Check the chat, attachments and model before sending. HALO never automatically inserts a memory, runs a skill or sends a scheduled prompt.
+
+**Reminder timing.** Open the due count above the composer. **Done** removes a one-time reminder or moves a recurring reminder to its next future occurrence. **Delete** cancels the series. Missed occurrences appear once when you return to Workbench. There are no system notifications.
+
+**Storage and privacy.** Each browser or desktop profile holds up to 50 items of each type in plain text. Anyone sharing the profile can read them. Avoid secrets. Incognito hides these tools. Clearing chat history leaves these items intact. Deleting an item leaves copies already sent in chats.
+
+**Moving skills.** Export a Markdown file and import it in the other profile. HALO reads the body and a simple name from the header. It does not execute scripts or load linked files.
+
 ## Documents and usage
 
 - **Ask about notes:** Choose **+ → Attach files** and select up to six text, Markdown, or searchable PDF files. **Source mode** quotes matching passages with file, page, or line references. It does not call a model, use your chat history, or upload your notes. Scanned PDFs need text recognition first. See [file limits and tips](docs/HALO_SOURCE_ATTACHMENTS.md).
@@ -191,7 +205,7 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 - **Compatibility checks:** Use **Add models → Developer diagnostics → Check harness compatibility** after configuring models. This shows available provider-declared structured-output support and any verified evidence from that Workbench session. The offline controller example uses a sample with bounded mock search and read tools. This is not a live multi-model agent: the checks do not grant shell, Git, write, or file-upload access to a model.
 - **Optional comparisons:** [Compare models and usage](https://halo-adhyan-25.vercel.app/workbench#compare) in Workbench (live requests can incur charges). The compatibility page also offers an offline simulator and synthetic workflow replay; neither measures live quality, usage, or prices. The [reasoning effort explorer](web/effort.html) and [plans and API costs comparison](web/plan-comparison.html) show documented settings and a dated pricing snapshot.
-- **Projects:** The [read-only Projects preview](docs/HALO_PROJECTS.md) can show approved text files and local Git branch/commit metadata on supported POSIX systems started with `--project-root`. It does not run Git, write files, or upload your folder. Project access is unavailable in hosted HALO and Windows Desktop. The Windows GGUF folder picker only locates model files.
+- **Projects:** The [read-only Projects preview](docs/HALO_PROJECTS.md) can show approved text files and local Git branch/commit metadata on supported POSIX systems started with `--project-root`. It does not run Git, write files, or upload your folder. The hosted app has no access to a local project folder. On Windows, use [Project folder](#work-on-a-project-in-windows) for approved actions. The GGUF folder picker only locates model files.
 
 ## CLI and Pi tools
 
@@ -268,6 +282,7 @@ python tests/browser_public_release.py
 python tests/browser_local_model_setup.py
 python tests/browser_local_model_fit.py
 python tests/browser_workbench_model_mode.py
+python tests/browser_workbench_chat.py
 python tests/browser_workbench_chat_privacy.py
 python tests/browser_workbench_clear_history.py
 python tests/browser_workbench_documents.py

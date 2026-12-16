@@ -2074,6 +2074,18 @@ function renderStep(step) {
 }
 
 const answerText = new WeakMap();
+function appendToDraft(text, report, overflowMessage, beforeInsert) {
+  const goal = form.elements.goal;
+  const draft = goal.value ? goal.value + "\n\n" + text : text;
+  if (draft.length > goal.maxLength) return report(overflowMessage);
+  if (beforeInsert?.() === false) return;
+  goal.value = draft;
+  goal.dispatchEvent(new Event("input", {bubbles:true}));
+  goal.focus();
+  goal.setSelectionRange(draft.length,draft.length);
+  goal.scrollTop = goal.scrollHeight;
+}
+
 function renderResponseActions(responseText, source) {
   const actions = element("div", "assistant-actions");
   const copy = element("button", "assistant-copy");
@@ -2104,19 +2116,10 @@ function renderResponseActions(responseText, source) {
   }
   quote.onclick = () => {
     const selected = selectedAnswer();
-    const goal = form.elements.goal;
     const block = (selected || responseText).replace(/^/gm, "> ");
-    const next = (goal.value ? goal.value + "\n\n" : "") + block + "\n\n";
-    if (next.length > goal.maxLength) {
-      showNotice("Select a shorter passage or shorten your draft. Nothing was added.");
-      return;
-    }
-    if (selected) window.getSelection().removeAllRanges();
-    goal.value = next;
-    goal.dispatchEvent(new Event("input", {bubbles:true}));
-    goal.focus();
-    goal.setSelectionRange(next.length,next.length);
-    goal.scrollTop = goal.scrollHeight;
+    appendToDraft(block + "\n\n", showNotice, "Select a shorter passage or shorten your draft. Nothing was added.", () => {
+      if (selected) window.getSelection().removeAllRanges();
+    });
   };
   actions.append(copy, quote);
   if (!privateChat) {
@@ -2196,7 +2199,6 @@ function updateChatModeControls() {
   document.querySelector("#skills-open").hidden = privateChat;
   document.querySelector("#memory-open").hidden = privateChat;
   document.querySelector("#schedule-open").hidden = privateChat;
-  refreshScheduleCount();
   privateChatToggle.disabled = busy;
   document.querySelector("#private-chat-exit").disabled = busy;
   privateChatNote.hidden = !privateChat;
@@ -2240,6 +2242,7 @@ document.querySelector("#cancel-prompt-edit").addEventListener("click", () => {
 function togglePrivateChat() {
   if (busy) return;
   privateChat = !privateChat;
+  refreshScheduleCount();
   document.querySelector("#composer-tools").open = false;
   startNewChat();
   updateChatModeControls();
@@ -2715,8 +2718,10 @@ function setupOutline() {
 }
 setupOutline();
 
+const SCHEDULE_KEY = "halo.schedules.v1";
+let scheduleTimer;
 function scheduledPrompts() {
-  const snapshot = localStorage.getItem("halo.schedules.v1");
+  const snapshot = localStorage.getItem(SCHEDULE_KEY);
   const jobs = JSON.parse(snapshot ?? "[]");
   if (!Array.isArray(jobs) || jobs.length > 50 || jobs.some(job =>
     typeof job?.text !== "string" || !job.text.trim() || job.text.length > 4000 ||
@@ -2725,15 +2730,25 @@ function scheduledPrompts() {
   return {snapshot, jobs:jobs.sort((a,b) => a.at-b.at)};
 }
 
-function refreshScheduleCount() {
+// Wake at the next deadline. Browser timers accept at most a signed 32-bit delay.
+function refreshScheduleCount(state) {
+  clearTimeout(scheduleTimer);
+  scheduleTimer = undefined;
   const due = document.querySelector("#schedule-due");
-  let count = 0;
-  if (!privateChat) {
-    try { count = scheduledPrompts().jobs.filter(job => job.at <= Date.now()).length; }
-    catch { /* Storage availability is explained when opening the dialog. */ }
+  if (!privateChat && !state) {
+    try { state = scheduledPrompts(); }
+    catch { /* Opening the dialog explains unavailable storage. */ }
   }
+  const jobs = privateChat ? [] : state?.jobs ?? [];
+  const now = Date.now();
+  const next = jobs.findIndex(job => job.at > now);
+  const count = next < 0 ? jobs.length : next;
+  if (next >= 0) scheduleTimer = setTimeout(refreshScheduleCount, Math.min(jobs[next].at - now, 2147483647));
   due.hidden = !count;
   due.textContent = count ? count + (count === 1 ? " prompt due" : " prompts due") : "";
+  const dialog = document.querySelector("#schedule-library");
+  if (dialog.open && state && !privateChat) dialog.dispatchEvent(
+    new CustomEvent("schedulechange", {detail:{snapshot:state.snapshot,count}}));
 }
 
 function openSchedules() {
@@ -2749,7 +2764,7 @@ function openSchedules() {
   function save(jobs) {
     if (privateChat || !dialog.open) return false;
     try {
-      const key = "halo.schedules.v1";
+      const key = SCHEDULE_KEY;
       if (state.snapshot !== localStorage.getItem(key)) {
         status("Schedules changed in another tab. Reopen to refresh.");
         return false;
@@ -2759,7 +2774,7 @@ function openSchedules() {
       else localStorage.removeItem(key);
       state = {snapshot,jobs:jobs.sort((a,b) => a.at-b.at)};
       render();
-      refreshScheduleCount();
+      refreshScheduleCount(state);
       status("Schedule updated.");
       return true;
     } catch { status("Could not update schedules. Check browser storage."); return false; }
@@ -2781,14 +2796,10 @@ function openSchedules() {
         actions.append(button);
       }
       action("Add to draft",() => {
-        const draft = goal.value ? goal.value + "\n\n" + job.text : job.text;
-        if (draft.length > goal.maxLength) return status("Shorten the current draft. Nothing was added.");
-        if (privateChat || !discard()) return;
-        dialog.close();
-        goal.value = draft;
-        goal.dispatchEvent(new Event("input",{bubbles:true}));
-        goal.focus();
-        goal.setSelectionRange(draft.length,draft.length);
+        appendToDraft(job.text, status, "Shorten the current draft. Nothing was added.", () => {
+          if (privateChat || !discard()) return false;
+          dialog.close();
+        });
       });
       const others = () => state.jobs.filter(item => item !== job);
       if (due) action("Done",() => {
@@ -2822,11 +2833,13 @@ function openSchedules() {
   };
   get("close").onclick = () => { if (discard()) dialog.close(); };
   dialog.oncancel = event => { if (!discard()) event.preventDefault(); };
-  const timer = setInterval(() => {
-    if (state.jobs.filter(job => job.at <= Date.now()).length !== list.querySelectorAll(".due").length) render();
-  },15000);
+  function updateDue(event) {
+    if (event.detail.snapshot !== state.snapshot) status("Schedules changed in another tab. Reopen to refresh.");
+    else if (event.detail.count !== list.querySelectorAll(".due").length) render();
+  }
+  dialog.addEventListener("schedulechange", updateDue);
   dialog.onclose = () => {
-    clearInterval(timer);
+    dialog.removeEventListener("schedulechange", updateDue);
     dialog.onclose = null;
     state = null;
     list.replaceChildren();
@@ -2841,10 +2854,10 @@ function openSchedules() {
 }
 document.querySelector("#schedule-open").onclick = openSchedules;
 document.querySelector("#schedule-due").onclick = openSchedules;
-setInterval(refreshScheduleCount,30000);
-window.addEventListener("focus",refreshScheduleCount);
+refreshScheduleCount();
+window.addEventListener("focus", () => refreshScheduleCount());
 window.addEventListener("storage",event => {
-  if (event.key === "halo.schedules.v1" || !event.key) refreshScheduleCount();
+  if (event.key === SCHEDULE_KEY || !event.key) refreshScheduleCount();
 });
 
 document.querySelector("#memory-open").onclick = () => openMemories();
@@ -2912,14 +2925,8 @@ function openMemories(candidate = "") {
   get("insert").onclick = () => {
     if (privateChat || !dialog.open) return;
     if (!body.value.trim()) return status("Enter a memory first.");
-    const goal = form.elements.goal;
-    const draft = (goal.value ? goal.value + "\n\n" : "") + "Context:\n" + body.value.trim();
-    if (draft.length > goal.maxLength) return status("Shorten your draft or memory. Nothing was added.");
-    dialog.close();
-    goal.value = draft;
-    goal.dispatchEvent(new Event("input",{bubbles:true}));
-    goal.focus();
-    goal.setSelectionRange(draft.length,draft.length);
+    appendToDraft("Context:\n" + body.value.trim(), status,
+      "Shorten your draft or memory. Nothing was added.", () => dialog.close());
   };
   get("close").onclick = () => { if (discard()) dialog.close(); };
   dialog.oncancel = event => { if (!discard()) event.preventDefault(); };

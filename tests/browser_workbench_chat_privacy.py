@@ -74,6 +74,19 @@ def test_page(browser, base, width):
             refreshScheduleCount();
         }""")
 
+    assert page.evaluate("scheduleTimer === undefined")
+    # A deadline updates the open list and composer without user interaction.
+    page.evaluate("""() => {
+        localStorage.setItem(SCHEDULE_KEY, JSON.stringify([{text:"Timer fixture",days:0,at:Date.now()+1500}]));
+        refreshScheduleCount();
+    }""")
+    assert page.evaluate("scheduleTimer !== undefined")
+    schedules()
+    page.locator("#schedule-list .due").wait_for(timeout=5000)
+    assert page.locator("#schedule-due").text_content() == "1 prompt due"
+    assert page.evaluate("scheduleTimer === undefined")
+    page.locator("#schedule-list").get_by_text("Done").click()
+    page.locator("#schedule-close").click()
     before_schedule = len(outbound)
     page.locator("#goal").fill("Schedule fixture")
     schedules()
@@ -92,6 +105,12 @@ def test_page(browser, base, width):
     page.locator("#schedule-close").click()
     assert page.locator("#schedule-due").is_hidden()
     make_due()
+    page.locator("#goal").fill("x"*4000)
+    page.locator("#schedule-due").click()
+    page.locator("#schedule-list").get_by_text("Add to draft").click()
+    assert page.locator("#goal").input_value() == "x"*4000
+    assert "Nothing was added" in page.locator("#schedule-status").inner_text()
+    page.locator("#schedule-close").click()
     page.locator("#goal").fill("Context")
     page.locator("#schedule-due").click()
     page.locator("#schedule-list").get_by_text("Add to draft").click()
