@@ -1913,7 +1913,7 @@ providerDialog.addEventListener("close", () => {
 });
 
 // Preview just the user-facing string, even between JSON escape sequences.
-function localAnswerText(raw, plain) {
+function streamedAnswerText(raw, plain) {
   if (plain) return raw;
   const start = /^\s*(?:\x60{3}(?:json)?\s*)?\{\s*(?:"handoff"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?"answer"\s*:\s*"/i.exec(raw);
   if (!start) return "";
@@ -1922,7 +1922,7 @@ function localAnswerText(raw, plain) {
   catch { return ""; }
 }
 
-function localAnswerPreview() {
+function streamedAnswerPreview() {
   let box, frame, raw = "", shown = "";
   function clear() {
     cancelAnimationFrame(frame);
@@ -1939,7 +1939,7 @@ function localAnswerPreview() {
       frame = requestAnimationFrame(() => {
         frame = null;
         if (viewingSavedTrace || !activePrompt || !busy) return;
-        const text = localAnswerText(raw, plain);
+        const text = streamedAnswerText(raw, plain);
         if (!text || (text === shown && box?.isConnected)) return;
         if (!box?.isConnected) {
           box = element("section", "result-ticket");
@@ -1960,9 +1960,9 @@ function localAnswerPreview() {
   return { start, clear, received: () => Boolean(raw) };
 }
 
-async function readLocalRelayEvents(response, progress, onText) {
+async function readRelayEvents(response, progress, onText) {
   const reader = response.body?.getReader();
-  if (!reader) throw new Error("HALO did not provide the local model response.");
+  if (!reader) throw new Error("HALO did not provide the model response.");
   const decoder = new TextDecoder();
   let buffer = "", total = 0;
   try {
@@ -1970,7 +1970,7 @@ async function readLocalRelayEvents(response, progress, onText) {
       const { value, done } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > 2_500_000) throw new Error("The local model response exceeded the size limit.");
+      if (total > 2_500_000) throw new Error("The model response exceeded the size limit.");
       buffer += decoder.decode(value, {stream:true});
       for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
         const event = JSON.parse(buffer.slice(0, newline));
@@ -1982,7 +1982,7 @@ async function readLocalRelayEvents(response, progress, onText) {
           progress(event);
         } else if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
         else if (event.result) return event.result;
-        else if (typeof event.error === "string") return { error: event.error, code: event.code };
+        else if (typeof event.error === "string") return { error: event.error, code: event.code, status:event.status, rate_limit_scope:event.rate_limit_scope };
       }
     }
     throw new Error("The HALO connection closed before a model response arrived.");
@@ -2005,7 +2005,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     (local || runtimeInfo.server_providers?.[entry.provider]);
   if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const quickGreeting = context?.quickGreeting === true && entry.provider === "ollama";
-  const localEvents = localServerProvider && (entry.provider === "ollama" || (local && Boolean(onText)));
+  const relayEvents = Boolean(onText) || (localServerProvider && entry.provider === "ollama");
   const image = context?.image;
   progress("dispatch");
   const stopSSD = entry.provider === "ssd" && document.querySelector("#stop-ssd");
@@ -2017,8 +2017,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   try {
     res = await fetch("/api/relay", {
       signal: quickGreeting ? AbortSignal.timeout(35000) : context?.signal,
-      method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
-        ...(localEvents && onText ? {"X-HALO-Stream":"1"} : {}),
+      method: "POST", headers: { "Content-Type": "application/json", Accept: relayEvents ? "application/x-ndjson" : "application/json",
+        ...(relayEvents && onText ? {"X-HALO-Stream":"1"} : {}),
         ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
         ...(context?.desktopFrame ? {"X-HALO-Window":"1"} : {}),
         ...(image ? { "X-HALO-Image": "1" } : {}) },
@@ -2038,8 +2038,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
         throw new Error("The local model timed out. Try again once it has finished loading.");
       throw new Error("Could not reach HALO to send this model request.");
     });
-    const streamed = res.ok && localEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
-    data = streamed ? await readLocalRelayEvents(res, progress, onText) : await res.json().catch(() => null);
+    const streamed = res.ok && relayEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
+    data = streamed ? await readRelayEvents(res, progress, onText) : await res.json().catch(() => null);
   } finally {
     if (stopSSD) {
       stopSSD.hidden = true;
@@ -2049,7 +2049,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   if (!res.ok || !data || data.error) {
     const err = new Error(data?.error || `Provider request failed (${res.status}).`);
     err.code = data?.code;
-    if (entry.provider === "openrouter" && res.status === 429 && err.code === "OPENROUTER_THROTTLED") {
+    if (entry.provider === "openrouter" && (data?.status ?? res.status) === 429 && err.code === "OPENROUTER_THROTTLED") {
       err.rateLimitScope = ["account", "upstream"].includes(data.rate_limit_scope) ? data.rate_limit_scope : "unknown";
     }
     err.input_tokens = data?.code === "KEY_REQUIRED" ? 0 : null;
@@ -4553,7 +4553,7 @@ async function folderRequest(body, progress, signal) {
   const response = await fetch("/api/project-folder", {method:"POST", redirect:"error", signal,
     headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
   const result = progress && response.headers.get("content-type")?.startsWith("application/x-ndjson")
-    ? await readLocalRelayEvents(response, progress) : await response.json();
+    ? await readRelayEvents(response, progress) : await response.json();
   if (!response.ok || result.error) throw new Error(result.error || "Could not open that folder.");
   return result;
 }
@@ -4724,7 +4724,7 @@ async function callPiStage(entry, prompt, maxTokens, attachments, audit, tracker
     });
     if (attachments.project || attachments.team) {
       const result = tracker && response.headers.get("content-type")?.startsWith("application/x-ndjson")
-        ? await readLocalRelayEvents(response, tracker.update) : await response.json();
+        ? await readRelayEvents(response, tracker.update) : await response.json();
       audit.push(...(result.actions || []));
       if (!response.ok || result.error) throw new Error(result.error || "The project request stopped.");
       return result;
@@ -4892,13 +4892,11 @@ async function runExecution(compare, continuation = null, resume = null) {
       attachments.team = resume || teamAssignments(route.pinnedId);
     } catch (error) { showNotice(error.message); return; }
   }
-  const preview = localAnswerPreview();
-  function streamTarget(entry, stage) {
+  const preview = streamedAnswerPreview();
+  function streamTarget(stage) {
     if (compare || computer || agent || agentAttachment) return null;
     if (stage !== "reply" && stage !== "synthesize" && !(stage === "solve" && usageProgress?.plan?.length === 1)) return null;
-    if (PROVIDERS[entry.provider]?.localOnly) return preview.start(stage === "reply");
-    preview.clear();
-    return null;
+    return preview.start(stage === "reply");
   }
   const executeTask = async values => {
     const startedAt = performance.now();
@@ -4932,7 +4930,7 @@ async function runExecution(compare, continuation = null, resume = null) {
         if (!attempt || attempt.request_phases?.includes(phase)) return;
         (attempt.request_phases ??= []).push(phase);
         if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
-      }, privateRun, streamTarget(entry, stage)),
+      }, privateRun, streamTarget(stage)),
     onProgress: current => {
       if (agentAttachment) return;
       usageProgress = current;

@@ -229,11 +229,109 @@ function upstreamFailure(provider,status,raw) {
   return failure;
 }
 
-async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart, plainReply }) {
+// Parse complete SSE events even when the transport splits a UTF-8 character or line.
+async function* providerEvents(reader) {
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  let buffer = "", bytes = 0, lines = [];
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (!done && (bytes += value.byteLength) > 8_000_000) throw Error();
+    buffer += decoder.decode(value, {stream:!done});
+    if (done) buffer += "\n\n";
+    let end;
+    while ((end = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, end).replace(/\r$/, "");
+      buffer = buffer.slice(end + 1);
+      if (line.startsWith("data:")) lines.push(line.slice(5).trimStart());
+      else if (!line && lines.length) {
+        const data = lines.join("\n");
+        lines = [];
+        yield data;
+      }
+    }
+    if (done) return;
+  }
+}
+
+async function* cloudEvents(reader, {provider, model, cleanText, authSource}) {
+  let text = "", finish, ended = false, usage = {};
+  for await (const data of providerEvents(reader)) {
+    if (data === "[DONE]") {
+      ended = provider !== "anthropic" && provider !== "gemini";
+      break;
+    }
+    const event = JSON.parse(data);
+    if (event.error || event.type === "error") throw Error();
+    let delta;
+    if (provider === "gemini") {
+      const candidate = event.candidates?.[0];
+      model = event.modelVersion || model;
+      Object.assign(usage, event.usageMetadata);
+      finish = candidate?.finishReason || finish;
+      delta = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text || "").join("");
+    } else if (provider === "anthropic") {
+      if (event.type === "message_stop") { ended = true; break; }
+      model = event.message?.model || model;
+      Object.assign(usage, event.message?.usage, event.usage);
+      finish = event.delta?.stop_reason || finish;
+      if (event.delta?.type === "text_delta") delta = event.delta.text;
+    } else {
+      model = event.model || model;
+      Object.assign(usage, event.usage || event.x_groq?.usage);
+      const choice = event.choices?.[0];
+      finish = choice?.finish_reason || finish;
+      delta = choice?.delta?.content;
+    }
+    if (typeof delta === "string" && delta) {
+      text += delta;
+      yield {delta};
+    }
+  }
+  if (!finish || finish === "error" || (!ended && provider !== "gemini")) throw Error();
+  yield {result:{
+    text:cleanText(text), model, auth_source:authSource,
+    input_tokens:safeTokenCount(usage.promptTokenCount ?? usage.input_tokens ?? usage.prompt_tokens),
+    output_tokens:provider === "gemini" ? geminiOutputTokens(usage) : safeTokenCount(usage.output_tokens ?? usage.completion_tokens),
+    ...(["MAX_TOKENS","max_tokens","length"].includes(finish) ? {stop_reason:"output-limit"} : {}),
+  }};
+}
+
+function streamResponse(response, options) {
+  const reader = response.body.getReader();
+  const events = cloudEvents(reader, options);
+  const encoder = new TextEncoder();
+  const encode = event => encoder.encode(JSON.stringify(event) + "\n");
+  const body = new ReadableStream({
+    async pull(controller) {
+      try {
+        const {value, done} = await events.next();
+        if (!done) {
+          controller.enqueue(encode(value));
+          return;
+        }
+      } catch {
+        if (controller.desiredSize === null || controller.desiredSize === 0) return;
+        controller.enqueue(encode({error:"The cloud reply was interrupted. Try again.", status:502}));
+      }
+      controller.close();
+      await reader.cancel().catch(() => {});
+    },
+    async cancel() {
+      await reader.cancel().catch(() => {});
+      await events.return();
+    },
+  });
+  return new Response(body, {headers:{"Content-Type":"application/x-ndjson; charset=utf-8",
+    "Cache-Control":"private, no-store, no-transform","X-Content-Type-Options":"nosniff"}});
+}
+
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart, plainReply, stream, authSource }) {
   const systemPrompt = plainReply ? "Answer directly in text or Markdown."
     : "Return only a single valid JSON object with no markdown fences or extra text.";
   const cleanText = plainReply ? value => value.trim() : stripJsonFence;
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const streaming = response => stream && response.ok && response.headers.get("content-type")?.includes("text/event-stream");
+  const options = {provider, model, cleanText, authSource};
 
   if (provider === "anthropic") {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -248,11 +346,13 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
       body: JSON.stringify({
         model,
         max_tokens: maxOutputTokens,
+        ...(stream ? {stream:true} : {}),
         temperature: 0,
         system: systemPrompt,
         messages: [{ role: "user", content: prompt }],
       }),
     });
+    if (streaming(response)) return streamResponse(response, options);
     const raw = await response.text();
     if (!response.ok) {
       throw upstreamFailure(provider,response.status,raw);
@@ -271,7 +371,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
   }
 
   if (provider === "gemini") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
     const response = await fetch(url, {
       method: "POST",
       signal,
@@ -290,13 +390,14 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
         },
       }),
     });
+    if (streaming(response)) return streamResponse(response, options);
     const raw = await response.text();
     if (!response.ok) {
       throw upstreamFailure(provider,response.status,raw);
     }
     const data = JSON.parse(raw);
     const parts = data?.candidates?.[0]?.content?.parts;
-    const text = Array.isArray(parts) ? parts.map((part) => part?.text || "").join("") : "";
+    const text = Array.isArray(parts) ? parts.filter(part => !part?.thought).map((part) => part?.text || "").join("") : "";
     return {
       text: cleanText(text),
       input_tokens: safeTokenCount(data?.usageMetadata?.promptTokenCount),
@@ -347,6 +448,10 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     body.provider = { allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0, image: 0, audio: 0 } };
     body.plugins = ["web", "file-parser", "response-healing"].map(id => ({ id, enabled: false }));
   }
+  if (stream) {
+    body.stream = true;
+    if (provider !== "groq") body.stream_options = {include_usage:true};
+  }
   const response = await fetch(endpoints[provider], {
     method: "POST",
     redirect: "error",
@@ -354,6 +459,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     headers,
     body: JSON.stringify(body),
   });
+  if (streaming(response)) return streamResponse(response, options);
   const raw = await response.text();
   if (!response.ok) {
     if (provider === "openrouter" && response.status === 429) {
@@ -506,11 +612,12 @@ export async function POST(request) {
     if (!resolvedKey) return jsonResponse({ error: `No saved ${PROVIDER_LABELS[provider]} connection was found.`, code: "KEY_REQUIRED" }, 401);
   }
   try {
-    const result = await callUpstream({ provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart, plainReply: body.stage === "reply" });
-    return jsonResponse({
-      ...result,
-      auth_source: useSavedConnection || deviceToken ? "account" : "byok",
-    });
+    const authSource = useSavedConnection || deviceToken ? "account" : "byok";
+    const stream = request.headers.get("x-halo-stream") === "1" && request.headers.get("accept") === "application/x-ndjson"
+      && ["reply","solve","synthesize"].includes(body.stage);
+    const result = await callUpstream({ stream, authSource, provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart, plainReply: body.stage === "reply" });
+    if (result instanceof Response) return result;
+    return jsonResponse({...result, auth_source:authSource});
   } catch (error) {
     const status = error?.name === "TimeoutError" ? 504 : Number.isInteger(error?.status) ? error.status : 502;
     const message = error?.name === "TimeoutError"

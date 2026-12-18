@@ -150,12 +150,15 @@ def _http_error_detail(provider: str, exc: urllib.error.HTTPError) -> tuple[str,
     return f"{label} request failed (HTTP {exc.code}).{suffix}", code
 
 
-def _stream_reply(response, on_text, *, ollama=False):
+def _stream_reply(response, on_text, *, ollama=False, provider=None, requested=None):
     """Read bounded Ollama NDJSON or OpenAI-compatible SSE. Ignore reasoning and tool fields."""
     remaining = 8_000_000
     parts, usage, model, finish = [], {}, None, None
     while True:
         raw = response.readline(remaining + 1)
+        if not raw and provider == "gemini" and finish:
+            return {"modelVersion": model or requested, "usageMetadata": usage,
+                    "candidates": [{"finishReason": finish, "content": {"parts": [{"text": "".join(parts)}]}}]}
         remaining -= len(raw)
         if not raw or remaining < 0:
             raise ValueError("Incomplete or oversized stream")
@@ -167,20 +170,40 @@ def _stream_reply(response, on_text, *, ollama=False):
                 continue
             line = line[5:].strip()
             if line == b"[DONE]":
-                if not model or finish is None:
+                if provider in ("gemini", "anthropic") or not (model or requested) or finish in (None, "error"):
                     raise ValueError("Missing completion")
-                return {"model": model, "usage": usage, "choices": [
+                return {"model": model or requested, "usage": usage, "choices": [
                     {"message": {"content": "".join(parts)}, "finish_reason": finish}]}
         item = json.loads(line)
         if not isinstance(item, dict) or "error" in item:
             raise ValueError("Invalid stream")
-        if ollama:
+        if provider == "gemini":
+            model = item.get("modelVersion") or model
+            usage.update(item.get("usageMetadata") or {})
+            candidate = (item.get("candidates") or [{}])[0]
+            finish = candidate.get("finishReason") or finish
+            content = candidate.get("content") or {}
+            message = {"content": "".join(part.get("text", "") for part in content.get("parts", [])
+                                           if not part.get("thought"))}
+        elif provider == "anthropic":
+            kind = item.get("type")
+            delta = item.get("delta") or {}
+            if kind == "message_start":
+                model = item["message"].get("model")
+                usage.update(item["message"].get("usage") or {})
+            elif kind == "message_delta":
+                finish = delta.get("stop_reason") or finish
+                usage.update(item.get("usage") or {})
+            elif kind == "message_stop" and finish:
+                return {"model": model or requested, "usage": usage, "stop_reason": finish,
+                        "content": [{"type": "text", "text": "".join(parts)}]}
+            message = {"content": delta.get("text") if delta.get("type") == "text_delta" else None}
+        elif ollama:
             message = item.get("message", {})
         else:
             if item.get("model"):
                 model = item["model"]
-            if item.get("usage"):
-                usage = item["usage"]
+            usage = item.get("usage") or (item.get("x_groq") or {}).get("usage") or usage
             choices = item.get("choices")
             if not choices:
                 continue
@@ -287,7 +310,14 @@ def _openrouter_throttle(exc: urllib.error.HTTPError) -> dict[str, Any]:
 
 
 def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[str, Any],
-                   model: str, timeout: int = 45) -> dict[str, Any]:
+                   model: str, timeout: int = 45, *, on_text=None) -> dict[str, Any]:
+    if on_text:
+        if provider == "gemini":
+            url = url.replace(":generateContent", ":streamGenerateContent?alt=sse")
+        else:
+            body["stream"] = True
+            if provider in ("openrouter", "openai"):
+                body["stream_options"] = {"include_usage": True}
     request = urllib.request.Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -299,8 +329,10 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
                          if provider == "gemini" else
                          any(isinstance(message.get("content"), list) for message in body.get("messages", [])))
         open_request = (urllib.request.build_opener(_NoRedirect()).open
-                        if provider == "openrouter" or image_request else urllib.request.urlopen)
+                        if on_text or provider == "openrouter" or image_request else urllib.request.urlopen)
         with open_request(request, timeout=timeout) as response:
+            if on_text and "text/event-stream" in response.headers.get("Content-Type", ""):
+                return _stream_reply(response, on_text, provider=provider, requested=model)
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if provider == "openrouter" and exc.code == 429:
@@ -322,7 +354,7 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         err = ProviderError(f"{RELAY_LABELS.get(provider, provider)} is unavailable or timed out.", model=model)
         err.http_status = 504  # type: ignore[attr-defined]
         raise err from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (ValueError, KeyError, IndexError, AttributeError, TypeError, http.client.HTTPException):
         err = ProviderError(f"{RELAY_LABELS.get(provider, provider)} returned an invalid response.", model=model)
         err.http_status = 502  # type: ignore[attr-defined]
         raise err from None
@@ -767,6 +799,7 @@ def relay_stage(
     if guarded and not _verified_free_model(model):
         raise ValueError(ZERO_COST_ERROR)
 
+    stream_options = {"on_text": on_text} if on_text else {}
     system_prompt = ("Answer directly in text or Markdown." if plain_reply
                      else "Return only a single valid JSON object with no markdown fences or extra text.")
     if provider == "anthropic":
@@ -787,7 +820,7 @@ def relay_stage(
                     {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": desktop_frame}},
                     {"type": "text", "text": prompt}]}],
             },
-            model,
+            model, **stream_options,
         )
         parts = payload.get("content") or []
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
@@ -814,11 +847,11 @@ def relay_stage(
                 "contents": [{"role": "user", "parts": [{"text": prompt}] + ([image_part] if image_part else [])}],
                 "generationConfig": generation_config,
             },
-            model,
+            model, **stream_options,
         )
         candidates = payload.get("candidates") or []
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
         usage = payload.get("usageMetadata") or {}
         candidates_tokens = usage.get("candidatesTokenCount")
         thinking_tokens = usage.get("thoughtsTokenCount", 0)
@@ -873,7 +906,7 @@ def relay_stage(
             {"id": name, "enabled": False} for name in ("web", "file-parser", "response-healing")
         ]
     try:
-        payload = _relay_request(provider, OPENAI_COMPAT_URLS[provider], headers, compat_body, model)
+        payload = _relay_request(provider, OPENAI_COMPAT_URLS[provider], headers, compat_body, model, **stream_options)
     except ProviderError as exc:
         if guarded and not getattr(exc, "throttle", None):
             exc.args = (f"{exc} Free cloud could not complete this request. Try another verified free model or a local model.",)

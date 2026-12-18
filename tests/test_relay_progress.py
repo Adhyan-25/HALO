@@ -110,3 +110,21 @@ class RelayProgressTests(unittest.TestCase):
                              (False, b'data: {"choices":[{"delta":{"content":"unfinished"}}]}\n\n')]:
             with self.assertRaises(ValueError):
                 providers._stream_reply(io.BytesIO(data), lambda _: None, ollama=ollama)
+
+    def test_cloud_stream_filters_thoughts_and_keeps_usage(self):
+        events = [
+            {"candidates":[{"content":{"parts":[{"text":"secret","thought":True},{"text":"Hello"}]}}]},
+            {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"!"}]}}],
+             "usageMetadata":{"candidatesTokenCount":2}},
+        ]
+        data = io.BytesIO(b"".join(b"data: "+json.dumps(e).encode()+b"\r\n\r\n" for e in events))
+        parts = []
+        result = providers._stream_reply(data, parts.append, provider="gemini", requested="fixture")
+        self.assertEqual(parts, ["Hello","!"])
+        self.assertEqual(result["usageMetadata"]["candidatesTokenCount"], 2)
+        self.assertEqual(result["candidates"][0]["content"]["parts"], [{"text":"Hello!"}])
+
+    def test_cloud_stream_rejects_incomplete_result(self):
+        for provider in ("gemini", "anthropic", "openrouter"):
+            with self.assertRaises(ValueError):
+                providers._stream_reply(io.BytesIO(b'data: {}\n\n'), lambda _:None, provider=provider)

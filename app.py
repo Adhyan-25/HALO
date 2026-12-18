@@ -439,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             actions.stopped.set()
 
-    def stream_local_relay(self, args, digest, effort):
+    def stream_relay(self, args, digest, effort):
         event = self.start_events()
         try:
             event({"phase": "accepted"})
@@ -452,9 +452,10 @@ class Handler(BaseHTTPRequestHandler):
                 error = {"error": str(exc), "status": getattr(exc, "http_status", 502)}
                 if exc.code:
                     error["code"] = exc.code
+                error.update(getattr(exc, "throttle", None) or {})
                 event(error)
             except (ValueError, TypeError, UnicodeError):
-                event({"error": "The local model request was invalid or could not be prepared.", "status": 400})
+                event({"error": "The model request was invalid or could not be prepared.", "status": 400})
             else:
                 event({"result": result})
         except ConnectionAbortedError:
@@ -763,8 +764,9 @@ class Handler(BaseHTTPRequestHandler):
                 with relay_slot(provider, group) as admitted:
                     if not admitted:
                         return self.respond(409, {"error": "A model request is already running. Wait for it to finish."})
-                    if provider in ("ollama", "magnitude", "ssd") and self.headers.get("Accept") == "application/x-ndjson":
-                        return self.stream_local_relay(args, digest, effort)
+                    if self.headers.get("Accept") == "application/x-ndjson" and (
+                            provider in ("ollama", "magnitude", "ssd") or self.headers.get("X-HALO-Stream") == "1"):
+                        return self.stream_relay(args, digest, effort)
                     result = relay_stage(*args, expected_local_digest=digest, **effort)
                 return self.respond(200, result)
             except ProviderError as exc:

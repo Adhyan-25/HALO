@@ -40,6 +40,14 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
         new Response(JSON.stringify(data), {status, headers:{'Content-Type':'application/json'}});
       window.fetch = (url, options) => {
         if (url === '/api/relay' && options?.method === 'POST') {
+          if (!pendingCalls.length && options.headers["X-HALO-Stream"] === "1" && ["gemini","openrouter"].includes(provider)) {
+            const stream = new ReadableStream({start(controller) {
+              const send = event => controller.enqueue(new TextEncoder().encode(JSON.stringify(event)+"\\n"));
+              pendingCalls.push({request:JSON.parse(options.body),send,
+                finish(data) {send(data.error ? data : {result:data}); controller.close();}});
+            }});
+            return Promise.resolve(new Response(stream,{headers:{"Content-Type":"application/x-ndjson"}}));
+          }
           return new Promise(resolve => pendingCalls.push({
             request: JSON.parse(options.body),
             finish: (data, status) => resolve(json(data, status))
@@ -83,6 +91,10 @@ def verify(browser, base, provider, model, width, reduced_motion, fail=False, ef
     if reduced_motion:
         assert page.locator(".workflow-step-icon").evaluate("el => getComputedStyle(el).animationName") == "none"
 
+    if provider in ("gemini","openrouter"):
+        page.evaluate("""pendingCalls[0].send({delta:'{"answer":"Hi!'})""")
+        page.locator(".assistant-content").get_by_text("Hi!", exact=True).wait_for(timeout=5000)
+        assert page.evaluate("busy && !selectedRun")
     if fail:
         page.evaluate("(ms) => { window.fixtureClock += ms; }", elapsed)
         page.evaluate("pendingCalls[0].finish({error:'Fixture provider unavailable.'}, 503)")
