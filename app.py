@@ -12,6 +12,7 @@ import socket
 import sqlite3
 import threading
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +35,7 @@ import ram_engine
 WEB = Path(__file__).resolve().parent / "web"
 DATA = Path(os.environ.get("RELAY_DATA_DIR", Path.home() / ".relay-workbench"))
 RUN_LOCK = threading.Lock()
+_LOCAL_INVENTORY_OVERLAP = threading.BoundedSemaphore(2)
 
 
 class TeamCheckpoint:
@@ -243,10 +245,23 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(403, {"error": "Open Relay from its local address."})
         return False
 
-    def local_inventory(self):
-        cfg = settings()
-        return {"local_model": cfg["local_model"], "local_models": cfg["local_models"],
-                "local_model_versions": cfg["local_model_versions"], "magnitude_models": magnitude_models()}
+    def local_inventory(self, *, refresh_ollama=False):
+        def collect(read_gguf):
+            if refresh_ollama:
+                discover_local_model()
+            cfg = settings()
+            return {"local_model": cfg["local_model"], "local_models": cfg["local_models"],
+                    "local_model_versions": cfg["local_model_versions"], "magnitude_models": read_gguf()}
+
+        # These are independent, read-only loopback probes. Use at most two extra
+        # threads per process; overflow still gets a fresh, sequential inventory.
+        if not refresh_ollama or not _LOCAL_INVENTORY_OVERLAP.acquire(blocking=False):
+            return collect(magnitude_models)
+        try:
+            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="halo-inventory") as gguf:
+                return collect(gguf.submit(magnitude_models).result)
+        finally:
+            _LOCAL_INVENTORY_OVERLAP.release()
 
     def do_GET(self):
         if not self.local_request():
@@ -265,12 +280,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(503, {"available": False, "keys": {}})
         elif self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
-        elif self.path in ("/api/models", "/api/models?scope=ollama-versions"):
+        elif self.path == "/api/models":
+            self.respond(200, self.local_inventory(refresh_ollama=True))
+        elif self.path == "/api/models?scope=ollama-versions":
             discover_local_model()
-            if self.path == "/api/models":
-                self.respond(200, self.local_inventory())
-            else:
-                self.respond(200, {"local_model_versions": settings()["local_model_versions"]})
+            self.respond(200, {"local_model_versions": settings()["local_model_versions"]})
         elif self.path == "/api/updates" and getattr(self.server, "updater", None):
             self.respond(200, self.server.updater.snapshot())
         elif self.path == "/api/relay":
