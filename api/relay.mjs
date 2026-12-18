@@ -325,11 +325,11 @@ function streamResponse(response, options) {
     "Cache-Control":"private, no-store, no-transform","X-Content-Type-Options":"nosniff"}});
 }
 
-async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart, plainReply, stream, authSource }) {
+async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart, plainReply, stream, authSource, clientSignal }) {
   const systemPrompt = plainReply ? "Answer directly in text or Markdown."
     : "Return only a single valid JSON object with no markdown fences or extra text.";
   const cleanText = plainReply ? value => value.trim() : stripJsonFence;
-  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), clientSignal].filter(Boolean));
   const streaming = response => stream && response.ok && response.headers.get("content-type")?.includes("text/event-stream");
   const options = {provider, model, cleanText, authSource};
 
@@ -615,7 +615,7 @@ export async function POST(request) {
     const authSource = useSavedConnection || deviceToken ? "account" : "byok";
     const stream = request.headers.get("x-halo-stream") === "1" && request.headers.get("accept") === "application/x-ndjson"
       && ["reply","solve","synthesize"].includes(body.stage);
-    const result = await callUpstream({ stream, authSource, provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart, plainReply: body.stage === "reply" });
+    const result = await callUpstream({ stream, authSource, clientSignal:request.signal, provider, model, prompt, maxOutputTokens, apiKey: resolvedKey, guarded, reasoningEffort, imagePart, plainReply: body.stage === "reply" });
     if (result instanceof Response) return result;
     return jsonResponse({...result, auth_source:authSource});
   } catch (error) {

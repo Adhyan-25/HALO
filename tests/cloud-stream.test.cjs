@@ -69,3 +69,17 @@ test("interrupted cloud replies fail without exposing upstream details",async t=
   assert.doesNotMatch(event.error,/private/);
   assert.equal(event.result,undefined);
 });
+
+test("closing a partial reply cancels its cloud reader",async t=>{
+  let cancelled = false;
+  t.mock.method(globalThis,"fetch",async()=>new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"first"}}]}\n\n'));
+    },
+    cancel() { cancelled = true; },
+  }),{headers:{"Content-Type":"text/event-stream"}}));
+  const reader = (await request("openrouter")).body.getReader();
+  assert.deepEqual(JSON.parse(new TextDecoder().decode((await reader.read()).value)), {delta:"first"});
+  await reader.cancel();
+  assert.equal(cancelled,true);
+});

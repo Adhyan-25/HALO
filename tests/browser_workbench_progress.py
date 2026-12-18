@@ -267,6 +267,52 @@ def verify_local_request_events(browser, base, fail):
     page.close()
 
 
+def verify_stop(browser, base, early):
+    page = browser.new_page(viewport={"width":390,"height":820})
+    page.set_default_timeout(8000)
+    page.add_init_script("""
+      localStorage.setItem('halo.routing.pool.v1',JSON.stringify({"gemini:gemini-2.5-flash-lite":{enabled:true}}));
+      const original = window.fetch;
+      window.attempts = 0;
+      window.fetch = (url, opts) => {
+        if (url === '/api/relay' && opts?.method === "POST") {
+          attempts++;
+          window.requestSignal = opts.signal;
+          const body = new ReadableStream({
+            start(controller) {
+              window.nextPart = delta => controller.enqueue(new TextEncoder().encode(JSON.stringify({delta})+"\\n"));
+            },
+            cancel(){window.cancelled = true;}
+          });
+          return Promise.resolve(new Response(body,{headers:{"Content-Type":"application/x-ndjson"}}));
+        }
+        if (url === '/api/relay') return Promise.resolve(Response.json({runtime:'hosted'}));
+        if (url.startsWith('/api/')) return Promise.resolve(Response.json({}, {status:404}));
+        return original(url,opts);
+      };
+    """)
+    page.goto(base+"/workbench.html")
+    page.evaluate("()=>{providerKeyStore.set('gemini','fixture-key'); renderSlotControls(); syncForm();}")
+    page.locator("#goal").fill("Hi")
+    page.locator("#run-button").click()
+    page.wait_for_function("window.attempts===1")
+    stop = page.get_by_role("button",name="Stop generating",exact=True)
+    assert stop.is_visible() and not page.locator("#run-button").is_visible()
+    if not early:
+        page.evaluate("""nextPart('{"answer":"Keep this","handoff":"hidden')""")
+        page.locator(".assistant-content").get_by_text("Keep this",exact=True).wait_for()
+    stop.click()
+    page.wait_for_function("!busy && selectedRun?.stopped")
+    assert page.evaluate("attempts===1 && requestSignal.aborted && window.cancelled")
+    assert page.locator("#run-button").is_enabled() and not stop.is_visible()
+    assert page.evaluate("selectedRun.result===chatTurns.at(-1).answer")
+    assert page.evaluate("selectedRun.result") == ("" if early else "Keep this")
+    assert page.evaluate("loadLocalRuns().some(run=>run.stopped && run.result===selectedRun.result)")
+    assert not page.locator(".step-error").count()
+    page.close()
+    print("PASS Smart stop", "before first token" if early else "with saved answer")
+
+
 if __name__ == "__main__":
     assets = Path(__file__).resolve().parents[1] / "web"
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
@@ -283,6 +329,8 @@ if __name__ == "__main__":
                 verify(browser, base, "openrouter", "openrouter/free", 390, True, fail=True)
                 verify(browser, base, "gemini", "gemini-2.5-flash-lite", 390, False, theme="dark", reject_first=True)
                 verify(browser, base, "openrouter", "openrouter/free", 320, True, fail=True, theme="dark")
+                verify_stop(browser, base, True)
+                verify_stop(browser, base, False)
                 verify_local_request_events(browser, base, fail=False)
                 verify_local_request_events(browser, base, fail=True)
                 print("PASS local progress milestones and connection failure")

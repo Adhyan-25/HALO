@@ -138,7 +138,7 @@
 #ram-library { margin-top: .75rem; }
 #ram-library summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
 #ram-space { overflow-wrap: anywhere; }
-#stop-ssd[hidden], #run-button[hidden] { display: none; }
+#stop-generating[hidden], #stop-ssd[hidden], #run-button[hidden] { display: none; }
 #ram-model, #ram-files, #ram-catalog { min-width: 0; flex: 1 1 16rem; width: 100%; text-overflow: ellipsis; }
 #ram-choices { margin-block: 1rem .5rem; }
 #ram-ssd { margin-top: .5rem; }

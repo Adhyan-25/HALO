@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import relay_cancel
 import ram_engine
 import math
 from email.utils import parsedate_to_datetime
@@ -239,6 +240,7 @@ def _local_ollama_with_progress(body: dict[str, Any], model: str, timeout: int,
     try:
         report("connecting")
         conn.connect()
+        relay_cancel.track(conn)
         report("connected")
         report("sending")
         conn.request("POST", target.path, json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -328,8 +330,9 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         image_request = (any("inlineData" in part for part in body["contents"][0]["parts"])
                          if provider == "gemini" else
                          any(isinstance(message.get("content"), list) for message in body.get("messages", [])))
-        open_request = (urllib.request.build_opener(_NoRedirect()).open
-                        if on_text or provider == "openrouter" or image_request else urllib.request.urlopen)
+        handlers = relay_cancel.https_handlers()
+        open_request = (urllib.request.build_opener(_NoRedirect(), *handlers).open
+                        if handlers or on_text or provider == "openrouter" or image_request else urllib.request.urlopen)
         with open_request(request, timeout=timeout) as response:
             if on_text and "text/event-stream" in response.headers.get("Content-Type", ""):
                 return _stream_reply(response, on_text, provider=provider, requested=model)
@@ -543,6 +546,7 @@ def _magnitude_request(path, body=None, **options):
         connection.sock.settimeout(180 if body else 1)
         connection.request("POST" if body else "GET", "/inference/v1/" + path,
                            json.dumps(body) if body else None, {"Content-Type": "application/json"})
+        relay_cancel.track(connection)
         response = connection.getresponse()
         if response.status != 200:
             raise ProviderError(f"Magnitude returned HTTP {response.status}. Check the model in Magnitude.")

@@ -3,6 +3,7 @@ from collections import Counter
 from contextlib import contextmanager
 import hashlib
 import http.client
+import relay_cancel
 import json
 import os
 from pathlib import Path
@@ -343,6 +344,7 @@ class Engine:
         try:
             conn.request("POST" if body else "GET", path, json.dumps(body) if body else None,
                          {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+            relay_cancel.track(conn)
             response = conn.getresponse()
             if response.status != 200:
                 raise OSError("Engine rejected request")

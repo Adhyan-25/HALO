@@ -1,6 +1,7 @@
 """Relay local workbench. Start with python app.py."""
 import argparse
 import http.client
+import relay_cancel
 import json
 import logging
 import os
@@ -464,6 +465,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
+        generation_id = self.headers.get("X-HALO-Generation")
+        if generation_id and not re.fullmatch(r"[a-f0-9-]{36}", generation_id):
+            return self.respond(400, {"error":"Invalid generation ID."})
+        if self.path == "/api/relay/stop":
+            return self.respond(200, {"stopped":relay_cancel.stop(generation_id)})
         if self.path in ("/api/pi-document-edit", "/api/pi-agent", "/api/project-folder", "/api/team-decision"):
             agent = self.path == "/api/pi-agent"
             if not pi_document.available():
@@ -761,7 +767,7 @@ class Handler(BaseHTTPRequestHandler):
                 if group is not None and (image_request or body.get("stage") != "solve"
                                           or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", group)):
                     raise ValueError("Parallel requests require a text solve and a valid group ID.")
-                with relay_slot(provider, group) as admitted:
+                with relay_slot(provider, group) as admitted, relay_cancel.generation(generation_id):
                     if not admitted:
                         return self.respond(409, {"error": "A model request is already running. Wait for it to finish."})
                     if self.headers.get("Accept") == "application/x-ndjson" and (

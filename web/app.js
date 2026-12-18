@@ -649,7 +649,7 @@ function renderWorkflowSteps(steps, status = "running", policy = "adaptive") {
   const last = current>=0 ? steps[current] : steps.at(-1);
   let announcement = "Preparing request. Checking eligible models and your run limits.";
   const statuses = {
-    running: ["Working", ""], partial: ["Partial reply", "..."], ok: ["Done", "✓"], failed: ["Failed", "!"],
+    running: ["Working", ""], stopped: ["Stopped", ""], partial: ["Partial reply", "..."], ok: ["Done", "✓"], failed: ["Failed", "!"],
     rejected: ["Rejected", "!"], skipped: ["Skipped", "·"]
   };
   const rows = steps.length ? steps : [null];
@@ -1930,8 +1930,10 @@ function streamedAnswerPreview() {
     box = frame = null;
     raw = shown = "";
   }
+  let direct = false;
   function start(plain) {
     clear();
+    direct = plain;
     return delta => {
       if (raw.length > 64000) return;
       raw += delta;
@@ -1957,15 +1959,19 @@ function streamedAnswerPreview() {
       });
     };
   }
-  return { start, clear, received: () => Boolean(raw) };
+  return { start, clear, received: () => Boolean(raw),
+    snapshot: () => (streamedAnswerText(raw, direct) || shown).trimEnd() };
 }
 
-async function readRelayEvents(response, progress, onText) {
+async function readRelayEvents(response, progress, onText, signal) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("HALO did not provide the model response.");
   const decoder = new TextDecoder();
   let buffer = "", total = 0;
+  const cancel = () => reader.cancel().catch(() => {});
+  signal?.addEventListener("abort", cancel, {once:true});
   try {
+    signal?.throwIfAborted();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -1987,7 +1993,8 @@ async function readRelayEvents(response, progress, onText) {
     }
     throw new Error("The HALO connection closed before a model response arrived.");
   } finally {
-    await reader.cancel().catch(() => {});
+    signal?.removeEventListener("abort", cancel);
+    await cancel();
   }
 }
 
@@ -2008,7 +2015,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   const relayEvents = Boolean(onText) || (localServerProvider && entry.provider === "ollama");
   const image = context?.image;
   progress("dispatch");
-  const stopSSD = entry.provider === "ssd" && document.querySelector("#stop-ssd");
+  const stopSSD = !context?.generation && entry.provider === "ssd" && document.querySelector("#stop-ssd");
   if (stopSSD) {
     runButton.hidden = true;
     stopSSD.hidden = false;
@@ -2016,8 +2023,9 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   let res, data;
   try {
     res = await fetch("/api/relay", {
-      signal: quickGreeting ? AbortSignal.timeout(35000) : context?.signal,
+      signal: quickGreeting ? AbortSignal.any([AbortSignal.timeout(35000), context?.signal].filter(Boolean)) : context?.signal,
       method: "POST", headers: { "Content-Type": "application/json", Accept: relayEvents ? "application/x-ndjson" : "application/json",
+        ...(context?.generation && runtimeInfo.runtime === "local" ? {"X-HALO-Generation":context.generation} : {}),
         ...(relayEvents && onText ? {"X-HALO-Stream":"1"} : {}),
         ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
         ...(context?.desktopFrame ? {"X-HALO-Window":"1"} : {}),
@@ -2039,7 +2047,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
       throw new Error("Could not reach HALO to send this model request.");
     });
     const streamed = res.ok && relayEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
-    data = streamed ? await readRelayEvents(res, progress, onText) : await res.json().catch(() => null);
+    data = streamed ? await readRelayEvents(res, progress, onText, context?.signal) : await res.json().catch(() => null);
   } finally {
     if (stopSSD) {
       stopSSD.hidden = true;
@@ -2086,7 +2094,7 @@ function renderStep(step) {
   const summary = element("summary");
   const labels = Object.hasOwn(finishedStageLabels, step.stage) ? finishedStageLabels[step.stage] : null;
   const state = ["ok", "failed", "rejected", "skipped"].indexOf(step.status);
-  const text = step.status === "partial" ? "Partial reply" : state >= 0 && labels ? labels[state] : "Recorded model activity";
+  const text = step.status === "stopped" ? "Stopped" : step.status === "partial" ? "Partial reply" : state >= 0 && labels ? labels[state] : "Recorded model activity";
   details.dataset.state = state >= 0 ? step.status : "recorded";
   const title = element("span", "trace-step-title", text);
   if (route.cloudFallback) title.append(element("span", "trace-step-handoff", "Cloud fallback"));
@@ -2361,7 +2369,7 @@ function renderModelChange(change) {
 function answerModel(run) {
   const steps = Array.isArray(run.steps) ? run.steps : [];
   const final = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
-    || steps.findLast(step => ["reply", "solve"].includes(step.stage) && step.status === "ok");
+    || steps.findLast(step => ["reply", "solve", "synthesize"].includes(step.stage) && ["ok","stopped","partial"].includes(step.status));
   return run.result ? final?.model : null;
 }
 
@@ -3545,7 +3553,7 @@ function renderTrace(run, { reveal = false } = {}) {
     return;
   }
 
-  traceState.textContent = run.status === "running" ? "Working" : run.status === "completed" ? "Complete" : humanize(run.status);
+  traceState.textContent = run.stopped ? "Stopped" : run.status === "running" ? "Working" : run.status === "completed" ? "Complete" : humanize(run.status);
   document.querySelector("#trace-title").textContent = "Your answer";
   traceState.dataset.status = run.status;
   if (run.status === "running") return;
@@ -3608,7 +3616,8 @@ function renderTrace(run, { reveal = false } = {}) {
   if (answer) {
     resultBox.setAttribute("aria-label", "Answer");
     resultBox.append(answer, renderResponseActions(run.result, answeredWith));
-    if (run.status === "partial" && run.steps?.some(step => step.status === "partial")) {
+    if (run.stopped) resultBox.append(element("p", "field-note", "Stopped generating"));
+    else if (run.status === "partial" && run.steps?.some(step => step.status === "partial")) {
       const notice = element("div", "response-actions");
       notice.append(element("span", "field-note", "This reply reached the length limit."));
       if (!viewingSavedTrace && activeChatResult === run) {
@@ -3620,7 +3629,8 @@ function renderTrace(run, { reveal = false } = {}) {
       resultBox.append(notice);
     }
   } else {
-    resultBox.append(element("span", "answer-caption", "Run stopped"),
+    if (run.stopped) resultBox.append(element("p", "field-note", "Stopped before the first word."));
+    else resultBox.append(element("span", "answer-caption", "Run stopped"),
       element("p", "step-error", run.error || "No response was produced."));
     const scope = openRouterThrottledRuns.get(run);
     if (scope && !privateChat && !viewingSavedTrace) resultBox.append(openRouterRateLimitActions(run, scope));
@@ -4893,6 +4903,26 @@ async function runExecution(compare, continuation = null, resume = null) {
     } catch (error) { showNotice(error.message); return; }
   }
   const preview = streamedAnswerPreview();
+  const controller = !compare && !agent && !computer && !agentAttachment && !chatTeam ? new AbortController() : null;
+  const generation = controller && crypto.randomUUID();
+  const stopButton = documentUI("stop-generating");
+  let stoppedText = "";
+  function stopGenerating() {
+    if (controller.signal.aborted) return;
+    stopButton.disabled = true;
+    stoppedText = preview.snapshot();
+    controller.abort();
+    if (runtimeInfo.runtime === "local") {
+      fetch("/api/relay/stop", {method:"POST", redirect:"error",
+        headers:{"X-HALO-Generation":generation}, signal:AbortSignal.timeout(3000)}).catch(() => {});
+    }
+  }
+  function restoreSend() {
+    if (!controller) return;
+    stopButton.hidden = true;
+    stopButton.onclick = null;
+    runButton.hidden = false;
+  }
   function streamTarget(stage) {
     if (compare || computer || agent || agentAttachment) return null;
     if (stage !== "reply" && stage !== "synthesize" && !(stage === "solve" && usageProgress?.plan?.length === 1)) return null;
@@ -4908,6 +4938,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       if (!models.length) throw new Error(imageAttachment ? imageSetupHint : "Choose a local model with tools.");
     }
     const result = await HaloTasks.execute({
+    signal: controller?.signal, stoppedText: () => stoppedText,
     parallel: runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true,
     computer: computer ? {...computer, parse:HaloComputer.parse, feedback:HaloComputer.feedback,
       recipient: entry => HaloComputer.recipient(entry, resolvedModelName(entry),
@@ -4924,7 +4955,8 @@ async function runExecution(compare, continuation = null, resume = null) {
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
     call: (entry, prompt, stage, context, limit) => agent ? (agentAttachment && agentAttachment !== currentAttachment()
-      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments, audit, tracker)) : callModelStage(entry, prompt, stage, context, limit,
+      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments, audit, tracker)) : callModelStage(entry, prompt, stage,
+      controller ? {...context, signal:controller.signal, generation} : context, limit,
       strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running" && step.model_id===entry.id);
         if (!attempt || attempt.request_phases?.includes(phase)) return;
@@ -4938,19 +4970,20 @@ async function runExecution(compare, continuation = null, resume = null) {
       renderCloudUsage();
       if (viewingSavedTrace) return;
       if (current.status !== "running") {
-        setRail(current.status === "completed" ? "Run complete. Your answer is ready." :
+        setRail(current.stopped ? "Generation stopped." : current.status === "completed" ? "Run complete. Your answer is ready." :
           current.status === "partial" && current.result ? "Partial reply ready. You can continue it below." :
           "Run stopped before the answer was complete.", "HALO Router");
       }
       renderWorkflowSteps(current.steps, current.status, current.policy);
     }
     });
+    restoreSend();
     if (result.openrouter_throttle) {
       openRouterThrottledRuns.set(result, result.openrouter_throttle);
       delete result.openrouter_throttle;
     }
     observedRunTimes.set(result, performance.now() - startedAt);
-    if (useLearning) {
+    if (useLearning && !result.stopped) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }
     for (const step of result.steps || []) {
@@ -5066,6 +5099,12 @@ async function runExecution(compare, continuation = null, resume = null) {
   for (const btn of [runButton, compareButton, benchmarkButton]) btn.disabled = true;
   const busyPanel = document.querySelector(compare ? "#compare" : "#trace");
   busyPanel.setAttribute("aria-busy", "true");
+  if (controller) {
+    runButton.hidden = true;
+    stopButton.disabled = false;
+    stopButton.hidden = false;
+    stopButton.onclick = stopGenerating;
+  }
 
   if (compare) {
     navigate("compare");
@@ -5090,7 +5129,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       // Never apply historical evidence to a tag whose current digest is unknown.
       let versions = {};
       try {
-        const res = await fetch("/api/models", {signal:AbortSignal.timeout(2500)});
+        const res = await fetch("/api/models", {signal:AbortSignal.any([AbortSignal.timeout(2500), controller?.signal].filter(Boolean))});
         if (res.ok) versions = (await res.json()).local_model_versions || {};
       } catch { /* Proceed without versioned learning. */ }
       const withCurrentDigest = entry => {
@@ -5130,8 +5169,9 @@ async function runExecution(compare, continuation = null, resume = null) {
         continuationGoals.set(result, continuationGoals.get(continuation) || continuation.goal);
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
+      const hasReply = result.status === "completed" || (result.stopped && result.result);
       chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", source: answerModel(result), scope: conversation.scope,
-        windowsApp:computer?.target, choice, model_change: modelChange, recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
+        windowsApp:computer?.target, choice, model_change: modelChange, recipient: hasReply && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;
       if (!agent && !activeChatNote && chatTurns.at(-1).recipient)
@@ -5164,6 +5204,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       updateConversationFollow();
     }
   } finally {
+    restoreSend();
     preview.clear();
     busy = false;
     if (chatTeam) {

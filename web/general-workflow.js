@@ -353,6 +353,7 @@
           if(batch && dispatched) {
             while(batch.active.size) await batch.active.values().next().value.done;
           }
+          options.signal?.throwIfAborted();
           if(run.openrouter_throttle) throw new Error("OpenRouter throttled this run.");
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
           const feedbackText=feedback || retryFeedback;
@@ -422,6 +423,7 @@
             emit();
             const localContext=entry.provider==="ollama" && !entry.isCloud ? contextLimit ?? undefined : undefined;
             const response=await call(entry,prompt,stage,{...context,goal,localContext,quickGreeting:quick?true:undefined,...(batch?{parallelId:batch.id}:{})},limit);
+            options.signal?.throwIfAborted();
             step.model=response.model||entry.model;
             if(options.agent && ["ollama","magnitude","ssd"].includes(entry.provider) && !entry.isCloud && response.agent) {
               const {modelCalls,toolCalls}=response.agent;
@@ -475,6 +477,11 @@
               }
             }
           } catch(err) {
+            if (options.signal?.aborted) {
+              step.status="stopped";
+              step.input_tokens=step.output_tokens=null;
+              throw err;
+            }
             step.status="failed"; step.error=err.message||"Provider request failed.";
             step.input_tokens=tokenCount(err.input_tokens); step.output_tokens=tokenCount(err.output_tokens);
             if (entry.provider === "openrouter" && err.code === "OPENROUTER_THROTTLED") {
@@ -634,6 +641,14 @@
       run.status="completed";
       run.evaluation="Model assessed; not fact verified";
     } catch(err) {
+      if (options.signal?.aborted) {
+        run.stopped=true;
+        run.status="partial";
+        run.result=options.stoppedText?.() || "";
+        run.evaluation="Stopped by user";
+        emit();
+        return run;
+      }
       run.status=run.partial_results.length?"partial":"failed";
       run.error=err.message;
       run.evaluation="Assessment incomplete";

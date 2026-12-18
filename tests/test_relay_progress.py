@@ -128,3 +128,46 @@ class RelayProgressTests(unittest.TestCase):
         for provider in ("gemini", "anthropic", "openrouter"):
             with self.assertRaises(ValueError):
                 providers._stream_reply(io.BytesIO(b'data: {}\n\n'), lambda _:None, provider=provider)
+
+    def test_stop_only_interrupts_matching_generation_and_frees_relay(self):
+        closed = threading.Event()
+        identifier = "a" * 36
+
+        class Ollama(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.end_headers()
+                self.wfile.write(b'{"message":{"content":"start"}}\n')
+                self.wfile.flush()
+                self.connection.settimeout(6)
+                if not self.rfile.read(1):
+                    closed.set()
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), \
+                patch.object(app, "discover_local_model"), \
+                serving(ThreadingHTTPServer(("127.0.0.1", 0), Ollama)) as upstream, \
+                patch.object(providers, "OLLAMA_URL", f"http://127.0.0.1:{upstream}/api/chat"), \
+                serving(app.create_server(0)) as port:
+            base = f"http://127.0.0.1:{port}/api/relay"
+
+            def stop(key):
+                req = urllib.request.Request(base+"/stop", method="POST", headers={"X-HALO-Generation":key})
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    return json.load(response)["stopped"]
+
+            req = urllib.request.Request(base,
+                data=json.dumps(dict(provider="ollama", model="test", prompt="fixture", stage="reply")).encode(),
+                headers={"Content-Type":"application/json","Accept":"application/x-ndjson",
+                         "X-HALO-Stream":"1","X-HALO-Generation":identifier})
+            with urllib.request.urlopen(req, timeout=5) as response:
+                events = (json.loads(line) for line in response)
+                self.assertEqual(next(item for item in events if "delta" in item), {"delta":"start"})
+                self.assertFalse(stop("b"*36))
+                self.assertFalse(closed.is_set())
+                self.assertTrue(stop(identifier))
+                self.assertTrue(closed.wait(2))
+                self.assertFalse(any("result" in item for item in events))
+            self.assertFalse(stop(identifier))
+            self.assertFalse(app.RUN_LOCK.locked())
