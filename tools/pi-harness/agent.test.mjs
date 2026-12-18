@@ -272,3 +272,43 @@ test("Ollama output cutoff is surfaced explicitly", async () => {
   assert.equal(result.agent.toolCalls, 0);
   assert.equal(f.chats.length, result.agent.modelCalls);
 });
+
+test("read-only stdin tools keep their wire results without launching another process", async () => {
+  const {createRequire} = await import("node:module");
+  const require = createRequire(import.meta.url);
+  const childProcess = require("node:child_process");
+  const modulePath = require.resolve("./local-cli.cjs");
+  const priorModule = require.cache[modulePath];
+  const realSpawn = childProcess.spawnSync;
+  // Reload the CJS adapter so any attempted subprocess on this route is visible.
+  childProcess.spawnSync = () => assert.fail("built-in stdin tool launched another Node process");
+  delete require.cache[modulePath];
+  try {
+    const {execute} = require(modulePath);
+    const run = (command, document) => JSON.parse(execute({command}, document));
+    const sample = "b\r\na\r\na\r\n😀\u00a0n\r\n";
+    const {createHash} = await import("node:crypto");
+    for (const [command, expected] of [
+      ["wc -l", "4\n"], ["wc -w", "5\n"], ["wc -c", Buffer.byteLength(sample) + "\n"],
+      ["head", "b\na\na\n😀\u00a0n\n"], ["tail", "b\na\na\n😀\u00a0n\n"],
+      ["sort", "a\na\nb\n😀\u00a0n\n"], ["uniq", "b\na\n😀\u00a0n\n"],
+      ["sha256sum", createHash("sha256").update(sample).digest("hex") + "\n"],
+    ]) {
+      assert.deepEqual(run(command, sample), {exit:0, output:expected, truncated:false});
+    }
+    const timestamp = run("date -u");
+    assert.equal(timestamp.exit,0);
+    assert.match(timestamp.output,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\n$/);
+    assert.equal(timestamp.truncated,false);
+    assert.deepEqual(run("head","x".repeat(2000)),{exit:0,output:"x".repeat(1600),truncated:true});
+    assert.deepEqual(run("tail",""),{exit:0,output:"\n",truncated:false});
+    assert.deepEqual(run("wc -w","\ud800"),{exit:0,output:"1\n",truncated:false});
+    assert.equal(run("sha256sum","\ud800").output,createHash("sha256").update("�").digest("hex")+"\n");
+    assert.throws(() => execute({command:"head"},sample,AbortSignal.abort()), /aborted/i);
+    assert.throws(() => execute({command:"head",path:"somewhere"},sample), /supported CLI command/);
+  } finally {
+    childProcess.spawnSync = realSpawn;
+    if (priorModule) require.cache[modulePath] = priorModule;
+    else delete require.cache[modulePath];
+  }
+});
