@@ -5136,7 +5136,9 @@ async function runExecution(compare, continuation = null, resume = null) {
       // Never apply historical evidence to a tag whose current digest is unknown.
       let versions = {};
       try {
-        const res = await fetch("/api/models", {signal:AbortSignal.any([AbortSignal.timeout(2500), controller?.signal].filter(Boolean))});
+        const res = await fetch("/api/models?scope=ollama-versions", {
+          cache:"no-store", signal:AbortSignal.any([AbortSignal.timeout(2500), controller?.signal].filter(Boolean))
+        });
         if (res.ok) versions = (await res.json()).local_model_versions || {};
       } catch { /* Proceed without versioned learning. */ }
       const withCurrentDigest = entry => {

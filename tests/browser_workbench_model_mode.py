@@ -229,7 +229,7 @@ def check_assignment_evidence(browser, host, cutoff=False):
       const version = "sha256:" + "a".repeat(64);
       function json(data) { return Promise.resolve(new Response(JSON.stringify(data))); }
       window.fetch = (url, options) => {
-        if (url === "/api/models") return json({local_model_versions:{"second:latest":version}});
+        if (url === "/api/models?scope=ollama-versions") return json({local_model_versions:{"second:latest":version}});
         if (url === "/api/relay" && options?.method === "POST") {
           const request = JSON.parse(options.body);
           if (request.stage === "plan") {

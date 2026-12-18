@@ -1,6 +1,8 @@
+import http.client
 import io
 import json
 import unittest
+from threading import Thread
 from urllib.error import HTTPError
 from unittest.mock import patch
 
@@ -9,6 +11,52 @@ import providers
 
 
 class TaskProviderTests(unittest.TestCase):
+    def test_ollama_version_query_does_not_probe_gguf_and_keeps_local_guard(self):
+        name, digest = "fixture:latest", "sha256:" + "a" * 64
+        with app.LocalHTTPServer(("127.0.0.1", 0), app.Handler) as server, patch.multiple(
+            providers, _discovered_local_model="", _installed_local_models=[], _installed_local_versions={}
+        ), patch.object(providers, "_ollama_tags", return_value={name: digest}) as tags, patch.object(
+            app, "magnitude_models", return_value=[{"id": "local:fixture"}]
+        ) as gguf:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            port = server.server_port
+
+            def get(path, headers=None):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                try:
+                    conn.request("GET", path, headers=headers or {})
+                    response = conn.getresponse()
+                    return response.status, json.load(response)
+                finally:
+                    conn.close()
+
+            try:
+                route = "/api/models?scope=ollama-versions"
+                self.assertEqual(get(route, {"Origin": "https://foreign.example"})[0], 403)
+                self.assertEqual(get(route, {"Host": f"foreign.example:{port}"})[0], 403)
+                tags.assert_not_called()
+                gguf.assert_not_called()
+
+                self.assertEqual(get(route), (200, {"local_model_versions": {name: digest}}))
+                gguf.assert_not_called()
+                tags.assert_called_once_with()
+
+                # A replaced/removed tag invalidates its prior evidence immediately.
+                tags.return_value = {name: None}
+                self.assertEqual(get(route), (200, {"local_model_versions": {}}))
+                self.assertEqual(tags.call_count, 2)
+                gguf.assert_not_called()
+
+                status, body = get("/api/models")
+                self.assertEqual(status, 200)
+                self.assertEqual(body["local_models"], [name])
+                self.assertEqual(body["magnitude_models"], [{"id": "local:fixture"}])
+                gguf.assert_called_once_with()
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_magnitude_matches_local_ids_and_rejects_unknown_owners_and_duplicates(self):
         row = {"object": "model", "id": "local:fixture", "owned_by": "folder", "context_length": 8192}
         gguf = {**row, "id": "hf:team/repo/model.gguf", "owned_by": "huggingface"}

@@ -265,9 +265,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(503, {"available": False, "keys": {}})
         elif self.path == "/api/state":
             self.respond(200, {"runs": recent(), "settings": settings()})
-        elif self.path == "/api/models":
+        elif self.path in ("/api/models", "/api/models?scope=ollama-versions"):
             discover_local_model()
-            self.respond(200, self.local_inventory())
+            if self.path == "/api/models":
+                self.respond(200, self.local_inventory())
+            else:
+                self.respond(200, {"local_model_versions": settings()["local_model_versions"]})
         elif self.path == "/api/updates" and getattr(self.server, "updater", None):
             self.respond(200, self.server.updater.snapshot())
         elif self.path == "/api/relay":

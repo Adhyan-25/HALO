@@ -168,14 +168,17 @@ const HaloCatalogue = (() => {
       }
       found.delete(model.id);
     }
+    // Use the post-pruning IDs to preserve overrides and avoid scanning the
+    // growing registry once for each catalogue or retained entry.
+    const registeredIds = new Set(registry.map(model => model.id));
     for (const id of keep) {
       const model = typeof id === "string" && id.startsWith("openrouter:") ? id.slice(11) : "";
-      if (publicId(model) && !found.has(id) && !registry.some(entry => entry.id === id)) {
+      if (publicId(model) && !found.has(id) && !registeredIds.has(id)) {
         found.set(id, { model, label: model });
       }
     }
     for (const [id, entry] of found) {
-      if (registry.some(model => model.id === id)) continue;
+      if (registeredIds.has(id)) continue;
       registry.push({
         id, provider: "openrouter", model: entry.model, label: entry.label, isCloud: true,
         slots: ["primary", "cloud"], discovered: true, exactModel: true, rates: null,

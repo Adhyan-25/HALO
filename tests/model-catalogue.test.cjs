@@ -128,6 +128,30 @@ test("merges into existing registry, preserves custom and selected IDs, and brow
   assert.equal(registry[0], builtin);
 });
 
+test("merges a large catalogue with bounded registry lookups and preserves model identity and order", () => {
+  let lookups = 0;
+  const custom = {provider:"openrouter", model:"team/custom", custom:true,
+    get id() { ++lookups; return "openrouter:team/custom"; }};
+  const saved = {id:"openrouter:team/saved", provider:"openrouter", model:"team/saved",
+    label:"Previously listed", discovered:true, catalogue:{stale:true}};
+  const stale = {id:"openrouter:team/old", provider:"openrouter", model:"team/old", discovered:true};
+  const registry = [stale, custom, saved];
+  const data = normalizeSnapshot(snapshot(row("team/custom"), row("team/old"),
+    ...Array.from({length:1998}, (_, i) => row("team/model" + i))));
+  mergeModels(registry, data, ["openrouter:team/saved", "openrouter:team/unlisted"]);
+
+  assert.equal(registry[0], stale); // Existing matches are updated in place, not moved.
+  assert.equal(registry[1], custom);
+  assert.equal(registry[2], saved);
+  assert.equal(custom.catalogue, undefined);
+  assert.equal(saved.catalogue, undefined);
+  assert.equal(stale.catalogue, data[1]);
+  assert.equal(registry[3].id, "openrouter:team/model0");
+  assert.equal(registry.at(-1).id, "openrouter:team/unlisted");
+  assert.equal(registry.length, 2002);
+  assert.ok(lookups <= 2, `registry ID looked up ${lookups} times`);
+});
+
 test("aborts a stalled catalogue refresh and leaves the bundled list available", async () => {
   const catalogue = createCatalogue({timeout: 5, fetcher: (_url, {signal}) =>
     new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)))});
