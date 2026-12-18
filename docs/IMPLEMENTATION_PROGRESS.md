@@ -2,11 +2,13 @@
 
 ## Current handoff
 
-### Halodive in Workbench
+### Windows feedback in Workbench
 
 - HALO loads the existing Halodive 0.0.1 assembly and Windows input modules in-process. The optional composer tool handles local dictation. Ordinary desktop chat can request computer actions without using the menu. No second app, provider setup or API key copy.
 - Exact supported launches and simple browser destinations skip model inference. Other computer requests use the normal Smart or pinned model path. HALO validates a complete plan before review, uses an expiring single-use ticket, and dispatches outside model retries. Unrelated answers and attached documents cannot start actions.
-- Verified with synthetic speech and an offscreen Windows edit control, local and pinned provider fixtures, key isolation, ordinary chat, cancellation, rejected targets, expired tickets and a packaged offline self-check. A local Ollama Qwen3 4B test produced a valid two-step Notepad plan for a synthetic reminder. It was discarded before execution. Live cloud providers and a physical headset were not tested. This is bounded action planning, without a screenshot or visual feedback loop.
+- Each ticket dispatches one action and returns a fresh target-window image, a change indicator and Windows OCR. The next action waits for a decision. A single refresh handles loading screens. Replacement plans require validation and review. Stop cancels the client request and prevents further input.
+- The original model stays pinned during feedback. Supported local Ollama vision models get the image over loopback. Other models get OCR text. Feedback prompts and raw feedback replies are omitted from the run trace. Normal chat history can contain the final answer.
+- Verified native typing, JPEG capture, changed pixels and OCR with synthetic speech and an offscreen Windows form. Local Ollama Qwen3-VL 2B read 42 from a generated Calculator fixture, proposed typing it into Notepad and recognized the simulated final window. Browser fixtures exercise model routing, cross-app changes and cancellation. Live cloud providers, real user documents and a physical headset were outside this check.
 - To build locally, extract the pinned archive referenced by the Windows workflow into `build/halodive`, set `HALO_BUILD_HALODIVE=1`, run `python tools/build_desktop.py` and check `dist/HALO.exe --verify-halodive`. Use the same Windows Python environment for `python tests/windows_halodive.py`.
 
 ### Sidebar projects

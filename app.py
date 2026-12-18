@@ -687,9 +687,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(409, {"error": "HALO is updating. Start a new task after it restarts."})
             try:
                 image_request = self.headers.get("X-HALO-Image") == "1"
-                body = self._read_json(3_050_000 if image_request else 200000)
+                visual = self.headers.get("X-HALO-Window") == "1"
+                body = self._read_json(3_050_000 if image_request or visual else 200000)
                 if not isinstance(body, dict):
                     raise ValueError("Expected a JSON object.")
+                if visual or "desktop_frame" in body:
+                    if (not visual or not getattr(self.server, "halodive", None) or not getattr(self.server, "desktop", False)
+                            or self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                            or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")
+                            or body.get("provider") != "ollama" or body.get("stage") != "solve"
+                            or not isinstance(body.get("desktop_frame"), str) or body.get("action") or image_request
+                            or self.headers.get("Accept") != "application/x-ndjson"):
+                        return self.respond(403, {"error": "Only local desktop vision can read a window frame."})
                 if not image_request and ("image" in body or "image_cloud_consent" in body):
                     raise ValueError("Use HALO’s image attachment send flow.")
                 if image_request:
@@ -713,6 +722,8 @@ class Handler(BaseHTTPRequestHandler):
                 provider = str(body.get("provider", "")).strip()
                 model = str(body.get("model", "")).strip()
                 effort = {"image": body["image"]} if image_request else {}
+                if visual:
+                    effort["desktop_frame"] = body.pop("desktop_frame")
                 if "reasoning_effort" in body:
                     if not isinstance(body["reasoning_effort"], str):
                         raise ValueError("Reasoning effort must be low, medium, or high.")

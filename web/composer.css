@@ -957,6 +957,13 @@ html[data-theme=dark] .sidebar-project-menu { background:#302c2b; color:#f7f4f3;
 .chat-project-dialog { overflow:auto; max-height:90dvh; }
 #sync-link:not([hidden]) { display:block; }
 
+#halodive-monitor:not([hidden]) {
+  display: flex; align-items: center; gap: .75rem; margin: 0 auto .5rem; padding: .5rem .75rem;
+  max-width: 44rem; border: 1px solid var(--line); border-radius: 16px; background: var(--paper);
+}
+#halodive-progress { flex: 1; font-size: .875rem; overflow-wrap: anywhere; }
+#halodive-preview { width: min(22vw, 9rem); max-height: 12vh; object-fit: contain; border-radius: 6px; }
+#halodive-stop { min-height: 40px; flex-shrink: 0; }
 #halodive-dialog { width: min(27rem, calc(100vw - 2rem)); }
 #halodive-dialog .settings-body { display: grid; gap: 1rem; }
 #halodive-message { margin: 0; line-height: 1.55; }

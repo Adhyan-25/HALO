@@ -1963,11 +1963,13 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     stopSSD.hidden = false;
   }
   const res = await fetch("/api/relay", {
-    signal: quickGreeting ? AbortSignal.timeout(35000) : undefined,
+    signal: quickGreeting ? AbortSignal.timeout(35000) : context?.signal,
     method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
       ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
+      ...(context?.desktopFrame && localEvents ? {"X-HALO-Window":"1"} : {}),
       ...(image ? { "X-HALO-Image": "1" } : {}) },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
+      ...(context?.desktopFrame && localEvents ? {desktop_frame:context.desktopFrame} : {}),
       ...(image ? { image, image_cloud_consent: true } : {}),
       max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined,
       local_context: localEvents ? context?.localContext : undefined,
@@ -1999,7 +2001,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     throw err;
   }
   progress("checking");
-  const note = !privateRun && data.stop_reason !== "output-limit" && HaloHarness.recordWorkbenchAnswer({
+  const note = !privateRun && !context?.observation && data.stop_reason !== "output-limit" && HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true, ...(data.model_version ? {version:data.model_version} : {}) },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
   });
@@ -4845,7 +4847,8 @@ async function runExecution(compare, continuation = null, resume = null) {
     }
     const result = await HaloTasks.execute({
     parallel: runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true,
-    computer: computer ? {...computer, parse:HaloComputer.parse, run:async (...args) => {
+    computer: computer ? {...computer, parse:HaloComputer.parse, feedback:HaloComputer.feedback,
+      recipient: entry => HaloComputer.recipient(entry, resolvedModelName(entry)), run:async (...args) => {
       const report = await runWindowsActions(...args);
       computer.target = report.app;
       return report;

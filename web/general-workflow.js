@@ -322,7 +322,7 @@
       let lastError=noEligibleMessage, retryFeedback="";
       const override = !direct && !quick ? selectStageModel?.() : undefined;
       const available = override ? [...ranked,...aliases.keys()].filter(m=>m.id===override) : quick || ranked;
-      const choices = available.filter(m=>!excluded.has(identity(m)));
+      const choices = available.filter(m=>!excluded.has(identity(m)) && (!context.recipient || context.recipient===m));
       if (override && !choices.length) throw new Error("The requested model cannot run this stage.");
       const price = model => {
         const rates = ratesFor(model);
@@ -357,10 +357,11 @@
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
           const feedbackText=feedback || retryFeedback;
           const promptTask=stage==="assess" && run.complexity==="direct" ? null : task;
-          const recordPrompt=options.computer
+          const recordPrompt=context.observation ? "Windows feedback · " + context.observation.app : options.computer
             ? options.computer.instructions + "\n" + JSON.stringify({request:goal, feedback:feedbackText})
             : quick?goal.trim():stagePrompt(goal,stage,promptTask,context,feedbackText,undefined,options.agent);
-          const prompt=priorTurns?.length ? stagePrompt(goal,stage,promptTask,context,feedbackText,priorTurns,options.agent) : recordPrompt;
+          const prompt=context.observation ? options.computer.feedback.prompt(goal,context.observation,feedbackText)
+            : priorTurns?.length ? stagePrompt(goal,stage,promptTask,context,feedbackText,priorTurns,options.agent) : recordPrompt;
           const {limit,reserve,rates,contextLimit,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage,quick?GREETING_LIMIT:undefined);
           const peer=batch?.active.values().next().value;
           // Defer the second task instead of changing its preferred recipient
@@ -487,6 +488,7 @@
                 : "The model quota is unavailable for this step.";
             }
           } finally {
+            if(context.observation) step.raw_text=null;
             if(ticket) {
               batch.active.delete(ticket);
               ticket.release();
@@ -503,6 +505,7 @@
             } else run.metrics.local_inference_ms+=step.latency_ms;
             emit();
           }
+          if(context.signal?.aborted) throw new Error("Stopped.");
           if(result!==null) return {value:result,entry,step,excluded};
           lastError=step.error;
           // A limit or routing failure says nothing about the answer being reviewed.
@@ -554,10 +557,16 @@
       if (options.computer) {
         const computer=options.computer;
         run.plan=[base];
-        const plan=computer.direct ? {steps:computer.direct} :
-          (await attemptStage("solve",base,context,computer.parse)).value;
-        // Dispatch outside the model retry loop. A failed Windows action must never be replayed.
-        const report=plan.steps ? await computer.run(plan.steps,Boolean(computer.direct)) : null;
+        const initial=computer.direct ? {value:{steps:computer.direct}} :
+          await attemptStage("solve",base,context,computer.parse);
+        const plan=initial.value;
+        const recipient=initial.entry && computer.recipient(initial.entry);
+        const check=async (observation, image, signal) => {
+          const turn={observation,signal,recipient:initial.entry,desktopFrame:recipient.vision ? image : undefined};
+          return (await attemptStage("solve",base,turn,computer.feedback.parse)).value;
+        };
+        // The model can retry an observation. Only the desktop loop can send input.
+        const report=plan.steps ? await computer.run(plan.steps,recipient,check) : null;
         run.result=report ? report.text : plan.answer;
         run.status=report && !report.completed ? "failed" : "completed";
         if(run.status==="failed") run.error=run.result;

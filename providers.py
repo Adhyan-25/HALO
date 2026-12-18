@@ -569,6 +569,7 @@ def relay_stage(
     progress: Callable[[str], None] | None = None,
     local_context: int | None = None,
     image: Any = None,
+    desktop_frame: str | None = None,
     gguf_engine=None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against a local or cloud provider."""
@@ -577,6 +578,12 @@ def relay_stage(
     plain_reply = stage == "reply"
     clean_text = str.strip if plain_reply else _strip_json_fence
     image_part = None
+    if desktop_frame is not None:
+        if (provider != "ollama" or not progress or stage != "solve" or image is not None
+                or not re.fullmatch(r"(?:qwen(?:2\.5|3)-vl|llava|llama3\.2-vision|gemma3)(?::[a-z0-9._-]+)?", model, re.I)
+                or "cloud" in model.lower() or model.startswith("gemma3:1b")):
+            raise ValueError("Window frames require a local Ollama vision model.")
+        _gemini_image_part({"data": desktop_frame, "mime_type": "image/jpeg"})
     if image is not None:
         if strict_zero_cost or provider != "gemini" or model not in GEMINI_IMAGE_MODELS or stage != "solve":
             raise ValueError("Images require one selected Gemini 2.5 Flash or Flash-Lite model. No fallback was used.")
@@ -620,6 +627,8 @@ def relay_stage(
             "messages": [{"role": "user", "content": prompt}],
             "options": {"num_predict": limit, "temperature": 0},
         }
+        if desktop_frame is not None:
+            body["messages"][0]["images"] = [desktop_frame]
         if not plain_reply:
             body["format"] = "json"
         if os.environ.get("RELAY_OLLAMA_CPU") == "1":
@@ -652,6 +661,10 @@ def relay_stage(
             })
         if controlled_thinking:
             body["think"] = False
+            # Ollama's Qwen3-VL thinking renderer can consume the entire JSON
+            # budget even with think=false. Start its structured reply directly.
+            if stage == "solve" and re.fullmatch(r"qwen3-vl(?::[a-z0-9._-]+)?", resolved, re.I):
+                body["messages"].append({"role": "assistant", "content": "<think>\n\n</think>\n\n"})
         before = _ollama_tags().get(resolved) if expected_local_digest else None
         started = time.monotonic()
         payload = (_local_ollama_with_progress(body, resolved, timeout, progress) if progress is not None

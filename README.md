@@ -12,7 +12,11 @@ For a task such as **Open Notepad and write a three-item packing list**, HALO us
 
 Use **+ → Halodive → Dictate a prompt** to speak for up to 30 seconds, then choose **Done**. Local Whisper or Windows speech recognition adds text to your draft. Review it and send normally. Esc discards the recording.
 
-HALO loads the [Halodive 0.0.1](https://github.com/Adhyan-25/halodive/releases/tag/desktop-v0.0.1) Windows components in-process. Supported actions include opening known apps, HTTPS navigation, scrolling, selected shortcuts, text entry in Notepad and Word, and invoking a uniquely labelled visible button, link or menu item. Keep a single intended window open for each app. The model plans up to eight steps from your message. It receives no desktop screenshots, microphone audio or window inventory from this feature. A dispatch report only confirms that Windows accepted input. Check the target app for the final result.
+Try **Read the total in Calculator and put it in Notepad** with both windows open. During a model-guided task, HALO shows the target window after each action and asks the same model to check the result. It can continue, check again once, finish early, stop or propose different steps. Review any changes before they run. Stopping prevents further input but cannot undo an action already sent.
+
+- **What the model sees.** Supported local Ollama vision models, including Qwen3-VL, receive the window image and text. Other models receive text read locally by Windows OCR. Cloud models receive that text only after review. Close sensitive content first. The preview clears when the task ends. The chat answer can include information from the window.
+- **Scope.** Keep one intended window open per app. HALO checks the named window during the task, with up to eight actions. Direct launch and browser shortcuts capture locally without asking a model to verify the result. Ambiguous windows, missing text, model errors and budget limits can stop a task.
+- **Windows controls.** The bundled [Halodive 0.0.1](https://github.com/Adhyan-25/halodive/releases/tag/desktop-v0.0.1) components run inside HALO. Supported actions include inspecting a window, launching known apps, HTTPS navigation, scrolling, selected shortcuts, typing in Notepad or Word, and invoking a uniquely labelled visible button, link or menu item.
 
 ## What HALO can do
 

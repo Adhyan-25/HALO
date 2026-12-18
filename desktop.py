@@ -259,7 +259,11 @@ def main():
         bridge.load()
         if bridge.native is None or bridge.mic.GetMethod("Finish", bridge.instance) is None:
             raise RuntimeError("Missing Halodive desktop entry points.")
-        result = bridge.handle({"prepare": ["open|notepad", "type|notepad|Fixture"]})
+        assembly = bridge.mic.Assembly
+        if (assembly.GetType("Halodive.Native").GetMethod("Snapshot", bridge.static) is None
+                or assembly.GetType("Halodive.PointerRequest").GetMethod("ReadText", bridge.instance) is None):
+            raise RuntimeError("Missing Halodive capture entry points.")
+        result = bridge.handle({"prepare": ["inspect|chrome", "open|notepad", "type|notepad|Fixture"]})
         bridge.handle({"discard": result["ticket"]})
         return
     if len(sys.argv) == 3 and sys.argv[1] == "--apply-update":

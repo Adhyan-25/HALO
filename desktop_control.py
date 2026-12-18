@@ -28,9 +28,9 @@ def parse_actions(lines, launcher):
             raise ValueError("Missing target app.")
         op, app = parts[:2]
         value = parts[2] if len(parts) == 3 else ""
-        if app not in APPS or (op == "open") != (len(parts) == 2):
+        if app not in APPS or (op in ("open", "inspect")) != (len(parts) == 2):
             raise ValueError("Unsupported Windows target or action.")
-        if op == "open":
+        if op in ("open", "inspect"):
             pass
         elif op == "browse" and app in BROWSERS:
             address = launcher.destination(value)
@@ -56,7 +56,7 @@ class DesktopControl:
     def __init__(self, binary):
         self.binary = binary.resolve()
         self.lock = threading.Lock()
-        self.native = self.recording = self.timeout = self.pending = None
+        self.native = self.recording = self.timeout = self.pending = self.last_frame = None
         self.stop = threading.Event()
 
     def load(self):
@@ -167,47 +167,114 @@ class DesktopControl:
             raise ValueError("Cancelled before clicking.")
         action.Invoke()
 
-    def perform(self, steps):
-        opened, bound, completed = set(), {}, []
-        for op, app, value in steps:
-            if self.stop.is_set():
-                return False, "Stopped after %d action(s)." % len(completed)
-            try:
-                if op in ("open", "browse"):
-                    self.launcher.app_launch(app, True, value or None)
-                    opened.add(app)
-                    bound.pop(app, None)
+    def snapshot(self, target):
+        from System import Array, Object
+        target.Validate()
+        frame = self.mic.Assembly.GetType("Halodive.Native").GetMethod("Snapshot", self.static)
+        image = frame.Invoke(None, Array[Object]([target]))
+        target.Validate()
+        if not image or len(image) > 2_000_000:
+            raise ValueError("Could not read this window.")
+        return image
+
+    def read_labels(self, image):
+        # Use the Windows OCR index in the pinned assembly. It runs on the local JPEG.
+        from System import Array, Object, String
+        pointer = self.mic.Assembly.GetType("Halodive.PointerRequest")
+        request = pointer.GetMethod("Parse", self.static).Invoke(None, Array[Object]([String("click Button")]))
+        job = pointer.GetMethod("ReadText", self.instance).Invoke(request, Array[Object]([String(image)]))
+        if not job.Wait(2500) or job.Result is None:
+            return ""
+        index = job.Result
+        labels = index.GetType().GetField("Labels", self.instance).GetValue(index)
+        return "\n".join(str(line) for line in labels.Keys)[:1400]
+
+    def observe(self, target, before, wait_for_change):
+        # Wait for a paint, then prefer two matching captures over a loading frame.
+        limit = time.monotonic() + (1.25 if wait_for_change else .45)
+        last = None
+        while not self.stop.is_set():
+            image = self.snapshot(target)
+            if time.monotonic() >= limit or (image == last and (not wait_for_change or image != before)):
+                break
+            last = image
+            self.stop.wait(.12)
+        if self.stop.is_set():
+            raise ValueError("Stopped.")
+        try:
+            labels = self.read_labels(image)
+        except Exception:
+            labels = ""
+        target.Validate()
+        return {"image": image, "visible": labels, "changed": None if before is None else image != before}
+
+    def perform(self, step, bound):
+        op, app, value = step
+        launch = op in ("open", "browse")
+        before = None
+        if self.stop.is_set():
+            raise ValueError("Stopped.")
+        if launch:
+            self.launcher.app_launch(app, True, value or None)
+            target = self.target(app, True)
+        else:
+            target = bound.get(app) or self.target(app, False)
+            target.Validate()
+            if op != "inspect":
+                before = self.snapshot(target)
+                if self.stop.is_set():
+                    raise ValueError("Stopped.")
+                window = self.Window(dict(hwnd=target.Handle, pid=target.Pid, app=target.App))
+                if op == "click":
+                    self.click(target, value)
+                elif op == "scroll":
+                    window.deliver(dict(op="scroll", x=window.size[0]//2, y=window.size[1]//2,
+                                        dy=360 if value == "down" else -360), "Background")
+                elif op == "type":
+                    window.deliver(dict(op="type", text=value), "Background")
                 else:
-                    target = bound.get(app) or self.target(app, app in opened)
-                    bound[app] = target
-                    target.Validate()
-                    if self.stop.is_set():
-                        return False, "Stopped after %d action(s)." % len(completed)
-                    window = self.Window(dict(hwnd=target.Handle, pid=target.Pid, app=target.App))
-                    if op == "click":
-                        self.click(target, value)
-                    elif op == "scroll":
-                        window.deliver(dict(op="scroll", x=window.size[0]//2, y=window.size[1]//2,
-                                            dy=360 if value == "down" else -360), "Background")
-                    elif op == "type":
-                        window.deliver(dict(op="type", text=value), "Background")
-                    else:
-                        mode = "Background"
-                        if "+" in value:
-                            from windows import user
-                            user.SetForegroundWindow(target.Handle)
-                            if self.stop.wait(.08):
-                                return False, "Stopped before sending the shortcut."
-                            target.Validate()
-                            mode = "Drive"
-                        window.deliver(dict(op="press", keys=value), mode)
-                completed.append(op + " in " + app)
-            except Exception as error:
-                reason = str(error) if isinstance(error, ValueError) else "Windows could not complete the action."
-                return False, "Stopped at action %d (%s in %s). %s" % (len(completed)+1, op, app, reason)
-            if len(completed) < len(steps):
-                self.stop.wait(.18)
-        return True, "Sent Windows actions — " + ", ".join(completed) + "."
+                    mode = "Background"
+                    if "+" in value:
+                        from windows import user
+                        user.SetForegroundWindow(target.Handle)
+                        if self.stop.wait(.08):
+                            raise ValueError("Stopped before sending the shortcut.")
+                        target.Validate()
+                        mode = "Drive"
+                    window.deliver(dict(op="press", keys=value), mode)
+        bound[app] = target
+        if launch and self.stop.wait(.25):
+            raise ValueError("Stopped.")
+        return self.observe(target, before, before is not None)
+
+    def ticket(self, steps, bound, count):
+        token = secrets.token_hex(24)
+        self.pending = token, time.monotonic() + 180, steps, bound, count
+        return token
+
+    def advance(self, body):
+        pending = self.pending
+        if not pending or pending[0] != next(iter(body.values())):
+            raise ValueError("Unknown plan.")
+        self.pending = None
+        _, expiry, steps, bound, count = pending
+        if "discard" in body:
+            return {}
+        if expiry < time.monotonic() or self.stop.is_set() or not steps or count >= 8:
+            raise ValueError("Stopped or expired plan.")
+        self.last_frame = None
+        step = steps[0]
+        try:
+            observation = self.perform(step, bound)
+            if self.stop.is_set():
+                raise ValueError("Stopped.")
+        except Exception as error:
+            reason = str(error) if isinstance(error, ValueError) else "Window unavailable or capture failed."
+            return {"completed": False, "text": f"Stopped at action {count+1} ({step[0]} in {step[1]}). {reason} Check the app before retrying."}
+        frame = secrets.token_hex(24)
+        self.last_frame = frame, time.monotonic() + 180, bound[step[1]]
+        return {"completed": True, "frame": frame, "observation": observation, "text": f"{step[0]} · {step[1]}",
+                "next": self.ticket(steps[1:], bound, count+1) if steps[1:] else None}
 
     def handle(self, body):
         if not isinstance(body, dict):
@@ -229,23 +296,24 @@ class DesktopControl:
             if body == {"action": "start"}:
                 self.start()
                 return {}
+            if body == {"action": "end"}:
+                self.pending = self.last_frame = None
+                return {}
+            if body.keys() == {"refresh"}:
+                frame = self.last_frame
+                if not frame or frame[0] != body["refresh"] or time.monotonic() > frame[1]:
+                    raise ValueError("Window check expired.")
+                self.last_frame = None
+                if self.stop.wait(.4):
+                    raise ValueError("Stopped.")
+                return {"observation": self.observe(frame[2], None, False)}
             if body.keys() == {"prepare"}:
+                self.last_frame = None
                 steps = parse_actions(body["prepare"], self.launcher)
-                ticket = secrets.token_hex(24)
-                self.pending = ticket, time.monotonic() + 90, steps
-                return {"ticket": ticket, "steps": steps}
-            if body.keys() == {"run"} or body.keys() == {"discard"}:
-                pending = self.pending
-                if not pending or pending[0] != body.get("run", body.get("discard")):
-                    raise ValueError("Unknown plan.")
-                self.pending = None
-                if "discard" in body:
-                    return {}
-                if pending[1] < time.monotonic():
-                    raise ValueError("Expired plan.")
                 self.stop.clear()
-                completed, report = self.perform(pending[2])
-                return {"text": report, "completed": completed}
+                return {"ticket": self.ticket(steps, {}, 0), "steps": steps}
+            if body.keys() == {"run"} or body.keys() == {"discard"}:
+                return self.advance(body)
             raise ValueError("Unsupported desktop request.")
         finally:
             self.lock.release()

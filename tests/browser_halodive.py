@@ -22,7 +22,11 @@ def verify(browser, base, server):
     control.finish = Mock(return_value="Tell me more")
     control.launcher = Mock()
     control.launcher.destination.side_effect = lambda value: value
-    control.perform = Mock(return_value=(True,"Sent Windows actions."))
+    def perform(step, bound):
+        bound[step[1]] = Mock()
+        visible = "Total 42" if step[1] == "calculator" else "fixtureOCR Hello there"
+        return {"image":"fixtureJpeg", "visible":visible, "changed":True}
+    control.perform = Mock(side_effect=perform)
     server.halodive = control
     messages = []
     page.on("request", lambda req: messages.append((req.url,req.post_data)) if req.method=="POST" else None)
@@ -45,13 +49,13 @@ def verify(browser, base, server):
         goal = page.locator("#goal")
         goal.fill("Open Chrome")
         page.locator("#run-button").click()
-        page.wait_for_function("() => !busy && selectedRun?.result === 'Sent Windows actions.'")
+        page.wait_for_function("() => !busy && selectedRun?.result === 'Opened chrome. Window captured locally.'")
         assert not any(url.endswith("/api/relay") for url,_ in messages)
-        control.perform.assert_called_once_with([("open","chrome","")])
+        assert control.perform.call_args.args[0] == ("open","chrome","")
         goal.fill("Go to google dot com")
         page.locator("#run-button").click()
         page.wait_for_function("() => !busy && selectedRun?.goal === 'Go to google dot com'")
-        control.perform.assert_called_with([("browse","chrome","https://google.com")])
+        assert control.perform.call_args.args[0] == ("browse","chrome","https://google.com")
         control.perform.reset_mock()
         assert not any(url.endswith("/api/relay") for url,_ in messages)
         page.evaluate("""() => {
@@ -67,19 +71,40 @@ def verify(browser, base, server):
         assert control.perform.call_count == 0
         page.locator("#halodive-approve").click()
         page.wait_for_function("() => !busy && selectedRun?.goal === 'Write a greeting in Notepad'")
-        assert control.perform.call_count == 1
+        assert control.perform.call_count == 2
         assert page.evaluate("selectedRun.steps[0].model_id === 'ollama:fixture:latest'")
-        assert [json.loads(body)["stage"] for url,body in messages if url.endswith("/api/relay")] == ["solve"]
+        assert [json.loads(body)["stage"] for url,body in messages if url.endswith("/api/relay")] == ["solve"] * 3
         goal.fill("Open Notepad then type a greeting")
         page.locator("#run-button").click()
         page.locator("#halodive-approve").wait_for()
         page.keyboard.press("Escape")
         page.wait_for_function("() => !busy")
-        assert control.perform.call_count == 1
+        assert control.perform.call_count == 2
+        for cancel in (True, False):
+            control.perform.reset_mock()
+            goal.fill("Read the total in Calculator and put it in Notepad")
+            page.locator("#run-button").click()
+            page.locator("#halodive-approve").wait_for()
+            assert "inspect" in page.locator("#halodive-plan").inner_text()
+            page.locator("#halodive-approve").click()
+            page.get_by_text("Review updated actions", exact=True).wait_for()
+            assert "42" in page.locator("#halodive-plan").inner_text()
+            assert page.locator("#halodive-preview").is_visible()
+            assert control.perform.call_count == 1
+            if cancel:
+                page.keyboard.press("Escape")
+            else:
+                page.locator("#halodive-approve").click()
+            page.wait_for_function("() => !busy")
+            assert control.perform.call_count == (1 if cancel else 2)
+            assert page.locator("#halodive-monitor").is_hidden()
+            assert not page.locator("#halodive-preview").get_attribute("src")
+            assert page.evaluate("!JSON.stringify(selectedRun).includes('Total 42')")
+        assert control.perform.call_args.args[0] == ("type", "notepad", "42")
         goal.fill("How do I open Chrome?")
         page.locator("#run-button").click()
         page.wait_for_function("() => !busy && selectedRun?.goal === 'How do I open Chrome?'")
-        assert control.perform.call_count == 1
+        assert control.perform.call_count == 2
         page.evaluate("""() => {
           providerKeyStore.set("openrouter", "fixture-only");
           routingPool["openrouter:openrouter/free"]={enabled:true,direct:true};
@@ -95,7 +120,9 @@ def verify(browser, base, server):
         last = [json.loads(body) for url,body in messages if url.endswith("/api/relay")][-1]
         assert last["provider"] == "openrouter" and last["api_key"] == "fixture-only"
         assert all("fixture-only" not in body for url,body in messages if url.endswith("/api/halodive"))
-        assert control.perform.call_count == 2
+        assert control.perform.call_count == 4
+        assert "fixtureOCR" in last["prompt"] and "desktop_frame" not in last
+        assert page.evaluate("!JSON.stringify(selectedRun).includes('fixtureOCR')")
     print("PASS inline dictation, local open, Smart routing, cancel, normal chat, pinned provider, key isolation")
     page.close()
 
@@ -104,6 +131,13 @@ def relay(provider,model,prompt,*args,**kwargs):
     response = fake_relay(provider,model,prompt,*args,**kwargs)
     if "You plan Windows actions." in prompt:
         response["text"] = json.dumps({"answer":"open|notepad\ntype|notepad|Hello there","handoff":"windows"})
+        if "Read the total in Calculator" in prompt:
+            response["text"] = json.dumps({"answer":"inspect|calculator", "handoff":"windows"})
+    if "Check one Windows action" in prompt:
+        state = json.loads(prompt.splitlines()[-1])
+        response["text"] = json.dumps({"answer":"Observed the window", "handoff":"continue" if state["remaining"] else "done"})
+        if state["screen"] == "Total 42":
+            response["text"] = json.dumps({"answer":"type|notepad|42", "handoff":"windows"})
     return response
 
 

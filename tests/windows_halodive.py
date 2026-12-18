@@ -1,6 +1,5 @@
 """Windows-only integration check with a disposable text box and no live microphone."""
 from pathlib import Path
-from types import SimpleNamespace
 import os
 import sys
 import time
@@ -14,7 +13,7 @@ def verify():
     bridge.load()
     import clr
     clr.AddReference("System.Windows.Forms")
-    from System import Array, Object, Type
+    from System import Activator, Diagnostics, Array, Object, Type
     from System.IO import MemoryStream, Stream
     from System.Speech.AudioFormat import AudioBitsPerSample, AudioChannel, SpeechAudioFormatInfo
     from System.Speech.Synthesis import SpeechSynthesizer
@@ -40,18 +39,35 @@ def verify():
     form.Left = -25000
     form.ShowInTaskbar = False
     field = TextBox()
+    form.Width = 520
+    field.Width = 440
+    from System.Drawing import Font
+    field.Font = Font("Arial", 14.0)
     form.Controls.Add(field)
     try:
         form.Show()
         field.Focus()
         Application.DoEvents()
-        bridge.target = lambda *_: SimpleNamespace(Handle=form.Handle.ToInt64(), Pid=os.getpid(),
-                                                  App="notepad", Validate=lambda: None)
+        target = Activator.CreateInstance(bridge.mic.Assembly.GetType("Halodive.Target"), True)
+        target.Handle = form.Handle.ToInt64()
+        target.Pid = os.getpid()
+        target.App = "notepad"
+        target.Started = Diagnostics.Process.GetCurrentProcess().StartTime.ToFileTimeUtc()
+        bridge.target = lambda *_: target
+        capture = bridge.snapshot
+
+        def snapshot(window):
+            Application.DoEvents()
+            return capture(window)
+        bridge.snapshot = snapshot
         plan = bridge.handle({"prepare":["type|notepad|" + result["text"]]})
         assert field.Text == ""
         report = bridge.handle({"run":plan["ticket"]})
         Application.DoEvents()
-        assert report["completed"], report
+        assert report["completed"], report.get("text")
+        frame = report["observation"]
+        assert frame["image"].startswith("/9j/") and frame["changed"]
+        assert "solar system" in frame["visible"].lower(), frame["visible"]
         assert field.Text == result["text"], "The test edit did not receive the dispatched text"
         print("PASS local speech replay, bound Windows input and observed text")
     finally:

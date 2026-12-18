@@ -187,6 +187,11 @@
       </article>
       <section id="document-result" class="document-result" aria-live="polite" aria-label="Document result" hidden></section>
       <article class="composer-panel" aria-label="New question">
+        <aside id="halodive-monitor" aria-label="Windows activity" hidden>
+          <img id="halodive-preview" alt="Latest view of the target window" hidden>
+          <span id="halodive-progress" role="status"></span>
+          <button type="button" id="halodive-stop" class="text-button" hidden>Stop actions</button>
+        </aside>
         <button id="follow-output" class="chip-button" type="button" hidden>↓ Latest</button>
         <div id="chat-controls" hidden>
           <p id="chat-context-note" class="field-note" role="status"></p>
@@ -363,7 +368,6 @@
               <button type="button" class="model-trigger composer-model" id="primary-trigger" aria-label="Add models" data-empty="true">
                 <span class="trigger-dot" aria-hidden="true" hidden></span><span id="primary-label">Add models</span><span id="primary-tag" class="trigger-tag" hidden></span>
               </button>
-              <button type="button" id="halodive-stop" class="text-button" hidden>Stop actions</button>
               <button type="button" id="stop-ssd" class="composer-send" aria-label="Stop SSD engine" title="Stop SSD engine" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
               <button type="submit" id="run-button" class="composer-send" aria-label="Send request" title="Send · Enter"><svg class="send-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-5 5 5-5 5 5"/></svg><span class="send-spinner" aria-hidden="true"></span></button>
             </div>

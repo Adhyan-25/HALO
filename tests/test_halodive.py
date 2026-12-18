@@ -1,5 +1,7 @@
 """HALO handles approvals, Halodive handles Windows input. All effects are fake."""
+import base64
 import json
+import providers
 from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,6 +20,8 @@ class HalodiveTests(unittest.TestCase):
         self.bridge.launcher = Mock()
         self.bridge.launcher.destination.side_effect = lambda url: url
         self.bridge.Window = Mock()
+        self.bridge.snapshot = Mock(return_value="before")
+        self.bridge.observe = Mock(return_value={"image":"after", "changed":True, "visible":"hello"})
 
     def test_preparation_has_no_effect_and_dispatch_is_once_only(self):
         b = self.bridge
@@ -26,11 +30,34 @@ class HalodiveTests(unittest.TestCase):
         b.target = Mock(return_value=Mock(Handle=12, Pid=2, App="notepad"))
         with patch.object(b.stop, "wait", return_value=False):
             result = b.handle({"run": plan["ticket"]})
-        self.assertIn("Sent Windows actions", result["text"])
+        self.assertTrue(result["completed"])
+        b.Window.return_value.deliver.assert_not_called()
+        with self.assertRaises(ValueError):
+            b.handle({"run": plan["ticket"]})
+        final = b.handle({"run":result["next"]})
+        self.assertIsNone(final["next"])
+        self.assertEqual(final["observation"]["visible"], "hello")
+        self.assertEqual(b.observe.call_count, 2)
+        b.target.assert_called_once_with("notepad", True)
         b.launcher.app_launch.assert_called_once_with("notepad", True, None)
         b.Window.return_value.deliver.assert_called_once_with({"op":"type", "text":"Hello World"}, "Background")
         with self.assertRaises(ValueError):
             b.handle({"run": plan["ticket"]})
+
+    def test_inspect_refresh_once_and_stop_between_apps(self):
+        b = self.bridge
+        b.target = Mock(return_value=Mock())
+        plan = b.handle({"prepare":["inspect|chrome", "open|notepad"]})
+        first = b.handle({"run":plan["ticket"]})
+        with patch.object(b.stop, "wait", return_value=False):
+            self.assertIn("observation", b.handle({"refresh":first["frame"]}))
+        with self.assertRaises(ValueError):
+            b.handle({"refresh":first["frame"]})
+        b.handle({"action":"stop"})
+        with self.assertRaises(ValueError):
+            b.handle({"run":first["next"]})
+        b.launcher.app_launch.assert_not_called()
+        b.Window.assert_not_called()
 
     def test_cancel_expiry_and_partial_failures(self):
         b = self.bridge
@@ -67,6 +94,20 @@ class HalodiveTests(unittest.TestCase):
         b.start.assert_called_once_with()
         self.assertEqual(b.handle({"action":"finish"}), {"text":"hello"})
         b.launcher.app_launch.assert_not_called()
+
+    def test_window_image_only_sent_to_local_vision(self):
+        frame = base64.b64encode(b"\xff\xd8\xfffixture\xff\xd9").decode()
+        def send(provider, model):
+            return providers.relay_stage(provider, model, "fixture", 80, progress=Mock(), desktop_frame=frame)
+        with patch.object(providers, "_local_ollama_with_progress", return_value={"message":{"content":"{}"}}) as local:
+            for provider, model in [("ollama","qwen3-vl:cloud"), ("ollama","qwen3:4b"), ("openrouter","qwen3-vl:2b")]:
+                with self.assertRaises(ValueError):
+                    send(provider, model)
+            local.assert_not_called()
+            send("ollama","qwen3-vl:2b")
+            messages = local.call_args.args[0]["messages"]
+            self.assertEqual([m["images"] for m in messages if "images" in m], [[frame]])
+            self.assertEqual(messages[-1]["role"], "assistant")
 
     def test_desktop_only(self):
         with TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), \
