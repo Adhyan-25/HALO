@@ -71,7 +71,10 @@ def _valid_text(value, limit):
 
 
 def _run(payload, script=SCRIPT):
-    _prepare_modules()
+    # The model picker only reads local metadata with Node built-ins. Defer
+    # unpacking the bundled Pi SDK until an actual agent stage or document edit.
+    if script != ROOT / "run-agent.mjs" or set(payload) != {"candidates", "vision"}:
+        _prepare_modules()
     node = _node_executable()
     if not node:
         raise EditError("The Pi document preview is not configured.")

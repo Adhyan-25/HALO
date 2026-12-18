@@ -35,6 +35,18 @@ class PiDocumentTests(unittest.TestCase):
             self.assertEqual(pi_document.agent_stage(stage)["text"],"42")
             runner.assert_called_once_with(stage, pi_document.ROOT / "run-agent.mjs")
 
+    def test_picker_does_not_unpack_pi_but_inference_still_does(self):
+        from unittest.mock import patch
+        with patch.object(pi_document, "_prepare_modules") as prepare, \
+                patch.object(pi_document, "_node_executable", return_value="fixture-node"), \
+                patch.object(pi_document.subprocess, "run", return_value=Mock(stdout=b'{"eligible":[]}')):
+            pi_document.agent_stage({"candidates":[{"modelId":"fixture:q4","expectedDigest":"sha256:"+"a"*64}], "vision":False})
+            prepare.assert_not_called()
+            with self.assertRaises(pi_document.EditError):
+                pi_document.agent_stage(dict(modelId="fixture:q4", expectedDigest="sha256:"+"a"*64,
+                                             prompt="hello", maxTokens=128))
+            prepare.assert_called_once_with()
+
     def test_frozen_preview_never_falls_back_to_an_installed_node(self):
         from pathlib import Path
         import tempfile

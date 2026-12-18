@@ -1923,11 +1923,11 @@ function streamedAnswerText(raw, plain) {
 }
 
 function streamedAnswerPreview() {
-  let box, frame, raw = "", shown = "";
+  let box, frame, plainNode, raw = "", shown = "";
   function clear() {
     cancelAnimationFrame(frame);
     box?.remove();
-    box = frame = null;
+    box = frame = plainNode = null;
     raw = shown = "";
   }
   let direct = false;
@@ -1949,10 +1949,16 @@ function streamedAnswerPreview() {
           if (!plain) box.append(element("span","answer-caption","Draft · pending validation"));
           const content = element("div", "assistant-content");
           content.style.whiteSpace = "pre-wrap";
+          if (plain) {
+            plainNode = document.createTextNode("");
+            content.append(plainNode);
+            shown = ""; // A rebuilt preview must replay its prefix once.
+          }
           box.append(content);
           trace.append(box);
         }
-        box.lastElementChild.textContent = text;
+        if (plain) plainNode.appendData(text.slice(shown.length));
+        else box.lastElementChild.textContent = text;
         shown = text;
         if (followingOutput) keepWorkbenchTailVisible(conversationTail);
         updateConversationFollow();
@@ -5125,7 +5131,8 @@ async function runExecution(compare, continuation = null, resume = null) {
   }
 
   try {
-    if (useLearning && runtimeInfo.runtime === "local") {
+    // Only Ollama contributes versioned evidence. A cloud/GGUF-only run needs no local inventory round trip.
+    if (useLearning && runtimeInfo.runtime === "local" && requiredModels.some(entry => entry.provider === "ollama")) {
       // Never apply historical evidence to a tag whose current digest is unknown.
       let versions = {};
       try {

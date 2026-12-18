@@ -1,6 +1,3 @@
-import { createAssistantMessageEventStream, getCurrentTools, getCurrentSystemPrompt } from "@earendil-works/pi-ai";
-import { validDocumentName } from "./preview.mjs";
-
 const endpoint = "http://127.0.0.1:11434";
 const noCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const cloudAka = /(?:^|[-:./])cloud(?:$|[-:./])/i;
@@ -28,8 +25,7 @@ async function readBoundedJson(response, max) {
   }
 }
 
-function serialize(context, image) {
-  const system = getCurrentSystemPrompt(context.messages);
+function serialize(context, image, system) {
   const messages = system ? [{role:"system",content:system}] : [];
   const text = blocks => blocks.filter(x=>x.type==="text").map(x=>x.text).join("\n");
   let imageAttached = false;
@@ -50,50 +46,89 @@ function serialize(context, image) {
   return messages;
 }
 
-export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, expectedDigest, validateToolCall, image}={}) {
+async function ollamaRequest(fetcher, path, payload, signal, max=512*1024) {
+  const deadline=AbortSignal.timeout(payload?.stream===false ? 120000 : 5000);
+  const response=await fetcher(endpoint+path,{
+    method:payload===undefined ? "GET" : "POST", redirect:"error",
+    signal:signal ? AbortSignal.any([signal,deadline]) : deadline,
+    ...(payload===undefined ? {} : {headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),
+  });
+  return readBoundedJson(response,max);
+}
+
+const normalizeDigest = value => typeof value==="string" && /^[a-f\d]{64}$/i.test(value.replace(/^sha256:/i,""))
+  ? value.replace(/^sha256:/i,"").toLowerCase() : null;
+
+function validateSelection(modelId, expectedDigest) {
   if (typeof modelId!=="string" || modelId.length>120 ||
       !/^(?:[\w.-]+\/)?[\w.-]+:[\w.-]+$/.test(modelId) || cloudAka.test(modelId)) {
     throw new TypeError("Choose an exact local Ollama model tag; cloud models are unavailable in this bridge.");
   }
+  const pinned = normalizeDigest(expectedDigest);
+  if (expectedDigest !== undefined && !pinned) throw new TypeError("Invalid expected Ollama digest.");
+  return pinned;
+}
 
-  async function request(path, payload, signal, max=512*1024) {
-    const deadline=AbortSignal.timeout(payload?.stream===false ? 120000 : 5000);
-    const response=await fetcher(endpoint+path,{
-      method:payload===undefined ? "GET" : "POST", redirect:"error",
-      signal:signal ? AbortSignal.any([signal,deadline]) : deadline,
-      ...(payload===undefined ? {} : {headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),
-    });
-    return readBoundedJson(response,max);
+function digestFromInventory(inventory, modelId, pinned) {
+  const candidates = inventory.models?.filter(row=>row?.name===modelId || row?.model===modelId);
+  const entry = candidates?.length===1 && candidates[0] &&
+    (!candidates[0].name || candidates[0].name===modelId) &&
+    (!candidates[0].model || candidates[0].model===modelId) ? candidates[0] : null;
+  const value = normalizeDigest(entry?.digest);
+  if (!value || !/^[a-f\d]{64}$/.test(value) || !Number.isSafeInteger(entry.size) || entry.size<1 || remoteHint(entry)) {
+    throw new Error("Ollama model is not verified locally.");
   }
+  if (pinned && value!==pinned) throw new Error("Ollama model digest changed.");
+  return value;
+}
 
-  const normalizeDigest = value => typeof value==="string" && /^[a-f\d]{64}$/i.test(value.replace(/^sha256:/i,""))
-    ? value.replace(/^sha256:/i,"").toLowerCase() : null;
-  const pinnedDigest = expectedDigest === undefined ? null : normalizeDigest(expectedDigest);
-  if (expectedDigest !== undefined && !pinnedDigest) throw new TypeError("Invalid expected Ollama digest.");
-  async function installedDigest(signal) {
-    const inventory = await request("/api/tags",undefined,signal);
-    const candidates = inventory.models?.filter(row=>row?.name===modelId || row?.model===modelId);
-    const entry = candidates?.length===1 && candidates[0] &&
-      (!candidates[0].name || candidates[0].name===modelId) &&
-      (!candidates[0].model || candidates[0].model===modelId) ? candidates[0] : null;
-    const value = normalizeDigest(entry?.digest);
-    if (!value || !/^[a-f\d]{64}$/.test(value) || !Number.isSafeInteger(entry.size) || entry.size<1 || remoteHint(entry)) {
-      throw new Error("Ollama model is not verified locally.");
-    }
-    if (pinnedDigest && value!==pinnedDigest) throw new Error("Ollama model digest changed.");
-    return value;
-  }
-  const digest=await installedDigest(signal);
+async function capabilities(request, modelId, pinned, vision, signal) {
   const metadata=await request("/api/show",{model:modelId,verbose:false},signal);
-  if ((pinnedDigest && !metadata.model_info) || remoteHint(metadata) ||
+  if ((pinned && !metadata.model_info) || remoteHint(metadata) ||
       !Array.isArray(metadata.capabilities) || !metadata.capabilities.includes("tools") ||
-      (image !== undefined && !metadata.capabilities.includes("vision"))) {
-    throw new Error(image !== undefined
+      (vision && !metadata.capabilities.includes("vision"))) {
+    throw new Error(vision
       ? "This installed model does not report local tool and vision support."
       : "This installed model does not report local tool support.");
   }
+  return metadata.capabilities;
+}
+
+// Discovery is advisory: one short-lived snapshot per picker scan, never shared
+// with inference. Every transport below still rereads inventory on execution.
+export async function discoverLocalModels(candidates, vision, signal) {
+  const eligible = [];
+  if (!candidates.length || signal.aborted) return eligible;
+  const request = ollamaRequest.bind(null, fetch);
+  let inventory;
+  try {
+    inventory = await request("/api/tags", undefined, signal);
+  } catch { return eligible; }
+  for (let i=0; i<candidates.length && !signal.aborted; i+=4) {
+    const batch = candidates.slice(i,i+4);
+    const checks = await Promise.allSettled(batch.map(async ({modelId,expectedDigest}) => {
+      const pinned = validateSelection(modelId,expectedDigest);
+      if (!pinned) throw new Error("Discovery needs a model digest.");
+      digestFromInventory(inventory,modelId,pinned);
+      await capabilities(request,modelId,pinned,vision,signal);
+      return modelId;
+    }));
+    for (const item of checks) if (item.status==="fulfilled") eligible.push(item.value);
+  }
+  return eligible;
+}
+
+export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, expectedDigest, validateToolCall, image}={}) {
+  const pinned = validateSelection(modelId,expectedDigest);
+  const request = ollamaRequest.bind(null,fetcher);
+  const installedDigest = async signal =>
+    digestFromInventory(await request("/api/tags",undefined,signal),modelId,pinned);
+  const digest=await installedDigest(signal);
+  const caps=await capabilities(request,modelId,pinned,image !== undefined,signal);
+  const {createAssistantMessageEventStream, getCurrentTools, getCurrentSystemPrompt} = await import("@earendil-works/pi-ai");
+  const {validDocumentName} = await import("./preview.mjs");
   const model={id:modelId,name:modelId,api:"openai-completions",provider:"ollama",baseUrl:endpoint,
-    input:metadata.capabilities.includes("vision") ? ["text","image"] : ["text"],reasoning:false,cost:noCost,contextWindow:4096,maxTokens:900};
+    input:caps.includes("vision") ? ["text","image"] : ["text"],reasoning:false,cost:noCost,contextWindow:4096,maxTokens:900};
   let sequence=0;
   // A deliberately narrower, labeled edit path for a small verified local
   // model. HALO supplies the already-approved attachment as data; there are
@@ -134,7 +169,7 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, e
     const tools=phasedDocument
       ? available.filter(tool=>tool.name===(readFinished ? "propose_document_edit" : "read_approved_excerpt"))
       : available;
-    const payload={model:modelId,messages:serialize(context,image),stream:false,
+    const payload={model:modelId,messages:serialize(context,image,getCurrentSystemPrompt(context.messages)),stream:false,
       tools:tools.map(({name,description,parameters})=>({type:"function",function:{name,description,parameters}})),
       options:{num_ctx:4096,num_predict:Math.min(Number.isInteger(maxTokens)&&maxTokens>0 ? maxTokens : 900,900)},
     };

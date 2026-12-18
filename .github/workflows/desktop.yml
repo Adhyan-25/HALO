@@ -80,7 +80,7 @@ jobs:
         run: |
           npm ci --prefix tools/pi-harness --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --test tools/pi-harness/agent.test.mjs tools/pi-harness/cli-agent.test.mjs tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
+          node --test tools/pi-harness/discovery.test.mjs tools/pi-harness/agent.test.mjs tools/pi-harness/cli-agent.test.mjs tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
       - name: Test the desktop voice bridge
         run: python -m unittest discover -s tests -p test_halodive.py
       - name: Verify bundled Halodive 0.0.1

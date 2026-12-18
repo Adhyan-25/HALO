@@ -267,7 +267,7 @@ def verify_local_request_events(browser, base, fail):
     page.close()
 
 
-def verify_stop(browser, base, early):
+def verify_stop(browser, base, early, plain=False):
     page = browser.new_page(viewport={"width":390,"height":820})
     page.set_default_timeout(8000)
     page.add_init_script("""
@@ -293,12 +293,55 @@ def verify_stop(browser, base, early):
     """)
     page.goto(base+"/workbench.html")
     page.evaluate("()=>{providerKeyStore.set('gemini','fixture-key'); renderSlotControls(); syncForm();}")
+    if plain:
+        page.evaluate("pickComposerRoute('gemini:gemini-2.5-flash-lite')")
+        assert page.evaluate("composerPinnedId === 'gemini:gemini-2.5-flash-lite'")
     page.locator("#goal").fill("Hi")
     page.locator("#run-button").click()
     page.wait_for_function("window.attempts===1")
     stop = page.get_by_role("button",name="Stop generating",exact=True)
     assert stop.is_visible() and not page.locator("#run-button").is_visible()
-    if not early:
+    expected = "" if early else "Keep this"
+    if plain:
+        # Measure text handed to DOM mutations, not a noisy wall-clock threshold.
+        stats = page.evaluate("""async () => {
+          let written = 0;
+          const setter = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+          Object.defineProperty(Node.prototype, "textContent", {...setter, set(value) {
+            if (this.matches?.(".assistant-content")) written += value.length;
+            setter.set.call(this, value);
+          }});
+          const append = CharacterData.prototype.appendData;
+          CharacterData.prototype.appendData = function(value) {
+            if (this.parentElement?.matches(".assistant-content")) written += value.length;
+            return append.call(this, value);
+          };
+          const chunk = "abcdefgh".repeat(12);
+          const preview = () => document.querySelector('[aria-label="Generating reply"] .assistant-content');
+          const deadline = performance.now() + 10000;
+          let first, stable = true;
+          for (let i = 1; i <= 64; i++) {
+            nextPart(chunk);
+            while (preview()?.textContent.length !== i * chunk.length) {
+              if (performance.now() > deadline) throw Error("Preview did not paint");
+              await new Promise(requestAnimationFrame);
+            }
+            first ??= preview().firstChild;
+            stable &&= first === preview().firstChild;
+          }
+          return {written, stable};
+        }""")
+        expected = "abcdefgh" * 12 * 64
+        print("Pinned streaming DOM-write units:", stats["written"], flush=True)
+        assert stats == {"written":len(expected), "stable":True}, stats
+        # A trace refresh can detach the preview while tokens are still arriving.
+        page.evaluate("""() => {
+          document.querySelector('[aria-label="Generating reply"]').remove();
+          nextPart(" end");
+        }""")
+        expected += " end"
+        page.wait_for_function("text => document.querySelector('[aria-label=\"Generating reply\"] .assistant-content')?.textContent === text", arg=expected)
+    elif not early:
         page.evaluate("""nextPart('{"answer":"Keep this","handoff":"hidden')""")
         page.locator(".assistant-content").get_by_text("Keep this",exact=True).wait_for()
     stop.click()
@@ -306,7 +349,7 @@ def verify_stop(browser, base, early):
     assert page.evaluate("attempts===1 && requestSignal.aborted && window.cancelled")
     assert page.locator("#run-button").is_enabled() and not stop.is_visible()
     assert page.evaluate("selectedRun.result===chatTurns.at(-1).answer")
-    assert page.evaluate("selectedRun.result") == ("" if early else "Keep this")
+    assert page.evaluate("selectedRun.result") == expected
     assert page.evaluate("loadLocalRuns().some(run=>run.stopped && run.result===selectedRun.result)")
     assert not page.locator(".step-error").count()
     page.close()
@@ -331,6 +374,7 @@ if __name__ == "__main__":
                 verify(browser, base, "openrouter", "openrouter/free", 320, True, fail=True, theme="dark")
                 verify_stop(browser, base, True)
                 verify_stop(browser, base, False)
+                verify_stop(browser, base, False, plain=True)
                 verify_local_request_events(browser, base, fail=False)
                 verify_local_request_events(browser, base, fail=True)
                 print("PASS local progress milestones and connection failure")
