@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 import threading
@@ -57,3 +58,55 @@ class RelayProgressTests(unittest.TestCase):
                     self.assertEqual(result["output_tokens"], 9)
             finally:
                 release.set()
+
+    def test_reply_reaches_client_before_completion(self):
+        release = threading.Event()
+
+        class Ollama(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if not body["stream"]:
+                    self.send_error(400)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.end_headers()
+                self.wfile.write(b'{"message":{"thinking":"hidden","content":"Hi"}}\n')
+                self.wfile.flush()
+                if release.wait(5):
+                    self.wfile.write(b'{"message":{"content":"!"},"done":true,"eval_count":2}\n')
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), \
+                serving(ThreadingHTTPServer(("127.0.0.1", 0), Ollama)) as upstream, \
+                patch.object(providers, "OLLAMA_URL", f"http://127.0.0.1:{upstream}/api/chat"), \
+                serving(app.create_server(0)) as port:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/relay",
+                data=json.dumps(dict(provider="ollama", model="test", prompt="fixture", stage="reply")).encode(),
+                headers={"Content-Type":"application/json","Accept":"application/x-ndjson","X-HALO-Stream":"1"})
+            try:
+                with urllib.request.urlopen(request, timeout=7) as response:
+                    events = (json.loads(line) for line in response)
+                    self.assertEqual(next(item for item in events if "phase" not in item), {"delta":"Hi"})
+                    release.set()
+                    self.assertEqual(next(events), {"delta":"!"})
+                    result = next(events)["result"]
+                    self.assertEqual((result["text"], result["output_tokens"]), ("Hi!", 2))
+            finally:
+                release.set()
+
+    def test_gguf_stream_usage_and_reasoning(self):
+        data = io.BytesIO(
+            b'data: {"model":"local","choices":[{"delta":{"reasoning_content":"private"}}]}\n\n'
+            b'data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"length"}]}\n\n'
+            b'data: {"choices":[],"usage":{"completion_tokens":7}}\n\ndata: [DONE]\n\n')
+        parts = []
+        result = providers._stream_reply(data, parts.append)
+        self.assertEqual(parts, ["answer"])
+        self.assertEqual(result["choices"][0]["finish_reason"], "length")
+        self.assertEqual(result["usage"]["completion_tokens"], 7)
+
+    def test_truncated_stream_is_not_a_finished_reply(self):
+        for ollama, data in [(True, b'{"message":{"content":"unfinished"}}\n'),
+                             (False, b'data: {"choices":[{"delta":{"content":"unfinished"}}]}\n\n')]:
+            with self.assertRaises(ValueError):
+                providers._stream_reply(io.BytesIO(data), lambda _: None, ollama=ollama)

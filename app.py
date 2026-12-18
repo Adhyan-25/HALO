@@ -444,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             event({"phase": "accepted"})
             try:
+                if self.headers.get("X-HALO-Stream") == "1" and args[4] in ("reply", "solve", "synthesize"):
+                    effort["on_text"] = lambda text: event({"delta": text})
                 result = relay_stage(*args, expected_local_digest=digest,
                                      progress=lambda phase: event({"phase": phase}), **effort)
             except ProviderError as exc:
@@ -761,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
                 with relay_slot(provider, group) as admitted:
                     if not admitted:
                         return self.respond(409, {"error": "A model request is already running. Wait for it to finish."})
-                    if provider == "ollama" and self.headers.get("Accept") == "application/x-ndjson":
+                    if provider in ("ollama", "magnitude", "ssd") and self.headers.get("Accept") == "application/x-ndjson":
                         return self.stream_local_relay(args, digest, effort)
                     result = relay_stage(*args, expected_local_digest=digest, **effort)
                 return self.respond(200, result)

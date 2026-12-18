@@ -331,7 +331,7 @@ class Engine:
         finally:
             config.unlink(missing_ok=True)
 
-    def request(self, path, body=None):
+    def request(self, path, body=None, *, read_stream=None):
         proc, port, token = self.process, self.port, self.token
         if not port or proc.poll() is not None:
             raise OSError("Engine stopped")
@@ -346,6 +346,8 @@ class Engine:
             response = conn.getresponse()
             if response.status != 200:
                 raise OSError("Engine rejected request")
+            if read_stream and "text/event-stream" in response.getheader("Content-Type", ""):
+                return read_stream(response)
             raw = response.read(8_000_001)
             if len(raw) > 8_000_000:
                 raise ValueError("Engine response too large")

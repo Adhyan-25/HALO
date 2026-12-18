@@ -1912,7 +1912,55 @@ providerDialog.addEventListener("close", () => {
   document.querySelector("#provider-panel").replaceChildren();
 });
 
-async function readLocalRelayEvents(response, progress) {
+// Preview just the user-facing string, even between JSON escape sequences.
+function localAnswerText(raw, plain) {
+  if (plain) return raw;
+  const start = /^\s*(?:\x60{3}(?:json)?\s*)?\{\s*(?:"handoff"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?"answer"\s*:\s*"/i.exec(raw);
+  if (!start) return "";
+  const prefix = /^(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*/.exec(raw.slice(start[0].length))[0];
+  try { return JSON.parse('"'+prefix+'"').replace(/[\uD800-\uDBFF]$/, ""); }
+  catch { return ""; }
+}
+
+function localAnswerPreview() {
+  let box, frame, raw = "", shown = "";
+  function clear() {
+    cancelAnimationFrame(frame);
+    box?.remove();
+    box = frame = null;
+    raw = shown = "";
+  }
+  function start(plain) {
+    clear();
+    return delta => {
+      if (raw.length > 64000) return;
+      raw += delta;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        if (viewingSavedTrace || !activePrompt || !busy) return;
+        const text = localAnswerText(raw, plain);
+        if (!text || (text === shown && box?.isConnected)) return;
+        if (!box?.isConnected) {
+          box = element("section", "result-ticket");
+          box.setAttribute("aria-label", "Generating reply");
+          if (!plain) box.append(element("span","answer-caption","Draft · pending validation"));
+          const content = element("div", "assistant-content");
+          content.style.whiteSpace = "pre-wrap";
+          box.append(content);
+          trace.append(box);
+        }
+        box.lastElementChild.textContent = text;
+        shown = text;
+        if (followingOutput) keepWorkbenchTailVisible(conversationTail);
+        updateConversationFollow();
+      });
+    };
+  }
+  return { start, clear, received: () => Boolean(raw) };
+}
+
+async function readLocalRelayEvents(response, progress, onText) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("HALO did not provide the local model response.");
   const decoder = new TextDecoder();
@@ -1927,7 +1975,8 @@ async function readLocalRelayEvents(response, progress) {
       for (let newline; (newline = buffer.indexOf("\n")) !== -1;) {
         const event = JSON.parse(buffer.slice(0, newline));
         buffer = buffer.slice(newline + 1);
-        if (typeof event.output === "string") progress(event);
+        if (typeof event.delta === "string") onText?.(event.delta);
+        else if (typeof event.output === "string") progress(event);
         else if (Number.isInteger(event.index)) {
           if (event.resources) total -= newline + 1; // Periodic samples are discarded after display.
           progress(event);
@@ -1942,7 +1991,7 @@ async function readLocalRelayEvents(response, progress) {
   }
 }
 
-async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateRun = false) {
+async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateRun = false, onText = null) {
   const resolved = resolvedModelName(entry);
   if (context?.reviewedModel && context.reviewedModel !== resolved)
     throw new Error("The reviewed Windows model changed. Review the task again.");
@@ -1956,7 +2005,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     (local || runtimeInfo.server_providers?.[entry.provider]);
   if (!apiKey && !useSavedConnection && !localServerProvider) throw Object.assign(new Error(`Connect your ${PROVIDERS[entry.provider]?.name || "provider"} key for this tab or opt in to its saved HALO account connection.`), { code: "KEY_REQUIRED", input_tokens: 0, output_tokens: 0 });
   const quickGreeting = context?.quickGreeting === true && entry.provider === "ollama";
-  const localEvents = localServerProvider && entry.provider === "ollama";
+  const localEvents = localServerProvider && (entry.provider === "ollama" || (local && Boolean(onText)));
   const image = context?.image;
   progress("dispatch");
   const stopSSD = entry.provider === "ssd" && document.querySelector("#stop-ssd");
@@ -1964,35 +2013,39 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     runButton.hidden = true;
     stopSSD.hidden = false;
   }
-  const res = await fetch("/api/relay", {
-    signal: quickGreeting ? AbortSignal.timeout(35000) : context?.signal,
-    method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
-      ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
-      ...(context?.desktopFrame ? {"X-HALO-Window":"1"} : {}),
-      ...(image ? { "X-HALO-Image": "1" } : {}) },
-    body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
-      ...(context?.desktopFrame ? {desktop_frame:context.desktopFrame,
-        desktop_cloud_consent:entry.isCloud && context.reviewedModel === resolved ? true : undefined} : {}),
-      ...(image ? { image, image_cloud_consent: true } : {}),
-      max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined,
-      local_context: localEvents ? context?.localContext : undefined,
-      strict_zero_cost: strictZeroCost || entry.id === AUTO_FREE_ID || isVerifiedFree(entry),
-      reasoning_effort: effort === "default" ? undefined : effort,
-      api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
-      expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
-        ? entry.verifiedVersion || undefined : undefined })
-  }).catch(error => {
-    if (quickGreeting && error.name === "TimeoutError")
-      throw new Error("The local model timed out. Try again once it has finished loading.");
-    throw new Error("Could not reach HALO to send this model request.");
-  }).finally(() => {
+  let res, data;
+  try {
+    res = await fetch("/api/relay", {
+      signal: quickGreeting ? AbortSignal.timeout(35000) : context?.signal,
+      method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
+        ...(localEvents && onText ? {"X-HALO-Stream":"1"} : {}),
+        ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
+        ...(context?.desktopFrame ? {"X-HALO-Window":"1"} : {}),
+        ...(image ? { "X-HALO-Image": "1" } : {}) },
+      body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
+        ...(context?.desktopFrame ? {desktop_frame:context.desktopFrame,
+          desktop_cloud_consent:entry.isCloud && context.reviewedModel === resolved ? true : undefined} : {}),
+        ...(image ? { image, image_cloud_consent: true } : {}),
+        max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined,
+        local_context: entry.provider === "ollama" ? context?.localContext : undefined,
+        strict_zero_cost: strictZeroCost || entry.id === AUTO_FREE_ID || isVerifiedFree(entry),
+        reasoning_effort: effort === "default" ? undefined : effort,
+        api_key: apiKey || undefined, use_saved_connection: useSavedConnection || undefined,
+        expected_local_digest: learning && localServerProvider && entry.provider === 'ollama'
+          ? entry.verifiedVersion || undefined : undefined })
+    }).catch(error => {
+      if (quickGreeting && error.name === "TimeoutError")
+        throw new Error("The local model timed out. Try again once it has finished loading.");
+      throw new Error("Could not reach HALO to send this model request.");
+    });
+    const streamed = res.ok && localEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
+    data = streamed ? await readLocalRelayEvents(res, progress, onText) : await res.json().catch(() => null);
+  } finally {
     if (stopSSD) {
       stopSSD.hidden = true;
       runButton.hidden = false;
     }
-  });
-  const streamed = res.ok && localEvents && res.headers.get("content-type")?.startsWith("application/x-ndjson");
-  const data = streamed ? await readLocalRelayEvents(res, progress) : await res.json().catch(() => null);
+  }
   if (!res.ok || !data || data.error) {
     const err = new Error(data?.error || `Provider request failed (${res.status}).`);
     err.code = data?.code;
@@ -4839,6 +4892,14 @@ async function runExecution(compare, continuation = null, resume = null) {
       attachments.team = resume || teamAssignments(route.pinnedId);
     } catch (error) { showNotice(error.message); return; }
   }
+  const preview = localAnswerPreview();
+  function streamTarget(entry, stage) {
+    if (compare || computer || agent || agentAttachment) return null;
+    if (stage !== "reply" && stage !== "synthesize" && !(stage === "solve" && usageProgress?.plan?.length === 1)) return null;
+    if (PROVIDERS[entry.provider]?.localOnly) return preview.start(stage === "reply");
+    preview.clear();
+    return null;
+  }
   const executeTask = async values => {
     const startedAt = performance.now();
     let models = (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
@@ -4871,7 +4932,7 @@ async function runExecution(compare, continuation = null, resume = null) {
         if (!attempt || attempt.request_phases?.includes(phase)) return;
         (attempt.request_phases ??= []).push(phase);
         if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
-      }, privateRun),
+      }, privateRun, streamTarget(entry, stage)),
     onProgress: current => {
       if (agentAttachment) return;
       usageProgress = current;
@@ -5079,7 +5140,7 @@ async function runExecution(compare, continuation = null, resume = null) {
         activeChatNote = "Follow-ups can share up to three recent turns with this model only.";
       if (!viewingSavedTrace) {
         chatContextNote.textContent = activeChatNote;
-        renderTrace(result, { reveal: true });
+        renderTrace(result, { reveal: !preview.received() });
       }
       if (!privateRun && canSaveRunHistory()) {
         const saved = { ...result, conversation_id: activeChatId, conversation_title: activeChatTitle,
@@ -5105,6 +5166,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       updateConversationFollow();
     }
   } finally {
+    preview.clear();
     busy = false;
     if (chatTeam) {
       tracker?.finish(teamSuccess);

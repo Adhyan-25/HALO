@@ -232,6 +232,15 @@ def verify_local_request_events(browser, base, fail):
         assert not page.locator(".assistant-content").count()
         page.evaluate("""() => {
           fixtureEvent({phase:"receiving"});
+          fixtureEvent({delta:'{"ans'});
+          fixtureEvent({delta:'wer":"Hel'});
+        }""")
+        assert page.evaluate("fixtureHeaders['X-HALO-Stream']") == "1"
+        page.locator(".assistant-content").get_by_text("Hel", exact=True).wait_for(timeout=5000)
+        page.evaluate("""fixtureEvent({delta:'lo!","handoff":"Private detail"}'})""")
+        page.locator(".assistant-content").get_by_text("Hello!", exact=True).wait_for(timeout=5000)
+        assert "Private detail" not in page.locator("#trace").inner_text()
+        page.evaluate("""() => {
           fixtureEvent({result:{model:"qwen3:4b",text:JSON.stringify({answer:"Hello!",handoff:"Greeting"})}});
         }""")
         page.locator(".assistant-content").get_by_text("Hello!", exact=True).wait_for()

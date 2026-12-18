@@ -150,8 +150,59 @@ def _http_error_detail(provider: str, exc: urllib.error.HTTPError) -> tuple[str,
     return f"{label} request failed (HTTP {exc.code}).{suffix}", code
 
 
+def _stream_reply(response, on_text, *, ollama=False):
+    """Read bounded Ollama NDJSON or OpenAI-compatible SSE. Ignore reasoning and tool fields."""
+    remaining = 8_000_000
+    parts, usage, model, finish = [], {}, None, None
+    while True:
+        raw = response.readline(remaining + 1)
+        remaining -= len(raw)
+        if not raw or remaining < 0:
+            raise ValueError("Incomplete or oversized stream")
+        line = raw.strip()
+        if not line:
+            continue
+        if not ollama:
+            if not line.startswith(b"data:"):
+                continue
+            line = line[5:].strip()
+            if line == b"[DONE]":
+                if not model or finish is None:
+                    raise ValueError("Missing completion")
+                return {"model": model, "usage": usage, "choices": [
+                    {"message": {"content": "".join(parts)}, "finish_reason": finish}]}
+        item = json.loads(line)
+        if not isinstance(item, dict) or "error" in item:
+            raise ValueError("Invalid stream")
+        if ollama:
+            message = item.get("message", {})
+        else:
+            if item.get("model"):
+                model = item["model"]
+            if item.get("usage"):
+                usage = item["usage"]
+            choices = item.get("choices")
+            if not choices:
+                continue
+            if not isinstance(choices, list) or not isinstance(choices[0], dict):
+                raise ValueError("Invalid choice")
+            message = choices[0].get("delta", {})
+            finish = choices[0].get("finish_reason") or finish
+        if not isinstance(message, dict):
+            raise ValueError("Invalid message")
+        content = message.get("content")
+        if content is not None and not isinstance(content, str):
+            raise ValueError("Invalid content")
+        if content:
+            parts.append(content)
+            on_text(content)
+        if ollama and item.get("done") is True:
+            item["message"] = {"content": "".join(parts)}
+            return item
+
+
 def _local_ollama_with_progress(body: dict[str, Any], model: str, timeout: int,
-                                progress: Callable[[str], None]) -> dict[str, Any]:
+                                progress: Callable[[str], None], on_text=None) -> dict[str, Any]:
     # Fixed, local upstream only. No redirects, proxy, credentials or event payloads.
     target = urllib.parse.urlsplit(OLLAMA_URL)
     if target.scheme != "http" or target.hostname not in ("localhost", "127.0.0.1"):
@@ -175,6 +226,8 @@ def _local_ollama_with_progress(body: dict[str, Any], model: str, timeout: int,
             err.http_status = response.status if 400 <= response.status < 600 else 502
             raise err
         report("receiving")
+        if on_text and "application/json" not in response.getheader("Content-Type", ""):
+            return _stream_reply(response, on_text, ollama=True)
         raw = response.read(2_000_001)
         if len(raw) > 2_000_000:
             raise ValueError("Ollama response exceeded the size limit.")
@@ -442,11 +495,11 @@ def _gemini_image_part(image: Any) -> dict[str, Any]:
     return {"inlineData": {"mimeType": mime, "data": data}}
 
 
-def _magnitude_request(path, body=None):
+def _magnitude_request(path, body=None, **options):
     engine = ram_engine.engine
     if engine and engine.process is not None:
         try:
-            return engine.inventory() if path == "models" else engine.request("/v1/" + path, body)
+            return engine.inventory() if path == "models" else engine.request("/v1/" + path, body, **options)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
             raise ProviderError("Local engine unavailable. Restart it in Add models or try a smaller model.") from None
     # Fixed loopback only. Never use configured proxies, redirects or API keys.
@@ -461,6 +514,8 @@ def _magnitude_request(path, body=None):
         response = connection.getresponse()
         if response.status != 200:
             raise ProviderError(f"Magnitude returned HTTP {response.status}. Check the model in Magnitude.")
+        if options.get("read_stream") and "text/event-stream" in response.getheader("Content-Type", ""):
+            return options["read_stream"](response)
         raw = response.read(2_500_001)
         if len(raw) > 2_500_000:
             raise ProviderError("Magnitude response exceeded the size limit.")
@@ -515,7 +570,7 @@ def magnitude_entries(rows):
     return [item for item in models.values() if item]
 
 
-def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None):
+def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None, on_text=None):
     engine = engine or ram_engine.engine
     if provider == "ssd" and (not engine or not engine.mapped or engine.mapped.info["id"] != model):
         raise ProviderError("Reopen this GGUF in Add models.", model=model)
@@ -526,6 +581,10 @@ def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None):
         raise ProviderError("Local model unavailable. Open Add models to check the engine and free RAM.", model=model)
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "stream": False, "max_tokens": limit, "temperature": 0}
+    options = {}
+    if on_text:
+        body.update(stream=True, stream_options={"include_usage": True})
+        options["read_stream"] = lambda response: _stream_reply(response, on_text)
     if entry["disable_reasoning"]:
         body["reasoning_effort"] = "none"
     if not plain and entry["json"]:
@@ -536,13 +595,13 @@ def _gguf_stage(provider, model, prompt, limit, plain, *, engine=None):
         remaining = entry["context"] - len(prompt.encode("utf-8")) - 384
         body.update(max_tokens=min(limit, max(512, remaining)), cache_prompt=False)
         try:
-            result = engine.request("/v1/chat/completions", body)
+            result = engine.request("/v1/chat/completions", body, **options)
         except (OSError, ValueError, http.client.HTTPException):
             if not engine.mapped:
                 raise ProviderError("SSD engine stopped.", model=model) from None
             raise ProviderError("SSD inference failed. Shorten the prompt or reload the GGUF.", model=model) from None
     else:
-        result = _magnitude_request("chat/completions", body)
+        result = _magnitude_request("chat/completions", body, **options)
     try:
         choice = result["choices"][0]
         text = choice["message"]["content"]
@@ -568,6 +627,7 @@ def relay_stage(
     expected_local_digest: str | None = None,
     *, reasoning_effort: str | None = None, quick_greeting: bool = False,
     progress: Callable[[str], None] | None = None,
+    on_text: Callable[[str], None] | None = None,
     local_context: int | None = None,
     image: Any = None,
     desktop_frame: str | None = None,
@@ -620,7 +680,7 @@ def relay_stage(
     if provider in ("magnitude", "ssd"):
         if api_key:
             raise ValueError("Local engines do not accept API keys.")
-        return _gguf_stage(provider, model, prompt, limit, plain_reply, engine=gguf_engine)
+        return _gguf_stage(provider, model, prompt, limit, plain_reply, engine=gguf_engine, on_text=on_text)
     if provider == "ollama":
         resolved = model if model != "auto" else (settings()["local_model"] or discover_local_model())
         if not resolved:
@@ -629,7 +689,7 @@ def relay_stage(
             raise err
         body: dict[str, Any] = {
             "model": resolved,
-            "stream": False,
+            "stream": bool(on_text and progress),
             "messages": [{"role": "user", "content": prompt}],
             "options": {"num_predict": limit, "temperature": 0},
         }
@@ -673,8 +733,10 @@ def relay_stage(
                 body["messages"].append({"role": "assistant", "content": "<think>\n\n</think>\n\n"})
         before = _ollama_tags().get(resolved) if expected_local_digest else None
         started = time.monotonic()
-        payload = (_local_ollama_with_progress(body, resolved, timeout, progress) if progress is not None
-                   else _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout))
+        if progress is not None:
+            payload = _local_ollama_with_progress(body, resolved, timeout, progress, on_text=on_text)
+        else:
+            payload = _relay_request("ollama", OLLAMA_URL, {"Content-Type": "application/json"}, body, resolved, timeout)
         inference_ms = round((time.monotonic() - started) * 1000)
         text = payload.get("message", {}).get("content", "")
         result = {
