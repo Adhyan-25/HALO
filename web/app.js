@@ -5336,6 +5336,36 @@ document.querySelector("#pi-toggle").onclick = () => {
   goal.focus();
   goal.setSelectionRange(goal.value.length, goal.value.length);
 };
+const halodiveOpen = document.querySelector("#halodive-open");
+halodiveOpen.onclick = async () => {
+  const tools = document.querySelector("#composer-tools");
+  tools.open = false;
+  tools.querySelector("summary").focus();
+  if (busy) return showNotice("Wait for the current answer before using Halodive.");
+  const goal = form.elements.goal;
+  const draft = goal.value, turns = chatTurns, editing = pendingPromptEdit, incognito = privateChat, chat = displayedChatKey;
+  halodiveOpen.disabled = true;
+  try {
+    const response = await fetch("/api/halodive", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+    });
+    const result = await response.json();
+    if (!response.ok) return showNotice(result.error || "Could not open Halodive.");
+    if (!result.text) return;
+    if (busy || chat !== displayedChatKey || turns !== chatTurns || editing !== pendingPromptEdit || incognito !== privateChat || draft !== goal.value) {
+      return showNotice("The draft changed. Dictate again in the current chat.");
+    }
+    const next = draft + (draft && !/\s$/.test(draft) ? " " : "") + result.text;
+    if (next.length > goal.maxLength) return showNotice("That dictation exceeds the prompt limit. Try a shorter phrase.");
+    goal.value = next;
+    goal.dispatchEvent(new Event("input", { bubbles: true }));
+    goal.focus();
+  } catch {
+    showNotice("Could not reach Halodive. Check your Windows installation.");
+  } finally {
+    halodiveOpen.disabled = false;
+  }
+};
 document.querySelector("#desktop-tools").onclick = () => {
   document.querySelector("#composer-tools").open = false;
   document.querySelector("#local-windows").hidden = false;
@@ -5781,6 +5811,7 @@ async function bootstrap() {
   }
   document.querySelector("#pi-toggle").hidden = !(runtimeInfo.pi_agent && runtimeInfo.runtime === "local");
   documentUI("choose-team").hidden = documentUI("choose-project").hidden = !(runtimeInfo.pi_projects && runtimeInfo.desktop && runtimeInfo.runtime === "local");
+  halodiveOpen.hidden = !(runtimeInfo.desktop && runtimeInfo.runtime === "local" && runtimeInfo.halodive);
   document.querySelector("#desktop-tools").hidden = runtimeInfo.runtime === "local";
   if (runtimeInfo.desktop && runtimeInfo.runtime === "local") {
     if (runtimeInfo.desktop_updates) HaloUpdates.start(() => busy);

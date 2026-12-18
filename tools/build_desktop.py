@@ -134,6 +134,19 @@ def main():
     version_info = write_version_info()
     version_hook = write_version_runtime_hook()
     pi_args, pi_notices = pi_preview_args()
+    if os.environ.get("HALO_BUILD_HALODIVE") == "1":
+        companion = ROOT / "build" / "halodive"
+        binary = companion / "Halodive.exe"
+        if hashlib.sha256(binary.read_bytes()).hexdigest() != "75d58691fed780cbc5ff0c09a29a24b76f03a6cc0f78450c8c3fa8c298c3c891":
+            raise SystemExit("Unexpected Halodive binary. Use the pinned Windows release.")
+        pi_args.extend(("--add-data", f"{binary};halodive"))
+        pi_notices.extend(("\nHalodive 0.0.1 for Windows\n", (companion / "LICENSE").read_text(encoding="utf-8")))
+        licenses = companion / "ThirdParty"
+        if not licenses.is_dir():
+            raise SystemExit("Missing Halodive third-party notices.")
+        for file in sorted(licenses.rglob("*")):
+            if file.is_file():
+                pi_notices.extend((f"\n{file.relative_to(licenses)}\n", file.read_text(encoding="utf-8", errors="replace")))
     notices = write_notices(pi_notices)
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed",

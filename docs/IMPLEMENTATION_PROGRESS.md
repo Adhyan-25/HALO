@@ -2,6 +2,14 @@
 
 ## Current handoff
 
+### Halodive in Workbench
+
+- Windows builds include a pinned Halodive companion under **+ → Halodive**. A native picker offers on-device dictation into the current draft and a separate Windows control workspace. Hosted Workbench does not expose this local capability.
+- The desktop route requires same-origin JSON with no parameters. No Halodive commands, prompt text, paths, or provider secrets are accepted from the page. Dictation never submits the draft automatically.
+- Verified same-origin request rejection, fixed launch arguments, cancellation and draft preservation with local fixtures. The packaged companion decoded generated speech with local Whisper. Verified the embedded companion and Workbench files against the tested inputs. Physical microphone capture and cloud services were not tested.
+- To build this feature locally, extract the pinned Windows archive from the desktop workflow into `build/halodive` and set `HALO_BUILD_HALODIVE=1` before running `python tools/build_desktop.py`.
+
+
 ### Sidebar projects
 
 - [x] Organize local chat IDs in named projects with collapse, pin, show more, move, new chat and removal. Link GitHub and multiple folder references. Project menus open files and create drafts through the editor. Browser folder handles last only until close. Windows path links require fresh selection after disconnect. See [sidebar projects](HALO_PROJECTS.md#sidebar-projects).

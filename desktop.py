@@ -1,11 +1,13 @@
 """Native Windows entry point, also used by the packaged HALO.exe."""
 import ctypes
+import hashlib
 from ctypes import wintypes
 import logging
 from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -19,6 +21,40 @@ LIFECYCLE.setLevel(logging.INFO)
 DESKTOP_PORT = 18765
 APP_DIRECTORY = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Relay"
 HELP_ORIGIN = "https://halo-ai-gateway.vercel.app"
+
+
+BUNDLE = Path(__file__).parent
+HALODIVE = (BUNDLE if getattr(sys, "frozen", False) else BUNDLE / "build") / "halodive" / "Halodive.exe"
+HALODIVE_LOCK = threading.Lock()
+
+
+def open_halodive():
+    # Only the native picker can start the mic or request the full workspace.
+    if not HALODIVE_LOCK.acquire(blocking=False):
+        raise RuntimeError("Halodive is already open.")
+    try:
+        # The Windows workspace may outlive the one-file HALO process and its temporary directory.
+        digest = hashlib.sha256(HALODIVE.read_bytes()).hexdigest()
+        companion = APP_DIRECTORY / "Halodive" / digest / "Halodive.exe"
+        if not companion.is_file() or hashlib.sha256(companion.read_bytes()).hexdigest() != digest:
+            companion.parent.mkdir(parents=True, exist_ok=True)
+            temporary = companion.with_suffix(".tmp")
+            shutil.copyfile(HALODIVE, temporary)
+            temporary.replace(companion)
+        result = subprocess.run(
+            [str(companion), "--halo"], cwd=companion.parent, timeout=180,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        if result.returncode == 2:
+            subprocess.Popen([str(companion)], cwd=companion.parent)
+            return ""
+        if result.returncode:
+            raise OSError("Halodive could not start.")
+        return result.stdout.decode("utf-8").strip()
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Halodive timed out. Open it again to retry.") from None
+    finally:
+        HALODIVE_LOCK.release()
 
 
 def _high_contrast_enabled():
@@ -269,6 +305,7 @@ def main():
 
         server = create_server(DESKTOP_PORT)
         server.desktop = True
+        server.halodive = open_halodive if HALODIVE.is_file() else None
         server_thread = threading.Thread(
             target=server.serve_forever, name="HALO HTTP", daemon=True
         )

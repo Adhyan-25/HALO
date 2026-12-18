@@ -278,6 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                 "pi_projects": pi_document.available() and hasattr(self.server, "pick_project"),
                 "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
                 "desktop": bool(getattr(self.server, "desktop", False)),
+                "halodive": bool(getattr(self.server, "desktop", False) and getattr(self.server, "halodive", None)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,
                 "server_providers": server_providers(),
                 **self.local_inventory(),
@@ -593,6 +594,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(503, {"error": "Could not read the local engine. Retry or reinstall HALO."})
             finally:
                 RUN_LOCK.release()
+        if self.path == "/api/halodive":
+            picker = getattr(self.server, "halodive", None)
+            if not getattr(self.server, "desktop", False) or picker is None:
+                return self.respond(404, {"error": "Install Halodive and restart HALO Desktop."})
+            if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
+                    or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+                return self.respond(403, {"error": "Open Halodive from Workbench."})
+            try:
+                if self._read_json(64) != {}:
+                    raise ValueError()
+            except (ValueError, TypeError):
+                return self.respond(400, {"error": "Halodive accepts no parameters."})
+            try:
+                text = picker()
+            except RuntimeError as error:
+                return self.respond(409, {"error": str(error)})
+            except (OSError, UnicodeError):
+                return self.respond(503, {"error": "Could not open Halodive. Check the installation."})
+            return self.respond(200, {"text": text})
         if self.path == "/api/desktop-appearance":
             appearance = getattr(self.server, "desktop_appearance", None)
             if not getattr(self.server, "desktop", False) or appearance is None:

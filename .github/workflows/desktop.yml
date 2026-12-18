@@ -81,19 +81,29 @@ jobs:
           npm ci --prefix tools/pi-harness --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test tools/pi-harness/agent.test.mjs tools/pi-harness/cli-agent.test.mjs tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
+      - name: Test the desktop voice bridge
+        run: python -m unittest discover -s tests -p test_halodive.py
+      - name: Verify bundled Halodive 0.0.1
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Adhyan-25/halodive/releases/download/desktop-v0.0.1/Halodive-0.0.1-windows-x64.zip" -OutFile halodive.zip
+          if ((Get-FileHash halodive.zip).Hash -ne "C3ED511E00EB16037E79DF5ABBC0D57AAF1A05B9AC689C04488C9C3C3CC9E8C1") { throw "Unexpected Halodive release" }
+          Expand-Archive -LiteralPath halodive.zip -DestinationPath build/halodive
       - name: Package HALO
         env:
+          HALO_BUILD_HALODIVE: '1'
           HALO_BUILD_PI_PREVIEW: '1'
         run: python tools/build_desktop.py
       - name: Verify packaged document runtime
         run: |
           $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','local-cli.cjs','pi-modules.zip','HALO-Update.exe')) {
+          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','local-cli.cjs','pi-modules.zip','HALO-Update.exe','Halodive.exe')) {
             if (!$archive.Contains($part)) { throw "Document runtime is missing $part" }
           }
           if ($archive -notmatch 'pi-harness[\\/]+agent[.]mjs') { throw 'Pi stage module missing' }
           $notices = Get-Content -Raw dist/Third-Party-Notices.txt
+          if (!$notices.Contains('Halodive 0.0.1 for Windows')) { throw 'Halodive notices missing' }
           if (!$notices.Contains('Node.js runtime') -or !$notices.Contains('pi-agent-core')) {
             throw 'Document runtime licensing notices are incomplete'
           }

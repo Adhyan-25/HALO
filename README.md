@@ -4,6 +4,12 @@
 
 HALO is an AI assistant for chat, document analysis and coding. Use a single model for a direct answer, let Smart routing divide and check a task, or put a team of local models to work on a Windows project.
 
+## Halodive for Windows
+
+In Workbench, choose **+ → Halodive**. Select **Dictate a prompt**, speak, and choose **Done**. Review the text before sending it through your chosen HALO model. Press **Esc** to discard the recording. Dictation uses local Whisper when installed or Windows English speech recognition when available.
+
+Choose **Open Windows controls** to launch or reopen [Halodive](https://github.com/Adhyan-25/halodive). Start the microphone there to use desktop commands or Live view. Halodive uses its own permissions, models and provider settings. HALO does not pass your chat or keys to it. HALO's Strict Zero Cost setting applies to HALO chat. Check Halodive's provider before sharing a window.
+
 ## What HALO can do
 
 | Goal | How HALO helps |
