@@ -197,6 +197,39 @@ test("document tools read UTF-8 text by offset and search it alongside calculato
   assert.ok(f.requests[3].messages.some(message => message.role === "tool" && message.content.includes("42")));
 });
 
+test("oversized multilingual search keeps the exact UTF-8-capped prefix", async () => {
+  const wideQuery = "標".repeat(180);
+  const cases = [
+    { query: wideQuery, document: ("漢".repeat(180) + wideQuery + "字".repeat(185) + "\n").repeat(5) },
+    { query: "MATCH", document: ("\ud800🌱".repeat(45) + "MATCH" + "🌱字\udfff".repeat(85) + "\n").repeat(5) },
+    { query: "abc", document: "abc one\nabc two" },
+    { query: "absent", document: "short document" },
+  ];
+  for (const { query, document } of cases) {
+    const excerpts = [];
+    let from = 0;
+    for (let i = 0; i < 5; i++) {
+      const index = document.indexOf(query, from);
+      if (index < 0) break;
+      excerpts.push(`${i + 1}. ${document.slice(Math.max(0, index - 120), index + query.length + 180)}`);
+      from = index + query.length;
+    }
+    let reference = excerpts.join("\n") || "No matches found.";
+    if (document.length > 500) assert.ok(Buffer.byteLength(reference) > 3000, "exercise truncation");
+    // Compare with the original Unicode semantics, including lone surrogate substrings.
+    while (Buffer.byteLength(reference) > 3000) reference = Array.from(reference).slice(0, -1).join("");
+    const f = daemon({ replies: [
+      { tool_calls: [toolCall("search_document", { query })] },
+      { content: "Done." },
+    ] });
+    const result = await run(f, { document });
+    const returned = f.requests[1].messages.find(message => message.role === "tool").content;
+    assert.equal(returned, reference);
+    assert.ok(Buffer.byteLength(returned) <= 3000);
+    assert.equal(result.agent.documentCalls, 1);
+  }
+});
+
 test("the attached text advertises zero-based Unicode offsets without accepting invented file arguments", async () => {
   const document = "🌱AB";
   const f = daemon({ replies: [

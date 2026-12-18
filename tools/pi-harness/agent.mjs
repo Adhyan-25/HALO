@@ -7,6 +7,20 @@ const maxContextBytes = 32 * 1024;
 const maxDocumentBytes = 12_000;
 const maxToolCalls = 5;
 
+function truncateUtf8Prefix(value, maxBytes) {
+  if (byteLength(value) <= maxBytes) return value;
+  let end = 0;
+  let bytes = 0;
+  // Iterate Unicode code points, but slice at the matching UTF-16 offset.
+  for (const character of value) {
+    const size = byteLength(character);
+    if (bytes + size > maxBytes) break;
+    bytes += size;
+    end += character.length;
+  }
+  return value.slice(0, end);
+}
+
 function validateImage(value) {
   if (typeof value !== "string" || !value || value.length > Math.ceil(2 * 1024 * 1024 * 4 / 3) + 4 ||
       !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
@@ -123,8 +137,8 @@ function documentTools(document, characters, onSuccess, onFailure) {
           excerpts.push(document.slice(start, end));
           from = index + Math.max(args.query.length, 1);
         }
-        let result = excerpts.length ? excerpts.map((excerpt, i) => `${i + 1}. ${excerpt}`).join("\n") : "No matches found.";
-        while (byteLength(result) > 3000) result = Array.from(result).slice(0, -1).join("");
+        const result = truncateUtf8Prefix(
+          excerpts.length ? excerpts.map((excerpt, i) => `${i + 1}. ${excerpt}`).join("\n") : "No matches found.", 3000);
         onSuccess();
         return { content: [{ type: "text", text: result }], details: { matches: excerpts.length } };
       } catch (error) { onFailure(error); throw error; }
