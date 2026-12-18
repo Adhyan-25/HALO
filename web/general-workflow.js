@@ -302,13 +302,13 @@
     const priorTurns=options.priorTurns;
     if (priorTurns?.length && (ranked.length > 1 || priorTurns.length > 3 || JSON.stringify(priorTurns).length > 2400))
       throw new Error("Conversation context requires one eligible model and must fit the chat allowance.");
-    const quick=direct || options.agent || priorTurns?.length ? null : greetingModels(goal,strategy,ranked,aliases,primaryId,policy==="adaptive" && !direct);
+    const quick=direct || options.agent || options.computer || priorTurns?.length ? null : greetingModels(goal,strategy,ranked,aliases,primaryId,policy==="adaptive" && !direct);
     const run={
       id:globalThis.crypto?.randomUUID?.().replaceAll("-","") || String(Date.now())+Math.random().toString(36).slice(2),
       created_at:new Date().toISOString(), workflow:"general", goal, policy, mode:"live", budget,
       cost_limit_usd:costLimit, primary_model_id:primaryId, cloud_model_id:cloudId,
       primary_label:supplied.find(m=>m.id===primaryId)?.label, cloud_label:supplied.find(m=>m.id===cloudId)?.label,
-      complexity:!direct && complexity(goal,strategy)?"planned":"direct", status:"running", result:"", error:null,
+      complexity:!direct && !options.computer && complexity(goal,strategy)?"planned":"direct", status:"running", result:"", error:null,
       evaluation:"Model assessment pending",
       plan:[], partial_results:[], steps:[],
       metrics:{cloud_tokens:0,cloud_tokens_known:0,cloud_tokens_reserved:0,cloud_calls:0,cloud_cost_usd:0,
@@ -357,7 +357,9 @@
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
           const feedbackText=feedback || retryFeedback;
           const promptTask=stage==="assess" && run.complexity==="direct" ? null : task;
-          const recordPrompt=quick?goal.trim():stagePrompt(goal,stage,promptTask,context,feedbackText,undefined,options.agent);
+          const recordPrompt=options.computer
+            ? options.computer.instructions + "\n" + JSON.stringify({request:goal, feedback:feedbackText})
+            : quick?goal.trim():stagePrompt(goal,stage,promptTask,context,feedbackText,undefined,options.agent);
           const prompt=priorTurns?.length ? stagePrompt(goal,stage,promptTask,context,feedbackText,priorTurns,options.agent) : recordPrompt;
           const {limit,reserve,rates,contextLimit,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage,quick?GREETING_LIMIT:undefined);
           const peer=batch?.active.values().next().value;
@@ -546,9 +548,23 @@
       throw new Error("Model assessment still reports unresolved issues for "+task.title+".");
     }
     try {
-      if(!ranked.length) throw new Error(candidates(supplied,direct?"local":policy,primaryId,cloudId,eligibleModel).ranked.map(entry=>routeBlock(entry,0)).find(Boolean)||noEligibleMessage);
+      if(!ranked.length && !options.computer?.direct) throw new Error(candidates(supplied,direct?"local":policy,primaryId,cloudId,eligibleModel).ranked.map(entry=>routeBlock(entry,0)).find(Boolean)||noEligibleMessage);
       const context={};
       const base=baseTask(goal);
+      if (options.computer) {
+        const computer=options.computer;
+        run.plan=[base];
+        const plan=computer.direct ? {steps:computer.direct} :
+          (await attemptStage("solve",base,context,computer.parse)).value;
+        // Dispatch outside the model retry loop. A failed Windows action must never be replayed.
+        const report=plan.steps ? await computer.run(plan.steps,Boolean(computer.direct)) : null;
+        run.result=report ? report.text : plan.answer;
+        run.status=report && !report.completed ? "failed" : "completed";
+        if(run.status==="failed") run.error=run.result;
+        run.evaluation=report ? "Halodive desktop report" : "No Windows action requested";
+        emit();
+        return run;
+      }
       if (quick || direct) {
         run.plan=[base];
         const directAnswer = value => {

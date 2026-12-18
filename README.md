@@ -6,9 +6,13 @@ HALO is an AI assistant for chat, document analysis and coding. Use a single mod
 
 ## Halodive for Windows
 
-In Workbench, choose **+ → Halodive**. Select **Dictate a prompt**, speak, and choose **Done**. Review the text before sending it through your chosen HALO model. Press **Esc** to discard the recording. Dictation uses local Whisper when installed or Windows English speech recognition when available.
+Ask directly in HALO Desktop chat. **Open Chrome** and **Open Chrome then go to google.com** run locally. A follow-up like **Go to example.org** uses the previous browser. No special command prefix or separate app setup is required.
 
-Choose **Open Windows controls** to launch or reopen [Halodive](https://github.com/Adhyan-25/halodive). Start the microphone there to use desktop commands or Live view. Halodive uses its own permissions, models and provider settings. HALO does not pass your chat or keys to it. HALO's Strict Zero Cost setting applies to HALO chat. Check Halodive's provider before sharing a window.
+For a task such as **Open Notepad and write a three-item packing list**, HALO uses Smart routing or the model pinned in the composer. It uses the same connections, privacy filters, Strict Zero Cost setting and budget as chat. Review the proposed steps in HALO and select **Run actions** once. Press Esc to decline, or **Stop actions** to stop remaining steps. If HALO misses a computer request, start it with **On my computer,**.
+
+Use **+ → Halodive → Dictate a prompt** to speak for up to 30 seconds, then choose **Done**. Local Whisper or Windows speech recognition adds text to your draft. Review it and send normally. Esc discards the recording.
+
+HALO loads the [Halodive 0.0.1](https://github.com/Adhyan-25/halodive/releases/tag/desktop-v0.0.1) Windows components in-process. Supported actions include opening known apps, HTTPS navigation, scrolling, selected shortcuts, text entry in Notepad and Word, and invoking a uniquely labelled visible button, link or menu item. Keep a single intended window open for each app. The model plans up to eight steps from your message. It receives no desktop screenshots, microphone audio or window inventory from this feature. A dispatch report only confirms that Windows accepted input. Check the target app for the final result.
 
 ## What HALO can do
 

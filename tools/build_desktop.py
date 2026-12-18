@@ -139,7 +139,8 @@ def main():
         binary = companion / "Halodive.exe"
         if hashlib.sha256(binary.read_bytes()).hexdigest() != "75d58691fed780cbc5ff0c09a29a24b76f03a6cc0f78450c8c3fa8c298c3c891":
             raise SystemExit("Unexpected Halodive binary. Use the pinned Windows release.")
-        pi_args.extend(("--add-data", f"{binary};halodive"))
+        pi_args.extend(("--add-data", f"{binary};halodive", "--paths", str(companion / "engine"),
+                        "--hidden-import", "launcher", "--hidden-import", "windows", "--hidden-import", "grammar"))
         pi_notices.extend(("\nHalodive 0.0.1 for Windows\n", (companion / "LICENSE").read_text(encoding="utf-8")))
         licenses = companion / "ThirdParty"
         if not licenses.is_dir():

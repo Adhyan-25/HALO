@@ -94,6 +94,11 @@ jobs:
           HALO_BUILD_HALODIVE: '1'
           HALO_BUILD_PI_PREVIEW: '1'
         run: python tools/build_desktop.py
+      - name: Verify in-process Windows control without recording or sending input
+        shell: pwsh
+        run: |
+          $test = Start-Process -FilePath dist/HALO.exe -ArgumentList '--verify-halodive' -PassThru -WindowStyle Hidden -Wait
+          if ($test.ExitCode) { throw 'Halodive bridge did not load' }
       - name: Verify packaged document runtime
         run: |
           $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String

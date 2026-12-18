@@ -126,6 +126,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/catalogue.css": ("catalogue.css", "text/css"),
           "/motion-polish.css": ("motion-polish.css", "text/css"),
           "/scroll-reveal.js": ("scroll-reveal.js", "text/javascript"),
+          "/halodive.js": ("halodive.js", "text/javascript"),
           "/general-workflow.js": ("general-workflow.js", "text/javascript"),
           "/task-templates.js": ("task-templates.js", "text/javascript"),
           "/effort.html": ("effort.html", "text/html"),
@@ -595,24 +596,22 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 RUN_LOCK.release()
         if self.path == "/api/halodive":
-            picker = getattr(self.server, "halodive", None)
-            if not getattr(self.server, "desktop", False) or picker is None:
-                return self.respond(404, {"error": "Install Halodive and restart HALO Desktop."})
+            control = getattr(self.server, "halodive", None)
+            if not getattr(self.server, "desktop", False) or control is None:
+                return self.respond(404, {"error": "Use HALO Desktop for Windows."})
             if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
                     or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
                 return self.respond(403, {"error": "Open Halodive from Workbench."})
             try:
-                if self._read_json(64) != {}:
-                    raise ValueError()
-            except (ValueError, TypeError):
-                return self.respond(400, {"error": "Halodive accepts no parameters."})
-            try:
-                text = picker()
-            except RuntimeError as error:
-                return self.respond(409, {"error": str(error)})
-            except (OSError, UnicodeError):
-                return self.respond(503, {"error": "Could not open Halodive. Check the installation."})
-            return self.respond(200, {"text": text})
+                body = self._read_json(65536)
+                result = control.handle(body)
+            except (ValueError, UnicodeError, TypeError):
+                return self.respond(400, {"error": "Invalid or unavailable Windows action. Check the selected app and try again."})
+            except RuntimeError:
+                return self.respond(409, {"error": "Finish the current Halodive task first."})
+            except Exception:
+                return self.respond(503, {"error": "Halodive could not complete that request. Check the microphone or target window."})
+            return self.respond(200, result)
         if self.path == "/api/desktop-appearance":
             appearance = getattr(self.server, "desktop_appearance", None)
             if not getattr(self.server, "desktop", False) or appearance is None:

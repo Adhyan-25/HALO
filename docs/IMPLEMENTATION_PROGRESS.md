@@ -4,11 +4,10 @@
 
 ### Halodive in Workbench
 
-- Windows builds include a pinned Halodive companion under **+ → Halodive**. A native picker offers on-device dictation into the current draft and a separate Windows control workspace. Hosted Workbench does not expose this local capability.
-- The desktop route requires same-origin JSON with no parameters. No Halodive commands, prompt text, paths, or provider secrets are accepted from the page. Dictation never submits the draft automatically.
-- Verified same-origin request rejection, fixed launch arguments, cancellation and draft preservation with local fixtures. The packaged companion decoded generated speech with local Whisper. Verified the embedded companion and Workbench files against the tested inputs. Physical microphone capture and cloud services were not tested.
-- To build this feature locally, extract the pinned Windows archive from the desktop workflow into `build/halodive` and set `HALO_BUILD_HALODIVE=1` before running `python tools/build_desktop.py`.
-
+- HALO loads the existing Halodive 0.0.1 assembly and Windows input modules in-process. The optional composer tool handles local dictation. Ordinary desktop chat can request computer actions without using the menu. No second app, provider setup or API key copy.
+- Exact supported launches and simple browser destinations skip model inference. Other computer requests use the normal Smart or pinned model path. HALO validates a complete plan before review, uses an expiring single-use ticket, and dispatches outside model retries. Unrelated answers and attached documents cannot start actions.
+- Verified with synthetic speech and an offscreen Windows edit control, local and pinned provider fixtures, key isolation, ordinary chat, cancellation, rejected targets, expired tickets and a packaged offline self-check. A local Ollama Qwen3 4B test produced a valid two-step Notepad plan for a synthetic reminder. It was discarded before execution. Live cloud providers and a physical headset were not tested. This is bounded action planning, without a screenshot or visual feedback loop.
+- To build locally, extract the pinned archive referenced by the Windows workflow into `build/halodive`, set `HALO_BUILD_HALODIVE=1`, run `python tools/build_desktop.py` and check `dist/HALO.exe --verify-halodive`. Use the same Windows Python environment for `python tests/windows_halodive.py`.
 
 ### Sidebar projects
 

@@ -4769,6 +4769,9 @@ async function runExecution(compare, continuation = null, resume = null) {
   const budget = Math.max(0, Math.min(100000, Math.trunc(budgetInput.valueAsNumber || 0)));
   const goalText = isAgentPrompt(submittedGoal) ? submittedGoal.slice(6).trim() : submittedGoal;
   if (!goalText) { showNotice("Enter a prompt after /agent."); return; }
+  const computer = runtimeInfo.desktop && runtimeInfo.runtime === "local" && runtimeInfo.halodive &&
+    !compare && !agent && !continuation && !resume && !imageAttachment && !workbenchDocument && !project &&
+    HaloComputer.request(goalText, !pendingPromptEdit && !viewingSavedTrace && chatTurns.at(-1)?.windowsApp);
   const route = workbenchModelRoute(compare);
   if (agent && !route.models.some(m => m.connected && localAgentModel(m))) {
     showNotice("Choose a RAM or SSD model, or an installed Ollama model with tools. Nothing was sent.");
@@ -4781,7 +4784,7 @@ async function runExecution(compare, continuation = null, resume = null) {
   const costField = document.querySelector("#cost-limit");
   const costLimit = costField.value === "" ? null : costField.valueAsNumber;
   const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : route.models;
-  if (!requiredModels.some(model => model.connected)) {
+  if (!computer?.direct && !requiredModels.some(model => model.connected)) {
     showNotice(route.pinnedId ? "The pinned model is not connected. Reconnect it or select Smart routing."
       : !compare && policy === "adaptive" ? emptyPoolHint
       : "Choose a connected model to start. Select a provider model to connect it, or choose a local model.");
@@ -4792,7 +4795,7 @@ async function runExecution(compare, continuation = null, resume = null) {
   let pinnedSnapshot = requiredModels;
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
-  const useLearning = prefs.learn && !compare && !privateRun && !agent;
+  const useLearning = prefs.learn && !compare && !privateRun && !agent && !computer;
   if (!agentAttachment && !compare && pendingPromptEdit) {
     // Keep the old saved chat and edit only the in-memory continuation on Send.
     chatTurns = chatTurns.slice(0, pendingPromptEdit.index);
@@ -4806,7 +4809,7 @@ async function runExecution(compare, continuation = null, resume = null) {
   if (!agentAttachment && !compare && viewingSavedTrace) {
     chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatPrefix = []; activeChatResult = null; displayedChatKey = null;
   }
-  const conversation = compare || agent ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
+  const conversation = compare || agent || computer ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   if (continuation) {
     conversation.priorTurns = continuationContext(continuation);
     conversation.pinned = requiredModels.find(model => model.id === continuation.primary_model_id);
@@ -4842,6 +4845,11 @@ async function runExecution(compare, continuation = null, resume = null) {
     }
     const result = await HaloTasks.execute({
     parallel: runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true,
+    computer: computer ? {...computer, parse:HaloComputer.parse, run:async (...args) => {
+      const report = await runWindowsActions(...args);
+      computer.target = report.app;
+      return report;
+    }} : null,
     ...values, strategy, costLimit, agent, agentDocument:!!attachments.document, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
     models: models.map(model => agent ? {...model,...(imageAttachment ? {adapterModalities:["image"]} : {}),contextTokens:Math.min(4096, model.contextTokens || 4096),maxOutputTokens:Math.min(900, model.maxOutputTokens || 900)}
         : plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
@@ -5040,6 +5048,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       }
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
+      if (computer) activeChatNote = computer.direct ? "Halodive · Local Windows shortcut" : "Halodive · Windows task";
       if (agent) {
         result.goal = submittedGoal;
         const commands = result.steps.flatMap(step => step.agent?.commands || []);
@@ -5056,7 +5065,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
       chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", source: answerModel(result), scope: conversation.scope,
-        choice, model_change: modelChange, recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
+        windowsApp:computer?.target, choice, model_change: modelChange, recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;
       if (!agent && !activeChatNote && chatTurns.at(-1).recipient)
@@ -5337,35 +5346,20 @@ document.querySelector("#pi-toggle").onclick = () => {
   goal.setSelectionRange(goal.value.length, goal.value.length);
 };
 const halodiveOpen = document.querySelector("#halodive-open");
-halodiveOpen.onclick = async () => {
-  const tools = document.querySelector("#composer-tools");
-  tools.open = false;
-  tools.querySelector("summary").focus();
-  if (busy) return showNotice("Wait for the current answer before using Halodive.");
+const runWindowsActions = HaloComputer.setup(() => {
+  if (busy) { showNotice("Wait for the current answer before using Halodive."); return null; }
   const goal = form.elements.goal;
   const draft = goal.value, turns = chatTurns, editing = pendingPromptEdit, incognito = privateChat, chat = displayedChatKey;
-  halodiveOpen.disabled = true;
-  try {
-    const response = await fetch("/api/halodive", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
-    });
-    const result = await response.json();
-    if (!response.ok) return showNotice(result.error || "Could not open Halodive.");
-    if (!result.text) return;
-    if (busy || chat !== displayedChatKey || turns !== chatTurns || editing !== pendingPromptEdit || incognito !== privateChat || draft !== goal.value) {
-      return showNotice("The draft changed. Dictate again in the current chat.");
-    }
-    const next = draft + (draft && !/\s$/.test(draft) ? " " : "") + result.text;
-    if (next.length > goal.maxLength) return showNotice("That dictation exceeds the prompt limit. Try a shorter phrase.");
+  return text => {
+    if (busy || chat !== displayedChatKey || turns !== chatTurns || editing !== pendingPromptEdit || incognito !== privateChat || draft !== goal.value)
+      return showNotice("The draft changed. Try again in the current chat.");
+    const next = draft + (draft && !/\s$/.test(draft) ? " " : "") + text;
+    if (next.length > goal.maxLength) return showNotice("That exceeds the prompt limit. Try a shorter phrase.");
     goal.value = next;
-    goal.dispatchEvent(new Event("input", { bubbles: true }));
+    goal.dispatchEvent(new Event("input", { bubbles:true }));
     goal.focus();
-  } catch {
-    showNotice("Could not reach Halodive. Check your Windows installation.");
-  } finally {
-    halodiveOpen.disabled = false;
-  }
-};
+  };
+}, showNotice);
 document.querySelector("#desktop-tools").onclick = () => {
   document.querySelector("#composer-tools").open = false;
   document.querySelector("#local-windows").hidden = false;
