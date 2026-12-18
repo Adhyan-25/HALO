@@ -1913,53 +1913,89 @@ providerDialog.addEventListener("close", () => {
 });
 
 // Preview just the user-facing string, even between JSON escape sequences.
+const streamedAnswerStart = /^\s*(?:\x60{3}(?:json)?\s*)?\{\s*(?:"handoff"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?"answer"\s*:\s*"/i;
+const streamedAnswerLiteral = /^(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*/;
+const trailingHighSurrogate = /[\uD800-\uDBFF]$/;
+
 function streamedAnswerText(raw, plain) {
   if (plain) return raw;
-  const start = /^\s*(?:\x60{3}(?:json)?\s*)?\{\s*(?:"handoff"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?"answer"\s*:\s*"/i.exec(raw);
+  const start = streamedAnswerStart.exec(raw);
   if (!start) return "";
-  const prefix = /^(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*/.exec(raw.slice(start[0].length))[0];
-  try { return JSON.parse('"'+prefix+'"').replace(/[\uD800-\uDBFF]$/, ""); }
+  const prefix = streamedAnswerLiteral.exec(raw.slice(start[0].length))[0];
+  try { return JSON.parse('"'+prefix+'"').replace(trailingHighSurrogate, ""); }
   catch { return ""; }
 }
 
+function streamedAnswerChunks() {
+  let buffer = "", high = "", started = false, ended = false;
+  return chunk => {
+    if (ended) return "";
+    buffer += chunk;
+    if (!started) {
+      const start = streamedAnswerStart.exec(buffer);
+      if (!start) return "";
+      buffer = buffer.slice(start[0].length);
+      started = true;
+    }
+    const prefix = streamedAnswerLiteral.exec(buffer)[0];
+    buffer = buffer.slice(prefix.length);
+    // An unfinished JSON escape is at most five units (\\u plus up to three digits).
+    // A close quote or a definitely invalid escape ends previewing, not the relay.
+    if (buffer[0] === '"' || buffer.length > 5) {
+      ended = true;
+      buffer = "";
+    }
+    if (!prefix) return "";
+    try {
+      const text = high + JSON.parse('"'+prefix+'"');
+      high = trailingHighSurrogate.test(text) ? text.slice(-1) : "";
+      return high ? text.slice(0, -1) : text;
+    } catch {
+      ended = true;
+      buffer = high = "";
+      return "";
+    }
+  };
+}
+
 function streamedAnswerPreview() {
-  let box, frame, plainNode, raw = "", shown = "";
+  let box, frame, textNode, decoder, raw = "", pending = "", shown = "";
+  let revision = 0, direct = false;
   function clear() {
+    revision++;
     cancelAnimationFrame(frame);
     box?.remove();
-    box = frame = plainNode = null;
-    raw = shown = "";
+    box = frame = textNode = decoder = null;
+    raw = pending = shown = "";
   }
-  let direct = false;
   function start(plain) {
     clear();
     direct = plain;
+    if (!plain) decoder = streamedAnswerChunks();
+    const current = revision;
     return delta => {
-      if (raw.length > 64000) return;
+      if (current !== revision || raw.length > 64000) return;
       raw += delta;
+      pending += delta;
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = null;
         if (viewingSavedTrace || !activePrompt || !busy) return;
-        const text = streamedAnswerText(raw, plain);
-        if (!text || (text === shown && box?.isConnected)) return;
+        const added = decoder ? decoder(pending) : pending;
+        pending = "";
+        shown += added;
+        if (!shown || (!added && box?.isConnected)) return;
         if (!box?.isConnected) {
           box = element("section", "result-ticket");
           box.setAttribute("aria-label", "Generating reply");
           if (!plain) box.append(element("span","answer-caption","Draft · pending validation"));
           const content = element("div", "assistant-content");
           content.style.whiteSpace = "pre-wrap";
-          if (plain) {
-            plainNode = document.createTextNode("");
-            content.append(plainNode);
-            shown = ""; // A rebuilt preview must replay its prefix once.
-          }
+          textNode = document.createTextNode(shown);
+          content.append(textNode);
           box.append(content);
           trace.append(box);
-        }
-        if (plain) plainNode.appendData(text.slice(shown.length));
-        else box.lastElementChild.textContent = text;
-        shown = text;
+        } else textNode.appendData(added);
         if (followingOutput) keepWorkbenchTailVisible(conversationTail);
         updateConversationFollow();
       });

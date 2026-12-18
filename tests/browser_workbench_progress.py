@@ -316,6 +316,15 @@ def verify_stop(browser, base, early, plain=False):
             if (this.parentElement?.matches(".assistant-content")) written += value.length;
             return append.call(this, value);
           };
+          // Creating a Text node with an initial string writes that first
+          // frame when it is appended, without calling appendData/textContent.
+          const appendNodes = Element.prototype.append;
+          Element.prototype.append = function(...nodes) {
+            if (this.matches(".assistant-content")) {
+              for (const node of nodes) if (node instanceof Text) written += node.data.length;
+            }
+            return appendNodes.apply(this, nodes);
+          };
           const chunk = "abcdefgh".repeat(12);
           const preview = () => document.querySelector('[aria-label="Generating reply"] .assistant-content');
           const deadline = performance.now() + 10000;
@@ -342,8 +351,18 @@ def verify_stop(browser, base, early, plain=False):
         expected += " end"
         page.wait_for_function("text => document.querySelector('[aria-label=\"Generating reply\"] .assistant-content')?.textContent === text", arg=expected)
     elif not early:
-        page.evaluate("""nextPart('{"answer":"Keep this","handoff":"hidden')""")
-        page.locator(".assistant-content").get_by_text("Keep this",exact=True).wait_for()
+        # The adaptive route streams JSON. Neither incremental escapes nor a
+        # leading/trailing handoff should change the visible or saved answer.
+        page.evaluate("""nextPart('{"handoff":"private draft","answer":"Keep this' + String.fromCharCode(92) + 'uD83D')""")
+        answer = page.locator('[aria-label="Generating reply"] .assistant-content')
+        answer.get_by_text("Keep this", exact=True).wait_for()
+        page.evaluate("""() => { window.firstPreviewText = document.querySelector('[aria-label="Generating reply"] .assistant-content').firstChild;
+            nextPart(String.fromCharCode(92) + 'uDE00","internal":"never show"}'); }""")
+        expected = "Keep this😀"
+        answer.get_by_text(expected, exact=True).wait_for()
+        assert answer.evaluate("(el) => el.firstChild === window.firstPreviewText")
+        assert "private draft" not in page.locator("#trace").inner_text()
+        assert "never show" not in page.locator("#trace").inner_text()
     stop.click()
     page.wait_for_function("!busy && selectedRun?.stopped")
     assert page.evaluate("attempts===1 && requestSignal.aborted && window.cancelled")
