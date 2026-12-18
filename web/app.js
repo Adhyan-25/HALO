@@ -2241,7 +2241,7 @@ function renderUserMessage(prompt, editIndex = null) {
     const edit = element("button", "prompt-edit-button", "Edit");
     edit.type = "button";
     edit.setAttribute("aria-label", "Edit prompt");
-    edit.addEventListener("click", () => beginPromptEdit(editIndex));
+    edit.addEventListener("click", () => beginPromptEdit(typeof editIndex === "function" ? editIndex() : editIndex));
     message.append(edit);
   }
   return message;
@@ -2379,20 +2379,57 @@ function answerModel(run) {
   return run.result ? final?.model : null;
 }
 
+// Reuse only still-mounted, unchanged turns in the same active, non-private chat.
+let earlierTurnScope = null;
+const mountedEarlierTurns = new WeakMap();
 function paintEarlierTurns(turns = chatTurns) {
-  priorTurnPanel.replaceChildren(...turns.map((turn, index) => {
+  const scope = !viewingSavedTrace && !privateChat ? activeChatId : null;
+  const prior = new Map();
+  if (scope && scope === earlierTurnScope) {
+    for (const node of priorTurnPanel.children) {
+      const view = mountedEarlierTurns.get(node);
+      if (view) prior.set(view.turn, view);
+    }
+  }
+  earlierTurnScope = scope;
+  const messages = turns.map(turn => {
+    const change = Array.isArray(turn.model_change) && turn.model_change.length === 2 ? turn.model_change : [];
+    const view = prior.get(turn);
+    if (view && view.goal === turn.goal && view.answer === turn.answer && view.source === turn.source &&
+        view.from === change[0] && view.to === change[1] &&
+        // Do not skip the normal math-render retry when a formula did not render.
+        (!view.hasMath || [...view.node.querySelectorAll("[data-formula]")].every(node => node.querySelector("math")))) {
+      prior.delete(turn);
+      return view.node;
+    }
     const message = element("article", "previous-turn");
     const prompt = element("div", "conversation-prompt");
     const modelChange = renderModelChange(turn.model_change);
     if (modelChange) prompt.append(modelChange);
-    prompt.append(renderUserMessage({ goal: turn.goal }, viewingSavedTrace ? null : index));
+    prompt.append(renderUserMessage({ goal: turn.goal }, viewingSavedTrace ? null : () => chatTurns.indexOf(turn)));
     const answer = element("div", "assistant-content");
     if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
     else answer.append(element("p", "step-error", "This request did not complete."));
     message.append(prompt, answer);
     if (turn.answer) message.append(renderResponseActions(turn.answer, turn.source));
+    if (scope) mountedEarlierTurns.set(message, {
+      turn, node:message, goal:turn.goal, answer:turn.answer, source:turn.source,
+      from:change[0], to:change[1], hasMath:!!answer.querySelector("[data-formula]")
+    });
     return message;
-  }));
+  });
+  const retained = new Set(messages);
+  for (const node of [...priorTurnPanel.children]) {
+    if (retained.has(node)) continue;
+    mountedEarlierTurns.delete(node);
+    node.remove();
+  }
+  // Most sends just append the most recent answer. Move only out-of-order nodes.
+  let next = priorTurnPanel.firstElementChild;
+  for (const message of messages) {
+    if (message === next) next = next.nextElementSibling;
+    else priorTurnPanel.insertBefore(message, next);
+  }
   priorTurnPanel.hidden = !turns.length;
 }
 
@@ -5179,6 +5216,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
       const hasReply = result.status === "completed" || (result.stopped && result.result);
+      const turnWindowFull = chatTurns.length === 20;
       chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", source: answerModel(result), scope: conversation.scope,
         windowsApp:computer?.target, choice, model_change: modelChange, recipient: hasReply && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
@@ -5186,6 +5224,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       if (!agent && !activeChatNote && chatTurns.at(-1).recipient)
         activeChatNote = "Follow-ups can share up to three recent turns with this model only.";
       if (!viewingSavedTrace) {
+        if (turnWindowFull) paintEarlierTurns(chatTurns.slice(0, -1));
         chatContextNote.textContent = activeChatNote;
         renderTrace(result, { reveal: !preview.received() });
       }
