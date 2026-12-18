@@ -155,8 +155,8 @@
     const backup = allowFallback && ranked.find(entry => local(entry) && entry !== (aliases.get(first) || first));
     return backup ? [first, backup] : [first];
   }
-  function admissionFor(entry,prompt,stage,desired=LIMITS[stage]) {
-    const input=bytes(prompt)+384, rates=ratesFor(entry);
+  function admissionFor(entry,prompt,stage,desired=LIMITS[stage],imageTokens=0) {
+    const input=bytes(prompt)+384+imageTokens, rates=ratesFor(entry);
     let contextLimit=Number.isSafeInteger(entry.contextTokens) && entry.contextTokens>0 ? entry.contextTokens : null;
     if (entry.provider==="ollama" && !entry.isCloud && desired===GREETING_LIMIT)
       contextLimit=Math.min(2048,contextLimit ?? 2048);
@@ -362,7 +362,8 @@
             : quick?goal.trim():stagePrompt(goal,stage,promptTask,context,feedbackText,undefined,options.agent);
           const prompt=context.observation ? options.computer.feedback.prompt(goal,context.observation,feedbackText)
             : priorTurns?.length ? stagePrompt(goal,stage,promptTask,context,feedbackText,priorTurns,options.agent) : recordPrompt;
-          const {limit,reserve,rates,contextLimit,contextBlocked,dollars:admission}=admissionFor(entry,prompt,stage,quick?GREETING_LIMIT:undefined);
+          const {limit,reserve,rates,contextLimit,contextBlocked,dollars:admission}=admissionFor(
+            entry,prompt,stage,quick?GREETING_LIMIT:context.observation?512:undefined,context.desktopFrame && entry.isCloud ? 1200 : 0);
           const peer=batch?.active.values().next().value;
           // Defer the second task instead of changing its preferred recipient
           // just because the first request is still reserving its allowance.
@@ -557,12 +558,15 @@
       if (options.computer) {
         const computer=options.computer;
         run.plan=[base];
+        // A named source needs a capture before the model can decide anything.
         const initial=computer.direct ? {value:{steps:computer.direct}} :
+          computer.inspect ? {value:{steps:[computer.inspect]},entry:ranked[0]} :
           await attemptStage("solve",base,context,computer.parse);
         const plan=initial.value;
-        const recipient=initial.entry && computer.recipient(initial.entry);
+        const recipient=initial.entry && {...computer.recipient(initial.entry),transfer:computer.transfer};
         const check=async (observation, image, signal) => {
-          const turn={observation,signal,recipient:initial.entry,desktopFrame:recipient.vision ? image : undefined};
+          const turn={observation,signal,recipient:initial.entry,reviewedModel:recipient.model,
+            desktopFrame:recipient.vision ? image : undefined};
           return (await attemptStage("solve",base,turn,computer.feedback.parse)).value;
         };
         // The model can retry an observation. Only the desktop loop can send input.

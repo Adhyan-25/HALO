@@ -198,7 +198,7 @@ class DesktopControl:
             if time.monotonic() >= limit or (image == last and (not wait_for_change or image != before)):
                 break
             last = image
-            self.stop.wait(.12)
+            self.stop.wait(.065)
         if self.stop.is_set():
             raise ValueError("Stopped.")
         try:
@@ -208,10 +208,27 @@ class DesktopControl:
         target.Validate()
         return {"image": image, "visible": labels, "changed": None if before is None else image != before}
 
+    @staticmethod
+    def editor_text(window):
+        """Read only the validated typing target for an exact local insertion check."""
+        import ctypes as c
+        from ctypes import wintypes as w
+        try:
+            hwnd = window.keyboard_target(typing=True)
+            result = c.c_size_t()
+            text = c.create_unicode_buffer(4097)
+            ok = c.windll.user32.SendMessageTimeoutW(
+                w.HWND(hwnd), 0x000D, len(text), c.byref(text), 2, 60, c.byref(result))
+            if ok and result.value < len(text) - 1:
+                return hwnd, text.value
+        except (AttributeError, OSError, ValueError, TypeError):
+            pass
+        return None
+
     def perform(self, step, bound):
         op, app, value = step
         launch = op in ("open", "browse")
-        before = None
+        before = previous = None
         if self.stop.is_set():
             raise ValueError("Stopped.")
         if launch:
@@ -231,6 +248,10 @@ class DesktopControl:
                     window.deliver(dict(op="scroll", x=window.size[0]//2, y=window.size[1]//2,
                                         dy=360 if value == "down" else -360), "Background")
                 elif op == "type":
+                    if app == "notepad":
+                        previous = self.editor_text(window)
+                    if self.stop.is_set():
+                        raise ValueError("Stopped.")
                     window.deliver(dict(op="type", text=value), "Background")
                 else:
                     mode = "Background"
@@ -245,7 +266,19 @@ class DesktopControl:
         bound[app] = target
         if launch and self.stop.wait(.25):
             raise ValueError("Stopped.")
-        return self.observe(target, before, before is not None)
+        observation = self.observe(target, before, before is not None)
+        if previous and observation["changed"]:
+            current = self.editor_text(window)
+            if current and current[0] == previous[0]:
+                old, new = previous[1], current[1]
+                # Require one exact insertion, not just an occurrence in an existing document.
+                index = 0
+                while index < len(old) and index < len(new) and old[index] == new[index]:
+                    index += 1
+                observation["inserted"] = any(
+                    new == old[:pos] + value + old[pos:]
+                    for pos in range(index, -1, -1) if new.startswith(value, pos))
+        return observation
 
     def ticket(self, steps, bound, count):
         token = secrets.token_hex(24)

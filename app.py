@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from providers import (
-    ProviderError, discover_local_model, openrouter_free_route, openrouter_key_allowance, openrouter_key_status,
+    RELAY_ENV_KEYS, ProviderError, discover_local_model, openrouter_free_route, openrouter_key_allowance, openrouter_key_status,
     magnitude_entries, magnitude_models, relay_stage, server_providers, settings,
 )
 from credential_store import CredentialStore, CredentialStoreUnavailable
@@ -691,14 +691,18 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json(3_050_000 if image_request or visual else 200000)
                 if not isinstance(body, dict):
                     raise ValueError("Expected a JSON object.")
-                if visual or "desktop_frame" in body:
+                if visual or "desktop_frame" in body or "desktop_cloud_consent" in body:
+                    local_frame = body.get("provider") == "ollama"
+                    consent = body.pop("desktop_cloud_consent", None)
                     if (not visual or not getattr(self.server, "halodive", None) or not getattr(self.server, "desktop", False)
                             or self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
                             or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")
-                            or body.get("provider") != "ollama" or body.get("stage") != "solve"
+                            or body.get("stage") != "solve" or body.get("quick_greeting")
+                            or (local_frame and consent is not None)
+                            or (not local_frame and (consent is not True or str(body.get("provider")) not in RELAY_ENV_KEYS))
                             or not isinstance(body.get("desktop_frame"), str) or body.get("action") or image_request
-                            or self.headers.get("Accept") != "application/x-ndjson"):
-                        return self.respond(403, {"error": "Only local desktop vision can read a window frame."})
+                            or self.headers.get("Accept") != ("application/x-ndjson" if local_frame else "application/json")):
+                        return self.respond(403, {"error": "Review window sharing in HALO Desktop first."})
                 if not image_request and ("image" in body or "image_cloud_consent" in body):
                     raise ValueError("Use HALO’s image attachment send flow.")
                 if image_request:
@@ -724,6 +728,8 @@ class Handler(BaseHTTPRequestHandler):
                 effort = {"image": body["image"]} if image_request else {}
                 if visual:
                     effort["desktop_frame"] = body.pop("desktop_frame")
+                    if not local_frame:
+                        effort["desktop_cloud_consent"] = True
                 if "reasoning_effort" in body:
                     if not isinstance(body["reasoning_effort"], str):
                         raise ValueError("Reasoning effort must be low, medium, or high.")

@@ -1,4 +1,5 @@
 """One chat submission uses the real Workbench router and a fake Windows desktop."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest.mock import Mock, patch
 from playwright.sync_api import sync_playwright
 from browser_workbench_chat_privacy import app, fake_relay, SETTINGS
 from desktop_control import DesktopControl
+import providers
 
 
 def verify(browser, base, server):
@@ -22,10 +24,12 @@ def verify(browser, base, server):
     control.finish = Mock(return_value="Tell me more")
     control.launcher = Mock()
     control.launcher.destination.side_effect = lambda value: value
+    frame = base64.b64encode(b"\xff\xd8\xfffixture\xff\xd9").decode()
+
     def perform(step, bound):
         bound[step[1]] = Mock()
         visible = "Total 42" if step[1] == "calculator" else "fixtureOCR Hello there"
-        return {"image":"fixtureJpeg", "visible":visible, "changed":True}
+        return {"image":frame, "visible":visible, "changed":True}
     control.perform = Mock(side_effect=perform)
     server.halodive = control
     messages = []
@@ -123,16 +127,49 @@ def verify(browser, base, server):
         assert control.perform.call_count == 4
         assert "fixtureOCR" in last["prompt"] and "desktop_frame" not in last
         assert page.evaluate("!JSON.stringify(selectedRun).includes('fixtureOCR')")
-    print("PASS inline dictation, local open, Smart routing, cancel, normal chat, pinned provider, key isolation")
+        page.evaluate("""() => {
+          providerKeyStore.set("openai","fixture-only");
+          routingPool["openai:gpt-4o-mini"]={enabled:true,direct:true};
+          composerPinnedId="openai:gpt-4o-mini";
+          renderSlotControls();syncForm();
+        }""")
+        control.perform.reset_mock()
+        with patch.object(providers, "_relay_request") as upstream:
+            upstream.return_value = {
+                "choices":[{"message":{"content":json.dumps({"answer":"42", "handoff":"done"})}}],
+                "usage":{"prompt_tokens":450, "completion_tokens":12}}
+            for cancel in (True,False):
+                goal.fill("What is visible in Calculator?")
+                page.locator("#run-button").click()
+                page.locator("#halodive-approve").wait_for()
+                assert "screenshots" in page.locator("#halodive-message").inner_text()
+                assert "gpt-4o-mini" in page.locator("#halodive-message").inner_text()
+                upstream.assert_not_called()
+                if cancel:
+                    page.keyboard.press("Escape")
+                    page.wait_for_function("() => !busy")
+                    control.perform.assert_not_called()
+                    continue
+                page.locator("#halodive-approve").click()
+                page.wait_for_function("() => !busy")
+                upstream.assert_called_once()
+                body = upstream.call_args.args[3]
+                assert body["model"] == "gpt-4o-mini"
+                parts = body["messages"][-1]["content"]
+                assert parts[1]["image_url"]["url"] == "data:image/jpeg;base64," + frame
+                assert page.evaluate("selectedRun.result") == "42"
+                trace = page.evaluate("JSON.stringify(selectedRun)")
+                assert frame not in trace and "Total 42" not in trace
+    print("PASS dictation, local open, Smart routing, cancel, normal chat, pinned model, cloud vision consent, key isolation")
     page.close()
 
 
 def relay(provider,model,prompt,*args,**kwargs):
+    if provider == "openai":
+        return providers.relay_stage(provider,model,prompt,*args,**kwargs)
     response = fake_relay(provider,model,prompt,*args,**kwargs)
     if "You plan Windows actions." in prompt:
         response["text"] = json.dumps({"answer":"open|notepad\ntype|notepad|Hello there","handoff":"windows"})
-        if "Read the total in Calculator" in prompt:
-            response["text"] = json.dumps({"answer":"inspect|calculator", "handoff":"windows"})
     if "Check one Windows action" in prompt:
         state = json.loads(prompt.splitlines()[-1])
         response["text"] = json.dumps({"answer":"Observed the window", "handoff":"continue" if state["remaining"] else "done"})

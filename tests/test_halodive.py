@@ -109,6 +109,35 @@ class HalodiveTests(unittest.TestCase):
             self.assertEqual([m["images"] for m in messages if "images" in m], [[frame]])
             self.assertEqual(messages[-1]["role"], "assistant")
 
+    def test_named_cloud_vision_requires_consent_and_serializes_one_image(self):
+        frame = base64.b64encode(b"\xff\xd8\xfffixture\xff\xd9").decode()
+        def send(provider, model, **opts):
+            return providers.relay_stage(provider, model, "fixture", 80, api_key="fixture-only",
+                                         desktop_frame=frame, **opts)
+        with patch.object(providers, "_relay_request", return_value={}) as upstream:
+            for opts in ({}, {"desktop_cloud_consent":1}, {"desktop_cloud_consent":True, "strict_zero_cost":True}):
+                with self.assertRaises(ValueError):
+                    send("openai","gpt-4o-mini",**opts)
+            for model in ("openrouter/free","openrouter/auto"):
+                with self.assertRaises(ValueError):
+                    send("openrouter",model,desktop_cloud_consent=True)
+            upstream.assert_not_called()
+            for provider,model in [("openai","gpt-4o-mini"),("anthropic","claude-sonnet-4-6"),
+                                   ("gemini","gemini-2.5-flash"),("openrouter","openai/gpt-4o"),
+                                   ("groq","meta-llama/llama-4-scout-17b-16e-instruct")]:
+                send(provider,model,desktop_cloud_consent=True)
+                body = upstream.call_args.args[3]
+                self.assertEqual(json.dumps(body).count(frame),1)
+                if provider == "gemini":
+                    self.assertEqual(body["contents"][0]["parts"][1]["inlineData"]["data"],frame)
+                elif provider == "anthropic":
+                    self.assertEqual(body["messages"][0]["content"][0]["source"]["data"],frame)
+                else:
+                    self.assertEqual(body["messages"][-1]["content"][1]["image_url"]["url"],
+                                     "data:image/jpeg;base64," + frame)
+                if provider == "openrouter":
+                    self.assertFalse(body["provider"]["allow_fallbacks"])
+
     def test_desktop_only(self):
         with TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), \
                 patch.object(app, "discover_local_model"), app.create_server(0) as server:
@@ -116,18 +145,25 @@ class HalodiveTests(unittest.TestCase):
             origin = f"http://127.0.0.1:{server.server_port}"
             server.halodive = self.bridge
 
-            def post(body, source=origin):
+            def post(body, source=origin, path="/api/halodive", **headers):
                 client = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
                 try:
-                    client.request("POST", "/api/halodive", json.dumps(body),
-                                   {"Origin": source, "Content-Type":"application/json"})
+                    client.request("POST", path, json.dumps(body),
+                                   {"Origin": source, "Content-Type":"application/json", **headers})
                     response = client.getresponse()
                     return response.status, json.loads(response.read())
                 finally:
                     client.close()
             try:
+                frame = dict(provider="openai", model="gpt-4o-mini", stage="solve", desktop_frame="fixture")
+                headers = {"X-HALO-Window":"1","Accept":"application/json"}
+                self.assertEqual(post(frame, path="/api/relay", **headers)[0],403)
                 self.assertEqual(post({})[0], 404)
                 server.desktop = True
+                self.assertEqual(post(frame, path="/api/relay", **headers)[0],403)
+                frame["desktop_cloud_consent"] = True
+                self.assertEqual(post(frame, "https://example.org", "/api/relay", **headers)[0],403)
+                self.assertEqual(post(frame, path="/api/relay")[0],403)
                 self.assertEqual(post({"action":"start"}, "https://example.org")[0], 403)
                 self.assertEqual(post({"command":"open calculator"})[0], 400)
                 self.assertEqual(post([])[0], 400)

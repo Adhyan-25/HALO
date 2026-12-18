@@ -1944,6 +1944,8 @@ async function readLocalRelayEvents(response, progress) {
 
 async function callModelStage(entry, prompt, stage, context, maxOutput, strictZeroCost, learning = false, effort = "default", progress = () => {}, privateRun = false) {
   const resolved = resolvedModelName(entry);
+  if (context?.reviewedModel && context.reviewedModel !== resolved)
+    throw new Error("The reviewed Windows model changed. Review the task again.");
   const local = PROVIDERS[entry.provider]?.localOnly;
   const apiKey = local ? "" : getStoredKey(entry.provider);
   const useSavedConnection = !local && !apiKey && Boolean(savedConnections[entry.provider]) && savedConnectionConsent.has(entry.provider);
@@ -1966,10 +1968,11 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     signal: quickGreeting ? AbortSignal.timeout(35000) : context?.signal,
     method: "POST", headers: { "Content-Type": "application/json", Accept: localEvents ? "application/x-ndjson" : "application/json",
       ...(runtimeInfo.runtime==="local" && context?.parallelId ? {"X-HALO-Parallel":context.parallelId} : {}),
-      ...(context?.desktopFrame && localEvents ? {"X-HALO-Window":"1"} : {}),
+      ...(context?.desktopFrame ? {"X-HALO-Window":"1"} : {}),
       ...(image ? { "X-HALO-Image": "1" } : {}) },
     body: JSON.stringify({ provider: entry.provider, model: resolved, prompt, stage,
-      ...(context?.desktopFrame && localEvents ? {desktop_frame:context.desktopFrame} : {}),
+      ...(context?.desktopFrame ? {desktop_frame:context.desktopFrame,
+        desktop_cloud_consent:entry.isCloud && context.reviewedModel === resolved ? true : undefined} : {}),
       ...(image ? { image, image_cloud_consent: true } : {}),
       max_output_tokens: maxOutput, quick_greeting: quickGreeting || undefined,
       local_context: localEvents ? context?.localContext : undefined,
@@ -4848,7 +4851,8 @@ async function runExecution(compare, continuation = null, resume = null) {
     const result = await HaloTasks.execute({
     parallel: runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true,
     computer: computer ? {...computer, parse:HaloComputer.parse, feedback:HaloComputer.feedback,
-      recipient: entry => HaloComputer.recipient(entry, resolvedModelName(entry)), run:async (...args) => {
+      recipient: entry => HaloComputer.recipient(entry, resolvedModelName(entry),
+        modelCatalogue.current().status === "fresh" ? catalogueMetadata(entry)?.input : undefined), run:async (...args) => {
       const report = await runWindowsActions(...args);
       computer.target = report.app;
       return report;

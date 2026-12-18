@@ -242,8 +242,9 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
         method="POST",
     )
     try:
-        image_request = provider == "gemini" and any(
-            "inlineData" in part for part in body["contents"][0]["parts"])
+        image_request = (any("inlineData" in part for part in body["contents"][0]["parts"])
+                         if provider == "gemini" else
+                         any(isinstance(message.get("content"), list) for message in body.get("messages", [])))
         open_request = (urllib.request.build_opener(_NoRedirect()).open
                         if provider == "openrouter" or image_request else urllib.request.urlopen)
         with open_request(request, timeout=timeout) as response:
@@ -256,7 +257,7 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
             err.throttle = throttle
             raise err from None
         if provider == "openrouter" or image_request:
-            message = f"{('OpenRouter' if provider == 'openrouter' else 'Gemini')} request failed (HTTP {exc.code})."
+            message = f"{RELAY_LABELS[provider]} request failed (HTTP {exc.code})."
             code = None
         else:
             message, code = _http_error_detail(provider, exc)
@@ -570,6 +571,7 @@ def relay_stage(
     local_context: int | None = None,
     image: Any = None,
     desktop_frame: str | None = None,
+    desktop_cloud_consent: bool = False,
     gguf_engine=None,
 ) -> dict[str, Any]:
     """Execute one workbench stage against a local or cloud provider."""
@@ -579,11 +581,15 @@ def relay_stage(
     clean_text = str.strip if plain_reply else _strip_json_fence
     image_part = None
     if desktop_frame is not None:
-        if (provider != "ollama" or not progress or stage != "solve" or image is not None
-                or not re.fullmatch(r"(?:qwen(?:2\.5|3)-vl|llava|llama3\.2-vision|gemma3)(?::[a-z0-9._-]+)?", model, re.I)
-                or "cloud" in model.lower() or model.startswith("gemma3:1b")):
-            raise ValueError("Window frames require a local Ollama vision model.")
-        _gemini_image_part({"data": desktop_frame, "mime_type": "image/jpeg"})
+        if stage != "solve" or image is not None or quick_greeting:
+            raise ValueError("Window frames are only supported during a desktop check.")
+        if provider == "ollama":
+            if (not progress or desktop_cloud_consent or not re.fullmatch(r"(?:qwen(?:2\.5|3)-vl|llava|llama3\.2-vision|gemma3)(?::[a-z0-9._-]+)?", model, re.I)
+                    or "cloud" in model.lower() or model.lower().startswith("gemma3:1b")):
+                raise ValueError("Window frames require a local Ollama vision model.")
+        elif provider not in RELAY_ENV_KEYS or desktop_cloud_consent is not True or model in ("auto", "openrouter/auto", "openrouter/free"):
+            raise ValueError("Confirm sharing with a named cloud vision model first.")
+        image_part = _gemini_image_part({"data": desktop_frame, "mime_type": "image/jpeg"})
     if image is not None:
         if strict_zero_cost or provider != "gemini" or model not in GEMINI_IMAGE_MODELS or stage != "solve":
             raise ValueError("Images require one selected Gemini 2.5 Flash or Flash-Lite model. No fallback was used.")
@@ -715,7 +721,9 @@ def relay_stage(
                 "max_tokens": limit,
                 "temperature": 0,
                 "system": system_prompt,
-                "messages": [{"role": "user", "content": prompt}],
+                "messages": [{"role": "user", "content": prompt if not desktop_frame else [
+                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": desktop_frame}},
+                    {"type": "text", "text": prompt}]}],
             },
             model,
         )
@@ -768,6 +776,13 @@ def relay_stage(
         "model": model,
         "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": prompt}],
     }
+    if desktop_frame:
+        compat_body["messages"][-1]["content"] = [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + desktop_frame}},
+        ]
+        if provider == "openrouter":
+            compat_body["provider"] = {"allow_fallbacks": False}
     if provider == "openai":
         compat_body["max_completion_tokens"] = limit
         if not plain_reply:
