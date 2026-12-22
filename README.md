@@ -4,6 +4,10 @@
 
 HALO is an AI assistant for chat, document analysis and coding. Use a single model for a direct answer, let Smart routing divide and check a task, or put a team of local models to work on a Windows project.
 
+<p align="center">
+  <img src="docs/media/demo.gif" width="880" alt="HALO’s routing simulator compares a local-only attempt with an adaptive retry using a connected model.">
+</p>
+
 ## Halodive for Windows
 
 Ask directly in HALO Desktop chat. **Open Chrome** and **Open Chrome then go to google.com** run locally. A follow-up like **Go to example.org** uses the previous browser. No special command prefix or separate app setup is required.
