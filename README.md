@@ -214,7 +214,7 @@ In the [Windows CLI ZIP](https://github.com/Adhyan-25/HALO/releases/latest), try
 
 The npm release is versioned separately. Codex and Claude Code integrations remain planned.
 
-[Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)
+[Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md) · [Developer validation and product direction](docs/HALO_FEATURE_ROADMAP.md#priority-developer-validation-and-commercial-direction)
 
 ## Windows model setup and hardware
 
