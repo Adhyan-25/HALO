@@ -8,6 +8,31 @@ Use the [current handoff](IMPLEMENTATION_PROGRESS.md#current-handoff) to see wha
 2. Start from current `main`, test through the actual entrypoint, and record the tested SHA. For owner-directed work, commit and push focused changes directly to `main`; use a branch or PR only when the owner asks for one.
 3. Keep coding help, writing, study and everyday questions as the primary experience. Advanced tools should support that experience, not replace it. Expand Pi or project permissions only with an explicit, reviewed scope.
 
+## Priority: developer validation and commercial direction
+
+The December 2026 Startup Wars blueprint feedback identified the main gap as evidence of demand, not the technical prototype. The shipped Windows workbench, live web workbench, CLI, visible routing decisions and careful distinction between tested and untested behavior were strengths. The next release should make HALO easier for independent developers to evaluate and turn their experience into product decisions.
+
+### P0 — Independent developer pilot
+
+- [ ] Recruit five developers outside the project team for a seven-day hands-on pilot. Include developers already using local models, paid hosted models or both, and record their hardware and normal workflow.
+- [ ] Prepare a short, reproducible onboarding path: install the Windows build or open the hosted workbench, connect a model, run a matched task in direct and Smart modes, then inspect **Worked for…**. Record the exact version and platform; collect installation errors and time to the first successful task.
+- [ ] Add an opt-in, local-first feedback/export flow for pilot runs. Let users preview and remove fields before sharing; never automatically upload prompts, files, screenshots, credentials or provider keys. Record only consented observations such as route selected, elapsed time, estimated cost/usage, success or failure, retries and whether the routing view changed a decision. Clearly distinguish estimated from billed cost.
+- [ ] Collect a brief baseline interview, usage notes and end-of-week feedback: what problem the developer actually had, whether the route trace helped them choose a model, whether they would keep using HALO, and what prevented adoption. Use anonymized summaries and direct quotes only with permission.
+- [ ] Publish an evidence summary with participant count, dates, tested versions, tasks, observed outcomes and limitations. Separate synthetic benchmark results from real-user outcomes; report negative findings rather than selecting only successes. Completion criterion: five independent developers complete the pilot, with documented feedback and a prioritized follow-up list.
+
+### P0 — Define the market and commercial model
+
+- [ ] Make the initial target segment explicit: individual developers and small engineering teams who already spend on AI model access and need control over cost, latency and data exposure. Validate this description through pilot interviews; do not assume that all developers need HALO.
+- [ ] Estimate the initial reachable market bottom-up using documented sources and stated assumptions. Start with the number of reachable qualified developers and teams, realistic adoption assumptions and willingness to pay; distinguish estimates from verified demand.
+- [ ] Evaluate three clear commercial structures: a free local-first workbench with optional paid services, a paid per-seat plan, or transparent metered usage. Compare running costs, provider billing, support burden and willingness-to-pay interviews; select one initial commercial approach with the owner and document its rationale before implementing paid billing.
+- [ ] Draft and test a simple pricing/positioning page once the model is selected. Clearly show what stays local/free, any optional paid capability, and whether model-provider charges are separate. Do not imply a price, revenue, customers or active paid tier before it is confirmed.
+
+### P1 — Turn pilot evidence into engineering improvements
+
+- [ ] Rank actual onboarding, routing, privacy and usability friction by frequency and severity, then implement the smallest meaningful fixes with reproducible regression tests. Preserve the existing local/cloud routing visibility and control boundaries.
+- [ ] Re-run the relevant benchmark and pilot tasks after fixes, report comparable quality, latency, usage and cost measurements, and retain exact build identifiers. Avoid treating a speedup alone as evidence of demand.
+- [ ] Update the public README, demo and future pitch with independently verified findings only after the pilot. Keep unsupported market size, adoption, revenue and performance hypotheses labeled as such.
+
 ## Workbench release order
 
 Ship and verify each feature separately. After the integrated editor, prioritize persistent agent sessions with pause, resume and redirection. Next address model and hardware scheduling, then autonomous delegation. Follow with isolated Git worktrees for independent implementation, additional coding agent providers and remote control. Keep project access and command approvals explicit throughout.
