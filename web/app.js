@@ -2194,7 +2194,7 @@ function appendToDraft(text, report, overflowMessage, beforeInsert) {
   goal.scrollTop = goal.scrollHeight;
 }
 
-function renderResponseActions(responseText, source) {
+function renderResponseActions(responseText, source, runId) {
   const actions = element("div", "assistant-actions");
   const copy = element("button", "assistant-copy");
   copy.type = "button";
@@ -2237,6 +2237,13 @@ function renderResponseActions(responseText, source) {
     remember.addEventListener("mousedown", event => event.preventDefault());
     remember.onclick = () => openMemories(selectedAnswer() || responseText);
     actions.append(remember);
+    if (runId) {
+      const pin = element("button","assistant-board","Board");
+      pin.type = "button";
+      pin.title = "Add response to answer board";
+      pin.onclick = () => answerBoard.open([runId]);
+      actions.append(pin);
+    }
   }
   actions.append(feedback);
   if (source) {
@@ -2304,6 +2311,7 @@ let pendingPromptEdit = null;
 function updateChatModeControls() {
   privateChatToggle.querySelector("span").textContent = privateChat ? "Exit incognito" : "Incognito";
   privateChatToggle.setAttribute("aria-pressed", String(privateChat));
+  document.querySelector("#board-open").hidden = privateChat;
   document.querySelector("#skills-open").hidden = privateChat;
   document.querySelector("#memory-open").hidden = privateChat;
   document.querySelector("#schedule-open").hidden = privateChat;
@@ -2447,7 +2455,7 @@ function paintEarlierTurns(turns = chatTurns) {
     if (turn.answer) renderAssistantMarkdown(answer, turn.answer);
     else answer.append(element("p", "step-error", "This request did not complete."));
     message.append(prompt, answer);
-    if (turn.answer) message.append(renderResponseActions(turn.answer, turn.source));
+    if (turn.answer) message.append(renderResponseActions(turn.answer, turn.source, turn.id));
     if (scope) mountedEarlierTurns.set(message, {
       turn, node:message, goal:turn.goal, answer:turn.answer, source:turn.source,
       from:change[0], to:change[1], hasMath:!!answer.querySelector("[data-formula]")
@@ -2959,6 +2967,7 @@ function deleteSavedChat(group) {
       const updated = runs.filter(run => !matches(run));
       if (!saveLocalRuns(updated)) throw new Error("Couldn’t update browser history on this device.");
       runs = updated;
+      answerBoard.forget(targets.map(run => run.id));
       if (pinnedChatKeys.has(group.key)) {
         const next = new Set(pinnedChatKeys);
         next.delete(group.key);
@@ -3694,7 +3703,7 @@ function renderTrace(run, { reveal = false } = {}) {
   const answer = run.result ? element("div", "assistant-content") : null;
   if (answer) {
     resultBox.setAttribute("aria-label", "Answer");
-    resultBox.append(answer, renderResponseActions(run.result, answeredWith));
+    resultBox.append(answer, renderResponseActions(run.result, answeredWith, run.id));
     if (run.stopped) resultBox.append(element("p", "field-note", "Stopped generating"));
     else if (run.status === "partial" && run.steps?.some(step => step.status === "partial")) {
       const notice = element("div", "response-actions");
@@ -3947,6 +3956,13 @@ function renderComparison() {
   const table = dataTable(["Policy", "Status", "Check method", "Latency", "Cloud tokens", "Est. spend", "Rejections", "Trace"], rows);
   const note = "Each policy ran independently on the same request. Model assessments are not a quality benchmark. Spend includes planning, assessment and retries, using configured or approximate catalog prices; unknown pricing stays unknown.";
   container.replaceChildren(heading, element("p", "benchmark-note", note), table);
+  const ids = comparison.filter(run => run.result).map(run => run.id);
+  if (ids.length > 1 && !privateChat) {
+    const review = element("button","chip-button","Blind review answers");
+    review.type = "button";
+    review.onclick = () => answerBoard.open(ids, true);
+    container.append(review);
+  }
 }
 
 function mergeRuns(incoming) {
@@ -5886,6 +5902,7 @@ function updateHistoryDeletionControls() {
 }
 
 function forgetAllHistoryView() {
+  window.answerBoard?.reset();
   runs = [];
   pinnedChatKeys = new Set();
   chatProjects = [];
@@ -5943,6 +5960,8 @@ deleteHistoryConfirm.addEventListener("click", async () => {
       localStorage.removeItem(HISTORY_STORAGE_KEY);
       localStorage.removeItem(CHAT_PINS_KEY);
       localStorage.removeItem(CHAT_PROJECTS_KEY);
+      localStorage.removeItem("halo.answer-checks.v1");
+      localStorage.removeItem("halo.answer-board.v1");
       localStorage.setItem(HISTORY_CLEAR_EPOCH_KEY, globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
     } catch {
       throw new Error(desktopCleared

@@ -28,6 +28,7 @@ Try **Read the total in Calculator and put it in Notepad** with both windows ope
 | Goal | How HALO helps |
 | --- | --- |
 | [Choose how a task gets solved](#try-smart-routing) | Pin one model or let Smart select eligible models for individual steps, pass results between them and check the answer. Inspect the steps and retries after a run. |
+| [Compare and revise answers](docs/ANSWER_BOARD.md) | Place up to four replies side by side, choose a favorite with model names hidden, check requirements and combine passages into a draft. |
 | [Run models on your own hardware](#run-a-model-in-ram-on-windows) | On Windows, load a GGUF model into RAM, use a compatible GPU or map a larger model from SSD. Assign different models to different agents and watch memory use as they work. |
 | [Review and change code](#projects-and-local-agent-teams) | Give local reviewers separate assignments. Inspect their findings, choose what reaches the lead and approve edits or test commands individually. |
 | [Work from source material](#documents-and-usage) | Find passages in notes or searchable PDFs with page or line references, without calling a model. Choose a model separately for analysis. |
