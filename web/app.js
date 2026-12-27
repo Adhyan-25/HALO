@@ -4459,7 +4459,9 @@ function updateTeamModels() {
 }
 
 function configureTeam() {
-  documentUI("resume-team").hidden = !!projectFolder;
+  clearResume();
+  documentUI("resume-team").hidden = !!projectFolder && (privateChat || documentUI("project-workflow").value !== "review");
+  documentUI("resume-open").textContent = projectFolder ? "Open project checkpoint" : "Open chat checkpoint";
   const opening = teamSetup.hidden;
   teamSetup.hidden = !documentUI("project-workflow").value;
   if (teamSetup.hidden) return;
@@ -4590,6 +4592,57 @@ function downloadTasks(data, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
+function projectCheckpointSafe(data) {
+  const hash = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  if (!hash(data.stamp) || !data.versions || typeof data.versions !== "object" || Array.isArray(data.versions)) return false;
+  const paths = Object.keys(data.versions);
+  if (!paths.length || paths.length > 30 || paths.some(key => !/^[FD]:.{1,512}$/.test(key) || !hash(data.versions[key]))) return false;
+  const sensitive = /(?:\b(?:api[_ -]?key|password|authorization|token|secret)\s*[:=]|bearer\s+|-----BEGIN .*PRIVATE KEY|(?:sk-|gh[pousr]_|github_pat_|AIza|AQ\.|AKIA)[\w-]{8,}|[\w-]{32,}|[a-z]:[\\/]|[\u0000\u202a-\u202e\u2066-\u2069])/i;
+  return ![data.goal, data.direction, ...data.notes, ...paths.map(key => key.slice(2))].some(value => sensitive.test(value));
+}
+
+function checkpointSummary(data) {
+  return "Remaining work · read-only lead plan and test checklist\n" +
+    Object.entries(data.versions).map(([key, hash]) => (key.startsWith("D:") ? "Folder " : "File ") +
+      key.slice(2) + " · " + hash.slice(0,12)).join("\n");
+}
+
+function projectCheckpointControls(controls, goal, notes, checks, direction, versions, stamp) {
+  const summary = element("p", "field-note");
+  summary.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere";
+  const confirm = document.createElement("input");
+  confirm.type = "checkbox";
+  const label = element("label", "field-note");
+  label.append(confirm, " I checked the goal, selected excerpts, paths and direction for secrets. Save as plain text.");
+  const save = element("button", "chip-button", "Save project checkpoint");
+  save.type = "button";
+  function preview() {
+    const data = {format:"halo-project-1", goal, notes:[], direction:direction.value.trim(), stamp, versions:{}};
+    for (const [i, check] of checks.entries()) {
+      if (!check.checked) continue;
+      data.notes.push(notes[i]);
+      for (const [key, hash] of Object.entries(versions[i])) {
+        if (key in data.versions && data.versions[key] !== hash) data.versions[key] = null;
+        else data.versions[key] = hash;
+      }
+    }
+    const valid = !privateChat && data.notes.length && projectCheckpointSafe(data);
+    summary.textContent = valid ? goal + "\n" + checkpointSummary(data) +
+      "\nStop here after saving. Reopen with Parallel review only in the original folder." :
+      "Select findings with stable file versions. Remove credentials and private paths before saving.";
+    save.disabled = !valid || !confirm.checked;
+    return data;
+  }
+  for (const input of [...checks, direction]) input.addEventListener("input", () => {confirm.checked = false; preview();});
+  confirm.onchange = preview;
+  save.onclick = () => {
+    const data = preview();
+    if (!save.disabled) downloadTasks(data, "halo-project.json");
+  };
+  preview();
+  controls.append(summary, label, save);
+}
+
 function teamProgress(panel, team, lead, exportGoal) {
   const board = element("div", "team-board");
   const title = element("h3");
@@ -4651,7 +4704,7 @@ function teamProgress(panel, team, lead, exportGoal) {
     update({index, phase:index < 0 ? "waiting-team" : "queued"});
   }
   const review = element("section", "team-checkpoint");
-  function update({index, phase, tools, resources:sample, checkpoint, notes, workflow}) {
+  function update({index, phase, tools, resources:sample, checkpoint, notes, workflow, versions, stamp}) {
     if (checkpoint) {
       update({index:-1,phase:"paused"});
       const direction = element("textarea", "");
@@ -4693,7 +4746,9 @@ function teamProgress(panel, team, lead, exportGoal) {
         };
         controls.append(button);
       }
-      if (exportGoal) {
+      if (exportGoal && workflow !== "chat" && versions?.length === notes.length) {
+        projectCheckpointControls(controls, exportGoal, notes, checks, direction, versions, stamp);
+      } else if (exportGoal && workflow === "chat") {
         const save = element("button", "text-button", "Download checkpoint");
         save.type = "button";
         save.onclick = () => {
@@ -4804,7 +4859,8 @@ async function chooseProject(team = false, link = false) {
     if (link) selected.expiresAt = Date.now() + 1800000;
     projectFolder = selected;
     clearResume();
-    documentUI("resume-team").hidden = true;
+    documentUI("resume-team").hidden = privateChat || documentUI("project-workflow").value !== "review";
+    documentUI("resume-open").textContent = "Open project checkpoint";
     documentUI("project-edit").hidden = false;
     if (teamFolderButton.hidden) resetTeam();
     else {
@@ -5207,11 +5263,12 @@ async function runExecution(compare, continuation = null, resume = null) {
         attachments.project = project.id;
         if (workflow.value) {
           attachments.workflow = workflow.value;
-          if (documentUI("team-pause").checked) attachments.pauseBeforeLead = true;
-          attachments.team = teamAssignments(route.pinnedId);
+          if (resume && (workflow.value !== "review" || privateRun)) throw Error("Choose Parallel review only outside Incognito.");
+          if (!resume && documentUI("team-pause").checked) attachments.pauseBeforeLead = true;
+          attachments.team = resume || teamAssignments(route.pinnedId);
           teamSetup.open = false;
           teamConfig.disabled = true;
-          tracker = teamProgress(panel, attachments.team, getModelById(route.pinnedId).label);
+          tracker = teamProgress(panel, attachments.team, getModelById(route.pinnedId).label, privateRun ? null : submittedGoal);
         }
       }
       else if (imageAttachment) attachments.image = await fileImageBase64(imageAttachment.file);
@@ -5237,6 +5294,8 @@ async function runExecution(compare, continuation = null, resume = null) {
       if (current()) tracker?.finish(teamSuccess);
       documentUI("remove-project").disabled = false;
       if (project && current()) {
+        if (!teamSuccess && workflow.value !== "review") panel.append(element("p", "field-note",
+          "Inspect the project files and command results before trying again. An interrupted command may have changed files. Approve a repeat only after checking."));
         panel.append(element("h3", "", audit.length ? "Project activity" : "No project actions completed."));
         for (const action of audit) {
           if (action.reviewer) {
@@ -5528,15 +5587,17 @@ documentUI("resume-open").onclick = () => documentUI("resume-file").click();
 documentUI("resume-file").onchange = async event => {
   const file = event.target.files[0];
   event.target.value = "";
-  if (!file || !chatTeamActive() || busy) return;
+  const folder = projectFolder;
+  const canResume = () => folder ? folder === projectFolder && !privateChat && documentUI("project-workflow").value === "review" : chatTeamActive();
+  if (!file || !canResume() || busy) return;
   clearResume();
   const version = resumeVersion;
   try {
     if (file.size > 65536) throw Error();
     const data = JSON.parse(await file.text());
-    if (version !== resumeVersion || !chatTeamActive() || busy) return;
+    if (version !== resumeVersion || !canResume() || busy) return;
     const {format, goal, notes, direction} = data;
-    if (format !== "halo-chat-1" || typeof goal !== "string" || !goal.trim() || goal.length > 4000 ||
+    if (format !== (folder ? "halo-project-1" : "halo-chat-1") || (folder && !projectCheckpointSafe(data)) || typeof goal !== "string" || !goal.trim() || goal.length > 4000 ||
         !Array.isArray(notes) || !notes.length || notes.length > 6 ||
         !notes.every(note => typeof note === "string" && note.trim() && note.length <= 1100) ||
         typeof direction !== "string" || direction.length > 500) throw Error();
@@ -5544,17 +5605,20 @@ documentUI("resume-file").onchange = async event => {
     text.setAttribute("aria-label", "Direction for resumed lead");
     text.maxLength = 500;
     text.value = direction;
-    const send = element("button", "chip-button", "Run lead only");
+    const send = element("button", "chip-button", folder ? "Check versions and run read-only" : "Run lead only");
     const cancel = element("button", "text-button", "Discard checkpoint");
     send.type = cancel.type = "button";
     cancel.onclick = clearResume;
     send.onclick = () => {
-      if (busy || !chatTeamActive() || version !== resumeVersion) return;
+      if (busy || !canResume() || version !== resumeVersion) return;
       if (form.elements.goal.value || pendingPromptEdit || workbenchDocument || getWorkbenchImageAttachment()) {
         showNotice("Clear the draft and attachments before resuming."); return;
       }
+      if (folder && !projectCheckpointSafe({...data, direction:text.value})) {
+        showNotice("Remove sensitive information before resuming."); return;
+      }
       form.elements.goal.value = goal;
-      runExecution(false, null, {agents:[], resume:notes, direction:text.value.trim()});
+      runExecution(false, null, {agents:[], resume:notes, direction:text.value.trim(), ...(folder ? {stamp:data.stamp,versions:data.versions} : {})});
       // Validation happens synchronously before dispatch. Never leave an imported goal in a draft.
       if (form.elements.goal.value === goal) form.elements.goal.value = "";
     };
@@ -5564,13 +5628,19 @@ documentUI("resume-file").onchange = async event => {
     for (const note of notes) excerpts.append(element("li", "", note));
     const label = element("label", "", "Direction for the lead");
     label.append(text);
+    if (folder) {
+      const details = element("p","field-note",folder.name + "\n" + checkpointSummary(data) +
+        "\nReview all imported instructions. Changed files block resume. No edits or commands are replayed.");
+      details.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere";
+      resumePreview.append(details);
+    }
     resumePreview.append(element("strong", "", "Resume with the selected local lead"),
-      element("p", "field-note", "Check imported instructions before sending. Only the lead runs. Normal chat history settings apply."),
+      element("p", "field-note", folder ? "Approve a fresh local check before the lead sees any findings." : "Check imported instructions before sending. Only the lead runs. Normal chat history settings apply."),
       element("h4", "", "Original goal"), element("p", "", goal),
       element("h4", "", "Reviewer excerpts"), excerpts, label, controls);
   } catch {
     if (version !== resumeVersion) return;
-    resumePreview.textContent = "Choose a HALO chat checkpoint JSON file up to 64 KiB.";
+    resumePreview.textContent = folder ? "Choose a valid HALO project checkpoint up to 64 KiB." : "Choose a HALO chat checkpoint JSON file up to 64 KiB.";
   }
   resumePreview.hidden = false;
 };

@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Step 4. Project review checkpoints
+
+Save selected findings before the lead runs. Check the original folder and the observed files and listings with new Windows approval. Resume only a read-only plan. Covered stale and missing files, new folder tokens, denied reads, write rejection, and browser save and import using fixtures. Interrupted external commands still need manual inspection.
+
 ### Step 3. Smart quota handling and route review
 
 Smart skips a model after an explicit quota failure within the current automatic run. Compare cloud attempts and time to first streamed text after revealing routes. Offline replay uses synthetic responses and pricing, with no live quality claim.

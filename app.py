@@ -430,7 +430,9 @@ class Handler(BaseHTTPRequestHandler):
             self.server.team_checkpoint = checkpoint
             try:
                 with lock:
-                    send(dict(index=-1, checkpoint=checkpoint.token, notes=notes, workflow=workflow))
+                    versions = {} if workflow == "chat" else dict(stamp=actions.project_stamp(),
+                                                                   versions=actions.review_versions)
+                    send(dict(index=-1, checkpoint=checkpoint.token, notes=notes, workflow=workflow, **versions))
                 return checkpoint.wait(actions.stopped)
             finally:
                 self.server.team_checkpoint = None

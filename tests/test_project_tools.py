@@ -127,6 +127,43 @@ class ProjectToolsTests(unittest.TestCase):
                 pi_document.agent_stage(dict(body, workflow="implement"), self.actions)
             self.assertEqual(call.call_count, 1)
 
+    def test_project_resume_rechecks_files_and_never_replays_actions(self):
+        import pi_document
+        from unittest.mock import patch
+        worker = self.actions.reviewer("Review")
+        worker.perform("search_file", dict(path="hello.txt", query="second"))
+        worker.perform("list_files", {})
+        team = dict(resume=["Check line two"], agents=[], direction="Plan only",
+                    stamp=worker.project_stamp(), versions=worker.versions)
+        body = dict(provider="ssd", modelId="local:lead", prompt="Review", maxTokens=100,
+                    cli=True, workflow="review", team=team)
+        def fresh():
+            return Actions(Folder(self.root, self.review), "local:lead", None)
+        with patch.object(pi_document, "_interactive_stage", return_value={"text":"Done"}) as call:
+            lead = fresh()
+            self.assertNotEqual(worker.folder.token, lead.folder.token)
+            self.assertEqual(pi_document.agent_stage(body, lead)["text"], "Done")
+            self.assertTrue(lead.read_only)
+            for action in ("edit_file", "run_cli", "create_file"):
+                with self.assertRaises(Refused):
+                    lead.perform(action, self.edit)
+            self.review.return_value = False
+            with self.assertRaises(Refused):
+                pi_document.agent_stage(body, fresh())
+            self.review.return_value = True
+            with self.assertRaises(Refused):
+                pi_document.agent_stage(dict(body, team=dict(team, stamp="0"*64)), fresh())
+            with self.assertRaises(pi_document.EditError):
+                pi_document.agent_stage(dict(body, workflow="implement"), fresh())
+            self.file.write_text("changed")
+            with self.assertRaisesRegex(Refused, "Stale"):
+                pi_document.agent_stage(body, fresh())
+            self.assertEqual(self.file.read_text(), "changed")
+            self.file.unlink()
+            with self.assertRaisesRegex(Refused, "Stale"):
+                pi_document.agent_stage(body, fresh())
+            self.assertEqual(call.call_count, 1)
+
     def test_project_checkpoint_filters_notes_and_only_reduces_access(self):
         from unittest.mock import patch
         import app

@@ -273,15 +273,21 @@ def _team_stage(body, lead, workflow, team=None):
     if len(body["prompt"].encode()) > 12000:
         raise EditError("Shorten the task to leave room for the team findings.")
     chat = workflow == "chat"
-    if chat and isinstance(team, dict) and "resume" in team:
+    if workflow in ("chat", "review") and isinstance(team, dict) and "resume" in team:
         notes = team["resume"]
         direction = team.get("direction")
-        if (set(team) != {"resume", "direction", "agents"} or team["agents"] != []
+        fields = {"resume", "direction", "agents"}
+        if not chat:
+            fields.update(("stamp", "versions"))
+        if (set(team) != fields or team["agents"] != []
                 or not isinstance(notes, list) or not 1 <= len(notes) <= 6
                 or not all(_valid_text(note, 2200) for note in notes)
                 or not isinstance(direction, str) or len(direction) > 500
                 or (direction and not _valid_text(direction, 2000))):
             raise EditError("Invalid team checkpoint.")
+        if not chat:
+            lead.read_only = True
+            lead.verify_checkpoint(team["stamp"], team["versions"])
         return _finish_team(body, lead, workflow, notes, [], direction)
     assignments, limit = _assignments(body, team)
     workers = [lead.reviewer(role, identity["modelId"], i)
@@ -366,6 +372,8 @@ def _team_stage(body, lead, workflow, team=None):
     room = 16384 - len(body["prompt"].encode()) - 256
     if getattr(lead, "pause_before_lead", None):
         room -= 2000
+    if not chat and getattr(lead, "pause_before_lead", None):
+        lead.review_versions = [worker.versions for worker in workers]
     notes = _team_notes(assignments, results, team is not None, room)
     return _finish_team(body, lead, workflow, notes, results)
 

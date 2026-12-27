@@ -177,6 +177,14 @@ The progress bar counts completed reviewers and the lead. Open **Activity** to s
 
 In a Windows team, turn on **Review findings before the lead answers**. Uncheck excerpts to omit them from the lead’s prompt. The activity view still shows the findings. Add up to 500 characters of direction and continue or stop. A review-only project stays read-only. In a build workflow, choose **Plan only** to keep this run read-only or **Build with approvals** to allow the lead to request changes. Windows still asks before each project action. The local run stays occupied for up to three minutes and stops if you do nothing. Reviewers do not run again. Closing the app loses the pause.
 
+### Resume a project review on Windows
+
+1. Select a project and pause the team before the lead runs. Check the excerpts you want to keep. Review the goal, paths, version fingerprints and optional direction. Confirm they are safe to save, choose **Save project checkpoint**, then **Stop here**.
+2. After restart, select the original folder and local lead. Choose **Parallel review only → Set up subagents → Open project checkpoint**. Read the findings, revise the direction or discard the file from the preview.
+3. With an empty draft, choose **Check versions and run read-only**. Approve a fresh local check. A missing or changed file or changed listing blocks the run. Start a new review if that happens.
+
+Only the lead’s plan and test checklist resume. The file contains plain text, relative paths and fingerprints of reviewed files or listings. It carries no folder grant, tool approval or command queue. Keep it private. HALO blocks common credential patterns, but you must check the excerpts for sensitive content. Incognito and reviews without versioned inputs cannot export a project checkpoint. After an interrupted edit or command, inspect its effects before approving any repeat.
+
 ### Resume a chat team after restart
 
 While paused in a regular Windows chat team without a project, choose **Download checkpoint** and then **Stop here**. The JSON file contains your goal, checked excerpts and direction in plain text. Keep it private. HALO excludes the live decision token, model settings and folder access. Download is unavailable in Incognito.

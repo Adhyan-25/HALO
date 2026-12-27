@@ -2,6 +2,7 @@
 from contextlib import contextmanager, ExitStack
 import ctypes
 import difflib
+import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
@@ -190,6 +191,7 @@ class Actions:
     def __init__(self, folder, model, node):
         self.folder, self.model, self.node = folder, model, node
         self.reads = {}
+        self.versions = {}
         self.audit = []
         self.action_count = 0
         self.read_only = False
@@ -221,6 +223,70 @@ class Actions:
                 raise Refused("Denied. Project request stopped.")
             self.progress("tool")
 
+    def _listing(self, parts):
+        with self.folder.directory(parts) as root:
+            names = []
+            with os.scandir(root) as entries:
+                for i, item in enumerate(entries):
+                    if i >= projects.MAX_ENTRIES or len(names) == 80:
+                        break
+                    if projects._public_part(item.name) and not PureWindowsPath(item.name).is_reserved():
+                        directory = item.is_dir(follow_symlinks=False)
+                        try:
+                            _check(Path(item.path), directory)
+                        except (OSError, Refused):
+                            continue
+                        if directory or projects._text_name(item.name):
+                            names.append(item.name + ("/" if directory else ""))
+        return sorted(names)
+
+    def _observe(self, key, value):
+        version = hashlib.sha256(value.encode()).hexdigest()
+        if self.versions.setdefault(key, version) != version:
+            self.versions[key] = None  # Conflicting reads cannot be resumed.
+
+    def project_stamp(self):
+        root = self.folder
+        return hashlib.sha256(json.dumps([str(root.root), root.identity.st_dev,
+                                          root.identity.st_ino]).encode()).hexdigest()
+
+    def verify_checkpoint(self, stamp, versions):
+        if not self.folder.matches(self.folder.token) or stamp != self.project_stamp():
+            raise Refused("Choose the original project folder again.")
+        if not isinstance(versions, dict) or not 1 <= len(versions) <= 30:
+            raise Refused("Invalid project checkpoint.")
+        paths = []
+        for key, version in versions.items():
+            if (not isinstance(key, str) or not key.startswith(("F:", "D:")) or not _plain(key)
+                    or not isinstance(version, str) or len(version) != 64
+                    or any(c not in "0123456789abcdef" for c in version)):
+                raise Refused("Invalid checkpoint version.")
+            rel = key[2:]
+            directory = key.startswith("D:")
+            try:
+                parts = ([] if rel == "." else projects._public_path(rel + "/README")[:-1]) if directory else projects._public_path(rel)
+            except projects.ProjectError:
+                raise Refused("Invalid checkpoint path.") from None
+            if any(PureWindowsPath(part).is_reserved() for part in parts):
+                raise Refused("Invalid checkpoint path.")
+            paths.append((key, parts, directory))
+        self.ask("Check project versions before resuming", "Compare these files and folder listings locally. "
+                 "Only a read-only lead can resume.\n\n" + "\n".join(versions))
+        for key, parts, directory in paths:
+            if self.stopped.is_set() or not self.folder.matches(self.folder.token):
+                raise Refused("Project selection expired or stopped.")
+            try:
+                if directory:
+                    value = json.dumps(self._listing(parts))
+                else:
+                    with self.folder.directory(parts[:-1]) as root:
+                        value = _read(root / parts[-1])
+                if hashlib.sha256(value.encode()).hexdigest() != versions[key]:
+                    raise Refused("Version changed.")
+            except (Refused, OSError, projects.ProjectError, ValueError):
+                raise Refused("Stale checkpoint. Review the changed or unavailable item again: " + key[2:]) from None
+        self.audit.append("Checked project versions. Resumed read-only.")
+
     def perform(self, name, args):
         if self.folder is None or self.stopped.is_set() or (self.read_only and name not in ("read_file", "list_files", "search_file")):
             raise Refused("This agent cannot perform that action.")
@@ -250,22 +316,10 @@ class Actions:
                 raise Refused("Invalid folder.")
             parts = [] if rel in ("", ".") else projects._public_path(rel + "/README")[:-1]
             self.ask("List " + (rel or "."), "Share eligible filenames and subfolder names with this local model.")
-            with self.folder.directory(parts) as root:
-                names = []
-                with os.scandir(root) as entries:
-                    for i, item in enumerate(entries):
-                        if i >= projects.MAX_ENTRIES or len(names) == 80:
-                            break
-                        if projects._public_part(item.name) and not PureWindowsPath(item.name).is_reserved():
-                            directory = item.is_dir(follow_symlinks=False)
-                            try:
-                                _check(Path(item.path), directory)
-                            except (OSError, Refused):
-                                continue
-                            if directory or projects._text_name(item.name):
-                                names.append(item.name + ("/" if directory else ""))
+            names = self._listing(parts)
+            self._observe("D:" + (rel or "."), json.dumps(names))
             self.audit.append("Listed " + (rel or "."))
-            return sorted(names)
+            return names
         rel = args.get("path")
         parts = projects._public_path(rel)
         if any(PureWindowsPath(part).is_reserved() for part in parts):
@@ -278,6 +332,7 @@ class Actions:
                      " and share up to 10 matching line excerpts with the local model.")
             with self.folder.directory(parts[:-1]) as root:
                 source = _read(root / parts[-1])
+            self._observe("F:" + rel, source)
             matches = []
             offset = 0
             for number, line in enumerate(source.splitlines(keepends=True), 1):
@@ -311,6 +366,7 @@ class Actions:
             with self.folder.directory(parts[:-1]) as root:
                 before = _read(root / parts[-1])
             text = before[offset:offset+4000]
+            self._observe("F:" + rel, before)
             self.reads[rel] = (before, text)
             self.audit.append("Read " + rel)
             return dict(text=text, next_offset=offset+len(text) if offset+len(text)<len(before) else None)

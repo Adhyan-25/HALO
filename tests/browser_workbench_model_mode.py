@@ -335,11 +335,13 @@ def check_ram_engine(browser, host):
             if (teamCall.workflow === 'chat') {
               emit({index:0,phase:"generating",tools:0});
               emit({index:1,phase:"generating",tools:0});
-              if (teamCall.pauseBeforeLead) emit({index:-1,checkpoint:"fixture",notes:["A: Compare sites","B: Check dates"]});
+              if (teamCall.pauseBeforeLead) emit({index:-1,checkpoint:"fixture",workflow:"chat",notes:["A: Compare sites","B: Check dates"]});
               window.finishTeam=()=>{emit({result});controller.close();};
               return;
             }
-            window.pauseProject=()=>emit({index:-1,checkpoint:"project",workflow:teamCall.workflow,notes:["Keep this","Omit this"]});
+            if(teamCall.team.resume) {emit({result});controller.close();return;}
+            window.pauseProject=()=>emit({index:-1,checkpoint:"project",workflow:teamCall.workflow,
+              stamp:"a".repeat(64),versions:[{"F:hello.txt":"b".repeat(64)},{"F:omit.txt":"c".repeat(64)}],notes:["Keep this","Omit this"]});
             emit({index:0,phase:"approval",tools:0});
             emit({index:1,phase:"generating",tools:1});
             emit({index:2,phase:"gpu-ram",tools:0});
@@ -550,6 +552,19 @@ def check_ram_engine(browser, host):
     page.evaluate("pauseProject()")
     page.get_by_label("Omit this").uncheck()
     assert not page.get_by_role("button", name="Build with approvals").count()
+    save = page.get_by_role("button",name="Save project checkpoint")
+    assert save.is_disabled()
+    page.get_by_label("Optional direction for the lead").fill("password=example")
+    page.get_by_label("I checked the goal").check()
+    assert save.is_disabled()
+    page.get_by_label("Optional direction for the lead").fill("Check tests")
+    page.get_by_label("I checked the goal").check()
+    with page.expect_download() as saved:
+        save.click()
+    project_file = saved.value.path().read_bytes()
+    data = __import__("json").loads(project_file)
+    assert data == dict(format="halo-project-1",goal="Review the tests",notes=["Keep this"],
+                        direction="Check tests",stamp="a"*64,versions={"F:hello.txt":"b"*64})
     page.get_by_role("button", name="Continue read-only").click()
     page.wait_for_function("decision.token==='project' && decision.include.join() === 'true,false'")
     page.evaluate("finishTeam()")
@@ -558,6 +573,14 @@ def check_ram_engine(browser, host):
     assert page.locator('.team-progress[data-phase="done"]').count() == 7
     assert page.evaluate("teamCall.workflow==='review' && teamCall.project==='test-folder'")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#goal").fill("")
+    page.locator("#team-setup").evaluate("el=>el.open=true")
+    page.locator("#resume-file").set_input_files({"name":"resume.json","mimeType":"application/json","buffer":project_file})
+    assert "hello.txt" in page.locator("#resume-preview").inner_text()
+    page.get_by_label("Direction for resumed lead").fill("Check regressions")
+    page.get_by_role("button",name="Check versions and run read-only").press("Enter")
+    page.wait_for_function("teamCall.team.resume && !busy", timeout=5000)
+    assert page.evaluate("teamCall.workflow==='review' && !teamCall.pauseBeforeLead && !teamCall.team.agents.length && teamCall.team.direction==='Check regressions'")
     page.locator("#remove-project").click()
     page.evaluate("navigate('models')")
     page.locator("#ram-toggle").click()
