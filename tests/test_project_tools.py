@@ -153,6 +153,52 @@ class ProjectToolsTests(unittest.TestCase):
                 pi_document.agent_stage(dict(provider="ssd", modelId="local:lead", prompt="Test",
                                              workflow=workflow, maxTokens=100), lead)
 
+    def test_team_redistributes_unused_finding_space(self):
+        from unittest.mock import patch
+        import pi_document
+        lead = Actions(None, "local:lead", None)
+        finding = "x" * 360 + " important conclusion"
+        rows = [dict(provider="magnitude", modelId="local:" + name, task="Check " + name) for name in "ABCDEF"]
+        body = dict(provider="magnitude", modelId="local:lead", prompt="Compare", maxTokens=320,
+                    cli=False, workflow="chat", team=dict(parallel=2, agents=rows))
+
+        def reply(provider, model, prompt, *args, **kwargs):
+            if model == "local:lead":
+                self.assertIn(finding, prompt)
+            return dict(text=finding if model == "local:C" else "OK")
+
+        with patch("providers.relay_stage", side_effect=reply):
+            pi_document.agent_stage(body, lead)
+
+    def test_maximum_team_prompt_keeps_every_approved_excerpt(self):
+        from unittest.mock import patch
+        import pi_document
+        lead = Actions(None, "local:lead", None)
+        symbol = chr(0x1F680)
+        rows = [dict(provider="magnitude", modelId="local:" + name, task=symbol*80) for name in "ABCDEF"]
+        body = dict(provider="magnitude", modelId="local:lead", prompt="x"*12000, maxTokens=320,
+                    cli=False, workflow="chat", team=dict(parallel=2, agents=rows))
+        approved = []
+
+        def checkpoint(notes):
+            approved.extend(notes)
+            return "continue", symbol*500, [True]*6
+
+        def reply(provider, model, prompt, *args, **kwargs):
+            if model == "local:lead":
+                self.assertLessEqual(len(prompt.encode()), 16384)
+                self.assertIn(symbol*500, prompt)
+                self.assertEqual(len(approved), 6)
+                self.assertTrue(prompt.endswith("\n".join(approved)))
+                for name, note in zip("ABCDEF", approved):
+                    self.assertIn(name + symbol, note)
+                    self.assertTrue(note.endswith("…"))
+            return dict(text=model[-1] + symbol*400)
+
+        lead.pause_before_lead = checkpoint
+        with patch("providers.relay_stage", side_effect=reply):
+            pi_document.agent_stage(body, lead)
+
     def test_chat_team_has_no_folder_or_project_actions(self):
         import threading
         from unittest.mock import patch

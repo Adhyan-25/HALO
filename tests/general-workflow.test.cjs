@@ -903,3 +903,23 @@ test("Smart keeps local engines sequential to avoid two simultaneous model loads
   assert.equal(r.metrics.cloud_calls,0);
   assert.ok(!r.steps.some(s=>s.parallel_with));
 });
+
+test("history cannot promote the solver ahead of an independent reviewer", async()=>{
+  const peer={...localFixture,id:"peer",model:"peer"};
+  const run=await H.execute(options({models:[localFixture,peer],
+    rankHistory:entries=>entries.map(entry=>({entry})).sort((a,b)=>a.entry.id.localeCompare(b.entry.id))}));
+  assert.equal(run.status,"completed");
+  assert.deepEqual(run.steps.map(step=>step.model_id),["local","peer"]);
+  assert.equal(run.steps[1].check_method,"Separate model assessment");
+});
+
+test("Smart requests skill-specific history for planned solves only", async()=>{
+  const contexts=[];
+  const run=await H.execute(options({goal:mixedGoal,rankHistory:(entries,context)=>{
+    contexts.push(context);
+    return entries.map(entry=>({entry}));
+  }}));
+  assert.equal(run.status,"completed");
+  assert.deepEqual(contexts.filter(c=>c.stage==="solve").map(c=>c.skill),["extraction","calculation"]);
+  assert.ok(contexts.filter(c=>c.stage!=="solve").every(c=>!c.skill));
+});

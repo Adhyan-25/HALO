@@ -39,7 +39,7 @@ test('no order changes across cost, cloud/local, or unverified/missing comparabl
   assert.deepEqual(H.rankWithHistory([a,b,c], context, samples, {}, () => 0).map(x=>x.entry.id), ['a','b','c']);
   const learned = H.rankWithHistory([a,b,c], context, samples, {learn:true},()=>0);
   assert.deepEqual(learned.map(x=>x.entry.id), ['b','a','c']);
-  assert.match(learned[0].reason, /schema passes/i);
+  assert.match(learned[0].reason, /successful stages/i);
   assert.deepEqual(H.rankWithHistory([a,b,c], context, samples,{learn:true},e=>e.id==='a'?0:1).map(x=>x.entry.id),['a','b','c']);
 });
 test('storage reset deletes metrics, opt-out does not retain or capture samples', () => {
@@ -104,4 +104,54 @@ test('only exact local verified versions are recorded and retries form one conse
   assert.deepEqual(H.observations({...run,steps:[cloud]},prefs),[]);
   assert.deepEqual(H.observations({...run,mode:'synthetic'},prefs),[]);
   assert.deepEqual(H.observations(run,{learn:false}),[]);
+});
+
+test('planned evidence separates skills across retries, storage and ranking', () => {
+  const storage=new Map();
+  const backend={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+  const store=H.create(backend);
+  const prefs=store.save({learn:true});
+  const version='sha256:'+'a'.repeat(64);
+  const peers=['writer','coder'].map(name=>({id:'ollama:'+name,isCloud:false,verifiedVersion:version}));
+  const context={stage:'solve',policy:'adaptive',complexity:'planned',modality:'text',effort:'default'};
+  const step=(model,skill,ms)=>({model,skill,provider:'ollama',tier:'local',stage:'solve',status:'ok',
+    verified_inference_ms:ms,model_version:version,prompt:'private request'});
+  const rank=skill=>H.rankWithHistory(peers,{...context,skill},H.create(backend).samples(),prefs,()=>0);
+  for(let i=0;i<5;i++) {
+    const run={id:'r'+i,mode:'live',workflow:'general',status:'completed',policy:'adaptive',complexity:'planned',
+      steps:[step('coder','writing',600),step('writer','writing',10),step('coder','coding',20),
+        step('coder','coding',30),step('writer','coding',100)]};
+    for(const sample of H.observations(run,prefs)) {store.record(sample);store.record(sample);}
+    if(i===3) assert.equal(rank('coding')[0].stat,null);
+  }
+  assert.equal(rank('coding')[0].entry.id,'ollama:coder');
+  assert.equal(rank('coding')[0].stat.medianMs,50);
+  assert.equal(rank('writing')[0].entry.id,'ollama:writer');
+  assert.equal(rank('analysis')[0].stat,null);
+  const legacy=store.samples().map(({skill,...sample})=>sample);
+  assert.equal(H.summarize(peers[0],{...context,skill:'coding'},legacy,prefs),null);
+  store.record({...store.samples()[0],skill:'private request'});
+  assert.equal(store.samples().length,20);
+  assert.ok(!JSON.stringify([...storage]).includes('private request'));
+  store.save({learn:false});
+  assert.equal(H.create(backend).samples().length,0);
+});
+
+test('valid negative reviews count as completed reviews, malformed replies still fail', () => {
+  const version='sha256:'+'c'.repeat(64);
+  const prefs=H.clean({learn:true});
+  const review={provider:'ollama',tier:'local',model:'critic',stage:'assess',status:'rejected',
+    model_version:version,verified_inference_ms:20,assessment:{passed:false,issues:['private finding']}};
+  const run={id:'r',mode:'live',workflow:'general',policy:'adaptive',complexity:'direct',status:'completed'};
+  const observe=steps=>H.observations({...run,steps},prefs)[0];
+  const valid=observe([review]);
+  assert.equal(valid.status,'ok');
+  assert.equal(observe([{...review,assessment:undefined},review]).status,'rejected');
+  assert.equal(observe([{...review,stage:'solve',rejection_kind:'assessment'}]).status,'rejected');
+  const store=H.create(null);
+  store.save(prefs);
+  store.record(valid);
+  store.record({...valid,runId:'old',reviewFormat:undefined,status:'rejected'});
+  assert.equal(store.samples().length,1);
+  assert.ok(!JSON.stringify(store.samples()).includes('private finding'));
 });

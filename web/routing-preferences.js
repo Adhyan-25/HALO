@@ -10,6 +10,7 @@
   const adapterEfforts = (provider, model) =>
     provider === "groq" && GROQ_MODELS.includes(model) ? [...GROQ_EFFORTS] : [];
   const STAGES = ["plan", "solve", "assess", "synthesize"];
+  const SKILLS = ["extraction", "calculation", "coding", "writing", "analysis", "general"];
   const POLICIES = ["adaptive", "local", "strong"];
   const COMPLEXITIES = ["direct", "planned"];
   const MIN_SAMPLES = 5;
@@ -49,8 +50,13 @@
         !MODALITIES.includes(sample.modality) || !["ok", "failed", "rejected"].includes(sample.status) ||
         !identifier(sample.runId) || !identifier(sample.version) || !identifier(sample.modelId) ||
         !Number.isFinite(sample.latency) || sample.latency < 0 || sample.latency > 3_600_000) return null;
-    const {mode, workflow,stage, policy, complexity, effort, modality, status, runId, version, modelId, latency} = sample;
-    return {mode, workflow,stage, policy, complexity, effort, modality, status, runId, version, modelId, latency};
+    if (sample.skill !== undefined && (sample.stage !== "solve" || sample.complexity !== "planned" ||
+        !SKILLS.includes(sample.skill))) return null;
+    // Older reviewer records conflate valid critiques with malformed replies.
+    if (sample.stage === "assess" && sample.reviewFormat !== 2) return null;
+    const {mode, workflow, stage, policy, complexity, effort, modality, status, runId, version, modelId, latency} = sample;
+    return {mode, workflow, stage, policy, complexity, effort, modality, status, runId, version, modelId, latency,
+      ...(sample.skill ? {skill:sample.skill} : {}), ...(stage==="assess" ? {reviewFormat:2} : {})};
   }
 
   function summarize(entry, context, samples, prefs) {
@@ -60,7 +66,7 @@
     for (const raw of samples) {
       const row = recordShape(raw);
       if (!row || row.version !== entry.verifiedVersion || row.modelId !== (entry.learningIdentity || entry.id) ||
-          ["stage", "policy", "complexity", "effort", "modality"].some(key => row[key] !== context[key]) ||
+          ["stage", "skill", "policy", "complexity", "effort", "modality"].some(key => row[key] !== context[key]) ||
           seen.has(row.runId)) continue;
       seen.add(row.runId);
       evidence.push(row);
@@ -76,7 +82,7 @@
     const rows = ordered.map(entry => {
       const stat = summarize(entry, context, samples, prefs);
       return {entry, stat, reason: stat
-        ? "Comparable history: " + stat.passed + "/" + stat.samples + " schema passes, " +
+        ? "Comparable history" + (context.skill ? " (" + context.skill + ")" : "") + ": " + stat.passed + "/" + stat.samples + " successful stages, " +
           Math.round(stat.medianMs) + " ms median across outcomes (not a quality benchmark)."
         : ""};
     });
@@ -99,12 +105,18 @@
   }
 
   const ollamaVersion = value => typeof value === "string" && /^sha256:[a-f0-9]{64}$/.test(value) ? value : null;
+  const solveSkill = (run, step) => run.complexity==="planned" && step.stage==="solve" ? step.skill : undefined;
+  // A validated critique rejected the answer, not the reviewer's output.
+  const succeeded = step => step.status==="ok" || (step.stage==="assess" &&
+    step.status==="rejected" && step.assessment?.passed===false);
   function observations(run, prefs) {
     if (!prefs.learn || run.mode !== "live" || run.workflow !== "general" || run.status === "running") return [];
     const groups = new Map();
     for (const step of run.steps || []) {
       if (step.provider !== "ollama" || step.tier !== "local" || step.status === "skipped") continue;
-      const key = JSON.stringify([step.requested_model || step.model,step.stage]);
+      const skill = solveSkill(run, step);
+      if (skill !== undefined && !SKILLS.includes(skill)) continue;
+      const key = JSON.stringify([step.requested_model || step.model,step.stage,skill]);
       const rows = groups.get(key) || [];
       rows.push(step); groups.set(key,rows);
     }
@@ -113,8 +125,10 @@
       if (!version || steps.some(step => step.model_version !== version || step.model !== first.model ||
         !["ok","rejected","failed"].includes(step.status) || !Number.isFinite(step.verified_inference_ms) || step.verified_inference_ms < 0)) return [];
       return [{mode:"live",workflow:"general",runId:run.id,stage:first.stage,policy:run.policy,complexity:run.complexity,
+        ...(solveSkill(run, first) ? {skill:first.skill} : {}),
+        ...(first.stage==="assess" ? {reviewFormat:2} : {}),
         modelId:"ollama:"+first.model,version,effort:prefs.effort,modality:prefs.modality,
-        status:steps.every(step=>step.status==="ok")?"ok":"rejected",
+        status:steps.every(succeeded)?"ok":"rejected",
         latency:steps.reduce((sum,step)=>sum+step.verified_inference_ms,0)}];
     });
   }
@@ -143,7 +157,7 @@
       if (!prefs.learn) return;
       const sample = recordShape(raw);
       if (!sample) return;
-      samples = samples.filter(row => !["runId","stage","modelId","version","policy","complexity","effort","modality"]
+      samples = samples.filter(row => !["runId","stage","skill","modelId","version","policy","complexity","effort","modality"]
         .every(key=>row[key]===sample[key]));
       samples.push(sample);
       samples = samples.slice(-MAX_SAMPLES);
@@ -176,7 +190,7 @@
     const feedback=el("p");feedback.className="field-note";feedback.setAttribute("role","status");
     const hint=el("p","The current Workbench routes text only. The cloud attempt limit includes retries, planning and assessments. An empty limit keeps the existing workflow cap.");
     hint.className="field-note";
-    const learningNote=el("p","Learning is off by default. If enabled, HALO keeps versioned schema outcomes and latency on this device, without storing prompts or making extra inference requests. Only Ollama models with a verified digest are currently learnable; cloud models and synthetic runs are excluded. Turning learning off clears its evidence.");
+    const learningNote=el("p","Learning is off by default. If enabled, HALO keeps stage outcomes, timing and planned task types on this device by model version. Learning saves no prompts and makes no extra model calls. Only Ollama models with a verified digest are currently learnable; cloud models and synthetic runs are excluded. Turning learning off clears its evidence.");
     learningNote.className="field-note";
     function field(title, control) { const label=el("label",title+" ");label.className="field";label.append(control);return label; }
     container.replaceChildren(field("Privacy",privacy),field("Cloud attempts per run",count),hint,

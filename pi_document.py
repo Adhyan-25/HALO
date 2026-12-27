@@ -237,6 +237,36 @@ def _team_reply(body, actor, *, gguf_engine=None):
         raise EditError(str(exc)) from None
 
 
+def _team_notes(assignments, results, custom, byte_budget):
+    """Share space before review so the lead receives exactly the selected excerpts."""
+    labels = [role + (f" ({task[:80]})" if custom else "") + ": " for role, task, _ in assignments]
+    if len("\n".join(labels).encode()) > byte_budget // 2:
+        # Keep room for findings even with six long, multibyte task labels.
+        labels = [role + ": " for role, _, _ in assignments]
+    texts = [result["text"].strip() for result in results]
+    sizes = [0] * len(texts)
+    # Reserve a truncation marker per finding. Each round gives every active
+    # reviewer one character, redistributing the share of finished reviewers.
+    remaining = byte_budget - len("\n".join(labels).encode()) - len("…".encode()) * len(texts)
+    chars = 1000
+    while chars:
+        before = chars
+        for i, text in enumerate(texts):
+            if sizes[i] >= min(400, len(text)):
+                continue
+            cost = len(text[sizes[i]].encode())
+            if cost <= remaining:
+                sizes[i] += 1
+                remaining -= cost
+                chars -= 1
+                if not chars:
+                    break
+        if chars == before:
+            break
+    return [label + (text if size == len(text) else text[:max(0, size-1)] + "…")
+            for label, text, size in zip(labels, texts, sizes)]
+
+
 def _team_stage(body, lead, workflow, team=None):
     """Only the lead can request changes. Never inherit another model's identity."""
     import ram_engine
@@ -330,12 +360,13 @@ def _team_stage(body, lead, workflow, team=None):
             lead.audit.extend(role + " - " + line for line in worker.audit)
     if lead.stopped.is_set():
         raise project_tools.Refused("Project request stopped.")
-    notes = []
     for (role, task, identity), result in zip(assignments, results):
-        text = result["text"]
-        lead.audit.append(dict(reviewer=role, model=identity["modelId"], task=task, findings=text[:3000]))
-        label = role if team is None else role + " (" + task[:80] + ")"
-        notes.append(label + ": " + text[:min(400, 1000 // len(results))])
+        lead.audit.append(dict(reviewer=role, model=identity["modelId"], task=task, findings=result["text"][:3000]))
+    # Reserve the lead instructions and up to 500 UTF-8 characters of user direction.
+    room = 16384 - len(body["prompt"].encode()) - 256
+    if getattr(lead, "pause_before_lead", None):
+        room -= 2000
+    notes = _team_notes(assignments, results, team is not None, room)
     return _finish_team(body, lead, workflow, notes, results)
 
 
@@ -364,7 +395,7 @@ def _finish_team(body, lead, workflow, notes, results, direction=""):
     if len(prompt.encode()) > 16384:
         if not results:
             raise EditError("Shorten the checkpoint before resuming.")
-        prompt = prompt.encode()[:16384].decode("utf-8", "ignore")
+        raise EditError("Shorten the team request to keep all selected findings.")
     lead.progress("running")
     try:
         result = _team_reply(dict(body, prompt=prompt), lead)

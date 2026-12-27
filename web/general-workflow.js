@@ -328,14 +328,24 @@
         const rates = ratesFor(model);
         return rates ? rates.in + rates.out : Infinity;
       };
+      const historyContext={stage,policy,complexity:run.complexity};
+      if(stage==="solve" && run.complexity==="planned" && task.skill) historyContext.skill=task.skill;
+      const explain = entries => !quick && !direct && rankHistory
+        ? rankHistory(entries,historyContext,price) : entries.map(entry=>({entry,reason:""}));
+      let explained;
       if (preferred) {
-        // Review order is independent of specialty. Try a separate reviewer
-        // at or above the solver price before falling back to the solver.
+        // Rank within each review group so history cannot promote self-review.
         const floor = price(ranked.find(m => m.id === preferred) || {});
-        const order = m => identity(m) === preferred ? 1 : price(m) >= floor ? 0 : 2;
-        choices.sort((a, b) => order(a) - order(b) || (price(a) - price(b)) || 0);
+        const groups = [[], [], []];
+        for (const model of choices) {
+          const group = identity(model) === preferred ? 1 : price(model) >= floor ? 0 : 2;
+          groups[group].push(model);
+        }
+        explained = groups.flatMap(group => group.length
+          ? explain(group.sort((a,b)=>price(a)-price(b))) : []);
+      } else {
+        explained = explain(choices);
       }
-      const explained = !quick && !direct && rankHistory ? rankHistory(choices,{stage,policy,complexity:run.complexity},price) : choices.map(entry=>({entry,reason:""}));
       const assignmentEligible=stage==="solve"&&run.complexity==="planned"&&policy==="adaptive"&&!override;
       // Smart can move an interrupted stage even when the task needs no plan.
       // Greetings already have a separate local-only candidate list.

@@ -13,6 +13,25 @@ In Workbench, expand a model in **Settings → Routing pool** and set **Preferre
 * Choosing a specialty never enables a model. An enabled, approved cloud model can outrank local candidates and receive the original task, intermediate results or reviews. Local-only, Strict Zero Cost, budgets and context checks still apply. A failed check may trigger a repair or another eligible model. Synthesis sees the full request and bounded handoffs. A model assessment can miss errors.
 * These text preferences do not grant tool, image, file or browser access. The Pi path keeps its own eligibility checks.
 
+## What Smart learns
+
+Turn on **Use comparable past runs** in Workbench routing preferences to let Smart break ties between measured, equal-price peers in the same local or cloud tier. Only local Ollama models with a verified digest can supply this evidence today. Learning is off by default. Turning it off clears the evidence.
+
+* Each model needs five distinct live runs matching its exact version, policy, stage, complexity, reasoning setting and modality. For planned solves the skill must also match. Older unlabelled results cannot decide a coding or writing assignment.
+* HALO compares the proportion of successful stages, then median inference time across outcomes. Attempts for one model, stage and skill in the same run count once, including retry time. A rejected answer counts against the solver. A valid review counts whether it approves the answer or requests a fix. Older review records that cannot distinguish those cases are ignored.
+* Reviewers keep their own order. An eligible independent reviewer at or above the solver’s price goes first, followed by the solver, then cheaper alternatives. History can reorder peers within a group. Manual selections and route limits still apply.
+* The last 160 observations stay on the device. Learning records no prompt or answer text and adds no inference calls. These signals measure completion and timing. They cannot establish factual accuracy.
+
+## Local agent handoffs
+
+Local chat and project teams share up to 1,000 characters of findings across up to six reviewers, with a maximum of 400 each. Short replies leave space for longer ones. An ellipsis marks a shortened finding. HALO budgets for UTF-8 text, the request, instructions and optional user direction before showing the checkpoint. The lead sees exactly the selected excerpts. Project actions still require their usual approvals.
+
+## Design review
+
+[Harness²’s experience library](https://github.com/google-research/harness2/blob/6868817518876de8fd170c6a8354daca273b6191/harness2/core/library.py) separates experience by domain. HALO uses its existing skill labels to keep evidence comparable. Running competing agents on every request or retaining whole solutions would add cost and collect more content than routing needs.
+
+[Morphy Flows](https://www.appmorphy.com/docs/flows) makes handoffs between agents explicit. HALO already has a review checkpoint, so the useful change was to preserve the findings users select within a bounded prompt. A separate workflow canvas and scheduled execution would add controls beyond the scope of a chat or project review. The [public Morphy release repository](https://github.com/casperaap/morphy-releases-) provided distribution materials, so this comparison uses documented behavior.
+
 ## Parallel text steps
 
 Try “In parallel: Extract the room name from Room Iris, Seats 18; Calculate the price of 14 tickets at 12 dollars each.” Use “then” instead when a step needs the previous result.
