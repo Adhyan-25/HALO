@@ -124,7 +124,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/local-fit.js": ("local-fit.js", "text/javascript"),
           "/local-model-inventory.js": ("local-model-inventory.js", "text/javascript"),
           "/project-editor.css": ("project-editor.css", "text/css"),
-          "/answer-board.js": ("answer-board.js", "text/javascript"),
+          "/route-review.js": ("route-review.js", "text/javascript"),
           "/github-sync.js": ("github-sync.js", "text/javascript"),
           "/project-editor.js": ("project-editor.js", "text/javascript"),
           "/catalogue.css": ("catalogue.css", "text/css"),

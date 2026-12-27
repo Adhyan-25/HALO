@@ -28,7 +28,6 @@ Try **Read the total in Calculator and put it in Notepad** with both windows ope
 | Goal | How HALO helps |
 | --- | --- |
 | [Choose how a task gets solved](#try-smart-routing) | Pin one model or let Smart select eligible models for individual steps, pass results between them and check the answer. Inspect the steps and retries after a run. |
-| [Compare and revise answers](docs/ANSWER_BOARD.md) | Place up to four replies side by side, choose a favorite with model names hidden, check requirements and combine passages into a draft. |
 | [Run models on your own hardware](#run-a-model-in-ram-on-windows) | On Windows, load a GGUF model into RAM, use a compatible GPU or map a larger model from SSD. Assign different models to different agents and watch memory use as they work. |
 | [Review and change code](#projects-and-local-agent-teams) | Give local reviewers separate assignments. Inspect their findings, choose what reaches the lead and approve edits or test commands individually. |
 | [Work from source material](#documents-and-usage) | Find passages in notes or searchable PDFs with page or line references, without calling a model. Choose a model separately for analysis. |
@@ -79,6 +78,8 @@ On Windows, select a detected GGUF or **Browse GGUF files**. Choose **Run on GPU
 | **Chats** | Start a **New chat**, or use a saved chat's **⋯** menu to pin, unpin, rename, or delete it. You can browse older chats while a reply runs. Older saved chats open read-only; sending from that view starts a new chat. Edit an earlier prompt in the active chat, then choose **Send edited prompt** to branch without changing the original. |
 | **Incognito** | Use **Tools → Incognito** for a chat that HALO keeps out of browser storage and its local database. Leaving incognito or reloading clears it. Cloud models still receive the prompts you send, and provider retention is separate. |
 | **Delete all history** | In **Settings → Advanced settings → Saved history**, choose **Delete all history** and confirm. The same action is available from **History**. It deletes saved chats, runs, pins and sidebar project links in this browser profile. Files on disk remain unchanged. On HALO Desktop, it also clears saved runs on this computer, including older runs not shown in the list. Accounts, settings, provider keys, and other browser profiles are unaffected. |
+
+To evaluate Smart routing, ask the same question in two fresh chats, once with a pinned model and once with Smart. Open **Worked for… → Compare answers blind** on the second reply. Choose a reply and reveal the routes to compare time, cloud tokens and estimated spend. [Review and export a comparison](docs/ROUTE_REVIEW.md).
 
 ### Find and reuse answers
 
