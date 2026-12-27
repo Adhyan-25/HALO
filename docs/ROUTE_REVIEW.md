@@ -31,3 +31,11 @@ Use a fresh browser profile or Windows installation. Ask each of five independen
 Under **Export run feedback**, participants can expand **First chat feedback** to select the outcome, expected destination and biggest obstacle. Each question can be skipped. Only selected fields appear in the local file. People who cannot finish setup can describe the obstacle without an export. Count these attempts too.
 
 After a week, ask what they reused and where they stopped. Summarize failures and successes without identifiers. Fix the most frequent obstacle and repeat with fresh participants. Report the number who finished unaided and identified the destination correctly, including the sample size and versions. The proposed target is four of five.
+
+## Smart quota replay
+
+Run `node --test --test-name-pattern="matched offline" tests/general-workflow.test.cjs` for a synthetic routing check. The same model pool handles writing, calculation, coding, document extraction and a separate weight conversion. Responses and prices are fixtures. The check measures delivery and overhead. It cannot measure writing preference or live model correctness.
+
+On the seat calculation, a model reporting quota exhaustion previously received three failed requests during one run. Smart now tries it once, reducing total calls from nine to seven while retaining three assessments. The weight conversion also finishes in seven calls in that scenario. Healthy Smart takes six calls and Direct takes one on those tasks. Smart tries the model again on the next run. A context limit alone does not trigger this rule.
+
+For a live comparison, use identical instructions, allowances, model pool and empty history. Record correctness before revealing routes. After reveal, compare cloud calls and elapsed time. Time to first text starts at execution and includes the first visible streamed draft, even if later revised. Runs without a streamed preview leave it unknown. Track ties and failures separately.

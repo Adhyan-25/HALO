@@ -22,6 +22,8 @@ window.HaloReview = (() => {
     return {
       route:route(run),
       outcome:run.stopped ? "stopped" : ["completed","failed","partial"].includes(run.status) ? run.status : "unknown",
+      first_text_ms:number(metrics.first_text_ms),
+      cloud_calls:number(metrics.cloud_calls),
       elapsed_ms:number(metrics.latency_ms),
       cloud_tokens:number(metrics.cloud_tokens),
       estimated_usd:number(metrics.cloud_cost_usd),
@@ -75,7 +77,7 @@ window.HaloReview = (() => {
       preview.textContent = JSON.stringify(report,null,2);
       download.disabled = !Object.keys(report).length;
     }
-    const labels = {route:"Route",outcome:"Outcome",elapsed_ms:"Elapsed time",cloud_tokens:"Cloud tokens",
+    const labels = {route:"Route",outcome:"Outcome",elapsed_ms:"Elapsed time",first_text_ms:"Time to first text",cloud_calls:"Cloud calls",cloud_tokens:"Cloud tokens",
       estimated_usd:"Estimated cost",retries:"Retries",model_switches:"Model switches"};
     if (choice !== null) {
       labels.preferred = "My choice";
@@ -121,7 +123,10 @@ window.HaloReview = (() => {
         sources.forEach((source,index) => {
           const run = order[index], data = observations(run);
           const model = answerModel(run) || run.primary_label;
-          source.textContent = [data.route,model,time(data.elapsed_ms),count(data.cloud_tokens)+" cloud tokens",
+          source.textContent = [data.route,model,time(data.elapsed_ms),
+            data.first_text_ms === null ? "" : time(data.first_text_ms)+" to first text",
+            data.cloud_calls === null ? "" : count(data.cloud_calls)+(data.cloud_calls === 1 ? " cloud call" : " cloud calls"),
+            count(data.cloud_tokens)+" cloud tokens",
             data.estimated_usd === null ? "Cost unknown" : cost(data.estimated_usd)+" est.",
             data.retries+(data.retries === 1 ? " retry" : " retries"),
             data.model_switches+(data.model_switches === 1 ? " switch" : " switches")].filter(Boolean).join(" · ");

@@ -21,7 +21,7 @@ def verify(browser, base):
     page.evaluate("""() => {
       const sample = (id,policy,stage,goal="Private test question") => ({
         id,policy,workflow:"general",mode:"live",status:"completed",goal,result:"Sensitive answer "+id,
-        metrics:{latency_ms:1200,cloud_tokens:45,cloud_cost_usd:0.01},
+        metrics:{first_text_ms:350,cloud_calls:2,latency_ms:1200,cloud_tokens:45,cloud_cost_usd:0.01},
         steps:[{stage,model:"Private model "+id,status:"ok",route:{transition:"retry"},prompt:"secret prompt"}]
       });
       const direct=sample("direct","local","reply"),smart=sample("smart","adaptive","solve");
@@ -46,6 +46,8 @@ def verify(browser, base):
     expect(p(".review-answers .assistant-content").first).to_have_text(chosen)
     expect(p(".review-answers")).to_contain_text("Private model")
     expect(p(".route-review .field-note")).to_contain_text("Your choice")
+    expect(p(".review-answers")).to_contain_text("to first text")
+    expect(p(".review-answers")).to_contain_text("2 cloud calls")
     expect(p(".review-answers")).to_contain_text("Smart")
     expect(p(".review-answers")).to_contain_text("Direct")
     p(".route-review .review-feedback > summary").click()

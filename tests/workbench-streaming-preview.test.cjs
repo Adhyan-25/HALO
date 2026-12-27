@@ -28,6 +28,7 @@ function workbench() {
     };
   }
   const env = vm.createContext({
+    performance: { now: () => nextFrame },
     element,
     trace: { append(box) { attached = box; box.isConnected = true; } },
     document: { createTextNode(text) { work.written += text.length; return {
@@ -61,6 +62,7 @@ test("structured partials preserve split escapes and keep handoffs private", () 
     feed(fragment);
     w.frame();
     assert.equal(w.content()?.textContent ?? "", expected);
+    assert.equal(w.preview.firstShownAt(), expected ? 3 : null);
   }
   assert.equal(w.preview.snapshot(), 'A\nB😀 and "quoted"');
   assert.equal(w.preview.received(), true);

@@ -2015,6 +2015,7 @@ function streamedAnswerChunks() {
 }
 
 function streamedAnswerPreview() {
+  let firstShownAt = null;
   let box, frame, textNode, decoder, raw = "", pending = "", shown = "";
   let revision = 0, direct = false;
   function clear() {
@@ -2052,12 +2053,13 @@ function streamedAnswerPreview() {
           box.append(content);
           trace.append(box);
         } else textNode.appendData(added);
+        if (firstShownAt === null && shown.trim()) firstShownAt = performance.now();
         if (followingOutput) keepWorkbenchTailVisible(conversationTail);
         updateConversationFollow();
       });
     };
   }
-  return { start, clear, received: () => Boolean(raw),
+  return { start, clear, firstShownAt: () => firstShownAt, received: () => Boolean(raw),
     snapshot: () => (streamedAnswerText(raw, direct) || shown).trimEnd() };
 }
 
@@ -5177,6 +5179,8 @@ async function runExecution(compare, continuation = null, resume = null) {
       delete result.openrouter_throttle;
     }
     observedRunTimes.set(result, performance.now() - startedAt);
+    const firstText = preview.firstShownAt();
+    if (result.metrics && firstText !== null) result.metrics.first_text_ms = Math.max(0, Math.round(firstText - startedAt));
     if (useLearning && !result.stopped) {
       for (const sample of HaloRoutingPreferences.observations(result,prefs)) routingPrefs.record(sample);
     }

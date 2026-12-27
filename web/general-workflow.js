@@ -316,6 +316,7 @@
     };
     let unknownUsage=false, unpriced=false, estimatedCost=0;
     const emit=()=>{run.metrics.latency_ms=Math.round(now()-started); onProgress(run);};
+    const exhausted=new Set();
     let batch=null;
     async function attemptStage(stage, task, context, validate, feedback="", preferred=null, excluded=new Set()) {
       let dispatched=false;
@@ -365,6 +366,10 @@
           }
           options.signal?.throwIfAborted();
           if(run.openrouter_throttle) throw new Error("OpenRouter throttled this run.");
+          if(adaptiveContinuation && exhausted.has(identity(entry))) {
+            lastError="This model already reached its quota during this run.";
+            break;
+          }
           if(run.steps.length>=MAX_ATTEMPTS) throw new Error("Stopped at the maximum request count.");
           const feedbackText=feedback || retryFeedback;
           const promptTask=stage==="assess" && run.complexity==="direct" ? null : task;
@@ -504,6 +509,10 @@
               step.error=err.code==="MODEL_CONTEXT_LIMIT"
                 ? "The model could not fit this step in its context."
                 : "The model quota is unavailable for this step.";
+              if(adaptiveContinuation && err.code==="MODEL_QUOTA_LIMIT") {
+                exhausted.add(identity(entry));
+                step.error+=" Smart will skip this model for the rest of this run.";
+              }
             }
           } finally {
             if(context.observation) step.raw_text=null;

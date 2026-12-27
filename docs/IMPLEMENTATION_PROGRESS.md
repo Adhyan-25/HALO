@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Step 3. Smart quota handling and route review
+
+Smart skips a model after an explicit quota failure within the current automatic run. Compare cloud attempts and time to first streamed text after revealing routes. Offline replay uses synthetic responses and pricing, with no live quality claim.
+
 ### Local model suggestions
 
 Ollama setup combines estimated memory fit, installed models and free disk space with 1 GB headroom. It suggests a smaller download on a failed plain chat and never automatically pulls weights. Browser checks use synthetic hardware. Physical performance and peak memory across Windows machines remain unverified.

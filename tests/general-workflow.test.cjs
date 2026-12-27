@@ -923,3 +923,33 @@ test("Smart requests skill-specific history for planned solves only", async()=>{
   assert.deepEqual(contexts.filter(c=>c.stage==="solve").map(c=>c.skill),["extraction","calculation"]);
   assert.ok(contexts.filter(c=>c.stage!=="solve").every(c=>!c.skill));
 });
+
+test("matched offline route replay preserves answers and skips repeat quota failures", async t=>{
+  for (const [goal,expected] of [
+    ["Write a greeting to Jo.", "Welcome, Jo."],
+    [mixedGoal,"24 seats, $360"],
+    ["Write a function to double x. Then show the result for 4.", "double(4) = 8"],
+    ["Extract the owner from this memo: owner Jo. Then write a greeting to the owner.", "Welcome, Jo."],
+    ["Extract the weight from this label: 25 kg. Then calculate the weight in grams.", "25000"]
+  ]) {
+    for (const mode of ["direct","smart","quota","recovery"]) {
+      const run=await H.execute(options({goal,...(mode==="direct"?{primaryId:"strong",pinnedDirect:true}:{}),
+        call:async(m,p,stage)=>{
+          if(m.id==="cheap" && mode==="quota")
+            throw Object.assign(new Error("No quota"),{code:"MODEL_QUOTA_LIMIT",input_tokens:10,output_tokens:0});
+          return stage==="reply"?{text:expected,input_tokens:20,output_tokens:20}:reply(stage==="assess"?judge:answer(expected));
+        }
+      }));
+      t.diagnostic([goal.slice(0,14),mode,run.status,run.metrics.cloud_calls,run.metrics.cloud_cost_usd].join(" "));
+      assert.equal(run.result,expected);
+      assert.equal(run.status,"completed");
+      if(mode==="direct") assert.equal(run.metrics.cloud_calls,1);
+      else {
+        const checks=run.steps.filter(s=>s.stage==="assess" && s.status!=="failed").length;
+        assert.equal(checks,run.complexity==="direct"?1:3);
+        assert.equal(run.metrics.cloud_calls,checks*2+Number(mode==="quota"));
+        assert.equal(run.steps.filter(s=>s.model_id==="cheap").length,mode==="quota"?1:checks);
+      }
+    }
+  }
+});
