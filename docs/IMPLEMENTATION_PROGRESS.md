@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Home particle artwork
+
+The home hero uses one particle canvas. Reduced motion and forced colors freeze the same artwork. Before the renderer is ready, the reserved space stays empty. No other ring appears during startup, scrolling or navigation. The browser and Windows icons and the social preview use stills from that renderer. The [roadmap](HALO_FEATURE_ROADMAP.md) now separates remaining work from shipped features.
+
 ### Windows feedback in Workbench
 
 - HALO loads the existing Halodive 0.0.1 assembly and Windows input modules in-process. The optional composer tool handles local dictation. Ordinary desktop chat can request computer actions without using the menu. No second app, provider setup or API key copy.
@@ -160,8 +164,6 @@ The Tools button enables Pi for the request. Ollama uses native tools. For direc
 Windows source checks include real Pi and command execution with simulated RAM and SSD inference at 390 and 1366 px, document and image regression fixtures, and live Qwen2.5 3B calls to `node --version` through Ollama and the installed llama.cpp SSD engine. Both live runs returned the exact version after two model calls and one command. The checks use synthetic prompts. Broader model compatibility, long-running tasks and GPU coverage remain open.
 
 ### Home, Workbench and model setup
-
-Home, Workbench and Account share the gold ribbon in web/halo-orbit.js. The canvas projects the strands in perspective and pauses when hidden or docked. Reduced motion uses web/halo-logo.svg. The homepage keeps its scroll handoff and no longer blocks reloads with a timed splash.
 
 Workbench shows a setup link before the first model is ready. Learn, Write and Code insert editable examples into an empty prompt. They never submit a request or change providers. The models screen puts download and connection actions above the two local engine options. The desktop version still requires a user action before downloading, scanning hardware or starting an engine.
 

@@ -5,16 +5,8 @@
   width: min(100%, 22rem);
   height: clamp(74px, 17vw, 104px);
   pointer-events: none;
-  background: var(--orbit-fallback, url("./halo-logo.svg")) center / 100% auto no-repeat !important;
 }
-.gold-orbit canvas { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; visibility: hidden; }
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  body .gold-orbit.is-drawn { background-image: none !important; }
-  .gold-orbit.is-drawn canvas { visibility: visible; }
-}
-body.home-page .gold-orbit {
-  --orbit-fallback: url("./classic-halo-logo.svg");
-}
+.gold-orbit canvas { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; }
 body.home-page .gold-orbit canvas { height: calc(100% + 220px); }
 
 body.home-page .home-halo-anchor {

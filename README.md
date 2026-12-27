@@ -38,7 +38,7 @@ Try **Read the total in Calculator and put it in Notepad** with both windows ope
 - **Web** · [Open Workbench](https://halo-adhyan-25.vercel.app/workbench), connect a cloud provider and ask a question. Open and download file copies, or link a folder in a browser that supports directory selection.
 - **Windows** · [Install HALO](#windows-quick-start) for local inference, project folders, agent teams and approved commands. You can also use cloud models.
 - **Terminal** · [Run the CLI](docs/HALO_CLI.md) interactively or pipe in a task. It uses the Workbench router with separate settings. CLI runs stay out of Workbench history.
-- **Contributors** · [Run HALO from source](#run-or-build-from-source) and [verify changes](#verification).
+- **Contributors** · [Run HALO from source](#run-or-build-from-source), [verify changes](#verification) and see [what comes next](#what-comes-next).
 
 For a first chat, choose **Learn**, **Write** or **Code** to try a sample prompt. You can also type your own question without attaching files or requesting citations.
 
@@ -214,9 +214,7 @@ For text, Markdown or searchable PDFs, select **Local Pi agent** under Document 
 
 In the [Windows CLI ZIP](https://github.com/Adhyan-25/HALO/releases/latest), try `.\halo.cmd run --agent --smart "Calculate 18 times 24"`. The CLI agent uses Ollama and accepts `--image chart.png` and `--document notes.md`. See the [command list, limits and examples](docs/HALO_CLI.md#local-pi-agent).
 
-The npm release is versioned separately. Codex and Claude Code integrations remain planned.
-
-[Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md) · [Developer validation and product direction](docs/HALO_FEATURE_ROADMAP.md#priority-developer-validation-and-commercial-direction)
+The npm release is versioned separately.
 
 ## Windows model setup and hardware
 
@@ -290,6 +288,18 @@ HALO sets no time limit on SSD loading or generation. Use **Stop engine** during
 HALO ships [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). It maps weights from disk, lets Windows cache pages in RAM, keeps expert weights on the CPU side and fits other layers to a compatible Vulkan GPU when possible. The displayed GB figure is the size of the files. Actual RAM and VRAM usage varies. An SSD helps when the active weights exceed RAM. Loading and even a short answer can take minutes.
 
 This mode supports text generation on compatible GGUF architectures and quantizations. Each GGUF process uses a 2,048-token context by default and up to 512 new tokens per request. With two to six parallel slots, each gets 4,096 tokens. You still need every weight file and enough working memory for buffers. Raw Safetensors, projector files and arbitrary checkpoints cannot be opened here. HALO never downloads a replacement when a file fails to load. A 23.14 GB two-part Qwen4 35B A3B GGUF answered short local prompts on a 14 GiB RAM laptop with a 4 GB GTX 1650. Kimi K3 has not been tested.
+
+## What comes next
+
+The next improvements target the path from a first question to a reviewed project change. This is the proposed order.
+
+1. Watch new users reach a first reply and fix the points where they get stuck.
+2. Recommend a local model that fits the Windows PC before a large download.
+3. Measure when Smart improves an answer enough to justify extra time and cost.
+4. Let users resume interrupted project work without repeating completed actions.
+5. Show the exact changes and checks behind a GitHub approval in one place.
+
+The [step-by-step roadmap](docs/HALO_FEATURE_ROADMAP.md) sets a test for each improvement.
 
 ## Run or build from source
 

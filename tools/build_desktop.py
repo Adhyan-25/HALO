@@ -50,8 +50,8 @@ def write_version_runtime_hook():
 
 
 def make_icon():
-    # Keep the transparent tile corners and the ring’s open center.
-    with Image.open(ROOT / "assets" / "halo-icon.png") as source:
+    # Windows and the browser share a still of the home particle canvas.
+    with Image.open(ROOT / "web" / "halo-icon.png") as source:
         image = source.convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
     path = BUILD / "halo.ico"
     image.save(path, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])

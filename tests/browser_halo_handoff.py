@@ -1,4 +1,4 @@
-"""Home opens an empty chat without sending a request."""
+"""Home uses one particle halo and opens an empty chat without sending a request."""
 from functools import partial
 from http.server import ThreadingHTTPServer
 import os
@@ -9,14 +9,30 @@ from playwright.sync_api import expect, sync_playwright
 from browser_public_release import StaticPageHandler
 
 
+def check_still_halo(ring):
+    expect(ring).to_have_css("background-image", "none")
+    canvas = ring.locator("canvas")
+    expect(canvas).to_be_visible()
+    assert canvas.evaluate("""async el => {
+      const pixels = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
+      if (!pixels.some((value, i) => i % 4 === 3 && value > 0)) return false;
+      const start = el.toDataURL();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return start === el.toDataURL();
+    }""")
+
+
 def check(browser, origin, width):
     page = browser.new_page(viewport={"width":width, "height":800})
     page.set_default_timeout(7000)
     draft = "Explain <example> & keep #this private.\nInclude a table."
     writes = []
+    logo_requests = []
 
     def guard(route):
         req = route.request
+        if req.url.endswith(("classic-halo-logo.svg", "halo-logo.svg")):
+            logo_requests.append(req.url)
         if req.method != "GET":
             writes.append(req.url)
             return route.abort()
@@ -65,11 +81,10 @@ def check(browser, origin, width):
     page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
     expect(ring).to_be_in_viewport()
     page.emulate_media(reduced_motion="reduce")
-    expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
-    assert "classic-halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")
+    check_still_halo(ring)
     expect(stream).to_have_count(0)
     page.emulate_media(reduced_motion="no-preference", forced_colors="active")
-    expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
+    check_still_halo(ring)
     page.emulate_media(reduced_motion="reduce", forced_colors="none")
     expect(page.locator(".home-start textarea")).to_have_count(0)
     page.locator("#home-workbench").click()
@@ -85,6 +100,13 @@ def check(browser, origin, width):
     expect(page.locator("#goal")).to_have_value("")
     page.goto(origin + "/")
     page.reload()
+    check_still_halo(ring)
+    expect(page.locator(".gold-orbit")).to_have_count(1)
+    assert not logo_requests, logo_requests
+    # No alternate artwork should be visible before the particle renderer starts.
+    page.route("**/halo-particles.js", lambda route: route.abort())
+    page.reload()
+    expect(ring).to_have_css("background-image", "none")
     expect(page.locator("#halo-loading")).to_have_count(0)
     expect(page.locator("#home-workbench")).to_be_visible()
     page.close()
