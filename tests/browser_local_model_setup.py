@@ -24,6 +24,8 @@ def verify(browser, base, width):
         path = url.path
         if not req.request.url.startswith(base + "/"):
             return req.abort()
+        if path == "/api/relay" and req.request.method == "POST":
+            return req.fulfill(status=503, json={"error":"Model could not load"})
         if path == "/api/relay":
             return req.fulfill(json={"runtime": "local", "desktop": True, "local_models": []})
         if path == "/api/desktop-hardware":
@@ -84,6 +86,14 @@ def verify(browser, base, width):
     recheck = page.get_by_role("button", name="Check again", exact=True)
     recheck.click()
     expect(page.locator("[data-model-setup-status]")).to_contain_text("Free up some space")
+    state.update(free_bytes=2_100_000_000)
+    scan.click()
+    expect(picker).to_have_value("qwen2.5:1.5b")
+    expect(page.locator("[data-fit-reason]")).to_contain_text("GiB RAM")
+    picker.select_option(MODEL)
+    smaller = page.locator("[data-smaller-model]")
+    expect(smaller).to_contain_text("1.5B")
+    assert mutations == []
     state.update(free_bytes=10_000_000_000)
     recheck.click()
     download = page.get_by_role("button", name="Download model (about 1.9 GB)", exact=True)
@@ -104,6 +114,14 @@ def verify(browser, base, width):
     expect(page.locator("#goal")).to_be_focused()
     assert page.evaluate("selectedSlots.primary") == "ollama:" + MODEL
     assert page.evaluate("composerPinnedId") == "ollama:" + MODEL
+    page.locator("#goal").fill("Keep this draft after the failed load")
+    page.locator("#run-button").click()
+    retry = page.get_by_role("button",name="Check smaller model",exact=False)
+    expect(retry).to_be_visible()
+    page.wait_for_function("!busy")
+    retry.click()
+    expect(picker).to_have_value("llama3.2:1b")
+    expect(page.locator("#goal")).to_have_value("Keep this draft after the failed load")
     assert mutations == ["pull", "cancel", "pull"]
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     print(f"PASS guided model setup at {width}px", flush=True)

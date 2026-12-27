@@ -32,3 +32,16 @@ test("manual inputs are bounded and blank inputs remain unknown", () => {
   assert.throws(() => fitModels({ context: "4096.8" }), RangeError);
   assert.throws(() => fitModels({ context: 32768 }), RangeError);
 });
+
+test("startup suggestions require headroom, reuse suitable installs and respect smaller limits",()=>{
+  const {startingModel} = require("../web/local-fit.js");
+  const report=fitModels({ramGiB:16,vramGiB:12,gpuType:"dedicated"});
+  const disk=free_bytes=>({free_bytes});
+  assert.equal(startingModel(report,{}),null);
+  assert.equal(startingModel(report,disk(1.98e9)),null);
+  assert.equal(startingModel(report,disk(1.99e9)).model,"qwen2.5:1.5b");
+  assert.equal(startingModel(report,disk(2.9e9)).model,"qwen2.5:3b");
+  assert.equal(startingModel(report,disk(20e9),4.7).model,"qwen2.5:3b");
+  assert.equal(startingModel(report,{free_bytes:20e9,models:["qwen2.5:1.5b"]}).model,"qwen2.5:1.5b");
+  assert.equal(startingModel(fitModels({}),disk(20e9)),null);
+});

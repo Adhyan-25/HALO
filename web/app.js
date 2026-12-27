@@ -3665,7 +3665,7 @@ function emptyState(title, detail) {
   return empty;
 }
 
-function renderTrace(run, { reveal = false } = {}) {
+function renderTrace(run, { reveal = false, allowSmaller = false } = {}) {
   if (run?.result && renderedFinalRunId === run.id) {
     selectedRun = run;
     renderCloudUsage();
@@ -3783,6 +3783,20 @@ function renderTrace(run, { reveal = false } = {}) {
     if (run.stopped) resultBox.append(element("p", "field-note", "Stopped before the first word."));
     else resultBox.append(element("span", "answer-caption", "Run stopped"),
       element("p", "step-error", run.error || "No response was produced."));
+    const failed = run.steps?.findLast(step => step.status === "failed");
+    const smaller = allowSmaller && failed?.provider === "ollama" && !run.stopped && !viewingSavedTrace &&
+      !privateChat && run.status === "failed" && window.HaloLocalFit?.smallerModel(failed.model);
+    if (smaller) {
+      const retry = element("button","button button-secondary compact","Check smaller model · " + HaloLocalFit.modelLabel(smaller));
+      retry.type = "button";
+      retry.onclick = () => {
+        if (busy || activeChatResult !== run || viewingSavedTrace || privateChat) return;
+        if (!form.elements.goal.value) form.elements.goal.value = run.goal;
+        openAddModels("primary");
+        HaloLocalFit.openDownloads(smaller);
+      };
+      resultBox.append(retry);
+    }
     const scope = openRouterThrottledRuns.get(run);
     if (scope && !privateChat && !viewingSavedTrace) resultBox.append(openRouterRateLimitActions(run, scope));
   }
@@ -5363,7 +5377,8 @@ async function runExecution(compare, continuation = null, resume = null) {
       if (!viewingSavedTrace) {
         if (turnWindowFull) paintEarlierTurns(chatTurns.slice(0, -1));
         chatContextNote.textContent = activeChatNote;
-        renderTrace(result, { reveal: !preview.received() });
+        renderTrace(result, { reveal: !preview.received(),
+          allowSmaller: !agent && !computer && !chatTeam && !privateRun && !continuation && !!route.pinnedId });
       }
       if (!privateRun && canSaveRunHistory()) {
         const saved = { ...result, conversation_id: activeChatId, conversation_title: activeChatTitle,

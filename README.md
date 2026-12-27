@@ -233,7 +233,7 @@ The picker starts a stopped default Ollama installation on demand. Select a mode
 | DeepSeek R1 7B | 4.7 GB |
 | Qwen 2.5 14B | 9 GB |
 
-Unsure which size to try? Choose **Local model fit → Scan this PC** for a Qwen suggestion, or enter memory manually. Download size and working memory differ. Model availability, sizes and license terms depend on the [Ollama library](https://ollama.com/library). A chat model may lack tools, image input or support for a particular routing step.
+Unsure which size to try? Choose **Local model fit → Scan this PC** for a Qwen suggestion, or enter memory manually. HALO prefers a suitable installed model and checks free disk space before suggesting a download. The estimate includes context memory and reserves 1 GB of disk space beyond the download. Other apps can still affect loading. After a failed direct Ollama chat, **Check smaller model** opens setup and keeps your draft. You decide whether to download and retry. Model availability, sizes and license terms depend on the [Ollama library](https://ollama.com/library). A chat model may lack tools, image input or support for a particular routing step.
 
 If you skipped Ollama, rerun HALO-Setup.exe and select it, or [use Magnitude](#run-a-model-in-ram-on-windows). If you installed Ollama in a custom folder, open it from Start and select **Check again**. For an external download, refresh **Settings → Routing pool → Refresh local models**.
 

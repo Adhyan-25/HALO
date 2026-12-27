@@ -41,7 +41,16 @@
     return { recommended: recommendation?.model || null, note: note.join(" "), options, context };
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { fitModels, downloads };
+  function startingModel(report, {free_bytes, models: installed = []} = {}, smallerThan = Infinity) {
+    if (!report) return null;
+    const eligible = report.options.filter(row => row.path && row.size < smallerThan &&
+      (row.path === "gpu" || row.size <= 2) && (installed.includes(row.model) ||
+        (Number.isFinite(free_bytes) && free_bytes >= Math.round(row.size * 1e9) + 1e9)));
+    return eligible.findLast(row => installed.includes(row.model)) ||
+      eligible.findLast(row => row.path === "gpu") || eligible.at(-1) || null;
+  }
+
+  if (typeof module !== "undefined" && module.exports) module.exports = { fitModels, downloads, startingModel };
   if (typeof document === "undefined") return;
   const host = document.querySelector("[data-halo-local-fit]");
   if (!host) return;
@@ -54,6 +63,9 @@
           <select data-download-choice></select>
         </label>
         <p class="field-note" role="status" data-model-setup-status></p>
+        <p class="field-note" data-fit-reason hidden></p>
+        <button class="text-button" type="button" data-check-fit>Check memory before downloading</button>
+        <button class="button button-secondary compact" type="button" data-smaller-model hidden></button>
         <progress data-model-setup-progress aria-label="Model download progress" hidden></progress>
         <div class="settings-actions">
           <button type="button" class="button button-secondary compact" data-model-download hidden></button>
@@ -106,10 +118,47 @@
   const useModel = setup.querySelector("[data-model-use]");
   const ollama = setup.querySelector("[data-model-ollama]");
   let useInstalled, recommended, installed, timer, currentRequest = 0, refreshed = "";
+  let estimate = null;
+  const reason = setup.querySelector("[data-fit-reason]");
+  const smaller = setup.querySelector("[data-smaller-model]");
+  const checkFit = setup.querySelector("[data-check-fit]");
+  checkFit.onclick = () => {
+    host.closest("details").open = true;
+    detected.focus();
+    host.scrollIntoView({block:"center"});
+  };
+
+  function explainChoice(model, data) {
+    const size = downloads.find(([id]) => id === model)?.[1];
+    const row = estimate?.options.find(item => item.model === model);
+    const failed = data.pull?.model === model && data.pull.state === "error";
+    const diskOK = data.models?.includes(model) ||
+      (Number.isFinite(data.free_bytes) && data.free_bytes >= Math.round(size * 1e9) + 1e9);
+    const alternative = startingModel(estimate, data, size);
+    reason.hidden = false;
+    if (row?.path) {
+      const memory = row.path === "gpu" ? row.gpuGiB + " GiB dedicated VRAM" : row.ramGiB + " GiB RAM";
+      reason.textContent = "Estimated need at " + estimate.context + " tokens · " + memory +
+        ". Other apps can reduce available memory.";
+    } else if (row?.fit === "not-fit") {
+      reason.textContent = "This model may exceed your memory. Try a smaller model or estimate a shorter context.";
+    } else {
+      reason.textContent = estimate && !row ? "Memory estimates are only available for the listed Qwen 2.5 models."
+        : "Memory fit unknown. Scan this PC or enter your memory to get a suggestion.";
+    }
+    if ((!diskOK || failed || !row?.path) && alternative) {
+      smaller.textContent = "Try " + modelLabel(alternative.model) + " · " +
+        (data.models?.includes(alternative.model) ? "installed" : sizeLabel(alternative.size));
+      smaller.hidden = false;
+      smaller.onclick = () => openDownloads(alternative.model);
+    }
+  }
 
   function setupControls({ message, showDownload = false, showCancel = false, showRetry = false,
                            showOllama = false, ready = false, pull } = {}) {
     setupStatus.textContent = message;
+    reason.hidden = smaller.hidden = true;
+    checkFit.hidden = Boolean(pull) || ready;
     start.hidden = true;
     choice.disabled = Boolean(pull);
     download.hidden = !showDownload;
@@ -135,19 +184,30 @@
     return result;
   }
 
-  async function refreshSetup(autoStart = false) {
+  async function refreshSetup(autoStart = false, suggest = false) {
     clearTimeout(timer);
     const request = ++currentRequest;
     if (!useInstalled || !recommended) return;
     setup.hidden = false;
     browse.setAttribute("aria-expanded", "true");
     choice.value = recommended;
-    const model = recommended;
+    let model = recommended;
     installed = null;
     try {
       const data = await setupRequest("setup");
       if (request !== currentRequest) return;
       const pull = data.pull || {};
+      if (suggest && data.running && !["pulling","canceling"].includes(pull.state)) {
+        const fit = startingModel(estimate, data);
+        if (fit) {
+          choice.value = model = recommended = fit.model;
+          status.textContent = "Suggested starting model: " + model + ". " +
+            (data.models?.includes(model) ? "Already installed." : "About " + sizeLabel(fit.size) + " to download.") +
+            " " + estimate.note;
+        } else if (estimate) {
+          status.textContent = "No confirmed download fits both the memory estimate and available disk space. " + estimate.note;
+        }
+      }
       for (const option of options) {
         const [id, size] = downloads.find(([name]) => name === option.value);
         option.textContent = modelLabel(id) + " · " + (data.models?.includes(id) ? "Installed" : sizeLabel(size));
@@ -183,6 +243,7 @@
         else if (pull.model === model && pull.state === "error") message = pull.error || "The download didn’t finish. Try again.";
         else if (pull.model === model && pull.state === "canceled") message = "Download canceled. You can try again when you’re ready.";
         setupControls({ message, showDownload: diskOK, showRetry: !diskOK });
+        explainChoice(model, data);
       }
     } catch {
       if (request === currentRequest) setupControls({ message: "Couldn’t check setup. Open Ollama and try again.", showRetry: true });
@@ -256,8 +317,14 @@
     list.replaceChildren();
     try {
       const result = fitModels(Object.fromEntries(new FormData(form)));
-      recommended = result.recommended;
-      if (useInstalled && recommended) void refreshSetup();
+      estimate = result;
+      if (useInstalled && !choice.disabled) {
+        recommended = result.recommended || recommended;
+        if (recommended) {
+          setupControls({ message:"Checking disk space and installed models…" });
+          void refreshSetup(false, Boolean(result.recommended));
+        }
+      }
       status.textContent = (result.recommended
         ? "Suggested starting model: " + result.recommended + "."
         : "No model recommendation from the supplied memory.") + (result.note ? " " + result.note : "");
@@ -272,9 +339,20 @@
       status.textContent = error.message;
     }
   }
+  form.addEventListener("input", () => {
+    estimate = null;
+    list.replaceChildren();
+    status.textContent = "Choose Estimate fit to apply your changes.";
+    reason.hidden = smaller.hidden = true;
+  });
   field("gpuType").addEventListener("change", sync);
   form.addEventListener("submit", event => { event.preventDefault(); show(); });
-  window.HaloLocalFit = { modelLabel, downloads, openDownloads, sizeLabel, enableScan(onInstalled) {
+  window.HaloLocalFit = { modelLabel, downloads, openDownloads, sizeLabel,
+    smallerModel(id) {
+      const size = downloads.find(([name]) => name === id)?.[1];
+      if (!useInstalled || !size) return null;
+      return downloads.findLast(([, gb]) => gb < size && gb <= 1.9)?.[0] || null;
+    }, enableScan(onInstalled) {
     if (!["127.0.0.1", "localhost"].includes(location.hostname)) return;
     useInstalled = onInstalled;
     document.querySelector(".model-library-header p").textContent =
@@ -295,6 +373,8 @@
     status.textContent = "Scanning this PC locally…";
     list.replaceChildren();
     profile.hidden = true;
+    estimate = null;
+    reason.hidden = smaller.hidden = true;
     try {
       const response = await fetch("/api/desktop-hardware", {
         method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4000)

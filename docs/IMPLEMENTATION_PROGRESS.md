@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Local model suggestions
+
+Ollama setup combines estimated memory fit, installed models and free disk space with 1 GB headroom. It suggests a smaller download on a failed plain chat and never automatically pulls weights. Browser checks use synthetic hardware. Physical performance and peak memory across Windows machines remain unverified.
+
 ### First chat and pilot feedback
 
 First drafts with a pinned model identify the destination. Model search includes familiar provider names and a clear action for empty results. Setup feedback is optional, previewable and local. The independent week-long pilot remains open.
