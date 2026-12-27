@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Recover interrupted plain replies
+
+Workbench keeps partial text from direct local or cloud replies after a length limit or interrupted stream. Continuation stays on the pinned route and requires a new click. No tool calls, Smart drafts or reviewer handoffs can resume this way. Browser fixtures cover Gemini, private Ollama, GGUF, changing routes, keyboard use, unsent drafts and unknown usage. No live provider calls.
+
 ### Keep GitHub drafts when the remote changes
 
 Pull same-branch updates without discarding browser edits. Review conflicting versions together, merge manually or cancel. Reuse highlighted editor diffs before approval. Preserve Windows selections only for the same checkout, branch and tip. Browser fixtures cover moved heads, a deleted file, replacement links, keyboard cancellation and reviewed publication with a simulated remote. The editor suite uses disposable local files.

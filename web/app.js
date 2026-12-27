@@ -2073,7 +2073,10 @@ async function readRelayEvents(response, progress, onText, signal) {
   try {
     signal?.throwIfAborted();
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch(error => {
+        if (signal?.aborted) throw error;
+        throw Object.assign(new Error("The HALO connection was interrupted."), {code:"STREAM_INTERRUPTED"});
+      });
       if (done) break;
       total += value.byteLength;
       if (total > 2_500_000) throw new Error("The model response exceeded the size limit.");
@@ -2091,7 +2094,7 @@ async function readRelayEvents(response, progress, onText, signal) {
         else if (typeof event.error === "string") return { error: event.error, code: event.code, status:event.status, rate_limit_scope:event.rate_limit_scope };
       }
     }
-    throw new Error("The HALO connection closed before a model response arrived.");
+    throw Object.assign(new Error("The HALO connection closed before a model response arrived."), {code:"STREAM_INTERRUPTED"});
   } finally {
     signal?.removeEventListener("abort", cancel);
     await cancel();
@@ -2157,6 +2160,8 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
   if (!res.ok || !data || data.error) {
     const err = new Error(data?.error || `Provider request failed (${res.status}).`);
     err.code = data?.code;
+    if (!err.code && stage === "reply" && res.ok && [502,504].includes(data?.status) &&
+        res.headers.get("content-type")?.startsWith("application/x-ndjson")) err.code = "STREAM_INTERRUPTED";
     if (entry.provider === "openrouter" && (data?.status ?? res.status) === 429 && err.code === "OPENROUTER_THROTTLED") {
       err.rateLimitScope = ["account", "upstream"].includes(data.rate_limit_scope) ? data.rate_limit_scope : "unknown";
     }
@@ -2466,6 +2471,15 @@ function renderModelChange(change) {
   return element("p", "conversation-model-change", message);
 }
 
+function incompleteReplyNote(run) {
+  if (run.stopped) return "Stopped generating";
+  if (run.status !== "partial" || !run.result) return "";
+  if (run.steps?.some(step => step.error_code === "STREAM_INTERRUPTED"))
+    return "Connection interrupted. This reply is incomplete.";
+  return run.steps?.some(step => step.error_code === "OUTPUT_LIMIT")
+    ? "This reply reached the length limit." : "Incomplete reply";
+}
+
 function answerModel(run) {
   const steps = Array.isArray(run.steps) ? run.steps : [];
   const final = steps.findLast(step => step.stage === "synthesize" && step.status === "ok")
@@ -2489,7 +2503,7 @@ function paintEarlierTurns(turns = chatTurns) {
   const messages = turns.map(turn => {
     const change = Array.isArray(turn.model_change) && turn.model_change.length === 2 ? turn.model_change : [];
     const view = prior.get(turn);
-    if (view && view.goal === turn.goal && view.answer === turn.answer && view.source === turn.source &&
+    if (view && view.goal === turn.goal && view.answer === turn.answer && view.source === turn.source && view.note === turn.note &&
         view.from === change[0] && view.to === change[1] &&
         // Do not skip the normal math-render retry when a formula did not render.
         (!view.hasMath || [...view.node.querySelectorAll("[data-formula]")].every(node => node.querySelector("math")))) {
@@ -2506,8 +2520,9 @@ function paintEarlierTurns(turns = chatTurns) {
     else answer.append(element("p", "step-error", "This request did not complete."));
     message.append(prompt, answer);
     if (turn.answer) message.append(renderResponseActions(turn.answer, turn.source));
+    if (turn.answer && turn.note) message.append(element("p","field-note",turn.note));
     if (scope) mountedEarlierTurns.set(message, {
-      turn, node:message, goal:turn.goal, answer:turn.answer, source:turn.source,
+      turn, node:message, goal:turn.goal, answer:turn.answer, source:turn.source, note:turn.note,
       from:change[0], to:change[1], hasMath:!!answer.querySelector("[data-formula]")
     });
     return message;
@@ -3612,7 +3627,7 @@ function showSavedTrace(run, earlier = [], key) {
   viewingSavedTrace = true;
   displayedChatKey = key || (run.conversation_id ? "chat:" + run.conversation_id : "run:" + run.id);
   draftProject = chatProjects.find(p => p.chats.includes(displayedChatKey))?.id || null;
-  paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result, source: answerModel(turn), model_change: turn.model_change })));
+  paintEarlierTurns(earlier.map(turn => ({ goal: turn.goal, answer: turn.result, note:incompleteReplyNote(turn), source: answerModel(turn), model_change: turn.model_change })));
   chatControls.hidden = false;
   chatContextNote.textContent = key ? "Saved chat · read-only. Sending a message starts a new chat."
     : "Viewing a saved run. Your next message starts a new chat.";
@@ -3668,13 +3683,12 @@ function emptyState(title, detail) {
 }
 
 function renderTrace(run, { reveal = false, allowSmaller = false } = {}) {
-  if (run?.result && renderedFinalRunId === run.id) {
+  if (run?.result && run.status === "completed" && renderedFinalRunId === run.id) {
     selectedRun = run;
     renderCloudUsage();
     return;
   }
-  if (run?.result) renderedFinalRunId = run.id;
-  else if (!run) renderedFinalRunId = null;
+  renderedFinalRunId = run?.result ? run.id : null;
   selectedRun = run;
   renderCloudUsage();
   trace.replaceChildren();
@@ -3769,11 +3783,13 @@ function renderTrace(run, { reveal = false, allowSmaller = false } = {}) {
   if (answer) {
     resultBox.setAttribute("aria-label", "Answer");
     resultBox.append(answer, renderResponseActions(run.result, answeredWith));
-    if (run.stopped) resultBox.append(element("p", "field-note", "Stopped generating"));
-    else if (run.status === "partial" && run.steps?.some(step => step.status === "partial")) {
+    const reason = incompleteReplyNote(run);
+    if (reason) {
       const notice = element("div", "response-actions");
-      notice.append(element("span", "field-note", "This reply reached the length limit."));
-      if (!viewingSavedTrace && activeChatResult === run) {
+      notice.append(element("span", "field-note", reason));
+      if (!viewingSavedTrace && activeChatResult === run && continuations.has(run)) {
+        if (run.steps[0].tier === "cloud") notice.append(element("span","field-note",
+          "Continuing sends a short excerpt to the same cloud model as a new request. Charges may apply."));
         const resume = element("button", "button button-secondary compact", "Continue reply");
         resume.type = "button";
         resume.addEventListener("click", () => runExecution(false, run));
@@ -3785,6 +3801,15 @@ function renderTrace(run, { reveal = false, allowSmaller = false } = {}) {
     if (run.stopped) resultBox.append(element("p", "field-note", "Stopped before the first word."));
     else resultBox.append(element("span", "answer-caption", "Run stopped"),
       element("p", "step-error", run.error || "No response was produced."));
+    if (editIndex !== null && activeChatResult === run && retryablePrompts.has(run)) {
+      const retry = element("button","button button-secondary compact","Edit and retry");
+      retry.type = "button";
+      retry.onclick = () => {
+        if (activeChatResult === run && !projectFolder && !chatTeamActive()) beginPromptEdit(editIndex);
+        else showNotice("Return to solo chat to edit this question.");
+      };
+      resultBox.append(retry);
+    }
     const failed = run.steps?.findLast(step => step.status === "failed");
     const smaller = allowSmaller && failed?.provider === "ollama" && !run.stopped && !viewingSavedTrace &&
       !privateChat && run.status === "failed" && window.HaloLocalFit?.smallerModel(failed.model);
@@ -4993,12 +5018,14 @@ async function callPiStage(entry, prompt, maxTokens, attachments, audit, tracker
   }
 }
 
-const continuationGoals = new WeakMap();
+// Recovery belongs to the active request. Never restore a saved run's routing authority.
+const continuations = new WeakMap();
+const retryablePrompts = new WeakSet();
 
 function continuationContext(run) {
   // Include the end of the reply even for a small context window. Keep this
   // excerpt out of the visible prompt and saved trace.
-  const previous = {user:(continuationGoals.get(run) || run.goal).slice(0, 260), assistant:run.result.slice(-560)};
+  const previous = {user:continuations.get(run).goal.slice(0, 260), assistant:run.result.slice(-560)};
   const encoder = new TextEncoder();
   while (encoder.encode(JSON.stringify([previous])).length > 800) {
     if (previous.user.length > previous.assistant.length / 2) previous.user = previous.user.slice(0, -24);
@@ -5032,18 +5059,21 @@ async function runExecution(compare, continuation = null, resume = null) {
   if (settingsDialog.open) settingsDialog.close();
   const imageAttachment = typeof getWorkbenchImageAttachment === "function" && getWorkbenchImageAttachment();
   if (continuation) {
-    if (activeChatResult !== continuation || viewingSavedTrace || pendingPromptEdit ||
-        composerPinnedId !== continuation.primary_model_id || getModelById(composerPinnedId)?.provider !== "ssd") {
-      showNotice("Choose the same local model to continue this reply.");
+    const route = workbenchModelRoute(false);
+    const saved = continuations.get(continuation);
+    if (!saved || activeChatResult !== continuation || viewingSavedTrace || pendingPromptEdit ||
+        route.pinnedId !== continuation.primary_model_id || !route.models[0]?.connected ||
+        chatRoute(route.models,route.policy).scope !== saved.scope) {
+      showNotice("Choose the same connected model and routing settings to continue this reply.");
       return;
     }
     if (form.elements.goal.value || projectFolder || imageAttachment || workbenchDocument) {
       showNotice("Send or clear your draft and remove attachments before continuing.");
       return;
     }
-    form.elements.goal.value = "Continue the previous reply from where it stopped. Do not repeat the part already shown.";
   }
-  const submittedGoal = form.elements.goal.value.trim();
+  const submittedGoal = continuation ? "Continue the previous reply from where it stopped. Do not repeat the part already shown."
+    : form.elements.goal.value.trim();
   const documentAgent = workbenchDocument && documentUI("document-agent-mode").checked;
   const project = projectFolder;
   if (project && (imageAttachment || workbenchDocument || !composerPinnedId || compare)) {
@@ -5072,8 +5102,11 @@ async function runExecution(compare, continuation = null, resume = null) {
   }
   const goal = form.elements.goal;
   const budgetInput = form.elements.budget;
+  if (continuation) goal.value = submittedGoal;
   goal.setCustomValidity(goal.value.trim() ? "" : "Enter a task.");
-  if (!form.checkValidity()) {
+  const valid = form.checkValidity();
+  if (continuation) goal.value = "";
+  if (!valid) {
     navigate("workbench");
     if (!budgetInput.validity.valid) openAllowanceSettings();
     form.reportValidity();
@@ -5191,6 +5224,7 @@ async function runExecution(compare, continuation = null, resume = null) {
     }
     const result = await HaloTasks.execute({
     signal: controller?.signal, stoppedText: () => stoppedText,
+    replyPreview: controller && route.pinnedId ? preview.snapshot : undefined,
     parallel: runtimeInfo.runtime!=="local" || runtimeInfo.parallel_solves===true,
     computer: computer ? {...computer, parse:HaloComputer.parse, feedback:HaloComputer.feedback,
       recipient: entry => HaloComputer.recipient(entry, resolvedModelName(entry),
@@ -5425,13 +5459,18 @@ async function runExecution(compare, continuation = null, resume = null) {
         teamSuccess = result.status === "completed";
         activeChatNote = resume ? "Resumed from selected findings · Lead only" : "Local team · " + attachments.team.agents.length + (attachments.team.agents.length === 1 ? " subagent" : " subagents") + " · Only this message was shared.";
       }
-      if (continuation && result.status === "partial")
-        continuationGoals.set(result, continuationGoals.get(continuation) || continuation.goal);
+      if (controller && !continuation && !result.result) retryablePrompts.add(result);
+      const step = result.steps[0];
+      if (controller && route.pinnedId && result.status === "partial" && result.result &&
+          step?.stage === "reply" && step.model === requiredModels[0]?.model &&
+          !["openrouter/free","openrouter/auto","auto"].includes(step.model)) {
+        continuations.set(result,{goal:continuations.get(continuation)?.goal || result.goal,scope:conversation.scope});
+      }
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
       const hasReply = result.status === "completed" || (result.stopped && result.result);
       const turnWindowFull = chatTurns.length === 20;
-      chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", source: answerModel(result), scope: conversation.scope,
+      chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", note:incompleteReplyNote(result), source: answerModel(result), scope: conversation.scope,
         windowsApp:computer?.target, choice, model_change: modelChange, recipient: hasReply && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;

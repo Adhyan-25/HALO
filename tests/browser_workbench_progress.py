@@ -371,8 +371,99 @@ def verify_stop(browser, base, early, plain=False):
     assert page.evaluate("selectedRun.result") == expected
     assert page.evaluate("loadLocalRuns().some(run=>run.stopped && run.result===selectedRun.result)")
     assert not page.locator(".step-error").count()
+    assert page.get_by_role("button",name="Continue reply",exact=True).count() == int(plain and not early)
+    if early:
+        assert page.get_by_role("button", name="Edit and retry").is_visible()
     page.close()
     print("PASS Smart stop", "before first token" if early else "with saved answer")
+
+
+def verify_recovery(browser, base, local=False):
+    page = browser.new_page(viewport={"width":360,"height":800})
+    page.set_default_timeout(10000)
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base+"/") else r.abort())
+    page.add_init_script("window.localFixture="+json.dumps(local)+";"+r"""
+      const original = window.fetch;
+      window.requests = [];
+      const pin=localFixture ? "ollama:qwen3:4b" : "gemini:gemini-2.5-flash-lite";
+      localStorage.setItem('halo.routing.pool.v1',JSON.stringify({[pin]:{enabled:true}}));
+      window.fetch = async (url,opts) => {
+        if(url==='/api/relay' && opts?.method==='POST') {
+          const body=JSON.parse(opts.body);
+          requests.push(body);
+          const delta = {delta:"Opening line. "+"Detail ".repeat(100)+"Last line."};
+          const result = {result:{text:delta.delta,model:body.model,input_tokens:42,output_tokens:111,stop_reason:"output-limit"}};
+          const events = requests.length===1 ? [delta,result] :
+            requests.length===2 ? [{delta:"Continued once."}, {error:"Disconnected",status:502}] :
+            requests.length===3 ? [{delta:"Final fragment."}] :
+            requests.length===4 ? [{result:{text:"Done.", model:body.model,input_tokens:30,output_tokens:2}}] :
+            [{error:"No reply",status:502}];
+          return new Response(events.map(JSON.stringify).join("\n")+"\n",{headers:{"Content-Type":"application/x-ndjson"}});
+        }
+        if(url==='/api/relay') return Response.json(localFixture ?
+          {runtime:'local', local_model:'qwen3:4b', local_models:['qwen3:4b']} : {runtime:'hosted'});
+        if(url==='/api/state' && localFixture) return Response.json({settings:{local_model:"qwen3:4b"},runs:[]});
+        if(url.startsWith('/api/')) return Response.json({}, {status:404});
+        return original(url,opts);
+      };
+    """)
+    page.goto(base+"/workbench.html")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === (localFixture?'local':'hosted')")
+    model = "ollama:qwen3:4b" if local else "gemini:gemini-2.5-flash-lite"
+    page.evaluate("""id => {
+      if (!localFixture) providerKeyStore.set('gemini','fixture-key');
+      renderSlotControls(); syncForm();
+      pickComposerRoute(id);
+    }""",model)
+    assert page.evaluate("composerPinnedId") == model, (model,page.evaluate("composerPinnedId"))
+    if local:
+        page.evaluate("togglePrivateChat()")
+    box = page.locator("#goal")
+    box.fill("Describe our route.")
+    page.locator("#run-button").click()
+    page.wait_for_function("!busy && selectedRun?.status==='partial'")
+    resume = page.get_by_role("button",name="Continue reply",exact=True)
+    answer = page.locator(".result-ticket")
+    assert "Last line." in answer.inner_text() and resume.is_visible()
+    assert ("Charges may apply" in answer.inner_text()) == (not local)
+    box.fill("Unsent draft")
+    resume.click()
+    assert box.input_value()=="Unsent draft" and page.evaluate("requests.length===1")
+    box.fill("")
+    page.evaluate("pickComposerRoute(null)")
+    resume.click()
+    assert page.evaluate("requests.length===1") and box.input_value()==""
+    page.evaluate("id => pickComposerRoute(id)",model)
+    for count,expected in [(2,"Continued once."),(3,"Final fragment."),(4,"Done.")]:
+        resume.press("Enter")
+        page.wait_for_function("n=>!busy && requests.length===n",arg=count)
+        assert page.evaluate("selectedRun.result")==expected
+        if count < 4:
+            assert "Connection interrupted" in answer.inner_text()
+            if not local:
+                assert page.evaluate("selectedRun.metrics.cloud_tokens===null && selectedRun.metrics.cloud_cost_usd===null")
+    assert page.evaluate("""requests.every(r=>r.model===requests[0].model && r.provider===requests[0].provider) &&
+        requests[1].prompt.includes('Last line.') && !requests[1].prompt.includes('Opening line.') &&
+        requests[3].prompt.includes('Describe our route.') && requests[3].prompt.includes('Final fragment.')""")
+    assert not resume.count()
+    previous = page.locator("#previous-turns").inner_text()
+    assert "length limit" in previous and previous.count("Connection interrupted") == 2
+    box.fill("Second question")
+    page.locator("#run-button").click()
+    page.wait_for_function("!busy && selectedRun?.status==='failed'")
+    box.fill("Leave this draft")
+    page.get_by_role("button",name="Edit and retry").click()
+    assert box.input_value()=="Second question"
+    page.locator("#cancel-prompt-edit").click()
+    assert box.input_value()=="Leave this draft"
+    assert page.evaluate("requests.length===5 && document.documentElement.scrollWidth<=innerWidth")
+    if local:
+        assert page.evaluate("!loadLocalRuns().some(r=>r.goal==='Describe our route.')")
+    else:
+        page.evaluate("showSavedTrace(loadLocalRuns().find(r=>r.goal==='Describe our route.'))")
+        assert not resume.count() and "length limit" in answer.inner_text()
+    page.close()
+    print("PASS recovery", model)
 
 
 if __name__ == "__main__":
@@ -391,6 +482,8 @@ if __name__ == "__main__":
                 verify(browser, base, "openrouter", "openrouter/free", 390, True, fail=True)
                 verify(browser, base, "gemini", "gemini-2.5-flash-lite", 390, False, theme="dark", reject_first=True)
                 verify(browser, base, "openrouter", "openrouter/free", 320, True, fail=True, theme="dark")
+                verify_recovery(browser, base)
+                verify_recovery(browser, base, local=True)
                 verify_stop(browser, base, True)
                 verify_stop(browser, base, False)
                 verify_stop(browser, base, False, plain=True)

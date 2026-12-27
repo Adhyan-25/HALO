@@ -953,3 +953,29 @@ test("matched offline route replay preserves answers and skips repeat quota fail
     }
   }
 });
+
+test("Workbench recovery keeps direct text and costs without automatic requests",async()=>{
+  for (const model of [models[1],{...models[0],isCloud:false,provider:"ollama"}]) {
+    const opts=options({models:[model],primaryId:model.id,pinnedDirect:true,policy:"local",
+      replyPreview:()=>"visible words",call:async()=>({...cutoffReply,model:model.model})});
+    const cutoff=await H.execute(opts);
+    assert.equal(cutoff.status,"partial");
+    assert.equal(cutoff.result,cutoffReply.text);
+    assert.equal(cutoff.metrics.cloud_tokens,model.isCloud?20:0);
+    assert.equal(cutoff.steps.length,1);
+    const broken=async()=>{throw Object.assign(new Error("Disconnected"),{code:"STREAM_INTERRUPTED"});};
+    const interrupted=await H.execute({...opts,call:broken});
+    assert.equal(interrupted.status,"partial");
+    assert.equal(interrupted.result,"visible words");
+    assert.equal(interrupted.steps.length,1);
+    assert.equal(interrupted.steps[0].error_code,"STREAM_INTERRUPTED");
+    assert.equal(interrupted.metrics.cloud_tokens,model.isCloud?null:0);
+    assert.equal(interrupted.metrics.cloud_cost_usd,model.isCloud?null:0);
+    for(const change of [{agent:true},{pinnedDirect:false},{replyPreview:()=>""},
+      {call:async()=>{throw Object.assign(new Error("Denied"),{code:"KEY_REQUIRED"});}}]){
+      const rejected=await H.execute({...opts,call:broken,...change});
+      assert.equal(rejected.status,"failed");
+      assert.equal(rejected.result,"");
+    }
+  }
+});

@@ -434,6 +434,7 @@
           dispatched=true;
           step.status = "running";
           const start=now(); let result=null;
+          const plain=direct && stage==="reply" && !options.agent && !options.computer && !options.agentDocument;
           try {
             emit();
             const localContext=entry.provider==="ollama" && !entry.isCloud ? contextLimit ?? undefined : undefined;
@@ -467,8 +468,9 @@
               step.verified_inference_ms=response.verified_inference_ms;
             }
             step.input_tokens=tokenCount(response.input_tokens); step.output_tokens=tokenCount(response.output_tokens);
-            if(response.stop_reason==="output-limit" && direct && stage==="reply" && !options.agent &&
-                entry.provider==="ssd" && !entry.isCloud && response.model===entry.model && text(response.text,8000)) {
+            if(response.stop_reason==="output-limit" && plain && text(response.text,8000) &&
+                (response.model===entry.model || (entry.isCloud && options.replyPreview)) &&
+                (options.replyPreview || (entry.provider==="ssd" && !entry.isCloud))) {
               // Keep only a pinned, plain reply. Never accept a truncated tool call or handoff.
               step.status="partial";
               step.error_code="OUTPUT_LIMIT";
@@ -499,6 +501,15 @@
             }
             step.status="failed"; step.error=err.message||"Provider request failed.";
             step.input_tokens=tokenCount(err.input_tokens); step.output_tokens=tokenCount(err.output_tokens);
+            if (plain && err.code==="STREAM_INTERRUPTED") {
+              const fragment=options.replyPreview?.();
+              if (text(fragment,8000)) {
+                step.status="partial";
+                step.error_code=err.code;
+                step.error="Connection interrupted before the reply finished.";
+                result={answer:fragment.trim(),partial:true};
+              }
+            }
             if (entry.provider === "openrouter" && err.code === "OPENROUTER_THROTTLED") {
               run.openrouter_throttle = err.rateLimitScope || "unknown";
               throw err; // Do not retry or send this request to another recipient.
