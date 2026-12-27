@@ -81,7 +81,7 @@ def verify(page, base, width, theme):
     expect(page.locator("#library-status")).to_contain_text("0 models")
 
     goto("workbench.html#history", "Your history")
-    expect(page.get_by_role("heading", name="No runs yet")).to_be_visible()
+    expect(page.get_by_role("heading", name="No saved chats yet")).to_be_visible()
     allowance = page.get_by_text("OpenRouter key allowance", exact=True)
     allowance.focus()
     allowance.press("Enter")

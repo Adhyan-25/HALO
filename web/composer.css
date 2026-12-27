@@ -183,7 +183,21 @@
   color: var(--ink);
   text-decoration: none;
 }
+.chat-start p {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+.chat-start .text-button { min-height: 44px; font-weight: 600; color: var(--ink); }
 .chat-start a { color: var(--rust); }
+#first-model-help { margin: 0 10px 10px; line-height: 1.5; }
+.chat-project-dialog .project-github { margin-top: .6rem; }
+.chat-project-dialog .project-github summary { cursor: pointer; padding-block: .8rem; font-size: .9rem; }
+.chat-project-dialog .project-github summary:focus-visible { outline: 2px solid var(--rust); }
+#history-start { padding-inline: 0; }
+#usage-history-report > p { margin-block: .45rem; }
+#history .empty .button { margin-top: .75rem; }
 .chat-start a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .chat-examples button { background: none; padding: .5rem .9rem; border: 0; border-radius: 2rem; }
 .chat-examples button:hover { background: var(--paper-band); }

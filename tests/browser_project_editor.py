@@ -178,6 +178,7 @@ def check(browser, server, root, desktop, site):
             }""")
         page.get_by_role("button",name="New project",exact=True).click()
         p(".chat-project-dialog input").first.fill("Example")
+        p(".chat-project-dialog .project-github summary").click()
         p(".chat-project-dialog input").last.fill("example/demo")
         p(".chat-project-dialog button[type=submit]").click()
         tools = page.get_by_role("button",name="Project tools: Example")

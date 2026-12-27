@@ -52,7 +52,7 @@
   </header>
   <main id="main" class="minimal-main">
     <h1 class="minimal-title">Setup guide</h1>
-    <p class="guide-intro">Chat online with a cloud provider or install HALO for Windows to run models on your PC.</p>
+    <p class="guide-intro">Have a provider API key? Connect a cloud model. To chat without a key, install HALO for Windows and download a local model.</p>
     <div class="minimal-actions guide-download"><a class="minimal-secondary" href="/workbench#models">Add models</a><a data-halo-install class="minimal-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO-Setup.exe">Download for Windows <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a></div>
     <section class="minimal-list" aria-label="Setup topics">
     <details class="minimal-disclosure halo-card" id="topic-first-run">
@@ -83,7 +83,7 @@
 <section class="wrap guide-section" id="cloud" aria-labelledby="cloud-title">
 <div class="guide-section-heading split-heading"><div><h2 id="cloud-title" class="sr-only">Connect a cloud model</h2></div><p>A cloud model answers online. To connect one, get an API key from its provider. This is a code that lets HALO use your account, and it’s separate from a chat subscription.</p></div>
 <div class="cloud-layout"><div class="cloud-card halo-card"><p class="label">IN THE WORKBENCH</p><ol class="numbered-list"><li>Open <strong>Add models</strong> in Workbench.</li><li>Select <strong>Connect a provider</strong> and choose your service.</li><li>Paste the API key and choose <strong>Connect</strong>.</li><li>If you use <strong>Test key</strong>, the provider may charge for the test.</li></ol></div>
-<div class="provider-card halo-card"><p class="label">SUPPORTED PROVIDERS</p><div class="provider-list"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>Anthropic</span><span>OpenAI</span></div><p>Choose OpenRouter for its free or paid models. HALO keeps API keys out of saved run details.</p><p>Open Profile to see and manage your cloud allowance. Provider quotas and billing are separate.</p></div></div>
+<div class="provider-card halo-card"><p class="label">SUPPORTED PROVIDERS</p><div class="provider-list"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>Anthropic</span><span>OpenAI</span></div><p>Choose OpenRouter for its free or paid models. HALO keeps API keys out of saved run details.</p><p>Open Usage in Workbench to review your saved activity. Check your provider for limits and charges.</p></div></div>
 <div class="note-strip halo-card"><span aria-hidden="true">↳</span><p>Cloud requests go from HALO to the provider you selected. The desktop app’s server runs on your computer and listens on loopback only. If you use the hosted web app, requests pass through a stateless proxy.</p></div></section>
       </div>
     </details>
@@ -131,7 +131,7 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
     <details class="minimal-disclosure halo-card" id="topic-first-task">
       <summary>Start your first chat</summary>
       <div class="minimal-detail">
-<section class="wrap guide-section" id="first-task" aria-labelledby="task-title"><div class="guide-section-heading"><h2 id="task-title" class="sr-only">Start your first chat</h2><p>Open Workbench, type a question, then press Send.</p></div>
+<section class="wrap guide-section" id="first-task" aria-labelledby="task-title"><div class="guide-section-heading"><h2 id="task-title" class="sr-only">Start your first chat</h2><p>In Workbench, choose a model, type a question and press Send. If you still need to connect a model, your draft stays in the chat. Press Send again when you’re ready.</p></div>
 <div class="first-task-layout"><div class="task-slip halo-card"><p class="label">FIRST MESSAGE</p><h3>Ask what you want to know or do.</h3><p>Try: “Why does this Python loop skip the last item?”, “Help me make a study plan,” or “Draft a short email asking for feedback.”</p><p class="label">MODEL POOL</p><h3>Pick one model or use Smart routing.</h3><p>A named model answers on its own. Smart routing lets HALO pick from the models you’ve enabled in Settings.</p></div>
 <div class="task-details halo-card"><h3>See which model answered.</h3><p>After the answer, open <strong>Worked for…</strong> to see the model and what HALO did.</p><details><summary>Advanced: Compare routing</summary><p>Comparisons run the same task through different routing policies. Compare the result, usage, and route trace side by side. A comparison can send more than one request.</p></details><a class="button" href="./workbench">Open the Workbench <span aria-hidden="true">↗</span></a></div></div></section>
       </div>
@@ -140,7 +140,7 @@ ollama list</code></pre><p>The Llama 3.2 3B entry currently appears in Ollama’
       <summary>Files and privacy</summary>
       <div class="minimal-detail">
 <section class="privacy-band" id="privacy" aria-labelledby="privacy-title"><div class="wrap guide-section">
-<div class="guide-section-heading split-heading"><div><h2 id="privacy-title" class="sr-only">Files and privacy</h2></div><p>The desktop server is local-only and bound to loopback on port 18765. The hosted service uses a separate stateless proxy path for cloud requests.</p></div>
+<div class="guide-section-heading split-heading"><div><h2 id="privacy-title" class="sr-only">Files and privacy</h2></div><p>To keep a chat on your PC, use a local model in HALO for Windows. If you choose a cloud model, your request goes to that provider. On the website, HALO forwards it through a server.</p></div>
 <details><summary>Advanced: where HALO Desktop keeps its files</summary><div class="file-grid"><div class="file-chip halo-card"><code>%LOCALAPPDATA%\Relay\WebView</code><span>Desktop browser profile and local web data</span></div><div class="file-chip halo-card"><code>~\.relay-workbench\runs.sqlite3</code><span>Run history database</span></div><div class="file-chip halo-card"><code>%LOCALAPPDATA%\Relay\desktop.log</code><span>Desktop app log</span></div></div></details><p class="privacy-foot">Cloud requests from the desktop app go from its local service directly to the selected provider. The hosted app uses a stateless proxy. API keys are excluded from traces. When you run a cloud model, HALO sends your task to that provider.</p>
 </div></section>
       </div>

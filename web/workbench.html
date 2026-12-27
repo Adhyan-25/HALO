@@ -378,7 +378,9 @@
           <p class="field-note live-note" id="live-note" hidden></p>
         </form>
         <div class="chat-start" hidden>
-          <button type="button" class="text-button" id="start-add-models">Add models</button><a href="/guide">Setup guide</a>
+          <p id="chat-setup-hint">Choose an AI to start. Use an API key online or run a model on Windows.</p>
+          <button type="button" class="text-button" id="start-add-models">Add models</button>
+          <a href="/guide" target="_blank" rel="noopener noreferrer">Setup guide <span aria-hidden="true">↗</span></a>
         </div>
         <div class="starter-caption">
           <span>Try a prompt</span>
@@ -403,14 +405,14 @@
       <header class="model-library-header">
         <div>
           <h1 id="model-library-title" class="minimal-title" tabindex="-1">Add models</h1>
-          <p>A model is the AI that answers you. Connect an online service or use the Windows app to run one on your PC.</p>
+          <p>Connect an online AI with an API key, or use HALO for Windows to run one on your PC.</p>
         </div>
         <a class="text-link model-library-back" href="#workbench" data-view="workbench">Back to Workbench</a>
       </header>
       <div class="model-library-connections" role="group" aria-label="Model setup">
         <button id="library-connect" class="button button-primary compact" type="button" aria-haspopup="dialog">Connect a provider</button>
         <button type="button" id="library-download" class="button button-secondary compact" aria-controls="model-downloads" aria-expanded="false" hidden>Download model</button>
-        <a id="library-local-guide" class="button button-secondary compact" href="/guide#topic-local">Set up Ollama</a>
+        <a id="library-local-guide" class="button button-secondary compact" href="/guide#topic-local" target="_blank" rel="noopener noreferrer">Run locally on Windows ↗</a>
         <details class="model-advanced"><summary>Advanced setup</summary>
           <button id="library-custom" class="text-button" type="button" aria-haspopup="dialog">Add by model ID</button>
         </details>
@@ -525,20 +527,27 @@
 
     <section id="history" class="view panel list-panel halo-card" aria-labelledby="history-title" hidden>
       <header class="panel-header"><div><h1 id="history-title">Your history</h1></div><div class="header-actions-inline"><span id="history-count" class="badge">0 runs</span><button id="clear-history" class="text-button" type="button" aria-haspopup="dialog" disabled>Delete all history</button></div></header>
-      <section id="usage-history" class="usage-history" aria-labelledby="usage-history-title">
-        <div class="usage-history-controls">
-          <h2 id="usage-history-title">Cloud usage in saved runs</h2>
-          <label for="usage-history-period">Date range</label>
-          <select id="usage-history-period">
-            <option value="7">Last 7 days (UTC)</option>
-            <option value="30">Last 30 days (UTC)</option>
-            <option value="all">All saved runs</option>
-          </select>
-          <button id="usage-history-export" class="button button-secondary compact" type="button" disabled>Download daily CSV</button>
+      <div class="empty" id="history-start" hidden>
+        <h2>No saved chats yet</h2>
+        <p>After your first conversation, come back here to review replies and cloud usage.</p>
+        <button id="history-chat" class="button button-secondary compact" type="button">Go to chat</button>
+      </div>
+      <section id="usage-history" class="usage-history" aria-label="Cloud usage">
+        <div id="usage-history-report">
+          <div class="usage-history-controls">
+            <h2 id="usage-history-title">Cloud usage in saved runs</h2>
+            <label for="usage-history-period">Date range</label>
+            <select id="usage-history-period">
+              <option value="7">Last 7 days (UTC)</option>
+              <option value="30">Last 30 days (UTC)</option>
+              <option value="all">All saved runs</option>
+            </select>
+            <button id="usage-history-export" class="button button-secondary compact" type="button" disabled>Download daily CSV</button>
+          </div>
+          <p class="field-note">Totals cover saved chats only. Check your provider for exact charges. The CSV excludes prompts and connection details.</p>
+          <p id="usage-history-summary" role="status" aria-atomic="true"></p>
+          <div id="usage-history-days"></div>
         </div>
-        <p class="field-note">This is HALO’s saved-run history, not your provider’s quota or bill. The CSV contains daily totals, not prompts or model connections.</p>
-        <p id="usage-history-summary" role="status" aria-atomic="true"></p>
-        <div id="usage-history-days"></div>
         <details class="budget-control" id="openrouter-allowance-panel">
           <summary>OpenRouter key allowance</summary>
           <p class="field-note">Checks the OpenRouter key on this session or device only. No model is run. This is not a provider-account credits balance.</p>
@@ -930,9 +939,10 @@
   </dialog>
   <dialog id="model-picker" class="model-picker-dialog" aria-labelledby="model-picker-title">
     <div class="model-picker-heading">
-      <h2 id="model-picker-title">Your models</h2>
+      <h2 id="model-picker-title" tabindex="-1">Your models</h2>
       <form method="dialog"><button class="close-button" type="submit" aria-label="Close model picker">&times;</button></form>
     </div>
+    <p id="first-model-help" class="field-note" hidden></p>
     <input id="model-search" type="search" aria-label="Search models" placeholder="Search models" autocomplete="off" hidden>
     <div id="model-results" class="model-results" role="group" aria-label="Available models"></div>
     <div class="model-picker-footer">

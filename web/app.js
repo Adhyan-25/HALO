@@ -860,6 +860,10 @@ function openAddModels(slot) {
   navigate("models");
 }
 
+function hasChatModel() {
+  return MODELS.some(model => isModelReady(model) && composerChoice(model));
+}
+
 function renderConfiguredTriggers() {
   for (const slot of ["primary", "cloud"]) {
     let entry = getModelById(selectedSlots[slot]);
@@ -869,7 +873,7 @@ function renderConfiguredTriggers() {
     }
     const trigger = document.querySelector("#" + slot + "-trigger");
     const hasChoices = slot === "primary" || MODELS.some(model => pickerReady(model, slot) && visibleInPicker(model));
-    const ready = slot === "primary" && MODELS.some(model => isModelReady(model) && composerChoice(model));
+    const ready = slot === "primary" && hasChatModel();
     const activeEntry = (slot === "primary" && composerPinnedId) ? getModelById(composerPinnedId) : entry;
     const chooseLabel = slot === "primary" ? "Choose a model" : "Choose fallback";
     const label = !hasChoices ? "Add models" : (slot === "primary" && !ready) || (activeEntry && !visibleInPicker(activeEntry)) ? chooseLabel
@@ -880,9 +884,15 @@ function renderConfiguredTriggers() {
     trigger.dataset.empty = String(!hasChoices);
     if (slot === "primary") {
       document.querySelector(".chat-start").hidden = ready;
+      const goal = form.elements.goal;
+      if (ready) goal.removeAttribute("aria-describedby");
+      else goal.setAttribute("aria-describedby", "chat-setup-hint");
+      document.querySelector("#chat-setup-hint").textContent = runtimeInfo.desktop
+        ? "Choose an AI to start. Download a model for this PC or use an online API key."
+        : "Choose an AI to start. Use an API key online or run a model on Windows.";
       document.querySelector(".chat-examples").hidden = !ready;
     }
-    trigger.setAttribute("aria-label", hasChoices ? chooseLabel + ", current: " + label : label);
+    trigger.setAttribute("aria-label", hasChoices && label !== chooseLabel ? chooseLabel + ", current: " + label : label);
     if (hasChoices) trigger.setAttribute("aria-haspopup", "dialog");
     else {
       trigger.removeAttribute("aria-haspopup");
@@ -892,7 +902,7 @@ function renderConfiguredTriggers() {
     tag.textContent = entry ? (PROVIDERS[entry.provider]?.short.split(" · ")[0] || entry.provider) : "";
     tag.hidden = !entry || !visibleInPicker(entry) || (slot === "primary" && entry.provider === "ollama");
     const dot = trigger.querySelector(".trigger-dot");
-    dot.hidden = !hasChoices;
+    dot.hidden = !hasChoices || label === chooseLabel;
     dot.dataset.kind = activeEntry?.isCloud ? "cloud" : "local";
   }
 }
@@ -1056,12 +1066,19 @@ function renderLibraryCard(record) {
     action.setAttribute("aria-label", `${canSelect ? readyLabel : "Connect provider"}: ${model.label}`);
     action.addEventListener("click", () => {
       if (isModelReady(model)) {
-        selectSlotModel(slot, model.id);
+        if (busy) return showNotice("Finish or stop the current reply before switching models.");
+        if (strictZeroCostControl.checked && (!visibleInPicker(model) || !allowsStrictModel(model))) {
+          return showNotice("Strict Zero Cost blocks this model. Choose a local or verified free model.");
+        }
+        showNotice();
+        if (slot === "primary" && composerChoice(model)) {
+          if (!pickerReady(model) || model.id === AUTO_FREE_ID) noteDirectModel(model);
+          pickComposerRoute(model.id);
+        } else selectSlotModel(slot, model.id);
         navigate("workbench");
         document.querySelector("#goal").focus();
       } else if (access !== "offline") {
-        pendingUnlockTarget = { slot, modelId: model.id };
-        openProviderDialog(model.provider, model.model);
+        connectModel(model, slot);
       }
     });
     card.append(action);
@@ -1089,7 +1106,8 @@ function renderModelLibrary({ focusNext = false } = {}) {
   });
 
   const byName = (a, b) => a.model.label.localeCompare(b.model.label);
-  const groupOrder = Object.keys(libraryGroups);
+  const groupOrder = runtimeInfo.runtime === "hosted"
+    ? ["free", "paid", "unknown", "offline"] : Object.keys(libraryGroups);
   const sort = librarySort.value;
   matches.sort((a, b) => {
     if (sort === "access") return groupOrder.indexOf(a.access) - groupOrder.indexOf(b.access) || byName(a, b);
@@ -1214,8 +1232,17 @@ function renderModelResults() {
   const focusedFavorite = focused?.dataset.favoriteModelId;
   const focusedModel = focusedFavorite || focused?.dataset.modelId;
   list.replaceChildren();
+  const firstModel = composer && !connected.length;
+  const help = document.querySelector("#first-model-help");
+  help.hidden = !firstModel;
+  if (firstModel) {
+    help.textContent = (form.elements.goal.value.trim() ? "Nothing was sent. Your draft is still here. " : "") +
+      (runtimeInfo.desktop ? "Download a model for this PC or connect an online provider below."
+        : "Choose a model below. You’ll need an API key from its provider, even if you have a chat subscription.");
+    modelPicker.setAttribute("aria-describedby", help.id);
+  } else modelPicker.removeAttribute("aria-describedby");
   let smartAvailable = false;
-  if (composer && (!query || "smart routing".includes(query))) {
+  if (composer && !firstModel && (!query || "smart routing".includes(query))) {
     const smart = element("button", "model-option");
     smart.type = "button";
     smart.disabled = busy;
@@ -1238,6 +1265,15 @@ function renderModelResults() {
       if (!ready && !busy) showNotice(emptyPoolHint);
     });
     list.append(smart);
+  }
+  if (firstModel && !query && !document.querySelector("#library-download").hidden) {
+    const local = element("button", "model-option");
+    local.type = "button";
+    local.disabled = busy;
+    local.append(element("span", "model-option-name", "Find a local model"),
+      element("span", "model-option-provider", "On this PC · No API key"));
+    local.onclick = () => { openAddModels("primary"); HaloLocalFit.openDownloads(); };
+    list.append(local);
   }
   if (composer && chooseGGUF && !query) {
     const browse = element("button", "text-button", "Browse GGUF files");
@@ -1313,7 +1349,7 @@ function renderModelResults() {
   }
   if (composer) {
     const other = MODELS.filter(m => m.isCloud && composerChoice(m) && !isModelReady(m) && matches(m));
-    if (other.length) list.append(element("h3", "picker-section", "Connect a provider to use these models"));
+    if (other.length) list.append(element("h3", "picker-section", firstModel ? "Online models" : "Connect a provider to use these models"));
     for (const model of other) {
       const connect = element("button", "model-option");
       connect.type = "button";
@@ -1337,10 +1373,11 @@ function renderModelResults() {
   cycle.title = cycle.disabled ? (busy ? "Available after the reply finishes" : "No other favorite is available") : "Ctrl+Alt+P";
   document.querySelector("#model-count").textContent = composer
     ? busy ? "Finish or stop the current reply before switching models."
+      : firstModel ? (runtimeInfo.desktop ? "For local models, open Add models." : "Your provider may charge for usage.")
       : smartAvailable ? "Choose Smart or select one model for this chat."
       : "Pick one model, or enable models for Smart in Settings → Routing pool."
     : models.length + (models.length === 1 ? " configured model" : " configured models");
-  if (composer && chooseGGUF && !busy) document.querySelector("#model-count").textContent =
+  if (composer && !firstModel && chooseGGUF && !busy) document.querySelector("#model-count").textContent =
     "Select a GGUF to choose GPU, RAM or SSD.";
   positionModelPicker(document.querySelector(pickerSlot === "primary" ? "#primary-trigger" : "#cloud-trigger"));
 }
@@ -1361,7 +1398,7 @@ async function refreshCatalogue(force = false) {
   if (!busy) syncForm();
 }
 
-function toggleMenu(slot) {
+function toggleMenu(slot, {scanFiles = true} = {}) {
   if (slot !== "primary" && !configuredPickerModels(slot).some(visibleInPicker)) {
     openAddModels(slot);
     return;
@@ -1370,7 +1407,7 @@ function toggleMenu(slot) {
   modelSearch.value = "";
   modelSearch.hidden = slot !== "primary";
   pickerFiles = [];
-  if (slot === "primary" && chooseGGUF && !busy) void scanPickerFiles();
+  if (scanFiles && slot === "primary" && chooseGGUF && !busy) void scanPickerFiles();
   document.querySelector("#model-picker-title").textContent = slot === "primary" ? "Choose how to answer" : "Your fallback models";
   renderModelResults();
   const trigger = document.querySelector(slot === "primary" ? "#primary-trigger" : "#cloud-trigger");
@@ -1379,7 +1416,8 @@ function toggleMenu(slot) {
   positionModelPicker(trigger);
   const list = document.querySelector("#model-results");
   const initialOption = list.querySelector('[aria-pressed="true"]:not(:disabled)') || list.querySelector("button:not(:disabled)");
-  initialOption?.focus();
+  if (slot === "primary" && !hasChatModel()) document.querySelector("#model-picker-title").focus();
+  else initialOption?.focus();
 }
 
 function positionModelPicker(trigger) {
@@ -1430,10 +1468,15 @@ function choosePickerModel(model) {
   modelPicker.close();
   if (isModelReady(model)) {
     selectSlotModel(pickerSlot, model.id);
-  } else {
-    pendingUnlockTarget = !model.isCloud ? null : { slot: pickerSlot, modelId: model.id };
-    openProviderDialog(model.provider, model.model);
-  }
+  } else connectModel(model, pickerSlot);
+}
+
+function connectModel(model, slot) {
+  // Primary connections use the same direct chat path as Settings.
+  // OpenRouter has its own model selector and needs the original choice.
+  pendingUnlockTarget = model.isCloud && (slot === "cloud" || model.provider === "openrouter")
+    ? { slot, modelId: model.id } : null;
+  openProviderDialog(model.provider, model.model);
 }
 
 function noteDirectModel(model) {
@@ -1698,6 +1741,10 @@ function renderProviderDialog(focusProvider = activeDialogProvider, prefillModel
         : "Not connected";
   head.append(titleWrap, badge(unlocked ? "ok" : "rejected", statusLabel));
   panel.append(head);
+  if (!p.localOnly && !unlocked) {
+    panel.append(element("p", "field-note", "Use an API key from " + p.name +
+      ". A chat subscription is separate. Your provider may charge for requests."));
+  }
   if (p.id === "openrouter") {
     renderOpenRouterConnection(panel, prefillModel);
     return;
@@ -2541,9 +2588,13 @@ function editChatProject(project,group) {
   repo.placeholder = "owner/repository";
   repo.value = project?.repo || "";
   repo.maxLength = 150;
-  const repoLabel = element("label","","GitHub repository (optional)");
+  const repoLabel = element("label","","GitHub repository");
   repoLabel.append(repo);
-  const note = element("p","field-note","Chats stay separate. Folder links are saved in this profile and require permission to reopen.");
+  const note = element("p","field-note",project
+    ? "Folder links stay in this profile. You’ll need permission to reopen them."
+    : "Projects group related chats. Each chat keeps its own conversation.");
+  note.setAttribute("role","status");
+  const github = element("details","project-github");
   const actions = element("div","chat-rename-actions");
   if (project) actions.append(projectControl("Remove project","Remove",() => {
     if (window.confirm("Remove this project? Its chats will return to Chats.") &&
@@ -2557,7 +2608,11 @@ function editChatProject(project,group) {
   submit.type = "submit";
   actions.append(projectControl("Cancel","Cancel",() => dialog.close()),submit);
   panel.append(label);
-  if (!group) panel.append(repoLabel,githubAccountControls(dialog,repo,input));
+  if (!group) {
+    github.open = Boolean(project?.repo);
+    github.append(element("summary","","Link GitHub repository (optional)"),repoLabel,githubAccountControls(dialog,repo,input));
+    panel.append(github);
+  }
   panel.append(note,actions);
   panel.onsubmit = event => {
     event.preventDefault();
@@ -2570,7 +2625,7 @@ function editChatProject(project,group) {
       }
       const repository = repo.value.trim().replace(/^https:\/\/github\.com\//i,"").replace(/\/$/,"");
       if (repository && !validProjectRepo(repository)) {
-        note.textContent = "Enter a GitHub repository as owner/repository."; repo.focus(); return;
+        note.textContent = "Enter a GitHub repository as owner/repository."; github.open = true; repo.focus(); return;
       }
       id = project?.id || crypto.randomUUID();
       next = project ? next.map(p => p.id === id ? {...p,name,repo:repository} : p) : [...next,{id,name,repo:repository,chats:[]}];
@@ -3911,14 +3966,22 @@ allowanceCheckButton.addEventListener("click", async () => {
   }
 });
 
+document.querySelector("#history-chat").addEventListener("click", () => {
+  navigate("workbench");
+  form.elements.goal.focus();
+});
+
 function renderHistory() {
   renderUsageHistory();
   if (usageDialog.open) renderWorkspaceUsage();
   renderChatSidebar();
   const container = document.querySelector("#history-content");
   document.querySelector("#history-count").textContent = `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
+  document.querySelector("#history .header-actions-inline").hidden = !runs.length;
+  document.querySelector("#usage-history-report").hidden = !runs.length;
+  document.querySelector("#history-start").hidden = Boolean(runs.length);
   if (!runs.length) {
-    container.replaceChildren(emptyState("No runs yet", "Your saved conversations and results will appear here."));
+    container.replaceChildren();
     return;
   }
   const rows = runs.map((run) => [
@@ -4945,6 +5008,12 @@ async function runExecution(compare, continuation = null, resume = null) {
   const costLimit = costField.value === "" ? null : costField.valueAsNumber;
   const requiredModels = compare ? [...taskModels("local"), ...taskModels("strong")] : route.models;
   if (!computer?.direct && !requiredModels.some(model => model.connected)) {
+    if (!compare && !hasChatModel()) {
+      showNotice();
+      navigate("workbench");
+      toggleMenu("primary", {scanFiles:false});
+      return;
+    }
     showNotice(route.pinnedId ? "The pinned model is not connected. Reconnect it or select Smart routing."
       : !compare && policy === "adaptive" ? emptyPoolHint
       : "Choose a connected model to start. Select a provider model to connect it, or choose a local model.");

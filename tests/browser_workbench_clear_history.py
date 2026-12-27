@@ -89,6 +89,12 @@ def verify(browser, base, width, hosted=False):
     other_tab.wait_for_function("() => historyBackendReady && runs.length > 0")
     page.goto(base + "/workbench")
     page.wait_for_function("() => historyBackendReady")
+    # Exercise Cancel while there is still saved history to delete.
+    page.evaluate("() => navigate('history')")
+    page.locator("#clear-history").click()
+    page.get_by_role("dialog", name="Delete all history?").get_by_role("button", name="Cancel").click()
+    assert page.url.endswith("#history") and page.evaluate("runs.length > 0")
+    page.evaluate("() => navigate('workbench')")
     stale_state = []
     if not hosted:
         stale = context.new_page()
@@ -145,9 +151,8 @@ def verify(browser, base, width, hosted=False):
     page.wait_for_function("() => historyBackendReady")
     assert page.evaluate("runs.length === 0")
     page.evaluate("() => navigate('history')")
-    page.get_by_role("button", name="Delete all history", exact=True).click()
-    confirmation.get_by_role("button", name="Cancel").click()
-    assert page.url.endswith("#history")
+    assert page.locator("#clear-history").is_hidden()
+    assert page.locator("#history-chat").is_visible()
     context.close()
     print(f"PASS {width}px hosted={hosted}: settings shortcut, default Cancel/Escape, "
           "no clearing before confirmation, storage and SQLite scope, no history returns on reload")
