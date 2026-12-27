@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### First chat and pilot feedback
+
+First drafts with a pinned model identify the destination. Model search includes familiar provider names and a clear action for empty results. Setup feedback is optional, previewable and local. The independent week-long pilot remains open.
+
 ### Home particle artwork
 
 The home hero uses one particle canvas. Reduced motion and forced colors freeze the same artwork. Before the renderer is ready, the reserved space stays empty. No other ring appears during startup, scrolling or navigation. The browser and Windows icons and the social preview use stills from that renderer. The [roadmap](HALO_FEATURE_ROADMAP.md) now separates remaining work from shipped features.

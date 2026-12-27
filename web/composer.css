@@ -1025,3 +1025,7 @@ html[data-theme=dark] .sidebar-project-menu { background:#302c2b; color:#f7f4f3;
   .route-review { padding:14px; width:100vw; max-height:100dvh; }
   .review-answers { scroll-snap-type:x mandatory; grid-auto-columns:94%; }
 }
+
+#first-destination { text-align:center; margin:.75rem 0 0; text-wrap:balance; }
+#workbench.has-answer #first-destination { display:none; }
+.review-feedback .setup-review label { display:grid; margin:.6rem 0; }

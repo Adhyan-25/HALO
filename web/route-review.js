@@ -44,6 +44,22 @@ window.HaloReview = (() => {
     const decision = element("select","");
     decision.setAttribute("aria-label","Did the routing details change your choice?");
     for (const option of ["Skip this question","Yes","No","Unsure"]) decision.add(new Option(option));
+    const setup = element("details","setup-review");
+    setup.append(element("summary","","First chat feedback (optional)"));
+    const setupFields = {};
+    for (const [key,label,choices] of [
+      ["first_reply","Did you get a useful first reply?",["Without help","With help","No"]],
+      ["destination","Where did you think it ran?",["On my computer","Online","Both","Unsure"]],
+      ["blocker","What was hardest?",["Nothing","Choosing a model","API key","Download","Sending","Finding a reply","Other"]],
+    ]) {
+      const field = element("label","",label);
+      const select = element("select","");
+      select.add(new Option("Skip this question",""));
+      for (const answer of choices) select.add(new Option(answer));
+      field.append(select);
+      setup.append(field);
+      setupFields[key] = select;
+    }
     const rows = group.map(observations);
     const download = control("Download JSON", () => {
       if (!privateChat && !download.disabled) downloadTasks(JSON.parse(preview.textContent),"halo-route-review.json");
@@ -53,6 +69,9 @@ window.HaloReview = (() => {
       const report = {};
       if (keys.length) report.runs = rows.map(row => Object.fromEntries(keys.map(key => [key,row[key]])));
       if (decision.selectedIndex) report.changed_decision = ["","yes","no","unsure"][decision.selectedIndex];
+      for (const [key,select] of Object.entries(setupFields)) {
+        if (select.value) report[key] = select.value;
+      }
       preview.textContent = JSON.stringify(report,null,2);
       download.disabled = !Object.keys(report).length;
     }
@@ -70,10 +89,10 @@ window.HaloReview = (() => {
       wrapper.append(input,label);
       fields.append(wrapper);
     }
-    fields.onchange = decision.onchange = refresh;
+    setup.onchange = fields.onchange = decision.onchange = refresh;
     panel.append(element("summary","","Export run feedback"),
       element("p","","Select fields to preview a local file. Nothing is uploaded. Cost is an estimate. Unknown values appear as null."),
-      fields,element("p","","Did the routing details change which route you would use?"),decision,preview,download);
+      fields,element("p","","Did the routing details change which route you would use?"),decision,setup,preview,download);
     refresh();
     return panel;
   }

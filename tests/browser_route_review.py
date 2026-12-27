@@ -48,13 +48,18 @@ def verify(browser, base):
     expect(p(".route-review .field-note")).to_contain_text("Your choice")
     expect(p(".review-answers")).to_contain_text("Smart")
     expect(p(".review-answers")).to_contain_text("Direct")
-    p(".route-review summary").click()
+    p(".route-review .review-feedback > summary").click()
     panel=p(".route-review .review-feedback")
     assert panel.locator("button").is_disabled()
     for field in ["Route","My choice","Estimated cost","Retries"]:
         panel.get_by_label(field,exact=True).check()
     panel.get_by_label("Estimated cost",exact=True).uncheck()
-    panel.locator("select").select_option(label="No")
+    panel.get_by_label("Did the routing details change your choice?").select_option(label="No")
+    panel.locator(".setup-review summary").click()
+    panel.get_by_label("What was hardest?").select_option(label="API key")
+    assert json.loads(panel.locator("pre").inner_text())["blocker"]=="API key"
+    panel.get_by_label("What was hardest?").select_option(value="")
+    assert "blocker" not in json.loads(panel.locator("pre").inner_text())
     report=json.loads(panel.locator("pre").inner_text())
     assert report["changed_decision"]=="no"
     assert report["runs"][0]["preferred"] and not report["runs"][1]["preferred"]

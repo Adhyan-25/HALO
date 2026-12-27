@@ -23,3 +23,11 @@ The [roadmap](HALO_FEATURE_ROADMAP.md) prioritizes evaluating developer workflow
 | [Morphy workspace](https://www.appmorphy.com/docs) | Compare outputs without switching chats | Use side-by-side replies inside existing run details. A separate canvas would duplicate Search, Quote and Skills. Morphy’s [public repository](https://github.com/casperaap/morphy-releases-) distributes releases. |
 | [Harness² selection](https://github.com/google-research/harness2/blob/6868817518876de8fd170c6a8354daca273b6191/harness2/core/selection.py) | Reduce model-name bias and connect preference to measured tradeoffs | Shuffle completed answers and preserve the reveal mapping. Let the user judge. Exclude automatic judges, extra calls and prompt rewriting. |
 | [Harness² experience library](https://github.com/google-research/harness2/blob/6868817518876de8fd170c6a8354daca273b6191/harness2/core/library.py) | Learn whether the routing view changes a decision | Offer a local, field-by-field report. Avoid a second memory store and automatic learning from one choice. |
+
+## First chat pilot
+
+Use a fresh browser profile or Windows installation. Ask each of five independent participants for permission to observe setup. Let them choose an ordinary task and a local or online model without coaching. Record the app version, platform, time to the first useful reply, download time separately, help needed and whether they could find the reply again. Ask where they believe the request went before showing the route. Check that answer against the actual route together.
+
+Under **Export run feedback**, participants can expand **First chat feedback** to select the outcome, expected destination and biggest obstacle. Each question can be skipped. Only selected fields appear in the local file. People who cannot finish setup can describe the obstacle without an export. Count these attempts too.
+
+After a week, ask what they reused and where they stopped. Summarize failures and successes without identifiers. Fix the most frequent obstacle and repeat with fresh participants. Report the number who finished unaided and identified the destination correctly, including the sample size and versions. The proposed target is four of five.

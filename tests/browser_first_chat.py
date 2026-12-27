@@ -57,6 +57,13 @@ def check(browser, origin, width, desktop):
     page.keyboard.press("Escape")
     expect(draft).to_have_value("Help me plan my week")
     page.locator("#primary-trigger").click()
+    search = page.locator("#model-search")
+    search.fill("ChatGPT")
+    expect(picker.locator("#model-results")).to_contain_text("Connect OpenAI")
+    search.fill("nonexistent-model-fixture")
+    picker.get_by_role("button", name="Clear search").click()
+    expect(search).to_be_focused()
+    expect(search).to_have_value("")
     if desktop:
         picker.get_by_role("button", name="Find a local model").click()
         expect(page.locator("#model-downloads")).to_be_visible()
@@ -80,6 +87,7 @@ def check(browser, origin, width, desktop):
     expect(draft).to_have_value("Help me plan my week")
     expect(page.locator("#primary-label")).to_have_text("Gemini 2.5 Flash")
     expect(page.locator(".chat-start")).to_be_hidden()
+    expect(page.locator("#first-destination")).to_contain_text("Google Gemini online")
     assert not calls
     draft.press("Enter")
     page.wait_for_function("() => !busy && selectedRun?.status === 'completed'")

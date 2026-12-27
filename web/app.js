@@ -1218,7 +1218,8 @@ function renderModelResults() {
   const list = document.querySelector("#model-results");
   const composer = pickerSlot === "primary";
   const query = modelSearch.value.trim().toLowerCase();
-  const matches = m => !query || [m.label, m.id, m.provider, m.provider === "ssd" ? "GGUF" : ""]
+  const matches = m => !query || [m.label, m.id, m.provider, PROVIDERS[m.provider]?.name,
+    m.provider === "openai" ? "ChatGPT" : "", m.isCloud ? "cloud" : "local", m.provider === "ssd" ? "GGUF" : ""]
     .join(" ").toLowerCase().includes(query);
   const connected = composer ? MODELS.filter(m => composerChoice(m) && isModelReady(m))
     .sort((a,b) => Number(a.isCloud) - Number(b.isCloud) || a.label.localeCompare(b.label))
@@ -1360,7 +1361,15 @@ function renderModelResults() {
       list.append(connect);
     }
   }
-  if (!list.children.length) list.append(element("p", "field-note", "No matching models."));
+  if (!list.children.length) {
+    list.append(element("p", "field-note", "No matching models. Try a provider name or a shorter search."));
+    if (query) {
+      const reset = element("button", "text-button", "Clear search");
+      reset.type = "button";
+      reset.onclick = () => { modelSearch.value = ""; renderModelResults(); modelSearch.focus(); };
+      list.append(reset);
+    }
+  }
   if (focusedModel) {
     const controls = list.querySelectorAll(focusedFavorite ? ".model-favorite" : ".model-option");
     const option = Array.from(controls).find(button => (button.dataset.favoriteModelId || button.dataset.modelId) === focusedModel && !button.disabled);
@@ -4101,6 +4110,16 @@ function syncForm() {
   const { policy } = route;
   const usesLiveModels = route.models.some(model => model.connected);
   const usesLiveCloud = route.models.some(model => model.connected && model.isCloud);
+  const destination = document.querySelector("#first-destination");
+  const selected = route.pinnedId && getModelById(route.pinnedId);
+  const firstDraft = !runs.length && !busy && selected && usesLiveModels && form.elements.goal.value.trim();
+  const message = !firstDraft ? "" : selected.isCloud
+    ? routingPrefs.get().privacy === "local-only" ? "Local only is on. Choose a local model to send this draft."
+      : strictZeroCostControl.checked && !allowsStrictModel(selected) ? "Strict Zero Cost is on. Choose a local or verified free model."
+      : "Send to " + PROVIDERS[selected.provider].name + " online when you’re ready. Provider charges may apply."
+    : "This model runs on your computer. Press Send when you’re ready.";
+  destination.hidden = !message;
+  if (destination.textContent !== message) destination.textContent = message;
   const budgetVal = form.elements.budget.valueAsNumber;
 
   document.querySelector("#task-strategy").disabled = false;
