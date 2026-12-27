@@ -14,6 +14,7 @@ def check(browser, origin, desktop):
     page = browser.new_page(viewport={"width":1280,"height":900},reduced_motion="reduce")
     page.set_default_timeout(6000)
     errors, writes, native = [], [], []
+    remote_sha, blob = "a"*40, "initial"
     target_sha = "a"*40
     page.on("pageerror", lambda error:errors.append(str(error)))
     page.add_init_script("("+FIXTURE+")();")
@@ -61,12 +62,16 @@ def check(browser, origin, desktop):
         elif "/branches?" in req.url:
             data = [{"name":"main"}]
         elif "/commits/" in req.url:
-            data = {"sha":"a"*40,"commit":{"tree":{"sha":"tree"}}}
+            data = {"sha":remote_sha,"commit":{"tree":{"sha":"tree"}}}
         elif "/git/trees/" in req.url:
-            data = {"tree":[{"path":"notes.md","mode":"100644","size":7,"sha":"blob"},
+            data = {"tree":[{"path":"notes.md","mode":"100644","size":7,"sha":blob},
                             {"path":".env","mode":"100644","size":7,"sha":"secret"}]}
+            if blob is None:
+                data["tree"].pop(0)
+            elif blob == "symlink":
+                data["tree"][0]["mode"] = "120000"
         elif "/git/blobs/" in req.url:
-            data = {"content":base64.b64encode(b"initial").decode()}
+            data = {"content":base64.b64encode(blob.encode()).decode()}
         else:
             data = {"default_branch":"main","full_name":"example/demo"}
         r.fulfill(headers=cors,json=data)
@@ -92,11 +97,13 @@ def check(browser, origin, desktop):
         p("#sync-connect").click()
         expect(p("#sync-location")).to_contain_text("fixture/demo")
         p("#sync-changes input").check()
+        p("#sync-refresh").click()
+        expect(p("#sync-changes input")).to_be_checked()
         p("#sync-message").fill("Test")
         p("#sync-commit").click()
         expect(p("#sync-status")).to_contain_text("Committed locally")
         assert native[-1]["files"]==["notes.md"] and native[-1]["sync"]=="temporary"
-        assert [n["action"] for n in native]==["link","status","commit"]
+        assert [n["action"] for n in native]==["link","status","status","commit"]
         p("#sync-push").click()
         expect(p("#sync-status")).to_contain_text("Pushed")
         assert native[-1]["action"]=="push" and not writes
@@ -115,7 +122,8 @@ def check(browser, origin, desktop):
         p("#ed-close").click()
         p("#sync-message").fill("Test")
         p("#sync-commit").click()
-        expect(p("#sync-changes pre")).to_contain_text("modified fixture")
+        expect(p("#sync-changes .added")).to_contain_text("modified fixture")
+        expect(p("#sync-changes .removed")).to_contain_text("initial")
         expect(p("#sync-changes")).to_contain_text("Tests · Not run")
         expect(p("#sync-changes")).to_contain_text("a"*40)
         page.get_by_role("button",name="Back to editing").press("Enter")
@@ -126,14 +134,73 @@ def check(browser, origin, desktop):
         page.once("dialog",lambda dialog:dialog.dismiss())
         p("#sync-push").click()
         assert not writes
+        # A teammate changed another file. Pull should keep our work and invalidate approvals.
+        remote_sha = "d"*40
         p("#sync-push").click()
+        page.once("dialog",lambda dialog:dialog.accept())
+        p("#sync-push").click()
+        expect(p("#sync-status")).to_contain_text("branch moved")
+        expect(p("#sync-commit")).to_be_disabled()
+        assert not writes
+        def pull():
+            page.once("dialog",lambda dialog:dialog.accept())
+            p("#sync-pull").click()
+        pull()
+        expect(p("#sync-location")).to_contain_text("d"*12)
+        expect(p("#sync-push")).to_be_hidden()
+        expect(p("#sync-commit")).to_be_enabled()
+        p("#sync-edit").click()
+        p("#ed-list [title='notes.md']").click()
+        expect(p("#ed-text")).to_have_value("modified fixture")
+        p("#ed-text").fill("final local")
+        p("#ed-save").click()
+        expect(p("#ed-status")).to_contain_text("Staged")
+        p("#ed-close").click()
+
+        # Both revisions modified the same file. Escape rolls back the pull.
+        page.set_viewport_size({"width":360,"height":780})
+        conflict = p(".sync-conflicts")
+        remote_sha, blob = "e"*40, None
+        pull()
+        expect(conflict).to_contain_text("Deleted on GitHub")
+        conflict.get_by_text("Cancel pull").click()
+        expect(conflict).to_have_count(0)
+        blob = "symlink"
+        pull()
+        expect(conflict).to_contain_text("no longer supports text edits")
+        expect(conflict.locator("option[value=mine]")).to_have_count(0)
+        conflict.get_by_text("Cancel pull").click()
+        expect(conflict).to_have_count(0)
+        blob = "team edit"
+        pull()
+        expect(conflict).to_contain_text("team edit")
+        expect(conflict).to_contain_text("final local")
+        expect(conflict).to_contain_text("initial")
+        expect(conflict.get_by_text("Apply pull")).to_be_disabled()
+        assert conflict.evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.keyboard.press("Escape")
+        expect(p("#sync-status")).to_contain_text("Pull cancelled")
+        expect(p("#sync-location")).to_contain_text("d"*12)
+        assert not writes
+        pull()
+        conflict.get_by_label("Resolution for notes.md").select_option("merge")
+        conflict.get_by_label("Combined text for notes.md").fill("team edit and mine")
+        conflict.get_by_text("Apply pull").press("Enter")
+        expect(p("#sync-location")).to_contain_text("e"*12)
+        expect(p("#sync-message")).to_have_value("Test")
+        p("#sync-commit").click()
+        expect(p("#sync-changes .removed")).to_contain_text("team edit")
+        expect(p("#sync-changes .added")).to_contain_text("team edit and mine")
+        p("#sync-commit").click()
+        p("#sync-push").click()
+        assert not writes
         page.once("dialog",lambda dialog:dialog.accept())
         p("#sync-push").click()
         expect(p("#sync-status")).to_contain_text("Published")
         assert len(writes)==1
         payload=writes[0]["variables"]["input"]
-        assert payload["expectedHeadOid"]=="a"*40 and payload["branch"]["repositoryNameWithOwner"]=="example/demo"
-        assert base64.b64decode(payload["fileChanges"]["additions"][0]["contents"])==b"modified fixture"
+        assert payload["expectedHeadOid"]=="e"*40 and payload["branch"]["repositoryNameWithOwner"]=="example/demo"
+        assert base64.b64decode(payload["fileChanges"]["additions"][0]["contents"])==b"team edit and mine"
         p("#sync-token").fill("")
         p("#sync-branches summary").click()
         p("#sync-name").fill("topic/new")

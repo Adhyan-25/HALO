@@ -113,7 +113,7 @@ function openGitHubSync(project, rememberFolder) {
     get("status").dataset.error = error;
   };
   let folder, state, pending = false, prepared, review, tree = new Map();
-  let comparison = null;
+  let comparison = null, selectionKey;
   const changes = new Map();
   const api = async (path, body) => {
     const token = get("token").value.trim();
@@ -127,9 +127,119 @@ function openGitHubSync(project, rememberFolder) {
     if (!response.ok) throw Error("GitHub returned "+response.status+". Check the repository, token permissions and branch rules.");
     return response.json();
   };
+  async function readBlob(entry) {
+    const data = await api("/git/blobs/"+entry.sha);
+    const bytes = Uint8Array.from(atob(data.content),c => c.charCodeAt(0));
+    try {
+      const value = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
+      return value.includes("\0") ? null : value;
+    } catch { return null; }
+  }
+  function draftText(text, original) {
+    if (original?.includes("\r\n")) text = text.replace(/\r?\n/g,"\r\n");
+    if (new Blob([text]).size > 131072 || text.includes("\0")) throw Error("Use plain text up to 128 KiB.");
+    return text;
+  }
+
+  // Only the working copy changes until the user accepts the whole pull.
+  async function refreshDrafts(incoming, head) {
+    const drafts = new Map(changes), conflicts = [];
+    for (const [path, draft] of changes) {
+      const before = tree.get(path), after = incoming.get(path);
+      const parents = path.split("/").slice(0,-1);
+      const blocked = parents.some((_,i)=>incoming.get(parents.slice(0,i+1).join("/"))?.type !== "tree")
+        || (after && (after.mode !== "100644" || after.size > 131072));
+      if (!blocked && before?.sha === after?.sha) {
+        if (after) after.original = draft.original;
+        continue;
+      }
+      if (after && !blocked) {
+        after.original = await readBlob(after);
+        if (after.original === draft.text) {
+          drafts.delete(path);
+          continue;
+        }
+      }
+      conflicts.push({path,draft,after,blocked:blocked || after?.original === null});
+    }
+    if (!conflicts.length) return drafts;
+    const modal = element("dialog","settings-dialog sync-conflicts");
+    modal.setAttribute("aria-labelledby","sync-conflict-heading");
+    const title = element("h2","","Resolve changes");
+    title.id = "sync-conflict-heading";
+    const header = element("header","dialog-head");
+    header.append(title);
+    const body = element("div","settings-body");
+    body.append(element("strong","",repo+" · "+state.branch+" · "+head.slice(0,12)),
+      element("p","field-note","Choose what to keep in this tab. Applying a pull never publishes changes."));
+    const apply = element("button","button button-primary compact","Apply pull");
+    const cancel = element("button","chip-button","Cancel pull");
+    const errors = element("p","field-note");
+    errors.setAttribute("role","alert");
+    const choices = [];
+    for (const {path,draft,after,blocked} of conflicts) {
+      const file = element("section","sync-conflict");
+      file.append(element("strong","",path));
+      if (tree.has(path)) {
+        const base = element("details","");
+        base.append(element("summary","","Original version"),element("pre","",draft.original));
+        file.append(base);
+      }
+      if (blocked) file.append(element("p","field-note","This path no longer supports text edits. Cancel to download your draft from the editor before discarding it."));
+      else if (after) file.append(element("strong","","GitHub version"),element("pre","",after.original));
+      else file.append(element("p","field-note","Deleted on GitHub. Keeping a draft will recreate the file."));
+      file.append(element("strong","","Your draft"),element("pre","",draft.text));
+      const choice = element("select","");
+      choice.setAttribute("aria-label","Resolution for "+path);
+      choice.add(new Option("Choose a version…",""));
+      if (!blocked) {
+        choice.add(new Option(after ? "Keep my draft" : "Recreate from my draft","mine"));
+        choice.add(new Option("Combine edits manually","merge"));
+      }
+      choice.add(new Option("Use GitHub and discard my draft","remote"));
+      const edit = element("textarea","");
+      edit.setAttribute("aria-label","Combined text for "+path);
+      edit.value = draft.text;
+      edit.spellcheck = false;
+      edit.hidden = true;
+      choice.onchange = () => {
+        edit.hidden = choice.value !== "merge";
+        apply.disabled = choices.some(item=>!item.choice.value);
+        if (!edit.hidden) edit.focus();
+      };
+      choices.push({path,draft,after,choice,edit});
+      file.append(choice,edit);
+      body.append(file);
+    }
+    apply.disabled = true;
+    const controls = element("div","skill-tools");
+    controls.append(cancel,apply);
+    body.append(errors,controls);
+    modal.append(header,body);
+    dialog.append(modal);
+    cancel.onclick = () => modal.close();
+    apply.onclick = () => {
+      try {
+        for (const {path,draft,after,choice,edit} of choices) {
+          if (!choice.value) return;
+          const text = choice.value === "merge" ? draftText(edit.value,after?.original) : draft.text;
+          if (choice.value === "remote" || text === after?.original) drafts.delete(path);
+          else drafts.set(path,{text,original:after?.original ?? ""});
+        }
+        modal.close("apply");
+      } catch (error) { errors.textContent = error.message; }
+    };
+    const closed = new Promise(resolve=>modal.onclose=resolve);
+    modal.showModal();
+    await closed;
+    modal.remove();
+    return modal.returnValue === "apply" ? drafts : null;
+  }
+
   async function pull(requested) {
-    if (changes.size) throw Error("Publish your staged changes or close this session before pulling.");
-    if (!window.confirm("Read "+(requested||state?.branch||"the default branch")+" of "+repo+" from GitHub? Files download when opened.")) return status("Cancelled.");
+    if (changes.size && requested) throw Error("Finish your current drafts before switching branches.");
+    const detail = changes.size ? "Check staged files against GitHub and keep your drafts in this tab?" : "Files download when opened.";
+    if (!window.confirm("Read "+(requested||state?.branch||"the default branch")+" of "+repo+" from GitHub? "+detail)) return status("Cancelled.");
     const info = await api("");
     if (info.full_name?.toLowerCase() !== repo.toLowerCase()) throw Error("Check the repository name and reconnect.");
     const branch = requested || state?.branch || info.default_branch;
@@ -137,12 +247,23 @@ function openGitHubSync(project, rememberFolder) {
     const tip = await api("/commits/"+encodeURIComponent(branch));
     const listing = await api("/git/trees/"+tip.commit.tree.sha+"?recursive=1");
     if (listing.truncated) throw Error("This repository is too large for browser sync. Use HALO Desktop.");
-    tree = new Map(listing.tree.map(entry => [entry.path,entry]));
-    comparison = review = null;
+    const incoming = new Map(listing.tree.map(entry => [entry.path,entry]));
+    const staged = changes.size;
+    if (staged && tip.sha !== state.head) {
+      prepared = review = null;
+      state.stale = true;
+    }
+    const drafts = await refreshDrafts(incoming,tip.sha);
+    if (!drafts) return status("Pull cancelled. All previous drafts are intact.");
+    tree = incoming;
+    changes.clear();
+    for (const [path,draft] of drafts) changes.set(path,draft);
+    prepared = comparison = review = null;
     state = {branch,head:tip.sha,branches:[...new Set([branch,...refs.map(r=>r.name)])]};
     get("base").value=info.default_branch;
     get("link").hidden=true;
-    status("Ready. Open the editor to make changes.");
+    status(!staged ? "Ready. Open the editor to make changes." : changes.size ?
+      "Pulled. "+changes.size+" draft(s) kept in this tab. Review and prepare again." : "Up to date. No unpublished differences.");
   }
   function eligible(path) {
     return path.split("/").every(part => part && !part.startsWith(".") &&
@@ -169,18 +290,15 @@ function openGitHubSync(project, rememberFolder) {
     if (!eligible(path) || (entry && (entry.mode !== "100644" || entry.size > 131072)))
       throw Error("Choose a regular text file up to 128 KiB.");
     if (action === "read") {
-      if (changes.has(path)) return {text:changes.get(path).text,revision:entry?.sha || null};
-      const data = await api("/git/blobs/"+entry.sha);
-      const bytes = Uint8Array.from(atob(data.content),c => c.charCodeAt(0));
-      const value = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
-      if (value.includes("\0")) throw Error("Select a UTF-8 text file.");
+      if (changes.has(path)) return {text:changes.get(path).text,previous:changes.get(path).original,revision:entry?.sha || null};
+      const value = await readBlob(entry);
+      if (value === null) throw Error("Select a UTF-8 text file.");
       entry.original = value;
       return {text:value,revision:entry.sha};
     }
     if (action !== "save" || (entry && (typeof entry.original !== "string" || entry.sha !== revision)))
       throw Error("Reopen the original file before editing.");
-    if (new Blob([text]).size > 131072 || text.includes("\0")) throw Error("Use plain text up to 128 KiB.");
-    if (entry?.original.includes("\r\n")) text = text.replace(/\r?\n/g,"\r\n");
+    text = draftText(text,entry?.original);
     if (entry && text === entry.original) changes.delete(path);
     else changes.set(path,{text,original:entry?.original || ""});
     prepared = review = null;
@@ -226,6 +344,10 @@ function openGitHubSync(project, rememberFolder) {
   }
   function render() {
     const block = get("changes");
+    const nextKey = desktop && folder && state && [folder.id,state.head,state.branch].join(":");
+    const selected = new Set(nextKey && nextKey === selectionKey
+      ? [...block.querySelectorAll("input:checked")].map(input=>input.value) : []);
+    selectionKey = nextKey;
     block.replaceChildren();
     get("location").textContent = state ? [folder?.path,state.branch+" · "+state.head.slice(0,12)].filter(Boolean).join(" · ") : "";
     get("clone").hidden = get("connect").hidden = !desktop;
@@ -233,6 +355,8 @@ function openGitHubSync(project, rememberFolder) {
       && Date.now() < projectFolder.expiresAt ? "Use connected folder" : "Choose checkout";
     get("refresh").hidden = !desktop || !state;
     get("pull").hidden = desktop && !state;
+    get("pull").textContent = !desktop && changes.size ? "Pull and keep drafts" : "Pull";
+    get("commit").disabled = !!state?.stale;
     get("branches").hidden=get("request").hidden=!state;
     get("worktree").hidden=!desktop;
     get("branch-help").textContent=desktop ? "Switch local branches or choose an empty folder for an isolated checkout of the current commit." :
@@ -248,7 +372,7 @@ function openGitHubSync(project, rememberFolder) {
       const input = element("input","");
       input.type = "checkbox";
       input.value = file;
-      input.checked = !desktop;
+      input.checked = !desktop || selected.has(file);
       input.disabled = !desktop;
       row.append(input,file);
       block.append(row);
@@ -271,7 +395,11 @@ function openGitHubSync(project, rememberFolder) {
     } else {
       block.append(element("p","","Commit message: " + get("message").value.trim()));
       for (const [path,change] of changes) {
-        block.append(element("p","",path),element("pre","","Before\n"+change.original+"\n\nAfter\n"+change.text));
+        const diff = element("pre","sync-diff");
+        renderProjectDiff(diff,change.original,change.text,tree.has(path) ? "GitHub" : "a new file");
+        const full = element("details","");
+        full.append(element("summary","","Full before and after"),element("pre","","Before\n"+change.original+"\n\nAfter\n"+change.text));
+        block.append(element("p","",path),diff,full);
       }
     }
     const back = element("button","chip-button","Back to editing");
@@ -393,7 +521,7 @@ function openGitHubSync(project, rememberFolder) {
       if (!changes.size) throw Error("Save a change in the editor first.");
       if (review !== "prepare") {
         review = "prepare";
-        status("Review the before and after text, then approve preparation.");
+        status("Check the highlighted changes, then approve preparation.");
       } else {
         prepared = message;
         review = null;
@@ -413,7 +541,8 @@ function openGitHubSync(project, rememberFolder) {
     const tip = await api("/commits/"+encodeURIComponent(state.branch));
     if (tip.sha !== state.head) {
       prepared = review = null;
-      throw Error("The branch moved. Your drafts are still in the editor. Save copies and pull before preparing again.");
+      state.stale = true;
+      throw Error("The branch moved. Choose Pull and keep drafts to review the latest changes.");
     }
     const additions = Array.from(changes,([path,{text}]) => {
       let binary = "";
@@ -424,7 +553,7 @@ function openGitHubSync(project, rememberFolder) {
       variables:{input:{branch:{repositoryNameWithOwner:repo,branchName:state.branch},expectedHeadOid:state.head,
         message:{headline:prepared},fileChanges:{additions}}}});
     const oid = result.data?.createCommitOnBranch?.commit?.oid;
-    if (!oid) throw Error("GitHub declined the update. Check branch protection, write permission and whether the branch moved. Download drafts before closing.");
+    if (!oid) throw Error("GitHub declined the update. Check branch protection, write permission and whether the branch moved. Pull and keep drafts to check the current version.");
     state.head=oid;
     state.needsPull=true;
     prepared = review = null;

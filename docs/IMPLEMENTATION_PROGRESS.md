@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Keep GitHub drafts when the remote changes
+
+Pull same-branch updates without discarding browser edits. Review conflicting versions together, merge manually or cancel. Reuse highlighted editor diffs before approval. Preserve Windows selections only for the same checkout, branch and tip. Browser fixtures cover moved heads, a deleted file, replacement links, keyboard cancellation and reviewed publication with a simulated remote. The editor suite uses disposable local files.
+
 ### Step 5. GitHub review and approval
 
 Put repository, worktree, source and target, changes and recent checks together at approval. Validate both branch tips again before creating a draft. The real Git fixture covered separate approvals, unrelated files, branch changes, worktrees and cancellation. Web and native picker tests used simulated GitHub responses. No user repository was used for a test push.

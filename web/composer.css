@@ -958,6 +958,10 @@ html[data-theme=dark] .sidebar-project-menu { background:#302c2b; color:#f7f4f3;
 #sync-status { color:var(--muted); }
 #sync-status[data-error=true] { color:var(--danger,#c05540); }
 #github-sync pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--paper-band); padding:12px; font-size:13px; }
+#github-sync .sync-conflicts { max-height:88dvh; background:var(--paper-input); color:var(--ink); }
+#github-sync .sync-conflict { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; border-top:1px solid var(--line-soft); padding-top:16px; }
+#github-sync .sync-conflict pre { margin:0; max-height:23dvh; overflow:auto; }
+#github-sync .sync-conflict textarea { min-height:9rem; font:13px/1.5 monospace; }
 #sync-push { margin-left:auto; }
 
 #github-sync details { border:1px solid var(--line-soft); padding:12px; border-radius:12px; }

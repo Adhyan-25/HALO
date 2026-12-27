@@ -1,4 +1,32 @@
 /* Project editor is deliberately separate from chat, agent context and saved history. */
+// Bounded lookahead keeps comparisons responsive on large or repetitive files.
+function renderProjectDiff(pane, before, after, source) {
+  const old = before ? before.split("\n") : [], next = after ? after.split("\n") : [];
+  const parts = [];
+  let i = 0, j = 0, plus = 0, minus = 0;
+  function add(kind, line) {
+    if (parts.at(-1)?.kind !== kind) parts.push({kind, lines:[]});
+    parts.at(-1).lines.push(line);
+  }
+  while (i < old.length || j < next.length) {
+    if (old[i] === next[j]) { add("context", "  " + old[i++]); j++; continue; }
+    let remove = 1, insert = 1;
+    for (let k=1; k<=80; k++) {
+      if (i+k < old.length && old[i+k] === next[j]) { remove=k; insert=0; break; }
+      if (j+k < next.length && next[j+k] === old[i]) { insert=k; remove=0; break; }
+      if (i+k < old.length && old[i+k] === next[j+k]) { insert=remove=k; break; }
+    }
+    while (remove-- && i < old.length) { add("removed","- " + old[i++]); minus++; }
+    while (insert-- && j < next.length) { add("added","+ " + next[j++]); plus++; }
+  }
+  pane.append(element("strong", "", "+" + plus + "  −" + minus + "  ·  Compared with " + source));
+  for (const part of parts) {
+    const rows = part.lines;
+    if (part.kind === "context" && rows.length > 8) rows.splice(3,rows.length-6,"  ⋯");
+    pane.append(element("div",part.kind,rows.join("\n") || " "));
+  }
+}
+
 (() => {
   const dialog = document.getElementById("project-editor");
   const ui = id => document.getElementById("ed-" + id);
@@ -329,7 +357,7 @@
       const data = await native({action:"read", path});
       const value = data.text.replace(/\r\n?/g,"\n");
       select({path, value, original:value, previous:data.previous?.replace(/\r\n?/g,"\n"), revision:data.revision});
-      if (data.previous != null) changes(true);
+      if (data.previous != null && !project.remote) changes(true);
       status(project.remote ? "Ctrl+S to stage in this tab" : "Editing locally · Ctrl+S to review and save");
     });
     if (current?.path === path && !ui("source").hidden) text.focus();
@@ -368,7 +396,6 @@
     ui("discard").onclick = () => { ui("confirm").close(); done(); };
   }
 
-  // Bounded lookahead keeps comparisons responsive on large or repetitive files.
   function changes(show) {
     ui("changes").setAttribute("aria-pressed", String(show));
     ui("code").setAttribute("aria-pressed", String(!show));
@@ -381,30 +408,8 @@
     const agent = !modified(current) && current.previous != null;
     if (!modified(current) && !agent) { pane.textContent = "No unsaved changes."; return; }
     const before = agent ? current.previous : current.original;
-    const old = before ? before.split("\n") : [], next = current.value ? current.value.split("\n") : [];
-    const parts = [];
-    let i = 0, j = 0, plus = 0, minus = 0;
-    function add(kind, line) {
-      if (parts.at(-1)?.kind !== kind) parts.push({kind, lines:[]});
-      parts.at(-1).lines.push(line);
-    }
-    while (i < old.length || j < next.length) {
-      if (old[i] === next[j]) { add("context", "  " + old[i++]); j++; continue; }
-      let remove = 1, insert = 1;
-      for (let k=1; k<=80; k++) {
-        if (i+k < old.length && old[i+k] === next[j]) { remove=k; insert=0; break; }
-        if (j+k < next.length && next[j+k] === old[i]) { insert=k; remove=0; break; }
-        if (i+k < old.length && old[i+k] === next[j+k]) { insert=remove=k; break; }
-      }
-      while (remove-- && i < old.length) { add("removed","- " + old[i++]); minus++; }
-      while (insert-- && j < next.length) { add("added","+ " + next[j++]); plus++; }
-    }
-    pane.append(element("strong", "", "+" + plus + "  −" + minus + "  ·  Compared with " + (agent ? "before agent edits" : project ? "disk at last open or save" : "the original")));
-    for (const part of parts) {
-      const rows = part.lines;
-      if (part.kind === "context" && rows.length > 8) rows.splice(3,rows.length-6,"  ⋯");
-      pane.append(element("div",part.kind,rows.join("\n") || " "));
-    }
+    renderProjectDiff(pane,before,current.value,agent ? (project?.remote ? "GitHub" : "before agent edits")
+      : project?.remote ? "last staged text" : project ? "disk at last open or save" : "the original");
   }
 
   function preview(show) {
