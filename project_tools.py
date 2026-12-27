@@ -64,11 +64,19 @@ class Folder:
         self.approve = approve
         self.token = secrets.token_urlsafe(32)
         self.editor_revisions = {}
+        self.checks = []
         self.agent_originals = {}
         self.expires = time.monotonic() + 1800
         self.identity = None
         with self.directory(()) as root:
             self.identity = root.stat()
+
+    def record_check(self, command, outcome):
+        if command in COMMANDS and not command.startswith("git ") and command != "node --version":
+            if type(outcome) is int:
+                outcome = "Passed" if outcome == 0 else f"Failed (exit {outcome})"
+            self.checks.append(f"{command} · {outcome}")
+            self.checks = self.checks[-5:]
 
     def matches(self, token):
         return self.token == token and time.monotonic() <= self.expires
@@ -302,11 +310,20 @@ class Actions:
         if name == "run_cli" and set(args) == {"command"}:
             command = args["command"]
             argv = _command(command, self.node)
-            self.ask("Run " + command, "This runs with your Windows permissions. Project scripts can change files "
+            try:
+                self.ask("Run " + command, "This runs with your Windows permissions. Project scripts can change files "
                      "outside this folder and use the network. Output goes to the local model.\n\n" +
                      subprocess.list2cmdline(argv))
-            with self.folder.directory(()) as root:
-                result = run_command(argv, root)
+            except Refused:
+                self.folder.record_check(command, "Skipped")
+                raise
+            try:
+                with self.folder.directory(()) as root:
+                    result = run_command(argv, root)
+            except (Refused, OSError):
+                self.folder.record_check(command, "Interrupted")
+                raise
+            self.folder.record_check(command, result["exit"])
             self.audit.append(dict(command=command, **result))
             self.reads.clear()
             return result

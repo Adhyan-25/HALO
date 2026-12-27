@@ -82,6 +82,12 @@ def _files(root):
     return files[:200], bool(raw)
 
 
+def _review(folder, repo, branch, head, target):
+    checks = "\n".join(folder.checks) or "Not run in this session."
+    return (f"Repository · {repo}\nWorktree · {folder.root}\nSource · {branch} · {head}\n"
+            f"Target · {target}\n\nChecks in this folder · results may predate these changes\n{checks}\n\n")
+
+
 def _commit(folder, repo, branch, head, paths, message):
     root = folder.root
     if (not isinstance(paths,list) or not 1 <= len(paths) <= 40 or not isinstance(message,str)
@@ -109,7 +115,7 @@ def _commit(folder, repo, branch, head, paths, message):
         diff = _git(root,"diff","--no-ext-diff","--no-textconv","--cached",head,index=index)
         if not diff or "Binary files " in diff:
             raise Refused("Select changed plain text files.")
-        _approve(folder,"Commit selected files locally",f"{repo} · {branch} · {head}\n{message}\n\n{diff}")
+        _approve(folder,"Commit selected files locally",_review(folder, repo, branch, head, "Local " + branch) + f"{message}\n\n{diff}")
     if contents() != before:
         raise Refused("A selected file changed during review. Refresh changes.")
     if _head(root) != (branch,head) or _git(root,"diff","--cached","--name-only","HEAD"):
@@ -208,9 +214,25 @@ def _pull_request(folder, repo, branch, head, body):
     if (base == branch or not isinstance(title,str) or not 1 <= len(title.strip()) <= 200
             or not isinstance(description,str) or len(description)>4000 or "\n" in title or "\r" in title):
         raise Refused("Enter a title and a different base branch.")
-    _approve(folder,"Publish draft pull request",f"{repo}\n{branch} · {head} → {base}\n\n{title}\n\n{description}\n\nThis will not merge or push files.")
-    if _head(folder.root) != (branch,head) or _api(f"repos/{repo}/git/ref/heads/{branch}")["object"]["sha"] != head:
-        raise Refused("The branch has changed. Push the reviewed commit before opening a pull request.")
+    def tip(name):
+        return _api(f"repos/{repo}/git/ref/heads/{name}")["object"]["sha"]
+
+    _approve(folder, "Read GitHub comparison", f"{repo} · {branch} → {base}\nRead the two branch tips for review.")
+    if tip(branch) != head:
+        raise Refused("Push the reviewed commit before opening a pull request.")
+    target = tip(base)
+    if not isinstance(target, str) or not re.fullmatch("[a-f0-9]{40}", target):
+        raise Refused("Check the target branch on GitHub.")
+    try:
+        diff = _git(folder.root, "diff", "--no-ext-diff", "--no-textconv", target + "..." + head)
+    except Refused:
+        raise Refused("Fetch the target branch in Git and review again.") from None
+    if not diff or "Binary files " in diff:
+        raise Refused("No reviewable text diff. Check the branches on GitHub.")
+    detail = _review(folder, repo, branch, head, base + " · " + target)
+    _approve(folder, "Publish draft pull request", detail + f"{title}\n\n{description}\n\n{diff}")
+    if _head(folder.root) != (branch,head) or tip(branch) != head or tip(base) != target:
+        raise Refused("A branch changed during review. Refresh and review the new comparison.")
     result = _api(f"repos/{repo}/pulls",dict(head=branch,base=base,title=title,body=description,draft=True))
     return int(result["number"])
 
@@ -269,13 +291,13 @@ def request(folder, body, destination=None):
             if len(_git(root,"rev-list","--parents","-1",head).split()) != 2:
                 raise Refused("Use Git directly to push a merge commit.")
             detail = _git(root,"show","--no-ext-diff","--no-textconv","--format=fuller",head)
-            _approve(folder,"Push one commit to GitHub",f"{url}\n{target}\n{detail}")
+            _approve(folder,"Push one commit to GitHub",_review(folder, repo, branch, head, f"{url} · {target} · expected parent {parent}") + detail)
             remote = _git(root,"ls-remote","--refs",url,target).split()
             if not remote:
                 heads = _git(root,"ls-remote","--heads",url).splitlines()
                 if not any(line.startswith(parent+"\t") for line in heads):
                     raise Refused("Publish a new branch from a commit already on GitHub.")
-                _approve(folder,"Create remote branch and push",f"{url}\nNew branch {branch} · {head}")
+                _approve(folder,"Create remote branch and push",_review(folder, repo, branch, head, f"{url} · new branch {branch}") + detail)
             elif remote[0] != parent:
                 raise Refused("GitHub must be exactly one commit behind. Refresh and reconcile changes in Git.")
             if _head(root) != (branch,head) or _origin(root,repo) != url:

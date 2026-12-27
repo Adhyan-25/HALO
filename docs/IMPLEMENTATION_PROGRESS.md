@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+### Step 5. GitHub review and approval
+
+Put repository, worktree, source and target, changes and recent checks together at approval. Validate both branch tips again before creating a draft. The real Git fixture covered separate approvals, unrelated files, branch changes, worktrees and cancellation. Web and native picker tests used simulated GitHub responses. No user repository was used for a test push.
+
 ### Step 4. Project review checkpoints
 
 Save selected findings before the lead runs. Check the original folder and the observed files and listings with new Windows approval. Resume only a read-only plan. Covered stale and missing files, new folder tokens, denied reads, write rejection, and browser save and import using fixtures. Interrupted external commands still need manual inspection.

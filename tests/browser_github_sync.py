@@ -14,6 +14,7 @@ def check(browser, origin, desktop):
     page = browser.new_page(viewport={"width":1280,"height":900},reduced_motion="reduce")
     page.set_default_timeout(6000)
     errors, writes, native = [], [], []
+    target_sha = "a"*40
     page.on("pageerror", lambda error:errors.append(str(error)))
     page.add_init_script("("+FIXTURE+")();")
     def route(r):
@@ -33,7 +34,10 @@ def check(browser, origin, desktop):
                 writes.append(body)
                 return r.fulfill(json={"number":42})
             if body["path"].startswith("/commits/"):
-                return r.fulfill(json={"sha":"b"*40})
+                return r.fulfill(json={"sha":target_sha if body["path"].endswith("/main") else "b"*40})
+            if body["path"]=="/compare/"+"a"*40+"..."+"b"*40:
+                return r.fulfill(json={"files":[{"filename":"notes.md","status":"modified","changes":2,
+                                                  "patch":"@@ -1 +1 @@\n-original\n+reviewed"}]})
             return r.abort()
         if req.url == origin+"/api/project-folder":
             body = req.post_data_json
@@ -68,7 +72,7 @@ def check(browser, origin, desktop):
         r.fulfill(headers=cors,json=data)
     page.route("**/*",route)
     page.goto(origin+"/workbench.html")
-    page.wait_for_function("runtimeInfo.runtime === 'local'")
+    page.wait_for_function("typeof runtimeInfo !== 'undefined' && runtimeInfo.runtime === 'local'",timeout=20000)
     page.evaluate("""desktop => {
       documentUI("choose-project").hidden=!desktop;
       saveChatProjects([{id:'fixture',name:'Demo',repo:'example/demo',chats:[]}]);
@@ -112,6 +116,11 @@ def check(browser, origin, desktop):
         p("#sync-message").fill("Test")
         p("#sync-commit").click()
         expect(p("#sync-changes pre")).to_contain_text("modified fixture")
+        expect(p("#sync-changes")).to_contain_text("Tests · Not run")
+        expect(p("#sync-changes")).to_contain_text("a"*40)
+        page.get_by_role("button",name="Back to editing").press("Enter")
+        expect(p("#sync-message")).to_have_value("Test")
+        p("#sync-commit").click()
         p("#sync-commit").click()
         p("#sync-push").click()
         page.once("dialog",lambda dialog:dialog.dismiss())
@@ -136,10 +145,28 @@ def check(browser, origin, desktop):
         expect(p("#sync-location")).to_contain_text("topic/new")
         assert writes[-1]["body"]["sha"]=="b"*40
         p("#sync-request summary").click()
+        page.set_viewport_size({"width":390,"height":820})
         p("#sync-title-input").fill("Review")
+        p("#sync-pr").click()
+        expect(p("#sync-changes")).to_contain_text("+reviewed")
+        assert page.evaluate("document.getElementById('github-sync').scrollWidth <= document.getElementById('github-sync').clientWidth")
+        p("#sync-title-input").fill("Revised")
+        expect(p("#sync-changes")).not_to_contain_text("+reviewed")
+        p("#sync-pr").click()
+        expect(p("#sync-pr")).to_have_text("Approve draft pull request")
         page.once("dialog",lambda d:d.dismiss())
         p("#sync-pr").click()
         assert len(writes)==2
+        p("#sync-pr").click()
+        expect(p("#sync-pr")).to_have_text("Approve draft pull request")
+        target_sha = "c"*40
+        page.once("dialog",lambda d:d.accept())
+        p("#sync-pr").click()
+        expect(p("#sync-status")).to_contain_text("branch moved")
+        assert len(writes)==2
+        target_sha = "a"*40
+        p("#sync-pr").click()
+        expect(p("#sync-pr")).to_have_text("Approve draft pull request")
         page.once("dialog",lambda d:d.accept())
         p("#sync-pr").click()
         expect(p("#sync-link")).to_have_text("Open draft #42")

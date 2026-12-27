@@ -299,15 +299,7 @@ This mode supports text generation on compatible GGUF architectures and quantiza
 
 ## What comes next
 
-The next improvements target the path from a first question to a reviewed project change. This is the proposed order.
-
-1. Watch new users reach a first reply and fix the points where they get stuck.
-2. Recommend a local model that fits the Windows PC before a large download.
-3. Measure when Smart improves an answer enough to justify extra time and cost.
-4. Let users resume interrupted project work without repeating completed actions.
-5. Show the exact changes and checks behind a GitHub approval in one place.
-
-The [step-by-step roadmap](docs/HALO_FEATURE_ROADMAP.md) sets a test for each improvement.
+The [roadmap](docs/HALO_FEATURE_ROADMAP.md) tracks what shipped and what still needs testing. The next priorities are to observe first-time users, measure model fit on different Windows PCs and compare Smart with Direct on live tasks. Project recovery currently resumes read-only reviews. Inspect any interrupted edit or command before deciding whether to repeat it.
 
 ## Run or build from source
 

@@ -33,9 +33,12 @@ test("GitHub device credentials stay sealed and requests are scoped",async t=>{
   assert.equal(JSON.parse(calls[0][1].body).scope,"public_repo");
   assert.equal((await request({action:"poll"})).data.signedIn,true);
   assert.deepEqual((await request({page:1})).data.repos,[{name:"a/b",private:true}]);
-  for(const path of ["/hooks","/commits/..","/git/refs","/pulls","/../../user","https://example.com"])
+  for(const path of ["/hooks","/compare/main...other","/commits/..","/git/refs","/pulls","/../../user","https://example.com"])
     assert.equal((await request({repo:"a/b",path})).code,400);
   assert.equal(calls.length,3);
+  const compare="/compare/"+"a".repeat(40)+"..."+"b".repeat(40);
+  await request({repo:"a/b",path:compare});
+  assert.ok(calls.at(-1)[0].endsWith(compare));
   await request({repo:"a/b",path:"/pulls",body:{base:"main",head:"topic/new",title:"Test",draft:false}});
   assert.equal(JSON.parse(calls.at(-1)[1].body).draft,true);
   headers.origin="https://other.test";

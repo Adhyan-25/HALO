@@ -113,6 +113,7 @@ function openGitHubSync(project, rememberFolder) {
     get("status").dataset.error = error;
   };
   let folder, state, pending = false, prepared, review, tree = new Map();
+  let comparison = null;
   const changes = new Map();
   const api = async (path, body) => {
     const token = get("token").value.trim();
@@ -137,6 +138,7 @@ function openGitHubSync(project, rememberFolder) {
     const listing = await api("/git/trees/"+tip.commit.tree.sha+"?recursive=1");
     if (listing.truncated) throw Error("This repository is too large for browser sync. Use HALO Desktop.");
     tree = new Map(listing.tree.map(entry => [entry.path,entry]));
+    comparison = review = null;
     state = {branch,head:tip.sha,branches:[...new Set([branch,...refs.map(r=>r.name)])]};
     get("base").value=info.default_branch;
     get("link").hidden=true;
@@ -251,14 +253,36 @@ function openGitHubSync(project, rememberFolder) {
       row.append(input,file);
       block.append(row);
     }
-    if (review) {
-      block.append(element("strong","",review === "push" ? "Publish these changes to "+repo+" · "+state.branch+"?" :
-        "Review changes in this tab before preparing the commit."));
+    get("pr").textContent = review === "pr" ? "Approve draft pull request" : "Review draft pull request";
+    if (!review) return;
+    const pr = review === "pr";
+    block.append(element("strong","",pr ? "Review draft pull request" :
+      review === "push" ? "Review publication" : "Review commit preparation"),
+      element("p","",repo+" · Browser workspace"),
+      element("p","","Source · "+state.branch+" · "+state.head),
+      element("p","","Target · "+(pr ? comparison.base+" · "+comparison.target : state.branch+" · "+state.head)),
+      element("p","field-note","Tests · Not run in this browser. Check results independently before approval."));
+    if (pr) {
+      block.append(element("p","",comparison.title),element("pre","",comparison.description));
+      for (const file of comparison.files) {
+        block.append(element("p","",file.status+" · "+(file.previous_filename ? file.previous_filename+" → " : "")+file.filename),
+          element("pre","",file.patch));
+      }
+    } else {
       block.append(element("p","","Commit message: " + get("message").value.trim()));
       for (const [path,change] of changes) {
         block.append(element("p","",path),element("pre","","Before\n"+change.original+"\n\nAfter\n"+change.text));
       }
     }
+    const back = element("button","chip-button","Back to editing");
+    back.type = "button";
+    back.onclick = () => {
+      review = comparison = null;
+      render();
+      get(pr ? "title-input" : "message").focus();
+      status("Review closed. Your draft is still here.");
+    };
+    block.append(back);
   }
   function bind(id, action) {
     get(id).onclick = async () => {
@@ -267,11 +291,17 @@ function openGitHubSync(project, rememberFolder) {
       dialog.querySelector(".settings-body").inert = true;
       status(desktop ? "Check Windows for the approval request…" : "Working…");
       try { await action(); }
-      catch (e) { status(e.message || "Sync failed. Check the branch before retrying.",true); }
+      catch (e) {
+        if (!desktop && id === "push") prepared = review = null;
+        status(e.message || "Sync failed. Check the branch before retrying.",true);
+      }
       finally {
         pending = false;
         dialog.querySelector(".settings-body").inert = false;
         if (id !== "edit" && id !== "commit") render();
+        if (review && ["pr","commit","push"].includes(id)) {
+          get("changes").querySelector("strong")?.scrollIntoView({block:"nearest"});
+        }
       }
     };
   }
@@ -298,6 +328,7 @@ function openGitHubSync(project, rememberFolder) {
     if (action!=="branch" || changes.size) throw Error("Publish or discard staged changes first.");
     if (!confirm("Create "+repo+" · "+name+" on GitHub from "+state.branch+" at "+state.head+"?")) return status("Cancelled.");
     await api("/git/refs",{ref:"refs/heads/"+name,sha:state.head});
+    comparison = review = null;
     state.branch=name;
     state.branches.push(name);
     get("link").hidden=true;
@@ -310,10 +341,31 @@ function openGitHubSync(project, rememberFolder) {
     if (desktop) return native("pr",{title,base,description});
     requireLogin();
     if (changes.size) throw Error("Publish your edits first.");
-    if (!confirm("Open a draft pull request on "+repo+"?\n"+state.branch+" · "+state.head+" → "+base+"\n\n"+title+"\n\n"+description))
+    if (!/^[\w][\w./-]{0,199}$/.test(base) || base.includes("..")) throw Error("Enter a valid base branch.");
+    const tips = () => Promise.all([state.branch,base].map(name=>api("/commits/"+encodeURIComponent(name))));
+    if (review !== "pr") {
+      const [source,destination] = await tips();
+      if (source.sha !== state.head) throw Error("The source branch moved. Pull and review the new commit.");
+      const target = destination.sha;
+      const {files} = await api("/compare/"+target+"..."+state.head);
+      if (!files?.length || files.length>=300 || files.some(file => !file.patch ||
+          file.patch.split("\n").filter(line=>/^[+-]/.test(line)).length !== file.changes ||
+          /[\u202a-\u202e\u2066-\u2069]/.test(file.filename+file.patch+(file.previous_filename||""))))
+        throw Error("A complete text diff is unavailable. Review this comparison on GitHub.");
+      comparison = {base,target,title,description,files};
+      review = "pr";
+      status("Check both branch revisions and every file before approving.");
+      return;
+    }
+    const snapshot = comparison;
+    comparison = review = null;
+    if (snapshot.base!==base || snapshot.title!==title || snapshot.description!==description)
+      throw Error("The draft changed. Review it again.");
+    if (!confirm("Open a draft pull request on "+repo+"?\n"+state.branch+" · "+state.head+" → "+base+" · "+snapshot.target+"\n\n"+title))
       return status("Cancelled.");
-    const tip=await api("/commits/"+encodeURIComponent(state.branch));
-    if (tip.sha!==state.head) throw Error("The branch moved. Pull and review the new commit.");
+    const [source,destination] = await tips();
+    if (source.sha!==state.head || destination.sha!==snapshot.target)
+      throw Error("A branch moved. Review the new comparison before approving.");
     const result=await api("/pulls",{title,base,head:state.branch,body:description,draft:true});
     showPR(result.number);
     status("Draft pull request opened.");
@@ -358,6 +410,11 @@ function openGitHubSync(project, rememberFolder) {
     if (!window.confirm("Create and publish “"+prepared+"” on "+repo+" · "+state.branch+"?")) {
       review = null; return status("Push cancelled.");
     }
+    const tip = await api("/commits/"+encodeURIComponent(state.branch));
+    if (tip.sha !== state.head) {
+      prepared = review = null;
+      throw Error("The branch moved. Your drafts are still in the editor. Save copies and pull before preparing again.");
+    }
     const additions = Array.from(changes,([path,{text}]) => {
       let binary = "";
       for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
@@ -376,6 +433,9 @@ function openGitHubSync(project, rememberFolder) {
     get("message").value = "";
     status("Published "+oid.slice(0,12)+". Pull again to continue.");
   });
+  for (const id of ["title-input","description","base"]) get(id).oninput = () => {
+    if (review === "pr") { comparison = review = null; render(); }
+  };
   get("message").oninput = () => {
     if (!desktop && (prepared || review)) { prepared = review = null; render(); }
   };
@@ -397,6 +457,7 @@ function openGitHubSync(project, rememberFolder) {
     status("");
     render();
     for (const button of dialog.querySelectorAll("button")) button.onclick = null;
+    for (const id of ["title-input","description","base"]) get(id).oninput = null;
     get("message").oninput = dialog.oncancel = dialog.onclose = null;
   };
   get("repo").textContent = repo;

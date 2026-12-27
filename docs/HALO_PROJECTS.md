@@ -23,7 +23,9 @@ After connecting a checkout or pulling a repository, expand **Branches and workt
 
 The web picker lists up to 100 remote branches. **Create branch** asks before creating a remote branch from the displayed commit. Publish pending edits before switching. A browser branch has no local Git worktree.
 
-After pushing, expand **Open draft pull request**. Set the destination branch, title and description. Check the source commit and destination before approving. HALO checks the published branch tip and links to the draft on GitHub. Merging stays on GitHub.
+After pushing, expand **Open draft pull request**. Set the destination branch, title and description. Review both commit IDs, the destination and the file patches. Windows may ask you to fetch the target branch in Git first. The browser stops if GitHub cannot supply a complete text comparison. HALO rechecks both branch tips immediately before requesting the draft. If either changed, refresh and approve the new comparison. GitHub creates drafts against branch names, so a branch can still move during or after creation. Check the linked draft before merging.
+
+Windows shows up to five recent test, lint and build command outcomes from this folder session. **Skipped** means the command did not start. **Failed** includes a nonzero exit code. **Interrupted** means HALO could not confirm completion. Results may predate your edits. Rerun relevant checks before approval. A browser workspace does not execute project tests. **Back to editing** preserves its draft. Commit preparation, push and draft creation each require their own decision.
 
 ### Windows checkout
 

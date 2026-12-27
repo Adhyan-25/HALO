@@ -90,6 +90,7 @@ class GitSync(unittest.TestCase):
         self.allowed = True
         self.run_sync("commit",files=["note.md"],message="note")
         self.assertIn("+one change",self.reviews[-1][1])
+        self.assertIn("Not run in this session",self.reviews[-1][1])
         self.assertEqual(self.git(self.local,"show","--format=","--name-only","HEAD"),"note.md")
         self.allowed = False
         with self.assertRaises(Refused):
@@ -98,6 +99,27 @@ class GitSync(unittest.TestCase):
         self.allowed = True
         self.run_sync("push")
         self.assertEqual(self.git(self.remote,"rev-parse","main"),self.state["head"])
+
+    def test_checks_and_branch_change_during_review(self):
+        import project_editor
+        (self.local/"hello.md").write_text("revised")
+        with patch.object(project_editor, "_command", return_value=["node", "--test"]), \
+                patch.object(project_editor, "run_command", return_value={"exit":1, "output":"private"}):
+            project_editor.terminal(self.folder,"node --test","node",lambda _: None)
+            self.allowed = False
+            project_editor.terminal(self.folder,"node --test","node",lambda _: None)
+        def switch(root, model, action, detail):
+            self.assertIn("Failed (exit 1)",detail)
+            self.assertIn("Skipped",detail)
+            self.assertNotIn("private",detail)
+            self.assertIn(str(self.local),detail)
+            self.assertIn("+revised",detail)
+            self.git(self.local,"switch","-c","different")
+            return True
+        self.folder.approve = switch
+        with self.assertRaisesRegex(Refused,"changed during review"):
+            self.run_sync("commit",files=["hello.md"],message="test")
+        self.assertEqual(self.git(self.local,"rev-parse","HEAD"),self.state["head"])
 
     def test_conflicts_and_scope(self):
         with self.assertRaises(Refused):
@@ -177,7 +199,15 @@ class GitSync(unittest.TestCase):
             api.return_value = {"object":{"sha":"stale"}}
             with self.assertRaises(Refused):
                 self.run_sync("pr",title="Fixture",base="main")
-            api.side_effect = [{"object":{"sha":self.state["head"]}},{"number":123}]
+            source = {"object":{"sha":self.state["head"]}}
+            base = {"object":{"sha":self.git(self.remote,"rev-parse","main")}}
+            api.side_effect = [source,base,source,source]
+            with self.assertRaisesRegex(Refused,"branch changed"):
+                self.run_sync("pr",title="Fixture",base="main")
+            self.assertFalse(any(len(req.args)>1 for req in api.call_args_list))
+            self.assertIn("+branch only",self.reviews[-1][1])
+            self.assertIn(base["object"]["sha"],self.reviews[-1][1])
+            api.side_effect = [source,base,source,base,{"number":123}]
             self.run_sync("pr",title="Fixture",base="main",description="Notes")
             self.assertEqual(self.state["pr"],123)
             api.assert_called_with("repos/example/demo/pulls",dict(title="Fixture",body="Notes",head="feature/test",base="main",draft=True))

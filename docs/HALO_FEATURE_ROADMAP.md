@@ -1,8 +1,10 @@
 # HALO feature roadmap
 
-Start with one question a user can answer easily. Did HALO help me finish my task, and could I tell what it used? The steps below are proposals. The [README](../README.md) covers shipped features and the [implementation log](IMPLEMENTATION_PROGRESS.md#current-handoff) records verification.
+Start with one question a user can answer easily. Did HALO help me finish my task, and could I tell what it used? Each step separates the available implementation from its remaining validation. The [README](../README.md) covers shipped features and the [implementation log](IMPLEMENTATION_PROGRESS.md#current-handoff) records verification.
 
 ## 1. Remove the biggest obstacle to a first reply
+
+**Status** — First-chat routing and setup feedback are available. The one-week independent pilot has no results yet.
 
 HALO already keeps a draft while the user connects a model. We still need to find out whether people can complete setup without help.
 
@@ -14,6 +16,8 @@ HALO already keeps a draft while the user connects a model. We still need to fin
 
 ## 2. Make the first local download a better choice
 
+**Status** — Model fit guidance and smaller-model recovery use estimates. The physical Windows hardware matrix remains unverified.
+
 The Windows model fit tool already accepts hardware details. A user needs to know whether a suggested model will actually start and finish a typical request.
 
 1. Test the same small chat and coding tasks on real Windows machines with limited RAM, shared graphics and dedicated graphics. Record model version, context length, available memory, disk space, load outcome, time to first text and peak memory.
@@ -23,6 +27,8 @@ The Windows model fit tool already accepts hardware details. A user needs to kno
 **Completion check** — On each tested configuration, the suggested model loads and completes both tasks or HALO explains the constraint before download. Publish the tested configurations and leave untested combinations unverified.
 
 ## 3. Make Smart earn its extra calls
+
+**Status** — The [synthetic replay](ROUTE_REVIEW.md#smart-quota-replay) found fewer duplicate quota failures. Live correctness, user preference and billed cost remain open.
 
 Smart can split work and request a review. A valid response format or a fast reply alone cannot tell us whether that extra work helped.
 
@@ -34,6 +40,8 @@ Smart can split work and request a review. A valid response format or a fast rep
 
 ## 4. Resume interrupted project work safely
 
+**Status** — [Project review checkpoints](../README.md#resume-a-project-review-on-windows) recheck the selected files and resume a read-only lead. HALO never replays writes or commands from a checkpoint. Inspect interrupted actions manually.
+
 [Chat checkpoints](../README.md#resume-a-chat-team-after-restart) can already pass selected findings to a new lead. Project work adds a harder problem because files may have changed while HALO was closed.
 
 1. Start with an explicit local checkpoint after a completed review step. Preview the selected findings, remaining tasks and file versions before saving. Exclude secrets, permission tokens and Incognito sessions.
@@ -43,6 +51,8 @@ Smart can split work and request a review. A valid response format or a fast rep
 **Completion check** — Restart after a review, a proposed edit and an interrupted command. Verify no completed edit is duplicated, no stale approval survives and no changed file is silently overwritten.
 
 ## 5. Make the final project review easy to verify
+
+**Status** — [GitHub review](HALO_PROJECTS.md#github-sync) shows revision details, patches and available check outcomes. Testing used a disposable Git remote and simulated GitHub responses.
 
 HALO already supports [project editing and GitHub workflows](../README.md#projects-and-local-agent-teams). The value of another change is helping someone catch a mistake before it leaves their machine.
 

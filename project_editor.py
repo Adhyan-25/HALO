@@ -108,6 +108,7 @@ def request(folder, body):
 
 
 def terminal(folder, command, node, send):
+    started = False
     try:
         argv = _command(command, node)
         _approve(folder, "Run " + command,
@@ -117,9 +118,13 @@ def terminal(folder, command, node, send):
             def update(chunk):
                 send({"output":chunk} if chunk else {"running":True})
             send({"output":""})
+            started = True
             result = run_command(argv, root, progress=update)
+        folder.record_check(command, result["exit"])
         send({"result":result})
     except ConnectionError:
+        folder.record_check(command, "Interrupted")
         return
     except (Refused, OSError) as exc:
+        folder.record_check(command, "Interrupted" if started else "Skipped")
         send({"error":str(exc) if isinstance(exc, Refused) else "Could not run this command."})
