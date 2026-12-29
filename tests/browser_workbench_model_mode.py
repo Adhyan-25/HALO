@@ -1,6 +1,5 @@
 """Actual Workbench: Smart routing and exact configured pins, with mocked relay only."""
 from functools import partial
-from http.server import ThreadingHTTPServer
 import os
 from pathlib import Path
 from threading import Thread
@@ -8,6 +7,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 from browser_workbench_chat import FIXTURE, QuietHandler
+from browser_public_release import PreviewServer
 
 
 def check(browser, host, width):
@@ -755,7 +755,7 @@ def check_short_review_cutoff(browser, host):
 
 if __name__ == "__main__":
     web = Path(__file__).resolve().parents[1] / "web"
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=web)) as server:
+    with PreviewServer(("127.0.0.1", 0), partial(QuietHandler, directory=web)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))

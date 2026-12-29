@@ -17,15 +17,17 @@ def verify(browser, base, width, desktop):
     page.screenshot(path=f"/tmp/halo-brief-copy-home-{width}-{desktop}.png")
     page.locator(".hero-actions").get_by_role("link", name="Start chatting").click()
     page.wait_for_url(base + "/workbench")
+    page.wait_for_function("() => window.haloReady", timeout=15000)
     page.locator("#goal").wait_for()
     assert page.get_by_role("heading", name="How can HALO help?").is_visible()
-    assert page.locator(".welcome").get_by_text("Ask a question or use + to add a file.").is_visible()
+    assert page.get_by_role("group", name="Try a prompt").is_visible()
     assert page.locator("#goal").input_value() == ""
     assert page.locator("#goal").get_attribute("placeholder") == "Ask HALO anything…"
     assert page.locator("#document-source-mode").is_hidden()
     page.screenshot(path=f"/tmp/halo-brief-copy-workbench-{width}-{desktop}.png")
     page.locator("#composer-tools summary").click()
     assert page.get_by_role("button", name="Attach files").is_visible()
+    assert page.get_by_role("button", name="My skills").is_visible()
     page.locator("#attach-document-file").set_input_files({
         "name": "fixture.txt", "mimeType": "text/plain", "buffer": b"The deadline is Tuesday.",
     })

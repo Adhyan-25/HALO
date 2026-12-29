@@ -2364,10 +2364,46 @@ let clearingAllHistory = false;
 let forgetSharedHistoryOnIdle = false;
 let pendingPromptEdit = null;
 
+// Read once per library change, never once per keystroke or per provider.
+let enabledSkills = window.HaloTaskTemplates?.activeSkills?.() || [];
+const skillButton = documentUI("active-skills");
+function refreshChatSkills() {
+  enabledSkills = window.HaloTaskTemplates?.activeSkills?.() || [];
+  renderChatSkills();
+}
+window.addEventListener("halo:skills-change", refreshChatSkills);
+window.addEventListener("pageshow", event => { if (event.persisted) refreshChatSkills(); });
+documentUI("composer-skills").onclick = () => {
+  const tools = documentUI("composer-tools");
+  tools.open = false;
+  tools.querySelector("summary").focus();
+  documentUI("skills-open").click();
+};
+skillButton.onclick = () => documentUI("skills-open").click();
+
+function renderChatSkills() {
+  const visible = !privateChat && enabledSkills.length > 0;
+  skillButton.hidden = !visible;
+  if (!visible) {
+    if (skillButton.textContent) skillButton.textContent = skillButton.title = "";
+    return;
+  }
+  const model = composerPinnedId && getModelById(composerPinnedId);
+  const paused = projectFolder || chatTeamActive() || isAgentPrompt(form.elements.goal.value)
+    || workbenchDocument || getWorkbenchImageAttachment() || computerRequest(form.elements.goal.value);
+  const label = paused ? "Skills paused" : model?.isCloud ? "Skills for " + (PROVIDERS[model.provider]?.name || model.provider)
+    : model ? "Local skills" : "Chat skills";
+  const names = enabledSkills.map(skill => skill.name).join(", ");
+  const summary = label + " · " + names;
+  if (skillButton.textContent !== summary) skillButton.textContent = skillButton.title = summary;
+}
+
 function updateChatModeControls() {
   privateChatToggle.querySelector("span").textContent = privateChat ? "Exit incognito" : "Incognito";
   privateChatToggle.setAttribute("aria-pressed", String(privateChat));
   document.querySelector("#skills-open").hidden = privateChat;
+  documentUI("composer-skills").hidden = privateChat;
+  renderChatSkills();
   document.querySelector("#memory-open").hidden = privateChat;
   document.querySelector("#schedule-open").hidden = privateChat;
   privateChatToggle.disabled = busy;
@@ -4923,6 +4959,7 @@ function openTeamSetup() {
 function isAgentPrompt(value) { return /^\/agent(?:\s|$)/i.test(value.trim()); }
 
 function updatePiToggle() {
+  renderChatSkills();
   const toggle = document.querySelector("#pi-toggle");
   if (toggle.hidden) return;
   const active = !!projectFolder || chatTeamActive() || (workbenchDocument ? documentUI("document-agent-mode").checked : isAgentPrompt(form.elements.goal.value));
@@ -5034,6 +5071,11 @@ function continuationContext(run) {
   return [previous];
 }
 
+function computerRequest(goal) {
+  return runtimeInfo.desktop && runtimeInfo.runtime === "local" && runtimeInfo.halodive &&
+    HaloComputer.request(goal, !pendingPromptEdit && !viewingSavedTrace && chatTurns.at(-1)?.windowsApp);
+}
+
 async function runExecution(compare, continuation = null, resume = null) {
   if (workbenchDocumentsLoading) {
     showNotice("Wait for the attachments to finish loading. Nothing was sent.");
@@ -5116,9 +5158,8 @@ async function runExecution(compare, continuation = null, resume = null) {
   const budget = Math.max(0, Math.min(100000, Math.trunc(budgetInput.valueAsNumber || 0)));
   const goalText = isAgentPrompt(submittedGoal) ? submittedGoal.slice(6).trim() : submittedGoal;
   if (!goalText) { showNotice("Enter a prompt after /agent."); return; }
-  const computer = runtimeInfo.desktop && runtimeInfo.runtime === "local" && runtimeInfo.halodive &&
-    !compare && !agent && !continuation && !resume && !imageAttachment && !workbenchDocument && !project &&
-    HaloComputer.request(goalText, !pendingPromptEdit && !viewingSavedTrace && chatTurns.at(-1)?.windowsApp);
+  const computer = !compare && !agent && !continuation && !resume && computerRequest(goalText);
+  const skills = !privateRun && !agent && !computer ? enabledSkills : undefined;
   const route = workbenchModelRoute(compare);
   if (agent && !route.models.some(m => m.connected && localAgentModel(m))) {
     showNotice("Choose a RAM or SSD model, or an installed Ollama model with tools. Nothing was sent.");
@@ -5233,7 +5274,7 @@ async function runExecution(compare, continuation = null, resume = null) {
       computer.target = report.app;
       return report;
     }} : null,
-    ...values, strategy, costLimit, agent, agentDocument:!!attachments.document, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
+    ...values, strategy, costLimit, skills, agent, agentDocument:!!attachments.document, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
     models: models.map(model => agent ? {...model,...(imageAttachment ? {adapterModalities:["image"]} : {}),contextTokens:Math.min(4096, model.contextTokens || 4096),maxOutputTokens:Math.min(900, model.maxOutputTokens || 900)}
         : plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
@@ -5565,7 +5606,10 @@ function openPreflight() {
     }
     const costField=document.querySelector("#cost-limit");
     const conversation=chatRoute(models,policy);
-    const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
+    const goal = form.elements.goal.value.trim();
+    const skills = privateChat || workbenchDocument || getWorkbenchImageAttachment() || computerRequest(goal) ? [] : enabledSkills;
+    if (skills.length) content.append(add("Includes " + skills.map(skill => skill.name).join(", ") + " for every participating model."));
+    const estimate=HaloTasks.preflight({goal,policy,skills,
       strategy:document.querySelector("#task-strategy").value,budget:form.elements.budget.valueAsNumber,
       costLimit:costField.value===""?null:costField.valueAsNumber,
       primaryId:route.pinnedId || selectedSlots.primary,cloudId:selectedSlots.cloud,pinnedDirect:Boolean(route.pinnedId),

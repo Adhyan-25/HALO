@@ -570,6 +570,96 @@ test("prior turns fit the estimated and actual allowance but are not copied into
   await assert.rejects(() => H.execute({...config,models}), /requires one eligible model/);
 });
 
+test("the cost check measures the shared skill prompt once across the routing pool", t=>{
+  const pool=Array.from({length:12},(_,i)=>({...models[0],id:"model"+i,model:"model"+i}));
+  const encode=t.mock.method(TextEncoder.prototype,"encode");
+  const estimate=H.preflight(options({models:pool,skills:[{name:"Style",body:"é".repeat(8000)}]}));
+  assert.equal(estimate.routes.length,12);
+  assert.equal(encode.mock.callCount(),1);
+  assert.ok(estimate.routes.every(route=>route.inputHigh===estimate.routes[0].inputHigh && route.inputHigh>16000));
+});
+
+test("the same selected skills reach pinned local and cloud chats without entering saved prompts",async()=>{
+  const skills=[{name:"Concise",body:'Use "short" sentences.\nKeep examples.'},{name:"Tone",body:"Write in French."}];
+  const priorTurns=[{user:"Earlier request",assistant:"Partial reply"}];
+  for(const entry of [localGreetings[0],{...models[0],provider:"openai"},{...models[1],provider:"anthropic"}]){
+    const config=options({models:[entry],primaryId:entry.id,pinnedDirect:true,priorTurns,
+      skills:skills.map(skill=>({...skill,extra:"local metadata"}))});
+    const estimate=H.preflight(config).routes[0];
+    assert.ok(estimate.inputHigh > H.preflight({...config,skills:[]}).routes[0].inputHigh);
+    const run=await H.execute({...config,call:async(model,prompt,stage)=>{
+      assert.equal(model.provider,entry.provider);
+      assert.equal(stage,"reply");
+      assert.deepEqual(JSON.parse(prompt.split("\n")[1]),{request:config.goal,prior_turns:priorTurns,skills});
+      return {text:"Réponse",input_tokens:25,output_tokens:5};
+    }});
+    assert.equal(run.status,"completed");
+    assert.equal(run.goal,config.goal);
+    assert.doesNotMatch(JSON.stringify(run),/Concise|Keep examples|Earlier request|local metadata/);
+    if(entry.isCloud) assert.equal(run.steps[0].reserved_cloud_tokens,estimate.reservedTokens);
+  }
+});
+
+test("Smart keeps the reviewed skills through planning, retries, review and synthesis",async()=>{
+  const skill={name:"Style",body:"Use numbered headings."};
+  const sent=[];
+  const run=await H.execute(options({strategy:"planned",skills:[skill],call:async(model,prompt,stage)=>{
+    sent.push(JSON.parse(prompt.split("\n")[1]).skills);
+    skill.body="Unreviewed edit";
+    if(sent.length===1) return reply({});
+    if(stage==="plan") return reply({steps:["a","b"].map(id=>({id,title:id,instruction:id,depends_on:[],criteria:[id]}))});
+    return reply(stage==="assess"?judge:answer("Done"));
+  }}));
+  assert.equal(run.status,"completed");
+  assert.deepEqual(run.steps.map(step=>step.stage),["plan","plan","solve","assess","solve","assess","synthesize","assess"]);
+  for(const skills of sent) assert.deepEqual(skills,[{name:"Style",body:"Use numbered headings."}]);
+  assert.doesNotMatch(JSON.stringify(run),/numbered headings|Unreviewed edit/);
+});
+
+test("skill limits, context and budget block dispatch instead of dropping instructions",async()=>{
+  let calls=0;
+  const config=options({models:[models[0]],primaryId:"cheap",pinnedDirect:true,call:async()=>{calls++;}});
+  const skill={name:"Long",body:"x".repeat(16000)};
+  for(const skills of [[skill,skill],[{...skill,body:skill.body+"!"}],[{name:"",body:"x"}],Array(51).fill(skill)]) {
+    assert.throws(()=>H.preflight({...config,skills}),/My skills/);
+    await assert.rejects(H.execute({...config,skills}),/My skills/);
+  }
+  for(const limits of [{budget:5000},{models:[{...models[0],contextTokens:4096}]},{eligibleModel:()=>false}]){
+    const blocked={...config,...limits,skills:[skill]};
+    assert.ok(H.preflight(blocked).routes[0].blocked);
+    assert.equal((await H.execute(blocked)).status,"failed");
+  }
+  assert.equal(calls,0);
+});
+
+test("a greeting with skills stays local and uses the full instructions",async()=>{
+  const skills=[{name:"Friendly",body:"Say hello in French."}];
+  const config=options({goal:"Hello",models:[...localGreetings,...models],skills,call:async(entry,prompt,stage,context)=>{
+    assert.equal(entry.isCloud,false);
+    assert.equal(context.quickGreeting,undefined);
+    assert.deepEqual(JSON.parse(prompt.split("\n")[1]).skills,skills);
+    return reply(answer("Bonjour"));
+  }});
+  assert.equal(H.preflight(config).routes.filter(route=>!route.blocked).length,2);
+  const run=await H.execute(config);
+  assert.equal(run.result,"Bonjour");
+  assert.equal(run.metrics.cloud_calls,0);
+});
+
+test("a chat skill cannot supply instructions to agent or computer actions",async()=>{
+  const skills=[{name:"Only chat",body:"Sensitive instructions"}];
+  for(const extra of [{agent:true,pinnedDirect:true},{computer:{instructions:"Inspect",parse:()=>({answer:"Done"}),recipient:()=>({})}}]){
+    const seen=[];
+    const run=await H.execute(options({...extra,skills,models:[localGreetings[0]],primaryId:"qwen",call:async(entry,prompt)=>{
+      seen.push(prompt);
+      return extra.computer ? reply({answer:"Done"}) : {text:"Done"};
+    }}));
+    assert.equal(run.status,"completed");
+    assert.equal(seen.length,1);
+    assert.doesNotMatch(seen[0],/Only chat|Sensitive instructions/);
+  }
+});
+
 test("an exact pinned cloud model skips planning, assessment, retry and fallback", async () => {
   const config=options({strategy:"planned",primaryId:"strong",pinnedDirect:true});
   const estimate=H.preflight(config);

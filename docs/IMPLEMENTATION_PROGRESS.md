@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+### Shared Workbench skills
+
+Import a Markdown skill under **+ → My skills**, review the instructions, save and enable it once per profile. Pinned models, Smart stages and comparisons use the same selection across provider and key changes. The composer shows active skills. Edits require fresh opt-in. Fillable templates retain the one-time draft flow. Incognito, files, tools and team runs exclude shared instructions.
+
+Cost and context estimates include the selected instructions. The router measures each first-stage prompt once across models, keeps the original user goal and omits the injected field from saved prompts. Replies may still quote instructions. A local Windows test used a synthetic SKILL.md, Chrome, HALO’s loopback server and an installed Qwen 2.5 3B model. It returned the required heading in one call. Browser checks switched between simulated Ollama, OpenAI and Anthropic at 320 and 1440 pixels. Live cloud calls and billing were outside the test.
+
 ### Recover interrupted plain replies
 
 Workbench keeps partial text from direct local or cloud replies after a length limit or interrupted stream. Continuation stays on the pinned route and requires a new click. No tool calls, Smart drafts or reviewer handoffs can resume this way. Browser fixtures cover Gemini, private Ollama, GGUF, changing routes, keyboard use, unsent drafts and unknown usage. No live provider calls.

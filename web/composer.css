@@ -854,6 +854,24 @@
 }
 
 #skills-open { margin-left:auto; flex:none; }
+#active-skills {
+  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  border-color:var(--line-soft); color:var(--ink); background:var(--paper-band);
+}
+#active-skills:hover { border-color:var(--rust); }
+#skill-library .settings-body { grid-template-columns:minmax(0,1fr); }
+#skill-library .dialog-head { position:sticky; top:0; z-index:1; background:var(--paper-input); }
+#skill-library .skill-sharing {
+  display:grid; gap:6px; padding:12px 14px; border-radius:12px; background:var(--paper-band);
+}
+#skill-library .skill-sharing label {
+  display:flex; align-items:center; gap:10px; min-height:32px; cursor:pointer; font-weight:600;
+}
+#skill-library #skills-enabled {
+  width:18px; height:18px; flex:none; margin:0; padding:0; accent-color:var(--rust);
+}
+#skills-description { overflow-wrap:anywhere; }
+#skills-hint:empty { display:none; }
 :is(#skill-library,#memory-library,#schedule-library,#github-sync) { width:min(640px,94vw); max-height:88dvh; background:var(--paper-input); color:var(--ink); }
 :is(#skill-library,#memory-library,#schedule-library,#github-sync) .settings-body { display:grid; gap:14px; padding-top:14px; }
 :is(#skill-library,#memory-library,#schedule-library,#github-sync) :is(p,label) { margin:0; line-height:1.5; }

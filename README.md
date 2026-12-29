@@ -96,16 +96,20 @@ For a ready-made starting point, open **Browse templates** in a new chat or find
 | What you want to do | Where to start | What gets saved |
 | --- | --- | --- |
 | Keep a preference or answer excerpt | Select text and choose **Remember**, or open **+ → Saved memories** and choose **New memory**. | One editable note of up to 2,000 characters. Use **Forget** to remove it. |
-| Reuse instructions with different inputs | Open **Browse templates → My skills**. Write instructions or import Markdown. Use `{{audience}}` for a fillable field. | A name and up to 3,800 characters of instructions. Field values stay out of saved and exported skills. |
+| Reuse instructions across models | Open **+ → My skills**. Write instructions or import a downloaded `SKILL.md`. Review it, choose **Save skill**, then turn on **Use with all chat models**. | A name, optional description, up to 16,000 characters of instructions, and your choice to enable them. |
 | Return to a prompt later | Open **+ → Scheduled prompts**. Type a prompt or choose **Use current draft**. Pick a local time and choose once, daily or weekly. | Up to 4,000 characters of prompt text and the schedule. Files, permissions and model settings stay out of reminders. |
 
-**Add to draft** appends text for review. Check the chat, attachments and model before sending. HALO never automatically inserts a memory, runs a skill or sends a scheduled prompt.
+**Shared skills.** Enable a skill once in this profile. Switch models or change API keys and it stays on. The button above the draft shows which skills are active. Select it to change them. Every model participating in a text chat receives their names and instructions, including cloud providers, Smart retries, reviewers and comparisons. Incognito, attachments, team tasks and tool requests skip shared skills. Editing a skill turns it off until you enable the new version.
+
+You can enable several skills together, up to 24,000 characters in total. **+ → Check cost and context** includes the enabled instructions. Long skills can exceed a model’s context or your cloud allowance.
+
+**Add to draft** appends text for review on a single request. Use this for skills with fillable fields such as `{{audience}}`. The filled values stay out of the saved skill and its Markdown export. HALO never automatically inserts a memory or sends a scheduled prompt.
 
 **Reminder timing.** Open the due count above the composer. **Done** removes a one-time reminder or moves a recurring reminder to its next future occurrence. **Delete** cancels the series. Missed occurrences appear once when you return to Workbench. There are no system notifications.
 
 **Storage and privacy.** Each browser or desktop profile holds up to 50 items of each type in plain text. Anyone sharing the profile can read them. Avoid secrets. Incognito hides these tools. Clearing chat history leaves these items intact. Deleting an item leaves copies already sent in chats.
 
-**Moving skills.** Export a Markdown file and import it in the other profile. HALO reads the body and a simple name from the header. It does not execute scripts or load linked files.
+**Moving skills.** The website and Windows app have separate profiles. Export a skill as Markdown and import it in the other profile. HALO accepts UTF-8 Markdown files up to 64 KiB and reads the body, name and description. It never executes bundled scripts or loads linked files. Imported skills start off.
 
 ## Documents and usage
 

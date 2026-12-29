@@ -166,31 +166,96 @@
     return true;
   }
 
-  // Skills are plain instructions. The user reviews them before insertion and again before sending.
+  // Importing or saving new instructions never enables them for automatic use.
   const slot = /\{\{([\w -]{1,40})\}\}/g;
+  const skillKey = "halo.skills.v1";
+  const maxSkillFileBytes = 64 * 1024;
+
+  // Only read display text from top-level fields. Metadata cannot turn skills on.
+  function headerText(header, key) {
+    const field = header?.match(new RegExp("^" + key + ":[ \\t]*(.*)$", "m"));
+    if (!field) return "";
+    const value = field[1].trim();
+    if (/^[>|][+-]?$/.test(value)) {
+      const lines = header.slice(field.index + field[0].length).match(/^(?:\n(?:[ \t]+[^\n]*)?)*/)[0];
+      return lines.trim().replace(/\n[ \t]*/g, value[0] === ">" ? " " : "\n");
+    }
+    if (value.startsWith('"') && value.endsWith('"')) return JSON.parse(value).trim();
+    if (value.startsWith("'") && value.endsWith("'")) return value.slice(1,-1).replace(/''/g, "'").trim();
+    return value;
+  }
+
+  function validateSkill(item) {
+    if (typeof item?.name !== "string" || /[\x00-\x1f]/.test(item.name) || typeof item.body !== "string"
+        || item.body.includes("\0") || (item.description !== undefined && typeof item.description !== "string"))
+      throw Error("Choose a plain text skill.");
+    if (!item.name.trim() || item.name.length > 80 || !item.body.trim() || item.body.length > 16000)
+      throw Error("Use a name up to 80 characters and instructions up to 16,000 characters.");
+  }
+
+  function readLibrary(snapshot) {
+    const saved = JSON.parse(snapshot ?? "[]");
+    if (!Array.isArray(saved) || saved.length > 50) throw Error("Invalid skill library.");
+    saved.forEach(validateSkill);
+    return saved;
+  }
+
+  function selectedSkills(saved) {
+    const selected = saved.filter(item => item.enabled === true && item.body.search(slot) === -1);
+    if (selected.reduce((total, item) => total + item.body.length, 0) > 24000)
+      throw Error("Turn off another skill first. Active instructions can total up to 24,000 characters.");
+    return selected.map(({name, body}) => ({name, body}));
+  }
+
+  function activeSkills() {
+    try { return selectedSkills(readLibrary(localStorage.getItem(skillKey))); }
+    catch { return []; }
+  }
+
   function readSkill(markdown, filename) {
+    if (!/\.(?:md|mdown|markdown)$/i.test(filename) || typeof markdown !== "string" || markdown.includes("\0"))
+      throw Error("Choose a plain text Markdown file.");
     const source = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-    const header = source.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
-    if (source.startsWith("---\n") && !header) throw Error("Incomplete Markdown header.");
+    const header = source.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+    if (/^---[ \t]*\n/.test(source) && !header) throw Error("Incomplete Markdown header.");
     const body = source.slice(header?.[0].length || 0).trim();
-    let name = (header?.[1].match(/^name:[ \t]*(.+)$/m)?.[1] || body.match(/^# (.+)$/m)?.[1]
-      || filename.replace(/\.md(?:own)?$|\.markdown$/i, "")).trim();
-    if (name.startsWith('"') && name.endsWith('"')) name = JSON.parse(name);
-    else if (name.startsWith("'") && name.endsWith("'")) name = name.slice(1,-1);
-    if (typeof name !== "string" || /[\x00-\x1f]/.test(name) || body.includes("\0")) throw Error("Choose a plain text skill.");
-    if (!name || name.length > 80 || !body || body.length > 3800)
-      throw Error("Use a name up to 80 characters and instructions up to 3,800 characters.");
-    return {name,body};
+    const name = headerText(header?.[1], "name") || body.match(/^# (.+)$/m)?.[1].trim()
+      || filename.replace(/\.[^.]+$/, "").trim();
+    const description = headerText(header?.[1], "description");
+    const item = {name, body, ...(description ? {description} : {})};
+    validateSkill(item);
+    return item;
   }
 
   function mountSkills(doc, goal) {
     const get = key => doc.getElementById("skills-" + key);
     const dialog = doc.getElementById("skill-library");
     if (!dialog || !goal) return;
-    const key = "halo.skills.v1";
     const name = get("name"), body = get("body"), list = get("list"), fields = get("fields");
-    const note = message => { get("status").textContent = message; };
+    const enabled = get("enabled"), description = get("description"), hint = get("hint");
+    function note(message, target = get("status")) {
+      get("status").textContent = message;
+      if (message && dialog.open) target.scrollIntoView({block:"nearest"});
+    }
     let snapshot, saved, generation = 0, deleting = false, selected = "";
+    const notify = () => window.dispatchEvent(new Event("halo:skills-change"));
+    window.addEventListener("storage", event => {
+      if (event.key === skillKey || event.key === null) notify();
+    });
+    function refreshEnabled() {
+      const item = saved[selected];
+      const changed = !item || item.name !== name.value.trim() || item.body !== body.value.trim();
+      const hasFields = body.value.search(slot) !== -1;
+      enabled.checked = item?.enabled === true;
+      enabled.disabled = changed || hasFields;
+      get("insert").disabled = enabled.checked;
+      hint.hidden = !enabled.disabled && !enabled.checked;
+      if (hint.hidden) hint.textContent = "";
+      else if (enabled.checked) hint.textContent = changed ? "Saving changes turns this skill off until you enable it again."
+        : "This skill is already included. Turn it off to add it to a draft instead.";
+      else hint.textContent = hasFields ? "Fill in the fields and use Add to draft for this request."
+        : "Save these instructions before enabling them.";
+    }
     function discardEdits() {
       const item = saved[selected];
       return (name.value === (item?.name || "") && body.value === (item?.body || ""))
@@ -220,6 +285,9 @@
       resetDelete();
       name.value = item?.name || "";
       body.value = item?.body || "";
+      description.textContent = item?.description || "";
+      description.hidden = !description.textContent;
+      refreshEnabled();
       fields.replaceChildren();
       variables();
       get("delete").hidden = list.value === "";
@@ -227,18 +295,16 @@
     }
     function options(index = "") {
       list.replaceChildren(new Option("New skill",""));
-      saved.forEach((item,i) => list.add(new Option(item.name,String(i))));
+      saved.forEach((item,i) => list.add(new Option(item.name + (item.enabled === true ? " · On" : ""),String(i))));
       list.value = String(index);
       show(saved[list.value]);
     }
     get("open").onclick = () => {
       if (get("open").hidden || dialog.open) return;
       try {
-        snapshot = localStorage.getItem(key);
-        saved = JSON.parse(snapshot || "[]");
-        if (!Array.isArray(saved) || saved.length > 50 || saved.some(item => typeof item?.name !== "string"
-            || typeof item.body !== "string" || item.name.length > 80 || item.body.length > 3800)) throw Error();
-        options(saved.length ? 0 : "");
+        snapshot = localStorage.getItem(skillKey);
+        saved = readLibrary(snapshot);
+        options(saved.length ? Math.max(0, saved.findIndex(item => item.enabled === true)) : "");
       } catch {
         saved = [];
         snapshot = undefined;
@@ -262,27 +328,45 @@
     };
     dialog.oninput = event => {
       resetDelete();
-      if (event.target === body || event.target === name) generation++;
+      if (event.target === body || event.target === name) {
+        generation++;
+        refreshEnabled();
+      }
       if (event.target === body) variables();
     };
     function commit(next,index,message) {
       try {
-        if (snapshot !== localStorage.getItem(key)) return note("Storage changed. Reopen My skills before saving.");
+        if (snapshot !== localStorage.getItem(skillKey)) return note("Storage changed. Reopen My skills before saving.");
         const data = next.length ? JSON.stringify(next) : null;
-        if (data) localStorage.setItem(key,data);
-        else localStorage.removeItem(key);
+        if (data) localStorage.setItem(skillKey,data);
+        else localStorage.removeItem(skillKey);
         snapshot = data;
         saved = next;
         const values = new Map([...fields.querySelectorAll("input")].map(input => [input.name,input.value]));
         options(index);
         for (const input of fields.querySelectorAll("input")) input.value = values.get(input.name) || "";
-        note(message);
+        note(message, index === "" ? get("status") : enabled.closest(".skill-sharing"));
+        notify();
       } catch { note("Could not save in this browser. Export a Markdown copy instead."); }
     }
+    enabled.onchange = () => {
+      if (enabled.disabled) return;
+      const next = saved.slice();
+      next[selected] = {...saved[selected], enabled:enabled.checked};
+      try {
+        selectedSkills(next);
+        commit(next, selected, enabled.checked ? "Enabled for all models." : "Skill turned off.");
+      } catch (error) { note(error.message); }
+      refreshEnabled();
+    };
     get("save").onclick = () => {
       const item = {name:name.value.trim(), body:body.value.trim()};
       if (!item.name || !item.body) return note("Enter a name and instructions.");
+      if (description.textContent) item.description = description.textContent;
+      try { validateSkill(item); } catch (error) { return note(error.message); }
       const index = list.value === "" ? saved.length : Number(list.value);
+      if (saved[index]?.enabled === true && item.name === saved[index].name && item.body === saved[index].body)
+        item.enabled = true;
       if (index >= 50) return note("Remove a skill first. This profile holds up to 50.");
       if (saved.some((other,i) => i !== index && other.name.toLowerCase() === item.name.toLowerCase()))
         return note("Choose a different name or select the existing skill to edit it.");
@@ -306,19 +390,20 @@
       if (!file) return;
       const request = ++generation;
       try {
-        if (file.size > 32768) throw Error("Choose a Markdown file under 32 KiB.");
+        if (file.size > maxSkillFileBytes) throw Error("Choose a Markdown file up to 64 KiB.");
         const item = readSkill(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()),file.name);
         if (!dialog.open || generation !== request || !discardEdits()) return;
         list.value = "";
         show(item);
-        note("Review these instructions before saving or using them.");
+        note("Review these instructions before saving or using them.", name);
       } catch (error) { if (generation === request) note(error.message); }
     };
     get("export").onclick = () => {
       if (!name.value.trim() || !body.value.trim()) return note("Enter a name and instructions.");
       const link = doc.createElement("a");
       link.download = "SKILL.md";
-      link.href = URL.createObjectURL(new Blob(["---\nname: " + JSON.stringify(name.value.trim()) + "\n---\n\n" + body.value], {type:"text/markdown"}));
+      const details = description.textContent ? "\ndescription: " + JSON.stringify(description.textContent) : "";
+      link.href = URL.createObjectURL(new Blob(["---\nname: " + JSON.stringify(name.value.trim()) + details + "\n---\n\n" + body.value], {type:"text/markdown"}));
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href),10000);
     };
@@ -337,7 +422,7 @@
     };
   }
 
-  const api = Object.freeze({ templates, draft, mount, readSkill });
+  const api = Object.freeze({ templates, draft, mount, readSkill, activeSkills });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else {
     globalThis.HaloTaskTemplates = api;

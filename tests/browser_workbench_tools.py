@@ -1,11 +1,13 @@
 """Exercise HALO Workbench tools with synthetic providers and no real API calls."""
 import os
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
+
+from browser_public_release import PreviewServer
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -31,6 +33,7 @@ def check(browser, base, width, theme):
             route.abort()
     page.route("**/*", intercept)
     page.goto(base + "/workbench.html")
+    page.wait_for_function("() => window.haloReady")
     goal = page.locator("#goal")
     tools = page.locator("#composer-tools")
     toggle = tools.locator("summary")
@@ -40,11 +43,13 @@ def check(browser, base, width, theme):
     expect(panel).to_be_visible()
     assert panel.evaluate("""e=>{
       const a=e.getBoundingClientRect(), t=e.previousElementSibling.getBoundingClientRect();
-      return a.height<=248 && a.top>=0 && a.bottom<=visualViewport.height+1 &&
-        a.left>=0 && a.right<=innerWidth && a.height===e.scrollHeight+2 &&
+      return a.height>=44 && a.top>=0 && a.bottom<=visualViewport.height+1 &&
+        a.left>=0 && a.right<=innerWidth && (e.clientHeight===e.scrollHeight || getComputedStyle(e).overflowY==="auto") &&
         (Math.abs(a.top-t.bottom)<=9 || Math.abs(a.bottom-t.top)<=9);
     }""")
-    assert panel.get_by_role("button").count() == 5
+    expect(panel.get_by_role("button")).to_have_count(8)
+    for action in ("My skills", "Scheduled prompts", "Saved memories"):
+        expect(panel.get_by_role("button", name=action, exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Project editor", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Attach files", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Task templates", exact=True)).to_have_count(0)
@@ -57,6 +62,8 @@ def check(browser, base, width, theme):
     page.keyboard.press("Tab")
     first = panel.get_by_role("button", name="Attach files", exact=True)
     expect(first).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="My skills")).to_be_focused()
     page.keyboard.press("Escape")
     expect(panel).not_to_be_visible()
     expect(toggle).to_be_focused()
@@ -114,6 +121,7 @@ def check(browser, base, width, theme):
     expect(panel).not_to_be_visible()
     toggle.press("Enter")
     exit_button = panel.get_by_role("button", name="Exit incognito", exact=True)
+    expect(panel.get_by_role("button", name="My skills")).to_have_count(0)
     expect(exit_button).to_have_attribute("aria-pressed", "true")
     assert exit_button.locator("svg").count() == 1
     page.locator("#goal").click()
@@ -144,7 +152,7 @@ def check(browser, base, width, theme):
 
 if __name__ == "__main__":
     web = Path(__file__).resolve().parents[1] / "web"
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=web)) as server:
+    with PreviewServer(("127.0.0.1", 0), partial(Quiet, directory=web)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}"
         with sync_playwright() as p:

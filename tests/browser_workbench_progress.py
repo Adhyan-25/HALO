@@ -6,13 +6,15 @@ are used; the Workbench assets are served from a temporary loopback server.
 """
 
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 import json
 import os
 from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import sync_playwright
+
+from browser_public_release import PreviewServer
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -468,7 +470,7 @@ def verify_recovery(browser, base, local=False):
 
 if __name__ == "__main__":
     assets = Path(__file__).resolve().parents[1] / "web"
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
+    with PreviewServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         base = f"http://127.0.0.1:{server.server_port}"

@@ -1,13 +1,13 @@
 """Chromium layout and copy review using synthetic Ollama replies, never live API calls."""
 import os
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
 from browser_workbench_chat import FIXTURE, QuietHandler
+from browser_public_release import PreviewServer
 
 
 def verify(browser, base, width, theme, capture, check=True):
@@ -101,7 +101,7 @@ if __name__ == "__main__":
     capture = Path(os.environ["HALO_CAPTURE"]) if os.getenv("HALO_CAPTURE") else None
     if capture:
         capture.mkdir(parents=True, exist_ok=True)
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
+    with PreviewServer(("127.0.0.1", 0), partial(QuietHandler, directory=assets)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))

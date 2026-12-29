@@ -613,6 +613,7 @@ function clearWorkbenchImageAttachment() {
   workbenchImageAttachment = null;
   workbenchImagePreviewUrl = null;
   documentUI("attached-image-preview").hidden = true;
+  renderChatSkills();
   setWorkbenchAttachmentStatus();
 }
 
@@ -634,6 +635,7 @@ function attachWorkbenchImage(file) {
   if (runtimeInfo.pi_agent) void previewImageRoutes(workbenchImageAttachment);
   documentUI("attached-image-name").textContent = file.name || "Pasted image";
   documentUI("attached-image-preview").hidden = false;
+  renderChatSkills();
   documentUI("composer-tools").open = false;
 }
 
