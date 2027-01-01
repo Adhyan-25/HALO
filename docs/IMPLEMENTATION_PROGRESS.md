@@ -63,7 +63,7 @@ The home hero uses one particle canvas. Reduced motion and forced colors freeze 
 ### Workbench performance and maintenance
 
 - [x] Replace the 30-second reminder poll and 15-second dialog poll with one timer for the next deadline. No reminder timer runs in Incognito or without a future deadline. Refresh on focus, storage changes, local edits and mode changes. Cap long delays at the browser timer limit.
-- [x] Share composer insertion and overflow handling across quotes, memories and reminders. Browser checks cover live deadlines, completed reminders, draft preservation and Incognito. See [Workbench usage](../README.md#reuse-text-and-schedule-reminders).
+- [x] Share composer insertion and overflow handling across quotes, memories and reminders. Browser checks cover live deadlines, completed reminders, draft preservation and Incognito. See [Workbench usage](USER_GUIDE.md#reuse-text-and-schedule-reminders).
 
 ### Reusable skills and related coverage
 
@@ -223,7 +223,7 @@ The per-user installer offers Ollama by default when missing. It checks the defa
 
 Desktop exposes **Add models → Download model** and per-card download actions for eight allowlisted local tags. A hardware scan is optional. The picker can start Ollama from the default Windows location over a desktop-only action. The existing loopback pull manager still checks storage, accepts one transfer at a time, supports cancellation and refreshes inventory. Model selection in Workbench remains explicit. Hosted HALO offers the setup guide.
 
-The regular Windows smoke test skips the optional 2 GB dependency. Run the desktop workflow manually with **test_ollama** to exercise clean Ollama setup, a Gemma 3 270M pull and inventory verification on a disposable runner. See [Windows quick start](../README.md#windows-quick-start).
+The regular Windows smoke test skips the optional 2 GB dependency. Run the desktop workflow manually with **test_ollama** to exercise clean Ollama setup, a Gemma 3 270M pull and inventory verification on a disposable runner. See [Windows quick start](USER_GUIDE.md#windows-quick-start).
 
 ### GPU acceleration and Windows measurements
 
@@ -239,7 +239,7 @@ The Windows workflow builds a per-user Inno Setup installer alongside the portab
 
 Desktop starts an owned process only on request. The process binds an ephemeral loopback port, requires a per-launch capability and exits on parent pipe closure. Discovery intersects local files, resident plans, memory headroom and the servable list before using the existing Magnitude provider. Desktop limits custom discovery to a native folder choice. The optional starter download is explicit, size-capped and SHA-256 checked. Hosted clients cannot control the engine.
 
-Windows source Workbench with the staged engine reused an existing LFM3 1.7B Q8 file, estimated 3.5 GiB and returned 21 for 17 + 4 with zero cloud calls. The larger model on the same PC exceeded free memory and was excluded. At this checkpoint the full starter transfer, GPU acceleration, very large live generations and physical installation had not been tested. The workflow checks installation and uninstall on a disposable Windows runner. See the [user guide](../README.md#run-a-model-in-ram-on-windows).
+Windows source Workbench with the staged engine reused an existing LFM3 1.7B Q8 file, estimated 3.5 GiB and returned 21 for 17 + 4 with zero cloud calls. The larger model on the same PC exceeded free memory and was excluded. At this checkpoint the full starter transfer, GPU acceleration, very large live generations and physical installation had not been tested. The workflow checks installation and uninstall on a disposable Windows runner. See the [user guide](USER_GUIDE.md#run-a-model-in-ram-on-windows).
 
 ### Earlier Magnitude adapter and performance audit
 
@@ -334,7 +334,7 @@ The model picker and Harness readiness view use the shared registry in `web/harn
 ### Start and verify
 
 - Workbench and shared UI: [web/workbench.html](../web/workbench.html), [web/app.js](../web/app.js), [web/general-workflow.js](../web/general-workflow.js). Local server/provider transport: [app.py](../app.py), [providers.py](../providers.py). Hosted relay: [api/relay.mjs](../api/relay.mjs). Check the relevant counterparts before changing an API, provider or privacy boundary.
-- Python 3.10+, Node 22, and Git: install locked deps with `npm ci --ignore-scripts`, stage the browser PDF worker with `npm run stage:pdf`, and run `python app.py --port 8765`. Use the optional `RELAY_DATA_DIR` setting and a separate browser profile for isolated fixtures. No provider secrets are needed to start the UI or run synthetic tests. See [README run/build instructions](../README.md#run-or-build-from-source).
+- Python 3.10+, Node 22, and Git: install locked deps with `npm ci --ignore-scripts`, stage the browser PDF worker with `npm run stage:pdf`, and run `python app.py --port 8765`. Use the optional `RELAY_DATA_DIR` setting and a separate browser profile for isolated fixtures. No provider secrets are needed to start the UI or run synthetic tests. See [README run/build instructions](USER_GUIDE.md#run-or-build-from-source).
 - Core QA: from the root run `python -m unittest discover -s tests -p 'test_*.py'` and `node --test tests/*.test.cjs`. For browser suites use `python -m pip install playwright` and `python -m playwright install chromium` in a virtual environment. If a fixture assumes the repository root or a free port, follow its docstring; do not stop a real service for a test.
 - Pi tests: `npm ci --prefix tools/pi-harness --ignore-scripts`, then `npm test --prefix tools/pi-harness`. The optional full endpoint test redirects the test sidecar to an ephemeral local fixture port. The production [Windows workflow](../.github/workflows/desktop.yml) packages the Pi runtime; a basic local build and a published release are not interchangeable.
 - Start owner-directed work from current `main`, run the affected local/browser checks, and report the tested commit and any limitations. Commit and push focused changes directly to `main`; use a feature branch or PR only when the owner requests one.

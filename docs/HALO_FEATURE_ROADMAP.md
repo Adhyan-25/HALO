@@ -40,9 +40,9 @@ Smart can split work and request a review. A valid response format or a fast rep
 
 ## 4. Resume interrupted project work safely
 
-**Status** — [Project review checkpoints](../README.md#resume-a-project-review-on-windows) recheck the selected files and resume a read-only lead. HALO never replays writes or commands from a checkpoint. Inspect interrupted actions manually.
+**Status** — [Project review checkpoints](USER_GUIDE.md#resume-a-project-review-on-windows) recheck the selected files and resume a read-only lead. HALO never replays writes or commands from a checkpoint. Inspect interrupted actions manually.
 
-[Chat checkpoints](../README.md#resume-a-chat-team-after-restart) can already pass selected findings to a new lead. Project work adds a harder problem because files may have changed while HALO was closed.
+[Chat checkpoints](USER_GUIDE.md#resume-a-chat-team-after-restart) can already pass selected findings to a new lead. Project work adds a harder problem because files may have changed while HALO was closed.
 
 1. Start with an explicit local checkpoint after a completed review step. Preview the selected findings, remaining tasks and file versions before saving. Exclude secrets, permission tokens and Incognito sessions.
 2. On reopen, ask the user to select the project again. Compare file versions, flag stale findings and let the user change direction or discard the checkpoint.
@@ -54,7 +54,7 @@ Smart can split work and request a review. A valid response format or a fast rep
 
 **Status** — [GitHub review](HALO_PROJECTS.md#github-sync) shows revision details, patches and available check outcomes. Testing used a disposable Git remote and simulated GitHub responses.
 
-HALO already supports [project editing and GitHub workflows](../README.md#projects-and-local-agent-teams). The value of another change is helping someone catch a mistake before it leaves their machine.
+HALO already supports [project editing and GitHub workflows](USER_GUIDE.md#projects-and-local-agent-teams). The value of another change is helping someone catch a mistake before it leaves their machine.
 
 1. Put the repository, worktree, source and target branch, selected file diffs and test results together at the approval step. Clearly distinguish failed, skipped and unrun checks.
 2. Tie the review to the exact file versions and branch head shown. If either changes, refresh the diff and request approval again.
